@@ -159,6 +159,7 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
 | \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |
+| \`breadcrumb\` | \`boolean\` | \`true\` | Show file path and enclosing scopes above the editor. |
 | \`inlayHints\` | \`boolean\` | \`false\` | Display inline parameter names and type hints from LSP. |
 | \`semanticTokens\`| \`boolean\` | \`true\` | Semantic syntax highlighting from language servers. |
 | \`glass\` | \`boolean\` | \`false\` | Enable translucent frosted glass surfaces and blur. |
