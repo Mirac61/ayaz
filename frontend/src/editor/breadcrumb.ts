@@ -1,0 +1,175 @@
+import { syntaxTree } from "@codemirror/language";
+import type { EditorState, Extension } from "@codemirror/state";
+import { showPanel, EditorView, type Panel } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
+import { settings } from "../core/settings";
+import { scopesAt } from "./vim/structure";
+
+// Breadcrumb: the file's path and the functions and classes around the cursor, on top of the editor, like
+// "src › shell › Editors › open". A click on a function jumps to its start. "breadcrumb": false in settings.json.
+
+// scopes kept when there are more; deeper ones are dropped from the outside in
+const MAX_SCOPES = 3;
+const NAME_MAX = 24;
+const SEP = "\uf105";
+
+const ID = "[\\p{L}_$][\\p{L}\\p{N}_$]*";
+const GO_FUNC = new RegExp(`^func\\s+(?:\\([^)]*\\)\\s*)?(${ID})`, "u");
+const GO_TYPE = new RegExp(`^type\\s+(?:\\(\\s*)?(${ID})`, "u");
+const CLASSLIKE = new RegExp(
+  `^(?:(?:export|default|abstract|public|private|protected|static|final|sealed|declare)\\s+)*(?:class|interface|enum|struct)\\s+(?!(?:extends|implements)\\b)(${ID})`,
+  "u",
+);
+// the identifier before the "(", with the type parameters of a generic function in between
+const BEFORE_PAREN = new RegExp(`(${ID})\\s*(?:<[^()]*>)?\\s*$`, "u");
+// the leading decorators and annotations (@Override, @Component({...})) are not the name
+const DECORATORS = /^(?:@[\w.$]+(?:\([^)]*\))?\s*)+/;
+// the same nodes as CLASS in vim/structure.ts
+const CLASS_NODE = /^(TypeDecl|ClassDeclaration|InterfaceDeclaration|EnumDeclaration|ClassSpecifier|StructSpecifier)$/;
+
+// The name in the signature of a scope (its text up to the opening brace). cls says whether the scope is a class
+// (true), a function (false) or unknown: a C function returning "struct foo *" is not named foo.
+// shortcut: text heuristics; upgrade to the node's name child when a grammar needs it. A grouped Go "type (" is named "type".
+export function scopeName(signature: string, cls?: boolean): string {
+  const text = signature.trim();
+  const go = cls === true ? null : GO_FUNC.exec(text);
+  if (go) {
+    return go[1];
+  }
+  const paren = text.indexOf("(");
+  if (cls !== true && paren > 0 && !text.startsWith("type (") && !text.startsWith("type(")) {
+    const ident = BEFORE_PAREN.exec(text.slice(0, paren));
+    if (ident) {
+      return ident[1];
+    }
+  }
+  const m = cls === false ? null : (GO_TYPE.exec(text) ?? CLASSLIKE.exec(text));
+  if (m) {
+    return m[1];
+  }
+  const parenFallback = text.indexOf("(");
+  const ident = parenFallback > 0 ? BEFORE_PAREN.exec(text.slice(0, parenFallback)) : null;
+  if (ident) {
+    return ident[1];
+  }
+  const chars = [...text];
+  return chars.length > NAME_MAX ? `${chars.slice(0, NAME_MAX).join("")}…` : text;
+}
+
+export type Crumb = { name: string; at: number };
+
+const isClass = (state: EditorState, from: number, to: number): boolean => {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1); n; n = n.parent) {
+    if (n.from === from && n.to === to && CLASS_NODE.test(n.name)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+// The text of a scope from its start up to its opening brace (or its end), on one line. Two scopes that start on
+// the same line don't share a name, and a name after decorators or on the next line is still found.
+function signature(state: EditorState, from: number, to: number): string {
+  const text = state.doc.sliceString(from, Math.min(to, from + 400)).replace(DECORATORS, "");
+  const brace = text.indexOf("{");
+  return (brace >= 0 ? text.slice(0, brace) : text).replace(/\s+/g, " ").trim();
+}
+
+// The named scopes around pos, outermost first, each with the position of its start.
+export function crumbs(state: EditorState, pos: number): Crumb[] {
+  return scopesAt(state, pos)
+    .map((s) => ({ name: scopeName(signature(state, s.from, s.to), isClass(state, s.from, s.to)), at: s.from }))
+    .filter((c) => c.name !== "");
+}
+
+// "src/shell/editors.ts" → its parts. A virtual buffer (docs://, head://, debug://) or no path has none.
+export function pathParts(path: string): string[] {
+  return !path || path.includes("://") ? [] : path.split("/").filter(Boolean);
+}
+
+function panel(view: EditorView, path: string): Panel {
+  const dom = document.createElement("div");
+  dom.className = "cm-breadcrumb";
+  // null: nothing rendered yet, so the first render also hides an empty panel
+  let shown: string | null = null;
+
+  const render = () => {
+    const state = view.state;
+    const parts = settings().breadcrumb ? pathParts(path) : [];
+    const all = parts.length ? crumbs(state, state.selection.main.head) : [];
+    const scopes = all.slice(-MAX_SCOPES);
+    // Too much for one line: only the file name and the innermost scopes, after an ellipsis.
+    const cut = scopes.length < all.length;
+    const shownParts = cut ? parts.slice(-1) : parts;
+    const key = [cut, ...shownParts, ...scopes.map((c) => `${c.at}:${c.name}`)].join("\n");
+    if (key === shown) {
+      return;
+    }
+    shown = key;
+    dom.style.display = parts.length ? "" : "none";
+    const item = (text: string, cls: string) => {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.textContent = text;
+      return el;
+    };
+    const nodes: HTMLElement[] = [];
+    const add = (el: HTMLElement) => {
+      if (nodes.length) {
+        nodes.push(item(SEP, "cm-breadcrumb-sep"));
+      }
+      nodes.push(el);
+    };
+    if (cut) {
+      add(item("…", "cm-breadcrumb-path"));
+    }
+    shownParts.forEach((p) => add(item(p, "cm-breadcrumb-path")));
+    for (const c of scopes) {
+      const el = item(c.name, "cm-breadcrumb-scope");
+      el.onmousedown = (e) => {
+        e.preventDefault();
+        view.dispatch({ selection: { anchor: c.at }, effects: EditorView.scrollIntoView(c.at, { y: "start" }) });
+        view.focus();
+      };
+      add(el);
+    }
+    dom.replaceChildren(...nodes);
+  };
+
+  render();
+  return {
+    dom,
+    top: true,
+    // not on scroll: only where the cursor, the text, the parse or the settings (a reconfigure) can change the answer
+    update(u) {
+      if (
+        u.selectionSet ||
+        u.docChanged ||
+        u.transactions.some((t) => t.reconfigured) ||
+        syntaxTree(u.startState) !== syntaxTree(u.state)
+      ) {
+        render();
+      }
+    },
+  };
+}
+
+const theme = EditorView.baseTheme({
+  ".cm-breadcrumb": {
+    backgroundColor: "var(--bg-2, #19191b)",
+    padding: "2px 16px",
+    whiteSpace: "pre",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    color: "var(--fg-2, #c8c093)",
+    fontFamily: "var(--font-mono)",
+    fontSize: "var(--editor-font-size, 13px)",
+    lineHeight: "1.6",
+  },
+  ".cm-breadcrumb-sep": { padding: "0 6px" },
+  ".cm-breadcrumb-scope": { color: "var(--fg-1, #dcd7ba)", cursor: "pointer" },
+  ".cm-breadcrumb-scope:hover": { textDecoration: "underline" },
+});
+
+// Put it before stickyScroll in the extensions, so it stands above that panel.
+export const breadcrumb = (path: string): Extension => [showPanel.of((view) => panel(view, path)), theme];

@@ -79,6 +79,13 @@ test("ligatures: on by default, a boolean", () => {
   expect(() => parseSettings('{"ligatures": "no"}')).toThrow('settings.json: "ligatures" must be a boolean');
 });
 
+test("breadcrumb: on by default, a boolean", () => {
+  expect(DEFAULTS.breadcrumb).toBe(true);
+  expect(parseSettings('{"breadcrumb": false}').breadcrumb).toBe(false);
+  expect(() => parseSettings('{"breadcrumb": "no"}')).toThrow('settings.json: "breadcrumb" must be a boolean');
+  expect(parseSettings('{"breadcrumb": true}').breadcrumb).toBe(true);
+});
+
 test("terminalFontSize: optional, same range as fontSize", () => {
   expect(DEFAULTS.terminalFontSize).toBeUndefined();
   expect(parseSettings('{"terminalFontSize": 15}').terminalFontSize).toBe(15);

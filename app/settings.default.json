@@ -24,6 +24,8 @@
 
   // Spelling and grammar check in Markdown, Typst and plain text files through harper-ls.
   "prose": false,
+  // The file path and the functions and classes around the cursor on top of the editor (Go, JS/TS, C/C++, Java); a click on a function jumps there.
+  "breadcrumb": true,
 
   // The file tree's side of the window: "left" or "right". Cmd+B hides and shows it.
   "sidebar": "left",
