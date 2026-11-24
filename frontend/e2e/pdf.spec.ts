@@ -66,6 +66,8 @@ test("pdf: pages come from the render worker", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
+  // The start page asks GitHub for issues; its rate limit (403) would show up as a console error here.
+  await page.route("https://api.github.com/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "big.pdf" }).click();
   const status = page.locator(".statusline");
@@ -96,7 +98,7 @@ test("pdf: pages come from the render worker", async ({ page }) => {
   for (let i = 0; i < 5; i++) {
     await page.keyboard.press("J");
   }
-  await page.keyboard.press("F1");
+  await page.keyboard.type(" fk"); // the palette: F1 is the docs hub now
   await page.keyboard.type("close tab");
   await page.keyboard.press("Enter");
   await expect(page.locator(".pdf-viewer")).toHaveCount(0);
