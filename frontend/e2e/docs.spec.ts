@@ -1,29 +1,28 @@
 import { expect, test } from "./test";
 
-// The docs open like Vim's :help: a read-only Markdown tab, rendered, not a modal.
-test("F1 opens the docs as a tab, links open topics", async ({ page }) => {
+// F1 opens the docs hub, a modal with a topic list; a topic opens by click and Esc closes the hub.
+test("F1 opens the docs hub, topics open, Esc closes", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await expect(page.getByRole("tree", { name: "Files" })).toBeFocused(); // the app is ready for keys
   await page.keyboard.press("F1");
-  await expect(page.locator(".tab.active")).toHaveAttribute("title", "docs://index.md");
-  const render = page.locator(".md-render");
-  await expect(render).toContainText("Ayaz docs");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.keyboard.type("ddx"); // read-only: nothing changes
-  await expect(page.locator(".tab.active .dirty")).toHaveCount(0);
+  const hub = page.getByRole("dialog", { name: "Ayaz Docs" });
+  await expect(hub).toBeVisible();
+  const article = hub.locator(".docs-markdown");
+  await expect(article.getByRole("heading", { level: 1, name: "Ayaz" })).toBeVisible();
 
-  await render.getByRole("link", { name: /Git Remote Suite/ }).click();
-  await expect(page.locator(".tab.active")).toHaveAttribute("title", "docs://git-suite.md");
-  await expect(render).toContainText("Git Remote Suite in Ayaz");
+  await hub.getByRole("button", { name: /Git Suite/ }).click();
+  await expect(article).toContainText("Git Remote Suite");
+
+  await page.keyboard.press("Escape");
+  await expect(hub).toBeHidden();
 });
 
-// The start page's ? opens a workbench on the docs folder with the index, and the folder stays out of Recent.
-test("start page ? opens the docs tab", async ({ page }) => {
+// The start page's ? opens the same hub, and no folder lands in Recent.
+test("start page ? opens the docs hub", async ({ page }) => {
   await page.goto("/?new&renderer=dom");
   await expect(page.locator(".welcome")).toBeFocused(); // ready for single keys
   await page.keyboard.press("?");
-  await expect(page.locator(".tab.active")).toHaveAttribute("title", "docs://index.md");
-  await expect(page.getByRole("treeitem", { name: "index.md" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Ayaz Docs" })).toBeVisible();
   const recent = await page.evaluate(() => localStorage.getItem("ayaz.folders") ?? "");
   expect(recent).not.toContain("/docs");
 });

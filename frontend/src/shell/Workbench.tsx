@@ -1549,25 +1549,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   }
 
   const rs = rects(layout);
-  const modeLabels: Record<string, string> = {
-    standard: "STANDARD",
-    normal: "NORMAL",
-    insert: "INSERT",
-    visual: "VISUAL",
-    replace: "REPLACE",
-    terminal: "TERM",
-    read: "READ",
-    view: "VIEW",
-  };
   const rawMode = status.mode || (isVim() ? "normal" : "standard");
   const modeKey = rawMode.trim().split(" ")[0].toLowerCase();
-  const modeLabel = modeLabels[modeKey] || rawMode.toUpperCase();
-  const modeTip = isVim() ? `Vim mode: ${modeLabel}` : `Standard mode: ${modeLabel}`;
+  const modeTip = isVim() ? `Vim mode: ${modeKey}` : `Standard mode: ${modeKey}`;
 
   const mode = (
     <>
       <span className={`mode ${modeKey}`} title={modeTip}>
-        {modeLabel}
+        {modeKey}
       </span>
       {status.recording !== undefined && (
         <span className="recording" title="Recording a macro: q stops it">

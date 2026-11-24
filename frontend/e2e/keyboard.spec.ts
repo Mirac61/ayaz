@@ -32,7 +32,7 @@ test("find a file, split, close the split, palette", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator(".pane")).toHaveCount(1);
 
-  await page.keyboard.press("F1");
+  await page.keyboard.type(" fk"); // F1 is the docs hub now; the palette is <Space>fk
   const palette = page.getByRole("dialog", { name: "Commands" });
   await page.keyboard.type("split down");
   await expect(palette.getByRole("option", { selected: true })).toHaveText(/Split pane down/);
