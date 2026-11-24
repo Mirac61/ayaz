@@ -69,7 +69,7 @@
     {
       "id": "14",
       "title": "e2e 'two windows, switch folder' rot: README.md-Treeitem fehlt bei / (auch ohne Startseiten-Änderung)",
-      "status": "TODO"
+      "status": "BLOCKED"
     },
     {
       "id": "15",
@@ -124,7 +124,7 @@
     {
       "id": "24",
       "title": "HTML-Dateien im internen Browser öffnen (Sidebar Tree Action/Context-Menu, Render-Toggle \u0026 :browse Integration)",
-      "status": "TODO"
+      "status": "BLOCKED"
     },
     {
       "id": "26",
@@ -135,7 +135,138 @@
       "id": "27",
       "title": "README: shorter, new hero screenshot, doc table, building.md",
       "status": "DONE"
+    },
+    {
+      "id": "28",
+      "title": "Night-Runner: gestapelte PRs, CodeRabbit-Durchlauf, weniger Rückfragen (PR",
+      "status": "DONE",
+      "tags": [
+        "68"
+      ]
+    },
+    {
+      "id": "55",
+      "title": "[docs/plans/2026-11-16-test-runner-plan.md] Test-Modell und Go-Adapter (`core/tests.ts`, `editor/tests.ts`)",
+      "status": "DONE"
+    },
+    {
+      "id": "56",
+      "title": "[docs/plans/2026-11-16-test-runner-plan.md] Test-Befehle, Lauf im Terminal und Ergebnisse (`shell/commands/tests.ts`)",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "57",
+      "title": "[docs/plans/2026-11-16-test-runner-plan.md] Test-Adapter für TypeScript/JavaScript",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "58",
+      "title": "[docs/plans/2026-11-16-test-runner-plan.md] Pass/Fail-Marker im Gutter",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "59",
+      "title": "[docs/plans/2026-11-16-test-runner-plan.md] Go-Test im Debugger (`\u003cSpace\u003erd`)",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "60",
+      "title": "[docs/plans/2026-11-16-test-runner-plan.md] Docs: Roadmap, Tasten und Manual-Checks für den Test-Runner",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "61",
+      "title": "[docs/plans/2026-11-16-formatter-plan.md] Go: Formatter ausführen (`internal/format`, `WorkspaceService.Format`)",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "62",
+      "title": "[docs/plans/2026-11-16-formatter-plan.md] Frontend: formatieren mit externem Formatter (Speichern und manuell)",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "63",
+      "title": "[docs/plans/2026-11-16-formatter-plan.md] Docs: Formatter in Roadmap, Architektur und Manual-Checks",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "64",
+      "title": "[docs/plans/2026-11-16-breadcrumb-plan.md] Breadcrumb-Panel über dem Editor",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "65",
+      "title": "[docs/plans/2026-11-16-breadcrumb-plan.md] Docs: Breadcrumb in Roadmap und Manual-Checks",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "66",
+      "title": "[docs/plans/2026-11-16-test-runner-plan.md] Test-Adapter für Python",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "41",
+      "title": "Dateien aus Finder/Dock in den Dateibaum ziehen (kopiert in den Zielordner)",
+      "status": "DONE"
+    },
+    {
+      "id": "42",
+      "title": "Kontextmenü Glass (#78): in echter App mit niedriger glassOpacity prüfen, ob Blur + font-weight 500 reichen",
+      "status": "BLOCKED"
+    },
+    {
+      "id": "43",
+      "title": "E2E-Suite: 10 von 85 Tests rot (Lauf am 2026-11-17 im Worktree menu-glass) – klären ob auch auf dev oder nur unter Last",
+      "status": "BLOCKED"
+    },
+    {
+      "id": "44",
+      "title": "Stylelint: startHub.css:6 overflow-Longhand -\u003e Shorthand (lint:css auf dev rot)",
+      "status": "DONE"
+    },
+    {
+      "id": "45",
+      "title": "Vitest WebKit: pdfRender.browser.test.ts 5 Fehler (canvasFactory.getNoAlphaContext is not a function)",
+      "status": "DONE"
+    },
+    {
+      "id": "46",
+      "title": "Drop-Fortschritt (#76): Screenshot der Statusleisten-Anzeige für PR, echter Finder-Test mit großem Ordner, mehrere gleichzeitige Drops zeigen nur den letzten",
+      "status": "DONE"
+    },
+    {
+      "id": "47",
+      "title": "Markdown: Tabellen lesbar, Skins document/compact/wide, Skin-Picker, Outline in Leseansicht (PR",
+      "status": "DONE",
+      "tags": [
+        "83"
+      ]
+    },
+    {
+      "id": "48",
+      "title": "[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Go-API (internal/git/log.go) und Bindings",
+      "status": "DONE"
+    },
+    {
+      "id": "49",
+      "title": "[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Projekt-Log und Datei-Historie als Picker",
+      "status": "DONE"
+    },
+    {
+      "id": "50",
+      "title": "[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Datei an einem Commit vergleichen, Blame zum Commit",
+      "status": "DONE"
+    },
+    {
+      "id": "51",
+      "title": "[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Zeilen-Historie und Commit-Aktionen",
+      "status": "DONE"
+    },
+    {
+      "id": "52",
+      "title": "[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Docs: Roadmap, Tasten und Manual-Checks für Git-Log",
+      "status": "DONE"
     }
   ],
-  "updated_at": "2026-11-16T21:57:23.123359Z"
+  "updated_at": "2026-11-18T19:49:38.41837Z"
 }
