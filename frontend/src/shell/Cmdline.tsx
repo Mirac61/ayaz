@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Command } from "../core/commands";
+import { isEx } from "../editor/vim/setup";
 import "./cmdline.css";
 
 export interface CmdlineProps {
@@ -73,6 +74,7 @@ function saveHistory(item: string) {
 export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx, onExecuteCommand, onClose }: CmdlineProps) {
   const [val, setVal] = useState(initial);
   const [cursor, setCursor] = useState(0);
+  const moved = useRef(false); // the user picked a suggestion with the arrows, not just typed
   const history = useRef<string[]>(loadHistory());
   const historyIdx = useRef<number>(-1);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -130,8 +132,10 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
       return;
     }
 
-    // Check if user has highlighted a specific suggestion
-    if (suggestions[cursor] && suggestions[cursor].type === "cmd") {
+    // A typed ex line runs as typed (":terminal" is the split, not the first command whose title says "terminal");
+    // a command runs when the user picked it, or when the text is no ex line but a search for one.
+    const line = raw.startsWith(":") ? raw.slice(1) : raw;
+    if (suggestions[cursor]?.type === "cmd" && (moved.current || !isEx(line.trim()))) {
       onExecuteCommand?.(suggestions[cursor].value);
       saveHistory(val);
       onClose();
@@ -161,6 +165,7 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
     if (e.key === "ArrowDown" || (e.ctrlKey && e.key === "n")) {
       e.preventDefault();
       if (suggestions.length > 0) {
+        moved.current = true;
         setCursor((c) => (c + 1) % suggestions.length);
         listRef.current?.children[(cursor + 1) % suggestions.length]?.scrollIntoView({ block: "nearest" });
       } else if (history.current.length > 0) {
@@ -174,6 +179,7 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
     if (e.key === "ArrowUp" || (e.ctrlKey && e.key === "p")) {
       e.preventDefault();
       if (suggestions.length > 0) {
+        moved.current = true;
         setCursor((c) => (c - 1 + suggestions.length) % suggestions.length);
         listRef.current?.children[(cursor - 1 + suggestions.length) % suggestions.length]?.scrollIntoView({ block: "nearest" });
       } else if (history.current.length > 0) {
@@ -212,6 +218,7 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
             onChange={(e) => {
               setVal(e.target.value);
               historyIdx.current = -1;
+              moved.current = false;
             }}
             onKeyDown={handleKeyDown}
             placeholder={mode === "ex" ? "w (save), q (quit), %s/old/new/g, checkupdate..." : "Search text..."}
