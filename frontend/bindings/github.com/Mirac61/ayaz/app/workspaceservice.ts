@@ -50,6 +50,10 @@ export function CloseWindow(): $CancellablePromise<void> {
     return $Call.ByID(2829396127);
 }
 
+export function Copy(ws: string, $from: string, to: string): $CancellablePromise<void> {
+    return $Call.ByID(327107288, ws, $from, to);
+}
+
 /**
  * Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;
  * ignored=true searches files Git ignores too (Q26). File changes drop it, see changed.
@@ -89,6 +93,13 @@ export function GitBlame(ws: string, path: string, text: string, line: number): 
  */
 export function GitBranch(ws: string): $CancellablePromise<string> {
     return $Call.ByID(2200203215, ws);
+}
+
+/**
+ * GitBrowseURL is the web address of a file line on origin (the current branch, or the commit with permalink).
+ */
+export function GitBrowseURL(ws: string, path: string, line: number, permalink: boolean): $CancellablePromise<string> {
+    return $Call.ByID(3176677966, ws, path, line, permalink);
 }
 
 /**
@@ -184,6 +195,15 @@ export function GitUnstageAll(ws: string): $CancellablePromise<void> {
  */
 export function GitUnstageFile(ws: string, path: string): $CancellablePromise<void> {
     return $Call.ByID(3579542696, ws, path);
+}
+
+/**
+ * HandleACP serves one agent per "acp" stream connection: the configured command runs in the workspace's root and
+ * bare JSON-RPC messages travel in both directions (Go adds and strips the newline framing). The agent ends with the
+ * stream, the workspace or the app.
+ */
+export function HandleACP(c: application$0.StreamConn | null): $CancellablePromise<void> {
+    return $Call.ByID(3790876305, c);
 }
 
 /**
@@ -312,6 +332,14 @@ export function Rename(ws: string, $from: string, to: string): $CancellablePromi
  */
 export function Reveal(ws: string, path: string): $CancellablePromise<void> {
     return $Call.ByID(1586829996, ws, path);
+}
+
+/**
+ * SetAppearance makes the calling window's native backdrop light or dark, to match the theme.
+ * Without a window (server build) it does nothing.
+ */
+export function SetAppearance(light: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1544543293, light);
 }
 
 /**
