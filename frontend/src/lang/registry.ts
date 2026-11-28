@@ -1,20 +1,16 @@
-import { LanguageDescription, LanguageSupport, StreamLanguage, type StreamParser } from "@codemirror/language";
+import { LanguageDescription, LanguageSupport } from "@codemirror/language";
+import { legacy, legacyLanguages, type Loader } from "./legacy";
 import { typst } from "./typst";
 
 // Extension → highlighter package and language server, one row per language: adding one is one line here.
 // Packages load lazily so a Go file never pulls in the Java parser (ADR-0015). lsp: [LSP languageId, server name];
 // the server name's command lives in app/lsp.go.
-type Loader = () => Promise<LanguageSupport>;
 const cpp: Loader = () => import("@codemirror/lang-cpp").then((m) => m.cpp());
 const js =
   (opts: { jsx?: boolean; typescript?: boolean }): Loader =>
   () =>
     import("@codemirror/lang-javascript").then((m) => m.javascript(opts));
 const jsPlain = js({});
-const legacy =
-  (mode: () => Promise<StreamParser<unknown>>): Loader =>
-  async () =>
-    new LanguageSupport(StreamLanguage.define(await mode()));
 const python: Loader = () => import("@codemirror/lang-python").then((m) => m.python());
 const yaml: Loader = () => import("@codemirror/lang-yaml").then((m) => m.yaml());
 const xml: Loader = () => import("@codemirror/lang-xml").then((m) => m.xml());
@@ -125,6 +121,17 @@ const names: Record<string, string[]> = {
   lua: ["lua"],
   dockerfile: ["docker", "containerfile"],
 };
+
+export const curatedKeys = Object.keys(langs);
+for (const { name, keys, load } of legacyLanguages) {
+  for (const key of keys) {
+    langs[key] ??= { load };
+  }
+  const first = keys.find((k) => langs[k]?.load === load);
+  if (first && name !== first) {
+    names[first] = [...(names[first] ?? []), name];
+  }
+}
 
 // Fenced code blocks in Markdown: info string → language. One entry per loader, so c/h/cc/cpp/hpp share one parser.
 const byLoader = new Map<() => Promise<LanguageSupport>, string[]>();

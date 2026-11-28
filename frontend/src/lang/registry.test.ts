@@ -1,5 +1,9 @@
+import { LanguageDescription } from "@codemirror/language";
+import { pythonLanguage } from "@codemirror/lang-python";
+import { rustLanguage } from "@codemirror/lang-rust";
 import { expect, test } from "vitest";
-import { loadLanguage, serverFor } from "./registry";
+import { legacyLanguages } from "./legacy";
+import { codeLanguages, curatedKeys, loadLanguage, serverFor } from "./registry";
 
 test("every listed extension loads a parser that parses a line", async () => {
   const files = [
@@ -56,4 +60,71 @@ test("a file without an extension is found by its name", async () => {
   expect(await loadLanguage("build/Dockerfile.dev")).not.toBeNull();
   expect(await loadLanguage("Containerfile")).not.toBeNull();
   expect(await loadLanguage("Makefile")).toBeNull();
+});
+
+test("every legacy fallback language loads through its first extension or filename", async () => {
+  for (const { name, keys } of legacyLanguages) {
+    const first = keys[0];
+    const path = first.includes(".") || first.endsWith("file") ? first : `x.${first}`;
+    const lang = await loadLanguage(path);
+    expect(lang, `${name} (${path})`).not.toBeNull();
+    expect(lang!.language.parser.parse("x = 1\n").length, `${name} (${path})`).toBe(6);
+  }
+});
+
+test("concrete legacy fallback extensions and filenames load without LSP", async () => {
+  const files = [
+    "a.rb",
+    "a.kt",
+    "a.swift",
+    "a.hs",
+    "a.erl",
+    "a.clj",
+    "a.pl",
+    "a.ps1",
+    "a.proto",
+    "a.ml",
+    "Gemfile",
+    "Rakefile",
+    "CMakeLists.txt",
+    "a.cmake",
+  ];
+  for (const f of files) {
+    const lang = await loadLanguage(f);
+    expect(lang, f).not.toBeNull();
+    expect(lang!.language.parser.parse("x = 1\n").length, f).toBe(6);
+  }
+  expect(serverFor("a.rb")).toBeUndefined();
+  expect(serverFor("a.go")).toEqual(["go", "gopls"]);
+  expect(await loadLanguage("a.unknownext")).toBeNull();
+});
+
+test("curated rows win over legacyLanguages, with no overlaps, duplicates, or cs/csx", async () => {
+  expect((await loadLanguage("a.rs"))!.language).toBe(rustLanguage);
+  expect((await loadLanguage("a.py"))!.language).toBe(pythonLanguage);
+
+  const seen = new Set<string>();
+  for (const { keys } of legacyLanguages) {
+    expect(keys.length).toBeGreaterThan(0);
+    for (const k of keys) {
+      expect(k).toBe(k.toLowerCase());
+      expect(seen.has(k), `duplicate key ${k}`).toBe(false);
+      seen.add(k);
+      expect(curatedKeys, `curated key ${k}`).not.toContain(k);
+    }
+  }
+  expect(seen.has("rs")).toBe(false);
+  expect(seen.has("py")).toBe(false);
+  expect(seen.has("go")).toBe(false);
+  expect(seen.has("cs")).toBe(false);
+  expect(seen.has("csx")).toBe(false);
+});
+
+test("codeLanguages finds fallback names and extensions as Markdown fence aliases", () => {
+  const find = (n: string) => LanguageDescription.matchLanguageName(codeLanguages, n, true);
+  for (const alias of ["ruby", "rb", "kotlin", "kt", "haskell"]) {
+    expect(find(alias), alias).not.toBeNull();
+  }
+  expect(find("ruby")).toBe(find("rb"));
+  expect(find("kotlin")).toBe(find("kt"));
 });
