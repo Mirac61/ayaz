@@ -194,6 +194,9 @@ export class ProseClient {
   private listeners = new Set<(p: ProsePublished) => void>();
   private ready = false;
   private closed = false;
+  get isClosed() {
+    return this.closed;
+  }
   readonly initialized: Promise<boolean>;
 
   private onMessage = (raw: string) => {
@@ -506,7 +509,7 @@ function proseClientFor(ws: string, root: string): ProseClient | null {
     return null;
   }
   let client = clients.get(ws);
-  if (client) {
+  if (client && !client.isClosed) {
     return client;
   }
   if (!statusWatched.has(ws)) {
@@ -515,6 +518,7 @@ function proseClientFor(ws: string, root: string): ProseClient | null {
         missing.add(ws);
         clients.get(ws)?.disconnect();
         clients.delete(ws);
+        sockets.get(ws)?.close();
         sockets.delete(ws);
       }
     });
@@ -523,9 +527,14 @@ function proseClientFor(ws: string, root: string): ProseClient | null {
   const sock = backend.stream("lsp");
   sockets.set(ws, sock);
   const transport = streamTransport(sock, { ws, lang: SERVER }, () => {
+    // a later client for the same workspace must survive the old socket's late close
+    if (clients.get(ws) === client) {
+      clients.delete(ws);
+    }
+    if (sockets.get(ws) === sock) {
+      sockets.delete(ws);
+    }
     client?.disconnect();
-    clients.delete(ws);
-    sockets.delete(ws);
   });
   client = new ProseClient(transport, fileUri(root));
   clients.set(ws, client);

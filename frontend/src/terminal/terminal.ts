@@ -85,13 +85,16 @@ export function openTerminal(el: HTMLElement, opts: TermOptions = {}): TermHandl
     }
   });
   // At once when xterm is there, else in the order the calls came.
+  // Once disposed, nothing reaches xterm any more (a late focus() or gpu() would touch a disposed Terminal).
   const later = (f: (h: TermHandle) => void) =>
-    impl
-      ? f(impl)
-      : void loaded.then(
-          (h) => h && f(h),
-          () => {},
-        );
+    gone
+      ? undefined
+      : impl
+        ? f(impl)
+        : void loaded.then(
+            (h) => h && !gone && f(h),
+            () => {},
+          );
   const need = <K extends "term" | "ws">(k: K): TermHandle[K] => {
     if (!impl) {
       throw new Error(`terminal.${k} is there after ready`);
@@ -115,6 +118,9 @@ export function openTerminal(el: HTMLElement, opts: TermOptions = {}): TermHandl
     cwd: () => impl?.cwd() ?? "",
     setMode: (m) => later((h) => h.setMode(m)),
     focus() {
+      if (gone) {
+        return;
+      }
       if (impl) {
         return impl.focus();
       }
