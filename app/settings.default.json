@@ -22,6 +22,9 @@
   // Functions and classes whose first line has scrolled out of view stay on top of the editor; a click jumps there.
   "stickyScroll": true,
 
+  // Spelling and grammar check in Markdown, Typst and plain text files through harper-ls.
+  "prose": false,
+
   // The file tree's side of the window: "left" or "right". Cmd+B hides and shows it.
   "sidebar": "left",
 

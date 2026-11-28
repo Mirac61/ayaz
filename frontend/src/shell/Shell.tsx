@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { backend, type Info, type Summary } from "../core/backend";
 import { defaultKeymap, isMac } from "../core/keymap";
 import { closeLsp } from "../editor/lsp";
+import { closeProse } from "../editor/prose";
 import { errText } from "./commands/context";
 import { rememberFolder, recentFolders } from "./folders";
 import { Picker, type PickerSource } from "./Picker";
@@ -160,6 +161,7 @@ export function Shell() {
         }
         show(w);
         closeLsp(old.id);
+        closeProse(old.id);
         void backend.closeWorkspace(old.id);
       },
       (e) => setErr(errText(e)),
