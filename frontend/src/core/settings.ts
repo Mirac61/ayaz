@@ -345,12 +345,20 @@ export function toggleVim(): boolean {
   return next;
 }
 
+// Whether the last setAppearance call asked for light mode; undefined until the first paint.
+let sentLight: boolean | undefined;
+
 // Puts the theme on the page, then the colors of "statusColors" over it.
 function paintTheme() {
   applyTheme(resolveTheme(themeName(), current.themes), glassOn());
   document.documentElement.toggleAttribute("data-glass", glassOn());
   // The glass shows the window's native backdrop, which macOS draws light or dark by the system: make it follow the theme.
-  void backend.setAppearance(document.documentElement.style.colorScheme === "light").catch(() => {});
+  // Sent only when light/dark actually changes; a paint (e.g. a glass toggle) does not mean a switch.
+  const light = document.documentElement.style.colorScheme === "light";
+  if (sentLight !== light) {
+    sentLight = light;
+    void backend.setAppearance(light).catch(() => {});
+  }
   const root = document.documentElement.style;
   for (const k of STATUS_COLORS) {
     const c = current.statusColors[k];
