@@ -37,7 +37,7 @@ import { diagnosticText } from "./diagtext";
 import { editorConfigIndent } from "../core/editorconfig";
 import { detectIndent, INDENT_SAMPLE } from "../core/indent";
 import { hasLongLine, isVirtual, LONG_LINE } from "../core/buffers";
-import { fileSettings, isVim, settings } from "../core/settings";
+import { fileSettings, isVim, proseOn } from "../core/settings";
 
 class Num extends GutterMarker {
   constructor(readonly text: string) {
@@ -186,7 +186,7 @@ export async function createState(
               }
               const cur = prosing.get(tr.startState);
               const wasOn = !(Array.isArray(cur) && cur.length === 0);
-              const nowOn = Boolean(proseLanguage(path) && settings().prose);
+              const nowOn = Boolean(proseLanguage(path) && proseOn());
               return wasOn === nowOn ? null : { effects: prosing.reconfigure(proseCheck(ws, root, path)) };
             }),
             diagnosticText,

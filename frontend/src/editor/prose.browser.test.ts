@@ -1,17 +1,19 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { LSPClient, LSPPlugin, serverDiagnostics, type Transport } from "@codemirror/lsp-client";
 import { backend } from "../core/backend";
-import { loadSettings } from "../core/settings";
+import { loadSettings, toggleProse } from "../core/settings";
 import { diagnosticsFor, dropDiagnostics } from "./diagnostics";
 import { createState, editorExtensions, settingsEffects } from "./editor";
 import { closeLsp, diagnosticHandlers } from "./lsp";
-import { ProseClient, closeProse, proseCheck } from "./prose";
+import { ProseClient, closeProse, proseCheck, proseCount } from "./prose";
 
 const views: EditorView[] = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   while (views.length) {
     const v = views.pop()!;
     const parent = v.dom.parentElement;
@@ -247,4 +249,145 @@ test("createState wires proseCheck and reconfigures it live when settingsEffects
   view.dispatch({ effects: settingsEffects("note.md", view.state.doc) });
   expect(el.querySelector(".cm-prose")).toBeNull();
   expect(harperSent.some((m) => m.method === "textDocument/didClose")).toBe(true);
+
+  // Session toggle (<Space>up) re-enables prose without changing settings.json.
+  expect(toggleProse()).toBe(true);
+  view.dispatch({ effects: settingsEffects("note.md", view.state.doc) });
+  await expect.poll(() => el.querySelector(".cm-prose")?.textContent).toBe("teh ");
+  expect(proseCount(view.state)).toBe(1);
+});
+
+function hoverAt(view: EditorView, pos: number) {
+  const coords = view.coordsAtPos(pos)!;
+  view.contentDOM.dispatchEvent(
+    new MouseEvent("mousemove", {
+      clientX: Math.round((coords.left + coords.right) / 2),
+      clientY: Math.round((coords.top + coords.bottom) / 2),
+      bubbles: true,
+    }),
+  );
+}
+
+test("hover over .cm-prose shows message and codeAction suggestions; click applies in one undo step", async () => {
+  loadSettings('{"prose": true}');
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  const transport: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        reply({ id: m.id, result: { capabilities: { codeActionProvider: true } } });
+      } else if (m.method === "textDocument/didOpen") {
+        reply({
+          method: "textDocument/publishDiagnostics",
+          params: {
+            uri: m.params.textDocument.uri,
+            diagnostics: [
+              {
+                range: { start: { line: 0, character: 5 }, end: { line: 0, character: 8 } },
+                message: "Did you mean 'the'?",
+              },
+            ],
+          },
+        });
+      } else if (m.method === "textDocument/codeAction") {
+        reply({
+          id: m.id,
+          result: [
+            {
+              title: 'Replace with "the"',
+              edit: {
+                changes: {
+                  [m.params.textDocument.uri]: [
+                    { range: { start: { line: 0, character: 5 }, end: { line: 0, character: 8 } }, newText: "the" },
+                  ],
+                },
+              },
+            },
+            {
+              title: "Edit foreign file",
+              edit: {
+                changes: {
+                  "file:///r/other.md": [
+                    { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: "X" },
+                  ],
+                },
+              },
+            },
+          ],
+        });
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+
+  const client = new ProseClient(transport, "file:///r");
+  const { view, el } = mount("Read teh book.", [proseCheck("ws-prose", "/r", "a.md", client)]);
+  await expect.poll(() => el.querySelector(".cm-prose")?.textContent).toBe("teh");
+  expect(proseCount(view.state)).toBe(1);
+
+  hoverAt(view, 6);
+  await expect.poll(() => view.dom.querySelector(".cm-prose-hover .cm-prose-msg")?.textContent).toBe("Did you mean 'the'?");
+  const buttons = view.dom.querySelectorAll<HTMLButtonElement>(".cm-prose-action");
+  expect(buttons).toHaveLength(1);
+  expect(buttons[0].textContent).toBe('Replace with "the"');
+
+  buttons[0].click();
+  expect(view.state.doc.toString()).toBe("Read the book.");
+  expect(undo(view)).toBe(true);
+  expect(view.state.doc.toString()).toBe("Read teh book.");
+
+  // Read-only editors show the message on hover without offering edit buttons.
+  const ro = mount("Read teh book.", [EditorState.readOnly.of(true), proseCheck("ws-prose", "/r", "ro.md", client)]);
+  await expect.poll(() => ro.el.querySelector(".cm-prose")?.textContent).toBe("teh");
+  hoverAt(ro.view, 6);
+  await expect.poll(() => ro.view.dom.querySelector(".cm-prose-hover .cm-prose-msg")?.textContent).toBe("Did you mean 'the'?");
+  expect(ro.view.dom.querySelectorAll(".cm-prose-action")).toHaveLength(0);
+});
+
+test("hover shows only the message after 1.5 s when codeAction never answers", async () => {
+  vi.useFakeTimers();
+  loadSettings('{"prose": true}');
+  const handlers = new Set<(m: string) => void>();
+  const emit = (o: object) => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o })));
+  const transport: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        queueMicrotask(() => emit({ id: m.id, result: { capabilities: { codeActionProvider: true } } }));
+      } else if (m.method === "textDocument/didOpen") {
+        queueMicrotask(() =>
+          emit({
+            method: "textDocument/publishDiagnostics",
+            params: {
+              uri: m.params.textDocument.uri,
+              diagnostics: [
+                {
+                  range: { start: { line: 0, character: 5 }, end: { line: 0, character: 8 } },
+                  message: "Spelling mistake",
+                },
+              ],
+            },
+          }),
+        );
+      }
+      // textDocument/codeAction intentionally never replies
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+
+  const client = new ProseClient(transport, "file:///r");
+  const { view, el } = mount("Read teh book.", [proseCheck("ws-prose", "/r", "a.md", client)]);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(el.querySelector(".cm-prose")?.textContent).toBe("teh");
+
+  hoverAt(view, 6);
+  await vi.advanceTimersByTimeAsync(350); // CodeMirror default 300ms hoverTime
+  expect(view.dom.querySelector(".cm-prose-hover")).toBeNull();
+
+  await vi.advanceTimersByTimeAsync(1500); // 1.5s codeAction timeout
+  expect(view.dom.querySelector(".cm-prose-hover .cm-prose-msg")?.textContent).toBe("Spelling mistake");
+  expect(view.dom.querySelectorAll(".cm-prose-action")).toHaveLength(0);
 });

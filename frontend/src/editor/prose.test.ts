@@ -1,11 +1,18 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { Text } from "@codemirror/state";
 import type { Transport } from "@codemirror/lsp-client";
-import { DEFAULTS, parseSettings } from "../core/settings";
+import { defaultKeymap } from "../core/keymap";
+import { DEFAULTS, parseSettings, proseOn, toggleProse } from "../core/settings";
+import type { Ctx } from "../shell/commands/context";
+import { viewCommands } from "../shell/commands/view";
 import { installHint } from "./lsp";
-import { PROSE_TYPST, ProseClient, proseLanguage, type ProsePublished } from "./prose";
+import { PROSE_TYPST, ProseClient, proseActions, proseLanguage, type ProsePublished } from "./prose";
 
 afterEach(() => {
   vi.useRealTimers();
+  if (proseOn()) {
+    toggleProse();
+  }
 });
 
 function fakeTransport(autoInit = true) {
@@ -104,4 +111,132 @@ describe("ProseClient", () => {
     expect(sent.map((m) => m.method)).toEqual(["initialize"]);
     client.disconnect();
   });
+});
+
+test("proseActions keeps up to 8 local edits for the target URI and drops foreign URIs and command-only actions", () => {
+  const doc = Text.of(["Read teh book.", "An eror here."]);
+  const uri = "file:///r/a.md";
+  const reply = [
+    {
+      title: 'Replace with "the"',
+      edit: {
+        changes: {
+          [uri]: [{ range: { start: { line: 0, character: 5 }, end: { line: 0, character: 8 } }, newText: "the" }],
+        },
+      },
+    },
+    {
+      title: 'Replace with "tea"',
+      edit: {
+        documentChanges: [
+          {
+            textDocument: { uri },
+            edits: [{ range: { start: { line: 0, character: 5 }, end: { line: 0, character: 8 } }, newText: "tea" }],
+          },
+        ],
+      },
+    },
+    {
+      title: "Edit another file",
+      edit: {
+        changes: {
+          "file:///r/other.md": [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: "X" }],
+        },
+      },
+    },
+    {
+      title: "Add to dictionary",
+      command: { title: "Add to dictionary", command: "harper.addToDict" },
+    },
+  ];
+  expect(proseActions(reply, uri, doc)).toEqual([
+    { title: 'Replace with "the"', changes: [{ from: 5, to: 8, insert: "the" }] },
+    { title: 'Replace with "tea"', changes: [{ from: 5, to: 8, insert: "tea" }] },
+  ]);
+
+  const ten = Array.from({ length: 10 }, (_, i) => ({
+    title: `Suggestion ${i + 1}`,
+    edit: {
+      changes: {
+        [uri]: [{ range: { start: { line: 0, character: 5 }, end: { line: 0, character: 8 } }, newText: `s${i + 1}` }],
+      },
+    },
+  }));
+  expect(proseActions(ten, uri, doc)).toHaveLength(8);
+  expect(proseActions(null, uri, doc)).toEqual([]);
+
+  // Rejects actions with partially malformed edits, inverted ranges or overlapping ranges.
+  expect(
+    proseActions(
+      [
+        {
+          title: "Half broken multi-edit",
+          edit: {
+            changes: {
+              [uri]: [
+                { range: { start: { line: 0, character: 5 }, end: { line: 0, character: 8 } }, newText: "the" },
+                { range: { start: { line: -1, character: 0 }, end: { line: 0, character: 1 } }, newText: "bad" },
+              ],
+            },
+          },
+        },
+        {
+          title: "Inverted range",
+          edit: {
+            changes: {
+              [uri]: [{ range: { start: { line: 0, character: 8 }, end: { line: 0, character: 5 } }, newText: "the" }],
+            },
+          },
+        },
+        {
+          title: "Overlapping edits",
+          edit: {
+            changes: {
+              [uri]: [
+                { range: { start: { line: 0, character: 5 }, end: { line: 0, character: 8 } }, newText: "a" },
+                { range: { start: { line: 0, character: 6 }, end: { line: 0, character: 9 } }, newText: "b" },
+              ],
+            },
+          },
+        },
+      ],
+      uri,
+      doc,
+    ),
+  ).toEqual([]);
+});
+
+test("prose.toggle flips session prose state, reconfigures editors and sits on <Space>up", () => {
+  expect(defaultKeymap().find((b) => b.keys === "<Space>up")).toEqual({
+    keys: "<Space>up",
+    command: "prose.toggle",
+    context: "normal",
+  });
+
+  const said: string[] = [];
+  let reconfigured = 0;
+  let emitted = 0;
+  const ctx = {
+    ed: {
+      settingsChanged: () => void reconfigured++,
+      emit: () => void emitted++,
+    },
+    say: (m: string) => void said.push(m),
+    fail: () => {},
+    setPicker: () => {},
+  } as unknown as Ctx;
+
+  const cmd = viewCommands(ctx).find((c) => c.id === "prose.toggle")!;
+  expect(proseOn()).toBe(false);
+
+  cmd.run();
+  expect(proseOn()).toBe(true);
+  expect(reconfigured).toBe(1);
+  expect(emitted).toBe(1);
+
+  cmd.run();
+  expect(proseOn()).toBe(false);
+  expect(reconfigured).toBe(2);
+  expect(emitted).toBe(2);
+  expect(said).toEqual(["Prose check on", "Prose check off"]);
 });

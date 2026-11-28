@@ -9,6 +9,7 @@ import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
 import { Buffers, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
 import { setLspHost, formatBeforeSave, fileOps, toChanges, type WorkspaceEdit } from "../editor/lsp";
+import { proseCount } from "../editor/prose";
 import {
   createState,
   editorExtensions,
@@ -70,6 +71,7 @@ export interface Status {
   plain?: boolean; // a line too long to highlight
   indent?: string; // "Tabs" or "Spaces 4"
   words?: number; // prose files only (Markdown, text, Typst, LaTeX)
+  prose?: number; // active harper-ls hit count once published
   recording?: string; // the register of the macro being recorded ("q" for qq)
   search?: string; // "3/12" for Vim's last search
   selected?: string; // the selection's size, "3 lines"; absent when nothing is selected
@@ -1476,6 +1478,7 @@ export class Editors {
       plain: p.buf?.plain || undefined,
       indent: unit.includes("\t") ? "Tabs" : `Spaces ${unit.length}`,
       words: (p.buf && isProse(p.buf.path) ? countWords(st.doc) : null) ?? undefined,
+      prose: proseCount(st) ?? undefined,
       selected: selectionSize(st.doc, st.selection.main.from, st.selection.main.to) || undefined,
       search: this.searchCount(p.view, head),
       recording: (this.recording = recordingRegister()),

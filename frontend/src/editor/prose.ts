@@ -1,10 +1,18 @@
 // Prose spell and grammar checking via harper-ls on its own "lsp" stream, alongside the file's primary language server.
 // Keeping it separate from @codemirror/lsp-client preserves LSPPlugin.get(view) (tinymist, marksman) and the lint store.
-import { ChangeSet, StateEffect, StateField, type Extension, type Text } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { ChangeSet, type EditorState, StateEffect, StateField, type Extension, type Text } from "@codemirror/state";
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  hoverTooltip,
+  type DecorationSet,
+  type Tooltip,
+  type ViewUpdate,
+} from "@codemirror/view";
 import type { Transport } from "@codemirror/lsp-client";
 import { backend } from "../core/backend";
-import { settings } from "../core/settings";
+import { proseOn } from "../core/settings";
 import { extOf } from "../lang/registry";
 import { fileUri, streamTransport, toChanges, type Stream } from "./lsp";
 
@@ -13,6 +21,8 @@ export const PROSE_TYPST = true;
 
 const SERVER = "harper";
 const CHANGE_DELAY = 300;
+const ACTION_TIMEOUT = 1500;
+const ACTION_LIMIT = 8;
 
 export function proseLanguage(path: string): string | null {
   if (path.includes("://")) {
@@ -48,6 +58,123 @@ export interface ProseDiagnostic {
 export interface ProsePublished {
   uri: string;
   diagnostics: ProseDiagnostic[];
+}
+
+export interface ProseAction {
+  title: string;
+  changes: { from: number; to: number; insert: string }[];
+}
+
+interface RawTextEdit {
+  range: ProseRange;
+  newText: string;
+}
+
+function isRawTextEdit(v: unknown): v is RawTextEdit {
+  if (!v || typeof v !== "object") {
+    return false;
+  }
+  const e = v as Partial<RawTextEdit>;
+  const r = e.range;
+  return (
+    typeof e.newText === "string" &&
+    !!r &&
+    typeof r.start?.line === "number" &&
+    typeof r.start?.character === "number" &&
+    typeof r.end?.line === "number" &&
+    typeof r.end?.character === "number" &&
+    r.start.line >= 0 &&
+    r.start.character >= 0 &&
+    r.end.line >= 0 &&
+    r.end.character >= 0
+  );
+}
+
+function validChanges(
+  changes: { from: number; to: number; insert: string }[],
+): { from: number; to: number; insert: string }[] | null {
+  if (!changes.length) {
+    return null;
+  }
+  for (const c of changes) {
+    if (c.from > c.to) {
+      return null;
+    }
+  }
+  const sorted = [...changes].sort((a, b) => a.from - b.from || a.to - b.to);
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].from < sorted[i - 1].to) {
+      return null;
+    }
+  }
+  return sorted;
+}
+
+// Converts a textDocument/codeAction reply into up to 8 local replacement actions for `uri`; command-only and foreign-URI edits drop out.
+export function proseActions(raw: unknown, uri: string, doc: Text): ProseAction[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: ProseAction[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const { title, edit } = item as { title?: unknown; edit?: unknown };
+    if (typeof title !== "string" || !edit || typeof edit !== "object") {
+      continue;
+    }
+    const wsEdit = edit as {
+      changes?: Record<string, unknown>;
+      documentChanges?: unknown[];
+    };
+    const edits: RawTextEdit[] = [];
+    let malformed = false;
+    if (wsEdit.changes && typeof wsEdit.changes === "object" && Array.isArray(wsEdit.changes[uri])) {
+      for (const e of wsEdit.changes[uri] as unknown[]) {
+        if (!isRawTextEdit(e)) {
+          malformed = true;
+          break;
+        }
+        edits.push(e);
+      }
+    } else if (Array.isArray(wsEdit.documentChanges)) {
+      for (const dc of wsEdit.documentChanges) {
+        if (!dc || typeof dc !== "object") {
+          continue;
+        }
+        const entry = dc as { textDocument?: { uri?: unknown }; edits?: unknown };
+        if (entry.textDocument?.uri === uri) {
+          if (!Array.isArray(entry.edits)) {
+            malformed = true;
+            break;
+          }
+          for (const e of entry.edits) {
+            if (!isRawTextEdit(e)) {
+              malformed = true;
+              break;
+            }
+            edits.push(e);
+          }
+          if (malformed) {
+            break;
+          }
+        }
+      }
+    }
+    if (malformed || !edits.length) {
+      continue;
+    }
+    const checked = validChanges(toChanges(doc, edits));
+    if (!checked) {
+      continue;
+    }
+    out.push({ title, changes: checked });
+    if (out.length >= ACTION_LIMIT) {
+      break;
+    }
+  }
+  return out;
 }
 
 interface DocEntry {
@@ -117,7 +244,12 @@ export class ProseClient {
     this.initialized = this.sendRequest("initialize", {
       processId: null,
       rootUri,
-      capabilities: { textDocument: { publishDiagnostics: {} } },
+      capabilities: {
+        textDocument: {
+          publishDiagnostics: {},
+          codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ["", "quickfix"] } } },
+        },
+      },
     }).then(
       () => {
         if (this.closed) {
@@ -187,22 +319,6 @@ export class ProseClient {
         entry.onSent?.();
       }
     }, CHANGE_DELAY);
-  }
-
-  flush(uri: string) {
-    const entry = this.docs.get(uri);
-    if (!entry || entry.timer === undefined) {
-      return;
-    }
-    clearTimeout(entry.timer);
-    entry.timer = undefined;
-    if (!this.closed && this.ready && entry.opened) {
-      this.notify("textDocument/didChange", {
-        textDocument: { uri, version: entry.version },
-        contentChanges: [{ text: entry.text }],
-      });
-      entry.onSent?.();
-    }
   }
 
   close(uri: string) {
@@ -280,6 +396,7 @@ interface SharedFile {
   currentDoc: Text;
   unsynced: ChangeSet;
   diagnostics: ProseDiagnostic[];
+  published: boolean;
 }
 
 interface ClientHub {
@@ -301,16 +418,17 @@ function hubFor(client: ProseClient): ClientHub {
       return;
     }
     file.diagnostics = p.diagnostics;
+    file.published = true;
     const decos = buildDecorations(file.sentDoc, file.unsynced, p.diagnostics);
     for (const v of file.views) {
       if (mounting.has(v)) {
         queueMicrotask(() => {
           if (file.views.has(v)) {
-            v.dispatch({ effects: setProse.of(decos) });
+            v.dispatch({ effects: setProse.of({ decos, ready: true }) });
           }
         });
       } else {
-        v.dispatch({ effects: setProse.of(decos) });
+        v.dispatch({ effects: setProse.of({ decos, ready: true }) });
       }
     }
   });
@@ -338,36 +456,50 @@ function buildDecorations(sentDoc: Text, unsynced: ChangeSet, diagnostics: Prose
   return Decoration.set(ranges, true);
 }
 
-const setProse = StateEffect.define<DecorationSet>();
+interface ProseState {
+  decos: DecorationSet;
+  ready: boolean;
+}
 
-const proseField = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(decos, tr) {
+const setProse = StateEffect.define<ProseState>();
+
+const proseField = StateField.define<ProseState>({
+  create: () => ({ decos: Decoration.none, ready: false }),
+  update(state, tr) {
     for (const e of tr.effects) {
       if (e.is(setProse)) {
         return e.value;
       }
     }
-    if (!tr.docChanged || !decos.size) {
-      return decos;
+    if (!tr.docChanged || !state.decos.size) {
+      return state;
     }
     const mapped: ReturnType<Decoration["range"]>[] = [];
-    decos.between(0, tr.startState.doc.length, (from, to, value) => {
+    state.decos.between(0, tr.startState.doc.length, (from, to, value) => {
       const nextFrom = tr.changes.mapPos(from, 1);
       const nextTo = tr.changes.mapPos(to, -1);
       if (nextFrom < nextTo) {
         mapped.push(value.range(nextFrom, nextTo));
       }
     });
-    return Decoration.set(mapped, true);
+    return { decos: Decoration.set(mapped, true), ready: state.ready };
   },
-  provide: (f) => EditorView.decorations.from(f),
+  provide: (f) => EditorView.decorations.from(f, (s) => s.decos),
 });
+
+// Number of active prose marks once harper-ls has reported on this file; null while still starting up or inactive.
+export function proseCount(state: EditorState): number | null {
+  const field = state.field(proseField, false);
+  if (!field || !field.ready) {
+    return null;
+  }
+  return field.decos.size;
+}
 
 const clients = new Map<string, ProseClient>();
 const sockets = new Map<string, Stream>();
 const missing = new Set<string>(); // ws ids whose harper-ls binary isn't installed: don't retry
-const statusWatched = new Set<string>();
+const statusWatched = new Map<string, () => void>();
 
 function proseClientFor(ws: string, root: string): ProseClient | null {
   if (missing.has(ws)) {
@@ -378,8 +510,7 @@ function proseClientFor(ws: string, root: string): ProseClient | null {
     return client;
   }
   if (!statusWatched.has(ws)) {
-    statusWatched.add(ws);
-    backend.onLspStatus(ws, (s) => {
+    const unsub = backend.onLspStatus(ws, (s) => {
       if (s.lang === SERVER && s.state === "missing") {
         missing.add(ws);
         clients.get(ws)?.disconnect();
@@ -387,6 +518,7 @@ function proseClientFor(ws: string, root: string): ProseClient | null {
         sockets.delete(ws);
       }
     });
+    statusWatched.set(ws, unsub);
   }
   const sock = backend.stream("lsp");
   sockets.set(ws, sock);
@@ -406,23 +538,160 @@ export function closeProse(ws: string) {
   sockets.get(ws)?.close();
   sockets.delete(ws);
   missing.delete(ws);
+  statusWatched.get(ws)?.();
   statusWatched.delete(ws);
 }
 
 const theme = EditorView.baseTheme({
   ".cm-prose": {
-    textDecoration: "underline wavy var(--warning, #ff9e3b)",
+    textDecoration: "underline wavy var(--warning)",
     textUnderlineOffset: "4px",
+  },
+  ".cm-prose-hover": {
+    padding: "8px 12px",
+    maxWidth: "32em",
+    display: "flex",
+    flexDirection: "column",
+    gap: "6px",
+  },
+  ".cm-prose-msg": {
+    color: "var(--fg-1)",
+  },
+  ".cm-prose-actions": {
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+  },
+  ".cm-prose-action": {
+    appearance: "none",
+    background: "var(--bg-2)",
+    color: "var(--fg-1)",
+    border: "none",
+    borderRadius: "2px",
+    padding: "3px 8px",
+    textAlign: "left",
+    fontFamily: "var(--font-ui)",
+    fontSize: "12px",
+    cursor: "pointer",
   },
 });
 
+function requestWithTimeout<R>(p: Promise<R>, ms: number): Promise<R | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
+
+function proseHover(uri: string, getClient: () => ProseClient | null): Extension {
+  return hoverTooltip(
+    async (view, pos, side): Promise<Tooltip | null> => {
+      const field = view.state.field(proseField, false);
+      if (!field || !field.decos.size) {
+        return null;
+      }
+      let hit: { from: number; to: number; diag: ProseDiagnostic } | null = null;
+      field.decos.between(pos, pos, (from, to, value) => {
+        if (hit) {
+          return;
+        }
+        if ((pos === from && side < 0) || (pos === to && side > 0)) {
+          return;
+        }
+        const diag = (value.spec as { diag?: ProseDiagnostic }).diag;
+        if (diag) {
+          hit = { from, to, diag };
+        }
+      });
+      if (!hit) {
+        return null;
+      }
+      const found: { from: number; to: number; diag: ProseDiagnostic } = hit;
+      const client = getClient();
+      const file = client ? hubFor(client).files.get(uri) : undefined;
+      const targetDoc = view.state.doc;
+      let actions: ProseAction[] = [];
+      if (!view.state.readOnly && client && file) {
+        const sentDoc = file.sentDoc;
+        const unsynced = file.unsynced;
+        const raw = await requestWithTimeout(
+          client.request("textDocument/codeAction", {
+            textDocument: { uri },
+            range: found.diag.range,
+            context: { diagnostics: [found.diag] },
+          }),
+          ACTION_TIMEOUT,
+        );
+        if (raw && !view.state.readOnly && view.state.doc === targetDoc) {
+          actions = proseActions(raw, uri, sentDoc).flatMap((a) => {
+            const mapped = validChanges(
+              a.changes.map((c) => ({
+                from: unsynced.mapPos(c.from, 1),
+                to: unsynced.mapPos(c.to, -1),
+                insert: c.insert,
+              })),
+            );
+            return mapped ? [{ title: a.title, changes: mapped }] : [];
+          });
+        }
+      }
+      return {
+        pos: found.from,
+        end: found.to,
+        above: true,
+        create() {
+          const dom = document.createElement("div");
+          dom.className = "cm-prose-hover";
+          const msg = document.createElement("div");
+          msg.className = "cm-prose-msg";
+          msg.textContent = found.diag.message;
+          dom.append(msg);
+          if (actions.length) {
+            const list = document.createElement("div");
+            list.className = "cm-prose-actions";
+            for (const act of actions) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "cm-prose-action";
+              btn.textContent = act.title;
+              btn.addEventListener("mousedown", (e) => e.preventDefault());
+              btn.addEventListener("click", (e) => {
+                e.preventDefault();
+                if (view.state.readOnly || view.state.doc !== targetDoc) {
+                  return;
+                }
+                view.dispatch({ changes: act.changes, userEvent: "input.complete" });
+                view.focus();
+              });
+              list.append(btn);
+            }
+            dom.append(list);
+          }
+          return { dom };
+        },
+      };
+    },
+    { hideOnChange: true },
+  );
+}
+
 export function proseCheck(ws: string, root: string, path: string, injected?: ProseClient): Extension {
   const languageId = proseLanguage(path);
-  if (!languageId || !settings().prose) {
+  if (!languageId || !proseOn()) {
     return [];
   }
   const lang: string = languageId;
   const uri = path.startsWith("/") ? fileUri(path) : fileUri(root, path);
+  let activeClient: ProseClient | null = injected ?? null;
   const plugin = ViewPlugin.fromClass(
     class {
       private client: ProseClient | null;
@@ -430,6 +699,7 @@ export function proseCheck(ws: string, root: string, path: string, injected?: Pr
 
       constructor(readonly view: EditorView) {
         this.client = injected ?? proseClientFor(ws, root);
+        activeClient = this.client;
         if (!this.client) {
           return;
         }
@@ -443,6 +713,7 @@ export function proseCheck(ws: string, root: string, path: string, injected?: Pr
             currentDoc: doc,
             unsynced: ChangeSet.empty(doc.length),
             diagnostics: [],
+            published: false,
           };
           hub.files.set(uri, file);
           const f = file;
@@ -457,11 +728,11 @@ export function proseCheck(ws: string, root: string, path: string, injected?: Pr
           }
         } else {
           file.views.add(view);
-          if (file.diagnostics.length) {
+          if (file.published) {
             const decos = buildDecorations(file.sentDoc, file.unsynced, file.diagnostics);
             queueMicrotask(() => {
               if (!this.gone) {
-                view.dispatch({ effects: setProse.of(decos) });
+                view.dispatch({ effects: setProse.of({ decos, ready: true }) });
               }
             });
           }
@@ -502,5 +773,5 @@ export function proseCheck(ws: string, root: string, path: string, injected?: Pr
       }
     },
   );
-  return [proseField, plugin, theme];
+  return [proseField, plugin, proseHover(uri, () => activeClient), theme];
 }

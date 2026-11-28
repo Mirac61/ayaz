@@ -309,6 +309,7 @@ export function parseSettings(json: string): Settings {
 let current = DEFAULTS;
 let problem = "";
 let glassOverride: boolean | null = null; // the transparency command
+let proseOverride: boolean | null = null; // the prose check command (<Space>up)
 let vimOverride: boolean | null = null; // the vim mode toggle override
 let override = ""; // a theme picked with the theme command: kept until settings.json names another one
 let fileTheme = DEFAULTS.theme;
@@ -318,6 +319,8 @@ export const settingsError = () => problem; // why settings.json was ignored, ""
 export const themeName = () => override || current.theme;
 // Glass is on when the command said so, else as settings.json has it.
 export const glassOn = () => glassOverride ?? !!current.glass;
+// Prose check is on when <Space>up said so for this session, else as settings.json has it.
+export const proseOn = () => proseOverride ?? current.prose;
 export const availableThemes = () => themeNames(current.themes);
 
 const VIM_KEY = "ayaz.vim";
@@ -372,6 +375,12 @@ export function toggleGlass(): boolean {
   return glassOverride;
 }
 
+// The prose check command (<Space>up): on or off for this session until settings.json is read again.
+export function toggleProse(): boolean {
+  proseOverride = !proseOn();
+  return proseOverride;
+}
+
 // The theme command: this theme until settings.json names another one. Returns false for an unknown name.
 export function setThemeOverride(name: string): boolean {
   if (!availableThemes().includes(name)) {
@@ -398,6 +407,7 @@ export function loadSettings(text: string) {
   }
   const root = document.documentElement.style;
   glassOverride = null;
+  proseOverride = null;
   // The vim toggle holds until settings.json changes "vim" (like a picked theme), across restarts too.
   try {
     const seen = localStorage.getItem(VIM_FILE_KEY);
