@@ -147,3 +147,10 @@ test("setUserServers adds new extensions, defaults languageId, overrides built-i
   expect(serverFor("a.constructor")).toBeUndefined();
   expect(userServerCommand("toString")).toBeUndefined();
 });
+
+test("names of Object.prototype members are no languages", async () => {
+  for (const p of ["a.toString", "constructor", "x/valueOf", "a.hasOwnProperty", "__proto__"]) {
+    await expect(loadLanguage(p)).resolves.toBeNull();
+    expect(serverFor(p)).toBeUndefined();
+  }
+});

@@ -846,6 +846,9 @@ export class Editors {
     });
     // the pane may have been closed while the file (or the docs chunk) was loading
     if (!this.panes.has(id)) {
+      if (firstDisplay) {
+        this.sourceOpened.delete(path);
+      } // never shown, so the next open is still the first display
       return id;
     }
     if (firstDisplay) {

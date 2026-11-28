@@ -132,7 +132,20 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
   // Without the addon xterm draws with the DOM renderer, so a hidden terminal stays correct and costs no GPU memory.
   const gpu = (on: boolean) => {
     if (on && wantGl && !gl) {
-      term.loadAddon((gl = new WebglAddon()));
+      // No WebGL2 (or a lost context) is no reason to lose the shell: xterm keeps its DOM renderer.
+      try {
+        const g = new WebglAddon();
+        g.onContextLoss(() => {
+          g.dispose();
+          if (gl === g) {
+            gl = undefined;
+          }
+        });
+        term.loadAddon(g);
+        gl = g;
+      } catch {
+        gl = undefined;
+      }
     } else if (!on && gl) {
       gl.dispose();
       gl = undefined;

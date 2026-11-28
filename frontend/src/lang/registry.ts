@@ -72,16 +72,21 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
 };
 
 // Dockerfile / Containerfile may have no extension or variants like Dockerfile.dev, *.dockerfile.
+const known = (k: string) => Object.prototype.hasOwnProperty.call(langs, k); // not "constructor", "toString", ...
+const entryOf = (path: string) => {
+  const k = keyOf(path);
+  return known(k) ? langs[k] : undefined;
+};
 const keyOf = (path: string) => {
   if (path.startsWith("docs://")) {
     return "md";
   }
   const ext = extOf(path);
-  if (ext && langs[ext]) {
+  if (ext && known(ext)) {
     return ext;
   }
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-  if (langs[name]) {
+  if (known(name)) {
     return name;
   }
   if (
@@ -100,8 +105,7 @@ export const extOf = (path: string) => {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 };
 
-export const loadLanguage = (path: string): Promise<LanguageSupport | null> =>
-  langs[keyOf(path)]?.load() ?? Promise.resolve(null);
+export const loadLanguage = (path: string): Promise<LanguageSupport | null> => entryOf(path)?.load() ?? Promise.resolve(null);
 
 export interface UserServer {
   command: string;
@@ -134,7 +138,7 @@ export const userServerCommand = (server: string): string | undefined => userCom
 
 export const serverFor = (path: string): [lang: string, server: string] | undefined => {
   const ext = extOf(path);
-  return (ext ? userServers.get(ext) : undefined) ?? langs[keyOf(path)]?.lsp;
+  return (ext ? userServers.get(ext) : undefined) ?? entryOf(path)?.lsp;
 };
 
 const names: Record<string, string[]> = {

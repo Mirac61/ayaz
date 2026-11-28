@@ -128,3 +128,18 @@ test.each([
   el.remove();
   other.remove();
 });
+
+test("a disposed terminal ignores late focus, gpu and font calls", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const h = openTerminal(el, { renderer: "webgl" });
+  await vi.waitFor(() => h.term);
+  h.dispose();
+  expect(() => {
+    h.focus();
+    h.gpu(true);
+    h.gpu(false);
+    h.setFont();
+  }).not.toThrow();
+  el.remove();
+});
