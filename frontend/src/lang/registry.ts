@@ -103,7 +103,39 @@ export const extOf = (path: string) => {
 export const loadLanguage = (path: string): Promise<LanguageSupport | null> =>
   langs[keyOf(path)]?.load() ?? Promise.resolve(null);
 
-export const serverFor = (path: string): [lang: string, server: string] | undefined => langs[keyOf(path)]?.lsp;
+export interface UserServer {
+  command: string;
+  extensions: string[];
+  languageId?: string;
+}
+
+// shortcut: highlighting is not configurable here; extend registry.ts for a language that needs a parser
+let userServers = new Map<string, [string, string]>();
+let userCommands = new Map<string, string>();
+
+export function setUserServers(servers: Record<string, UserServer>) {
+  const byExt = new Map<string, [string, string]>();
+  const cmds = new Map<string, string>();
+  for (const [name, s] of Object.entries(servers)) {
+    cmds.set(name, s.command);
+    const lang = s.languageId ?? s.extensions[0];
+    if (!lang) {
+      continue;
+    }
+    for (const ext of s.extensions) {
+      byExt.set(ext, [lang, name]);
+    }
+  }
+  userServers = byExt;
+  userCommands = cmds;
+}
+
+export const userServerCommand = (server: string): string | undefined => userCommands.get(server);
+
+export const serverFor = (path: string): [lang: string, server: string] | undefined => {
+  const ext = extOf(path);
+  return (ext ? userServers.get(ext) : undefined) ?? langs[keyOf(path)]?.lsp;
+};
 
 const names: Record<string, string[]> = {
   go: ["golang"],

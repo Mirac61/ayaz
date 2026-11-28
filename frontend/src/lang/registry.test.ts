@@ -3,7 +3,7 @@ import { pythonLanguage } from "@codemirror/lang-python";
 import { rustLanguage } from "@codemirror/lang-rust";
 import { expect, test } from "vitest";
 import { legacyLanguages } from "./legacy";
-import { codeLanguages, curatedKeys, loadLanguage, serverFor } from "./registry";
+import { codeLanguages, curatedKeys, loadLanguage, serverFor, setUserServers, userServerCommand } from "./registry";
 
 test("every listed extension loads a parser that parses a line", async () => {
   const files = [
@@ -127,4 +127,23 @@ test("codeLanguages finds fallback names and extensions as Markdown fence aliase
   }
   expect(find("ruby")).toBe(find("rb"));
   expect(find("kotlin")).toBe(find("kt"));
+});
+
+test("setUserServers adds new extensions, defaults languageId, overrides built-ins, and resets cleanly", () => {
+  try {
+    setUserServers({ zls: { command: "zls", extensions: ["zig"] } });
+    expect(serverFor("a.zig")).toEqual(["zig", "zls"]);
+
+    setUserServers({ zls: { command: "zls", extensions: ["zig"], languageId: "zigzag" } });
+    expect(serverFor("a.zig")).toEqual(["zigzag", "zls"]);
+
+    setUserServers({ "gopls-x": { command: "gopls -v", extensions: ["go"] } });
+    expect(serverFor("a.go")).toEqual(["go", "gopls-x"]);
+  } finally {
+    setUserServers({});
+  }
+  expect(serverFor("a.zig")).toBeUndefined();
+  expect(serverFor("a.go")).toEqual(["go", "gopls"]);
+  expect(serverFor("a.constructor")).toBeUndefined();
+  expect(userServerCommand("toString")).toBeUndefined();
 });

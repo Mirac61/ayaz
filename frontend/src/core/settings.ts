@@ -1,4 +1,4 @@
-import { extOf } from "../lang/registry";
+import { extOf, setUserServers, type UserServer } from "../lang/registry";
 import { adapters } from "./tests";
 import { applyTheme, DEFAULT_THEME, parseThemeSpecs, resolveTheme, themeNames, type ThemeSpec } from "../theme/themes";
 
@@ -38,6 +38,7 @@ export interface Settings extends FileSettings {
   statusColors: Partial<Record<StatusColor, string>>; // hex colors over tokens.css --status-*
   tasks: Record<string, string>; // name → shell command, run with <Space>rr in the folder
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
+  servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -75,6 +76,7 @@ export const DEFAULTS: Settings = {
   statusColors: {},
   tasks: {},
   tests: {},
+  servers: {},
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -177,6 +179,7 @@ export function parseSettings(json: string): Settings {
     statusColors,
     tasks,
     tests,
+    servers,
     languages,
     ...file
   } = data as Record<string, unknown>;
@@ -258,6 +261,46 @@ export function parseSettings(json: string): Settings {
       }
     }
   }
+  if (servers !== undefined && (!servers || typeof servers !== "object" || Array.isArray(servers))) {
+    throw new Error('settings.json: "servers" must be an object');
+  }
+  const userServers: Record<string, UserServer> = {};
+  for (const [name, raw] of Object.entries((servers ?? {}) as Record<string, unknown>)) {
+    if (!name.trim()) {
+      throw new Error('settings.json: "servers" keys must not be empty');
+    }
+    if (name === "__proto__") {
+      throw new Error(`settings.json: servers.${name} is not a valid server name`);
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error(`settings.json: servers.${name} must be an object`);
+    }
+    const s = raw as Record<string, unknown>;
+    for (const k of Object.keys(s)) {
+      if (k !== "command" && k !== "extensions" && k !== "languageId") {
+        throw new Error(`settings.json: servers.${name} has unknown setting "${k}"`);
+      }
+    }
+    if (typeof s.command !== "string" || !s.command.trim()) {
+      throw new Error(`settings.json: servers.${name}.command must be a non-empty string`);
+    }
+    if (!Array.isArray(s.extensions) || s.extensions.length === 0) {
+      throw new Error(`settings.json: servers.${name}.extensions must be a non-empty array of extensions`);
+    }
+    for (const ext of s.extensions) {
+      if (typeof ext !== "string" || !ext || ext.includes(".") || ext !== ext.toLowerCase() || /\s|\//.test(ext)) {
+        throw new Error(`settings.json: servers.${name}.extensions must be lowercase extensions without a dot`);
+      }
+    }
+    if (s.languageId !== undefined && (typeof s.languageId !== "string" || !s.languageId.trim())) {
+      throw new Error(`settings.json: servers.${name}.languageId must be a non-empty string`);
+    }
+    userServers[name] = {
+      command: s.command,
+      extensions: [...(s.extensions as string[])],
+      ...(s.languageId !== undefined && { languageId: s.languageId as string }),
+    };
+  }
   for (const [k, v] of Object.entries({ fontSize, terminalFontSize })) {
     if (v !== undefined && !(typeof v === "number" && v >= 6 && v <= 48)) {
       throw new Error(`settings.json: "${k}" must be a number from 6 to 48`);
@@ -298,6 +341,7 @@ export function parseSettings(json: string): Settings {
     ...(statusColors !== undefined && { statusColors: statusColors as Settings["statusColors"] }), // checked above
     ...(tasks !== undefined && { tasks: tasks as Settings["tasks"] }), // checked above
     ...(tests !== undefined && { tests: tests as Settings["tests"] }), // checked above
+    servers: userServers,
     languages: langs,
   };
 }
@@ -391,6 +435,10 @@ export function loadSettings(text: string) {
     problem = "";
   } catch (e) {
     problem = e instanceof Error ? e.message : String(e);
+  }
+  setUserServers(current.servers);
+  if (typeof document === "undefined") {
+    return;
   }
   const root = document.documentElement.style;
   glassOverride = null;
