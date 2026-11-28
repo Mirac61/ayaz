@@ -19,7 +19,7 @@ import {
   type WorkspaceFile,
 } from "@codemirror/lsp-client";
 import { backend } from "../core/backend";
-import { serverFor } from "../lang/registry";
+import { serverFor, userServerCommand } from "../lang/registry";
 import type { Loc } from "../core/quickfix";
 import { diagnosticsFor, dropDiagnostics, type Published } from "./diagnostics";
 import { inlayHints } from "./inlay";
@@ -721,9 +721,10 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
 };
 
 export function installHint(server: string, platform: PlatformId = activePlatform): string {
-  const entry = INSTALL_TABLE[server];
+  const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
   if (!entry) {
-    return "";
+    const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
+    return cmd ? `${cmd} not found in PATH` : "";
   }
   if (entry.all) {
     return entry.all;

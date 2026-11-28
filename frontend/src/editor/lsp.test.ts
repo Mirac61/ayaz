@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { Text } from "@codemirror/state";
 import { fileOps, fileUri, installHint, setPlatform, streamTransport, toChanges, uriPath } from "./lsp";
-import { serverFor } from "../lang/registry";
+import { serverFor, setUserServers } from "../lang/registry";
 
 const dec = new TextDecoder();
 
@@ -186,4 +186,19 @@ test("installHint: platform-specific installation commands for Windows, macOS, a
   expect(installHint("tinymist")).toBe("winget install tinymist");
   setPlatform("darwin");
   expect(installHint("tinymist")).toBe("brew install tinymist");
+});
+
+test("installHint: custom server from settings.json names its command and PATH; built-ins stay unchanged", () => {
+  try {
+    setUserServers({
+      zls: { command: "zls --enable-snippets", extensions: ["zig"] },
+      gopls: { command: "custom-gopls", extensions: ["go"] },
+    });
+    expect(installHint("zls")).toBe("zls not found in PATH");
+    expect(installHint("unknown-server")).toBe("");
+    expect(installHint("toString")).toBe("");
+    expect(installHint("gopls")).toBe("go install golang.org/x/tools/gopls@latest");
+  } finally {
+    setUserServers({});
+  }
 });

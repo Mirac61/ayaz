@@ -132,6 +132,7 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`semanticTokens\`| \`boolean\` | \`true\` | Semantic syntax highlighting from language servers. |
 | \`glass\` | \`boolean\` | \`false\` | Enable translucent frosted glass surfaces and blur. |
 | \`glassOpacity\` | \`number\` | \`1.0\` | Glass surface opacity (0.3 to 1.0). |
+| \`servers\` | \`object\` | \`{}\` | Custom or overridden LSP servers keyed by server name (\`command\`, \`extensions\`, optional \`languageId\`). |
 
 ---
 
@@ -166,6 +167,19 @@ Customize behavior per language:
   "md": { "wrap": true },
   "typ": { "wrap": true, "formatOnSave": true },
   "tex": { "wrap": true }
+}
+\`\`\`
+
+---
+
+## Custom Language Servers (\`servers\`)
+
+Connect any stdio language server from \`PATH\` (or override a built-in one) in the global \`settings.json\`:
+
+\`\`\`jsonc
+"servers": {
+  "zls": { "command": "zls", "extensions": ["zig"], "languageId": "zig" },
+  "ruby-lsp": { "command": "ruby-lsp", "extensions": ["rb"] }
 }
 \`\`\`
 `;

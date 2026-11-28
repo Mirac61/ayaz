@@ -257,6 +257,10 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
   "tabs": false,
   "wrap": false,
   "formatOnSave": false,
+  "servers": {
+    "zls": { "command": "zls", "extensions": ["zig"], "languageId": "zig" },
+    "ruby-lsp": { "command": "ruby-lsp", "extensions": ["rb"] }
+  },
   "languages": { "ts": { "tabWidth": 2 }, "c": { "formatOnSave": true } }
 }
 ```
@@ -264,6 +268,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `font` goes in front of the built-in monospace fonts (they stay as fallbacks for icons); `fontSize` is in px, for editor and terminal.
 - `tabWidth` is the shown width of a tab and the indent; `tabs` indents with tabs instead.
 - `wrap` is the default until `<Space>uw` toggles it; `formatOnSave` runs the language server's formatter on `:w`.
+- `servers` connects custom language servers (`setUserServers` in `frontend/src/lang/registry.ts`, `lookupServer` in `app/lsp.go`); `languageId` is optional and defaults to the first extension. Go reads only the global `settings.json` (never a file from the opened workspace), and a user entry overrides a built-in server of the same name or extension.
 - `prose` (`false` by default; `<Space>up` toggles it per session) enables spelling and grammar checks in Markdown, Typst and plain text files through `harper-ls`.
 - Built in: `go` indents with tabs and formats on save, `md` wraps. A broken file keeps the defaults and says why in the status line.
 
@@ -279,11 +284,19 @@ Every overlay (picker, menus, the clone dialog) looks and behaves the same:
 5. Text is English, one language per screen.
 6. Content that reads like a document (the docs) opens as a read-only editor tab (`docs://`), not as a modal.
 
+## Adding a language
+
+Three ways, in order of effort:
+
+1. **Do nothing (fallback highlighting):** Languages listed in `legacyLanguages` (`frontend/src/lang/legacy.ts`, backed by `@codemirror/legacy-modes`) highlight by extension, filename, and Markdown code-fence info string automatically. The fallback provides highlighting only: no LSP, no `formatOnSave`, no indentation rules, no debugger, and no structural text objects (`af`/`ic`).
+2. **One entry in `settings.json`:** Add the server under `servers` in the global `settings.json` (`setUserServers` in `frontend/src/lang/registry.ts`, `lookupServer` in `app/lsp.go`) — works immediately without rebuilding Go.
+3. **Curated row in code:** Add a Lezer or stream parser entry in `frontend/src/lang/registry.ts`, the server command in `lspServers` (`app/lsp.go`), per-platform install hints in `INSTALL_TABLE` (`frontend/src/editor/lsp.ts`), and if needed a debug adapter in `frontend/src/debug/adapters.ts`.
+
 ## Extension points
 
 | To add | Plugs into | Core changes |
 |---|---|---|
-| Another language | a row in `lang/registry.ts` + server in settings | none |
+| Another language | [Adding a language](#adding-a-language): `legacyLanguages` fallback, `servers` in `settings.json`, or a curated row in `lang/registry.ts` + `app/lsp.go` | none |
 | Another debug adapter | `debug/` adapter + `app/dap.go`, same pattern as `lsp` | none |
 | Project tasks | `tasks` in `settings.json` (`core/projectTasks.ts`, runs in a terminal) + quickfix parser | none |
 | New Vim motions | `editor/vim/` | none |

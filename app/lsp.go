@@ -3,6 +3,7 @@ package app
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"github.com/Mirac61/ayaz/internal/proc"
 	"log"
 	"os"
@@ -60,7 +61,7 @@ func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
 	if err := c.ReceiveJSON(&cfg); err != nil {
 		return
 	}
-	command, ok := lspServers[cfg.Lang]
+	command, ok := lookupServer(cfg.Lang, userServers())
 	w, err := s.reg.Get(cfg.WS)
 	if !ok || err != nil {
 		return
@@ -112,6 +113,116 @@ func emitLsp(st LspStatus) {
 	if a := application.Get(); a != nil {
 		a.Event.Emit("lsp:status", st)
 	}
+}
+
+func userServers() map[string]string {
+	text, err := readConfig("settings.json")
+	if err != nil {
+		return map[string]string{}
+	}
+	return parseUserServers(text)
+}
+
+// parseUserServers extracts server name → command from settings.json (JSONC). Broken input or bad entries
+// return an empty map (or skip the bad entry) so Go stays quiet while the frontend reports the reason.
+func parseUserServers(text string) map[string]string {
+	out := map[string]string{}
+	if strings.TrimSpace(text) == "" {
+		return out
+	}
+	var root struct {
+		Servers map[string]any `json:"servers"`
+	}
+	if err := json.Unmarshal([]byte(stripJSONC(text)), &root); err != nil {
+		return out
+	}
+	for name, raw := range root.Servers {
+		if strings.TrimSpace(name) == "" {
+			continue
+		}
+		m, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		cmd, ok := m["command"].(string)
+		if !ok || strings.TrimSpace(cmd) == "" {
+			continue
+		}
+		out[name] = cmd
+	}
+	return out
+}
+
+func lookupServer(name string, user map[string]string) (string, bool) {
+	if cmd, ok := user[name]; ok && strings.TrimSpace(cmd) != "" {
+		return cmd, true
+	}
+	cmd, ok := lspServers[name]
+	return cmd, ok
+}
+
+// stripJSONC removes // and /* */ comments and trailing commas outside strings, matching frontend stripJsonc.
+func stripJSONC(text string) string {
+	return stripJSONCPass(stripJSONCPass(text, false), true)
+}
+
+func stripJSONCPass(text string, commas bool) string {
+	var b strings.Builder
+	b.Grow(len(text))
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case c == '"':
+			j := i + 1
+			for j < len(text) && text[j] != '"' {
+				if text[j] == '\\' && j+1 < len(text) {
+					j += 2
+				} else {
+					j++
+				}
+			}
+			if j < len(text) {
+				b.WriteString(text[i : j+1])
+				i = j
+			} else {
+				b.WriteString(text[i:])
+				i = len(text)
+			}
+		case commas:
+			if c == ',' && trailingComma(text[i+1:]) {
+				continue
+			}
+			b.WriteByte(c)
+		case c == '/' && i+1 < len(text) && text[i+1] == '/':
+			for i+1 < len(text) && text[i+1] != '\n' {
+				i++
+			}
+		case c == '/' && i+1 < len(text) && text[i+1] == '*':
+			end := strings.Index(text[i+2:], "*/")
+			if end < 0 {
+				i = len(text)
+			} else {
+				i += end + 3
+			}
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+func trailingComma(rest string) bool {
+	for i := 0; i < len(rest); i++ {
+		switch rest[i] {
+		case ' ', '\t', '\r', '\n':
+			continue
+		case '}', ']':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // hasCompileDB reports whether clangd will find compile flags: in the root or build/, like clangd looks.

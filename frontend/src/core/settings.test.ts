@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { DEFAULTS, fileSettings, parseSettings } from "./settings";
+import { serverFor } from "../lang/registry";
+import { DEFAULTS, fileSettings, loadSettings, parseSettings, settings, settingsError } from "./settings";
 import template from "../../../app/settings.default.json?raw";
 
 test("defaults: Go indents with tabs and formats on save, Markdown wraps", () => {
@@ -118,4 +119,57 @@ test("vim mode setting: on by default, boolean", () => {
 
 test("the settings.json written for a new user is the defaults", () => {
   expect(parseSettings(template)).toEqual(DEFAULTS);
+});
+
+test("servers: custom language servers, validation, and keeping defaults on mistakes", () => {
+  try {
+    const valid = JSON.stringify({
+      servers: {
+        zls: { command: "zls", extensions: ["zig"], languageId: "zig" },
+        "ruby-lsp": { command: "ruby-lsp", extensions: ["rb"] },
+      },
+    });
+    expect(parseSettings(valid).servers).toEqual({
+      zls: { command: "zls", extensions: ["zig"], languageId: "zig" },
+      "ruby-lsp": { command: "ruby-lsp", extensions: ["rb"] },
+    });
+
+    loadSettings("");
+    const badPerServer = [
+      JSON.stringify({ servers: { zls: { extensions: ["zig"] } } }),
+      JSON.stringify({ servers: { zls: { command: "   ", extensions: ["zig"] } } }),
+      JSON.stringify({ servers: { zls: { command: "zls", extensions: [] } } }),
+      JSON.stringify({ servers: { zls: { command: "zls", extensions: "zig" } } }),
+      JSON.stringify({ servers: { zls: { command: "zls", extensions: [".zig"] } } }),
+      JSON.stringify({ servers: { zls: { command: "zls", extensions: ["Zig"] } } }),
+      JSON.stringify({ servers: { zls: { command: "zls", extensions: ["zig"], languageId: "" } } }),
+      JSON.stringify({ servers: { zls: { command: "zls", extensions: ["zig"], extra: true } } }),
+      JSON.stringify({ servers: { zls: "zls" } }),
+    ];
+    for (const json of badPerServer) {
+      expect(() => parseSettings(json), json).toThrow(/servers\.zls/);
+      loadSettings(json);
+      expect(settingsError(), json).toMatch(/servers\.zls/);
+      expect(settings(), json).toEqual(DEFAULTS);
+      expect(serverFor("a.zig"), json).toBeUndefined();
+    }
+
+    const protoJson = '{"servers":{"__proto__":{"command":"zls","extensions":["zig"]}}}';
+    expect(() => parseSettings(protoJson)).toThrow(/servers\.__proto__/);
+    loadSettings(protoJson);
+    expect(settingsError()).toMatch(/servers\.__proto__/);
+    expect(settings()).toEqual(DEFAULTS);
+
+    expect(() => parseSettings('{"servers": ["zls"]}')).toThrow('settings.json: "servers" must be an object');
+    loadSettings('{"servers": ["zls"]}');
+    expect(settingsError()).toContain('"servers" must be an object');
+    expect(settings()).toEqual(DEFAULTS);
+
+    loadSettings(valid);
+    expect(settingsError()).toBe("");
+    expect(serverFor("a.zig")).toEqual(["zig", "zls"]);
+    expect(serverFor("a.rb")).toEqual(["rb", "ruby-lsp"]);
+  } finally {
+    loadSettings("");
+  }
 });

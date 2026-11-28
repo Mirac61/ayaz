@@ -89,6 +89,13 @@
     // "go": "gotestsum --format standard-verbose -- -run '^${name}$' ./${dir}",
   },
 
+  // Your own language servers, or overrides for built-in ones ("gopls", "clangd", ...), keyed by server name.
+  // "languageId" is optional and defaults to the first extension (without a dot, lowercase).
+  "servers": {
+    // "zls": { "command": "zls", "extensions": ["zig"], "languageId": "zig" },
+    // "ruby-lsp": { "command": "ruby-lsp", "extensions": ["rb"] },
+  },
+
   // Width of a tab, and the indent unless "tabs" is on. 1 to 16.
   "tabWidth": 4,
 
