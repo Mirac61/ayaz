@@ -28,6 +28,10 @@ What no automated test reaches: the native window, system dialogs, the real clip
 | Tasks: `<Space>rr` runs one from `settings.json`, errors fill the quickfix list | M52 |
 | A file with one 30,000-character line (`python3 -c "print('x'*30000)" > long.json`): the status bar shows `plain text` with a tooltip; a normal `.go` file does not | M83 |
 | In the tree, `c` on a file, change the name, Enter: the copy appears and is selected; the same name again says "already exists"; a folder says only files work | M83 |
+| Open the `Computerarchitektur` course folder (with `.vscode/tasks.json` and no root `CMakeLists.txt`) and press `<Space>rr`: `lab1a: build`, `lab1b: build`, `sim: qemu starten` and `sim: qemu beenden` appear in the list (after any `settings.json`, Makefile or Taskfile tasks) | M88 |
+| Pick `lab1a: build` in `<Space>rr`: a terminal split runs `cmake --build Labor1_Template/lab1a/build`; introduce a syntax error in `main.S`, run again and check the quickfix list (`:copen`, `]q` / `:cn`; note whether columnless GNU assembler lines `main.S:12: Error: …` enter quickfix) | M88 |
+| Pick `sim: qemu starten` in `<Space>rr`: it runs in the terminal split (not hidden in the background) and prints `QEMU_READY`; pick `sim: qemu beenden` and verify QEMU stops | M88 |
+| Open a folder without `.vscode/tasks.json` and press `<Space>rr`: existing `settings.json`, Makefile and Taskfile tasks work unchanged with no error | M88 |
 | Tasks with `${file}`, `${dir}`, `${line}` in `settings.json`: `<Space>rr` on an open Go file prints path and line; with no editor open, `<Space>rl` says the task needs an open file | M82 |
 | `<Space>fT` lists TODO, FIXME and HACK comments without typing, Enter jumps there, `<C-q>` fills the quickfix list | M82 |
 | `<Space>fh` on a file saved twice: Cmd+Enter on the older version restores it as unsaved changes (tab shows `[+]`, disk keeps the new text), `u` undoes it | M82 |
