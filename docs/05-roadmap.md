@@ -1,6 +1,6 @@
 # 05 – Roadmap
 
-Updated 2026-11-17 · Each milestone was a vertical slice: afterwards the app starts and can do a bit more than before. What was built in detail and how it was tested is in the commit and PR history; this page is the overview.
+Updated 2026-11-28 · Each milestone was a vertical slice: afterwards the app starts and can do a bit more than before. What was built in detail and how it was tested is in the commit and PR history; this page is the overview.
 
 - **[Own]** = I write it myself: worth learning, well-scoped, testable.
 - **[Glue]** = wire up a library, little logic of our own.
@@ -19,8 +19,8 @@ Updated 2026-11-17 · Each milestone was a vertical slice: afterwards the app st
 | Phase 3 · Viewers | M10–M12 | Images, PDFs and a separate Markdown preview. | done |
 | Phase 4 · Shipping | M13–M14 | Several windows and packaging. | done |
 | Phase 5 · Daily use | M15–M67 | Everything that came up while using it: sessions, Git, tasks, history, more languages, Vim fidelity. | done |
-| Phase 6 · Debugger and polish | M68–M82 | Debugger for four languages, auto-update, Docs Hub, themes, releases. | done |
-| Planned | 15 plans | Agent, Git log, test runner, embedded, more languages, and more | planned |
+| Phase 6 · Debugger and polish | M68–M84 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check. | done |
+| Planned | 14 plans | Agent, Git log, test runner, embedded, more languages, and more | planned |
 
 ## Done
 
@@ -122,6 +122,7 @@ M0–M5 have no date recorded.
 | M81 | Release automation | release-please writes the release PR and `CHANGELOG.md`; multi-platform packaging. | 2026-11-14 |
 | M82 | Small daily things, part 2 | GitHub links, search resume and TODO list, history restore, task placeholders, terminal file links. | 2026-11-16 |
 | M83 | Quality of life | A "plain text" hint in the status bar for files with a very long line, and duplicating a file in the tree with `c`. | 2026-11-17 |
+| M84 | Prose check | Spelling and grammar in Markdown, Typst and plain text with `harper-ls` (`prose` in `settings.json`, off by default, `<Space>up` toggles per session), wavy underlines and replacement suggestions on hover, hit count in the status bar. | 2026-11-28 |
 
 ## Planned
 
@@ -141,13 +142,12 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
 | Editor | Agent (ACP) | A coding agent (Claude, Codex, Gemini, OpenCode) runs as a subprocess and talks to Ayaz over the Agent Client Protocol: thread, prompt, edits reviewed before they are saved. Replaces E11. |
 | Editor | Breadcrumb | The file path and the enclosing functions above the editor; a click jumps to one. |
-| Editor | Prose check | Spelling and grammar in Markdown, Typst and text files with harper-ls, suggestions on hover. |
 | Editor | Vim fidelity | Vim patterns instead of JavaScript patterns in `:s` and `:g`, `:retab`, and the text-object details that differ from Vim. |
 | Editor | Quality of life | Eight small everyday features, one PR each; some are done (M82). |
 
 ## Open
 
-Small UI items from the old "Extended" list that are not done.
+Small UI items from the old "Extended" list that are not done, and what is still open in a finished milestone.
 
 | | What | Notes |
 |:--|:--|:--|
@@ -158,6 +158,7 @@ Small UI items from the old "Extended" list that are not done.
 | E9 Theme | Follow the desktop theme (caelestia) | More themes are done (M79). |
 | E10 Details | Scrollbar style, cursor line edge, spacing between tree and editor, hover states | Small fixes from daily use. |
 | E11 Agent | Inline agent at the cursor like Zed | Removed in 2026-11 (canned answers only); the Agent (ACP) plan replaces it. |
+| Prose check (M84) | Separate client, not in diagnostic lists, full sync, no restart, no dictionary, no LaTeX | `ProseClient` (`editor/prose.ts`, `proseCheck`, `proseLanguage`, `proseActions`) runs beside `@codemirror/lsp-client` rather than adding multi-server support to `LSPPlugin`, so `K`, `<Space>ca` and `<Space>fd`/`]d` do not include `harper-ls` hits. Synchronisation sends the full document text without crash restart, command-only dictionary actions ("Add to dictionary") and `ltex-ls` are not supported, LaTeX (`.tex`) is excluded, and `prose` is off by default until enabled in `settings.json` or per session with `prose.toggle` (`<Space>up`). |
 
 ---
 

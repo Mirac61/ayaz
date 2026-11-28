@@ -1,6 +1,6 @@
 # 02 – Architecture
 
-Updated 2026-11-16 · Based on [01-research.md](01-research.md)
+Updated 2026-11-28 · Based on [01-research.md](01-research.md)
 
 ## Principles
 
@@ -182,6 +182,8 @@ func (s *LspService) Ensure(ws, lang string) (streamName string, err error) // s
 
 ![Sequence: connecting a language server](diagrams/sequence-lsp.svg)
 
+- Each editor attaches at most one `LSPPlugin` (`editor/lsp.ts`), and CodeMirror's `setDiagnostics` replaces the whole lint set. Prose checking with `harper-ls` (`editor/prose.ts`, `ProseClient`) therefore uses its own JSON-RPC client on a second `lsp` stream and draws wavy `.cm-prose` decorations, leaving `tinymist`, `marksman` and `<Space>fd` untouched.
+
 ### External file change
 
 ![Sequence: external file change](diagrams/sequence-external-change.svg)
@@ -262,6 +264,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `font` goes in front of the built-in monospace fonts (they stay as fallbacks for icons); `fontSize` is in px, for editor and terminal.
 - `tabWidth` is the shown width of a tab and the indent; `tabs` indents with tabs instead.
 - `wrap` is the default until `<Space>uw` toggles it; `formatOnSave` runs the language server's formatter on `:w`.
+- `prose` (`false` by default; `<Space>up` toggles it per session) enables spelling and grammar checks in Markdown, Typst and plain text files through `harper-ls`.
 - Built in: `go` indents with tabs and formats on save, `md` wraps. A broken file keeps the defaults and says why in the status line.
 
 ## UI rules
