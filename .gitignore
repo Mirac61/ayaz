@@ -4,6 +4,7 @@ bin
 frontend/dist
 /dist
 frontend/node_modules
+frontend/pnpm-lock.yaml
 frontend/test-results
 frontend/playwright-report
 frontend/.vitest/
