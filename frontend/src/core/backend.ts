@@ -58,6 +58,8 @@ export interface Backend {
   // SVG from the installed plantuml; rejects when it isn't there
   renderPlantUML(source: string): Promise<string>;
   closeWindow(): Promise<void>; // this window; a no-op in the server build
+  // the window's native backdrop follows the theme; a no-op in the server build
+  setAppearance(light: boolean): Promise<void>;
   newWindow(): Promise<void>;
   // The user asked to close this window; the frontend decides (unsaved buffers) and calls closeWindow.
   onCloseRequest(ws: string, fn: () => void): () => void;
@@ -168,6 +170,7 @@ export const backend: Backend = {
   closeWorkspace: (ws) => WorkspaceService.Close(ws),
   renderPlantUML: (source) => WorkspaceService.RenderPlantUML(source),
   closeWindow: () => WorkspaceService.CloseWindow(),
+  setAppearance: (light) => WorkspaceService.SetAppearance(light),
   newWindow: () => WorkspaceService.NewWindow(),
   takeOpen: () => WorkspaceService.TakeOpen(),
   onOpen: (ws, fn) =>
