@@ -15,13 +15,14 @@ import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
+import { proseLanguage } from "../editor/prose";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { Editors, PANEL, type Status } from "./editors";
 import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, type Dir, type Layout } from "./layout";
-import { isVim, loadSettings, settings, settingsError } from "../core/settings";
+import { isVim, loadSettings, proseOn, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type Item, type PickerSource } from "./Picker";
 import { Tree, type TreeHandle } from "./Tree";
@@ -1471,8 +1472,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         if (s.state === "missing") {
           setLspMissing((m) => new Set(m).add(s.lang));
           const text = `${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`;
-          // marksman is an extra on top of the Markdown support: opening a README is no error without it
-          if (s.lang === "marksman") {
+          // marksman and harper are extras on top of Markdown/prose editing: opening a file is no error without them
+          if (s.lang === "marksman" || s.lang === "harper") {
             setMsg({ text });
           } else {
             fail(text);
@@ -1654,6 +1655,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const ft = status.path && !status.path.startsWith("term://") && !status.path.startsWith("debug://") ? extOf(status.path) : "";
   const server = status.path && serverFor(status.path)?.[1];
   const missing = !!server && lspMissing.has(server);
+  const proseSupported = !!(status.path && proseLanguage(status.path));
+  const proseMissing = lspMissing.has("harper");
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const palette = go("find.commands");
   const tool = (id: string, label: string, glyph: string) => (
@@ -1703,6 +1706,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title={missing ? `${server} not found in PATH` : `Language server: ${server}`}
           >
             {server}
+          </Seg>
+        )}
+        {proseOn() && proseSupported && (
+          <Seg
+            className="lsp"
+            onPress={go("prose.toggle")}
+            title={proseMissing ? `harper-ls not found in PATH` : tip("Prose check (harper-ls)", "prose.toggle")}
+          >
+            {proseMissing ? "prose: not installed" : status.prose !== undefined ? `prose ${status.prose}` : "prose"}
           </Seg>
         )}
         {status.search && (

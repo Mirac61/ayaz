@@ -1,6 +1,6 @@
 # 07 – Manual checks
 
-Updated 2026-11-17
+Updated 2026-11-28
 
 What no automated test reaches: the native window, system dialogs, the real clipboard, other shells and servers, and the Hyprland machine. Tick them off here; a finding goes to the milestone's "Still open" in `05-roadmap.md`.
 
@@ -34,6 +34,8 @@ What no automated test reaches: the native window, system dialogs, the real clip
 | `<Space>fw`, type "func", Esc, then `<Space>f.`: the same picker opens with "func" and its results | M82 |
 | In the terminal, `echo "main.go:3:1: x"`: the path is underlined on hover and a click opens `main.go` at line 3 in the editor pane next to it; an `https://` URL still opens the browser | M82 |
 | `<Space>go` in a file of a repo with a GitHub remote opens the browser on the current branch at the cursor line; `<Space>gy` copies a permalink with the commit SHA and `#L<line>` | M82 |
+| Prose check (`brew install harper`, `"prose": true` in `settings.json`): a Markdown file with `This sentense has a erors.` underlines the two words and shifts marks while typing; `.go` has no prose marks and `.typ` keeps `tinymist` hover/diagnostics alongside prose marks; removing `harper-ls` from `PATH` shows the install hint without breaking the editor; `"prose": false` clears marks live | M84 |
+| Prose toggle and hover: `<Space>up` in a Markdown file toggles `Prose check on` / `off` and shows `prose <count>` (or `prose: not installed` without `harper-ls`) in the status bar; hovering an underlined word shows the message and replacement buttons, clicking one replaces the word and `u` undoes it | M84 |
 
 ## Hyprland (Arch, Intel UHD)
 

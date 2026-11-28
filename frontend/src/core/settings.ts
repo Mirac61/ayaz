@@ -26,6 +26,7 @@ export interface Settings extends FileSettings {
   inlayHints: boolean; // parameter names and types from the language server, inline
   semanticTokens: boolean; // the language server's token types colour the code over the syntax highlighting
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
+  prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
   sidebar: "left" | "right"; // the file tree's side of the window
   statusline: "top" | "bottom"; // mode, messages and meta in the title bar, or in their own line under the code
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
@@ -64,6 +65,7 @@ export const DEFAULTS: Settings = {
   inlayHints: false,
   semanticTokens: true,
   stickyScroll: true,
+  prose: false,
   sidebar: "left",
   statusline: "top",
   markdownSkin: "github",
@@ -165,6 +167,7 @@ export function parseSettings(json: string): Settings {
     inlayHints,
     semanticTokens,
     stickyScroll,
+    prose,
     sidebar,
     statusline,
     markdownSkin,
@@ -187,7 +190,7 @@ export function parseSettings(json: string): Settings {
   if (inlayHints !== undefined && typeof inlayHints !== "boolean") {
     throw new Error('settings.json: "inlayHints" must be a boolean');
   }
-  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, glass, vim })) {
+  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, prose, glass, vim })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
     }
@@ -286,6 +289,7 @@ export function parseSettings(json: string): Settings {
     ...(inlayHints !== undefined && { inlayHints }),
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
+    ...(prose !== undefined && { prose: prose as boolean }),
     ...(sidebar !== undefined && { sidebar }),
     ...(statusline !== undefined && { statusline }),
     ...(markdownSkin !== undefined && { markdownSkin }),
@@ -306,6 +310,7 @@ export function parseSettings(json: string): Settings {
 let current = DEFAULTS;
 let problem = "";
 let glassOverride: boolean | null = null; // the transparency command
+let proseOverride: boolean | null = null; // the prose check command (<Space>up)
 let vimOverride: boolean | null = null; // the vim mode toggle override
 let override = ""; // a theme picked with the theme command: kept until settings.json names another one
 let fileTheme = DEFAULTS.theme;
@@ -315,6 +320,8 @@ export const settingsError = () => problem; // why settings.json was ignored, ""
 export const themeName = () => override || current.theme;
 // Glass is on when the command said so, else as settings.json has it.
 export const glassOn = () => glassOverride ?? !!current.glass;
+// Prose check is on when <Space>up said so for this session, else as settings.json has it.
+export const proseOn = () => proseOverride ?? current.prose;
 export const availableThemes = () => themeNames(current.themes);
 
 const VIM_KEY = "ayaz.vim";
@@ -371,6 +378,12 @@ export function toggleGlass(): boolean {
   return glassOverride;
 }
 
+// The prose check command (<Space>up): on or off for this session until settings.json is read again.
+export function toggleProse(): boolean {
+  proseOverride = !proseOn();
+  return proseOverride;
+}
+
 // The theme command: this theme until settings.json names another one. Returns false for an unknown name.
 export function setThemeOverride(name: string): boolean {
   if (!availableThemes().includes(name)) {
@@ -397,6 +410,7 @@ export function loadSettings(text: string) {
   }
   const root = document.documentElement.style;
   glassOverride = null;
+  proseOverride = null;
   // The vim toggle holds until settings.json changes "vim" (like a picked theme), across restarts too.
   try {
     const seen = localStorage.getItem(VIM_FILE_KEY);

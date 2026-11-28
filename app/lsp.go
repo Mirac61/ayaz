@@ -33,6 +33,7 @@ var lspServers = map[string]string{
 	"lua-language-server": "lua-language-server",
 	"dockerfile":          "docker-langserver --stdio",
 	"marksman":            "marksman server",
+	"harper":              "harper-ls --stdio",
 }
 
 type lspConfig struct {
