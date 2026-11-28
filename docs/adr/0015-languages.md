@@ -20,6 +20,8 @@ Lezer packages, loaded lazily per language. LSP servers from `PATH`. If one is m
 
 ## Consequences
 - \+ New language = one table row + a config entry.
+- \+ Languages covered by `@codemirror/legacy-modes` get fallback highlighting via `legacyLanguages` (`frontend/src/lang/legacy.ts`) with zero per-language code.
+- \+ Custom or overridden LSP servers can be configured under `servers` in the global `settings.json` (`setUserServers`, `lookupServer`) without rebuilding Go.
 - \+ No download logic, no supply-chain questions in the editor.
 - − First setup is manual (`go install gopls`, `brew install llvm` / `pacman -S clang`, `npm i -g ...`, jdtls).
 - − jdtls needs a JVM and a lot of RAM, which is one more reason Java comes last.

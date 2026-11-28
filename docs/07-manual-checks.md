@@ -1,6 +1,6 @@
 # 07 – Manual checks
 
-Updated 2026-11-17
+Updated 2026-11-28
 
 What no automated test reaches: the native window, system dialogs, the real clipboard, other shells and servers, and the Hyprland machine. Tick them off here; a finding goes to the milestone's "Still open" in `05-roadmap.md`.
 
@@ -34,6 +34,8 @@ What no automated test reaches: the native window, system dialogs, the real clip
 | `<Space>fw`, type "func", Esc, then `<Space>f.`: the same picker opens with "func" and its results | M82 |
 | In the terminal, `echo "main.go:3:1: x"`: the path is underlined on hover and a click opens `main.go` at line 3 in the editor pane next to it; an `https://` URL still opens the browser | M82 |
 | `<Space>go` in a file of a repo with a GitHub remote opens the browser on the current branch at the cursor line; `<Space>gy` copies a permalink with the commit SHA and `#L<line>` | M82 |
+| Fallback highlighting: open `hello.rb`, `hello.kt`, `hello.hs`, `Gemfile`, `CMakeLists.txt` and `notes.md` with a ```` ```ruby ```` block — keywords and strings are coloured, the source files say "No language server for this file type" in the status line, and `.go` still uses `gopls` | M84 |
+| Custom LSP servers in `settings.json` (`Cmd+,`): `"fake": { "command": "definitely-not-installed", "extensions": ["zig"] }` on `x.zig` names `definitely-not-installed` and `PATH`; an installed server (`ruby-lsp` or `yaml-language-server --stdio`) connects and shows hover (`K`) on reopen without restarting; `"extensions": "zig"` names `servers.<name>` while keeping font and theme; a `settings.json` inside a workspace folder is ignored | M84 |
 
 ## Hyprland (Arch, Intel UHD)
 
