@@ -82,6 +82,7 @@ const COMMAND_ICONS: Record<string, string> = {
   "view.wrap": "\uf039",
   "view.diagnosticText": "\uf071",
   "view.zen": "\uf06e",
+  "prose.toggle": "\uf0eb",
   "git.toggleInlineBlame": "\uf007",
 };
 const COLUMN_AT = 8; // more rows than this flow into two columns

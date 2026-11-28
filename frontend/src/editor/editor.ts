@@ -1,4 +1,4 @@
-import { Compartment, EditorState, type Extension, type Text } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, type Extension, type Text } from "@codemirror/state";
 import {
   EditorView,
   GutterMarker,
@@ -29,6 +29,7 @@ import { pasteImage } from "./pasteImage";
 import { mdLinkCompletion } from "./mdlinks";
 import { mdRender } from "./mdrender";
 import { lspExtension } from "./lsp";
+import { proseCheck, proseLanguage } from "./prose";
 import { gitGutter } from "./gitgutter";
 import { testGutter } from "./testgutter";
 import { swatches } from "./swatches";
@@ -36,7 +37,7 @@ import { diagnosticText } from "./diagtext";
 import { editorConfigIndent } from "../core/editorconfig";
 import { detectIndent, INDENT_SAMPLE } from "../core/indent";
 import { hasLongLine, isVirtual, LONG_LINE } from "../core/buffers";
-import { fileSettings, isVim } from "../core/settings";
+import { fileSettings, isVim, proseOn } from "../core/settings";
 
 class Num extends GutterMarker {
   constructor(readonly text: string) {
@@ -134,11 +135,15 @@ function indentFor(path: string | null, sample = ""): Extension {
   const width = ec.size ?? (found && !found.tabs ? found.width : cfg.tabWidth);
   return [EditorState.tabSize.of(ec.tabWidth ?? (tabs ? cfg.tabWidth : width)), indentUnit.of(tabs ? "\t" : " ".repeat(width))];
 }
+const prosing = new Compartment();
+const recheckProse = StateEffect.define<null>();
+
 export const settingsEffects = (path: string | null, doc?: Text) => [
   indenting.reconfigure(indentFor(path, doc?.sliceString(0, INDENT_SAMPLE))),
   wrapping.reconfigure(wrapFor(path) ? EditorView.lineWrapping : []),
   vimCompartment.reconfigure(vimExtensions()),
   lineNumbersCompartment.reconfigure(lineNumbersExtension()),
+  recheckProse.of(null),
 ];
 
 export { hasLongLine, LONG_LINE };
@@ -171,7 +176,22 @@ export async function createState(
       wrapping.of(wrapFor(path) ? EditorView.lineWrapping : []),
       spellchecking.of(spellcheckFor(path) ? spellcheckAttr : noSpellcheckAttr),
       lang ?? [],
-      path && ws && root && !path.startsWith("docs://") ? [lspExtension(ws, root, path), diagnosticText] : [],
+      path && ws && root && !path.startsWith("docs://")
+        ? [
+            lspExtension(ws, root, path),
+            prosing.of(proseCheck(ws, root, path)),
+            EditorState.transactionExtender.of((tr) => {
+              if (!tr.effects.some((e) => e.is(recheckProse))) {
+                return null;
+              }
+              const cur = prosing.get(tr.startState);
+              const wasOn = !(Array.isArray(cur) && cur.length === 0);
+              const nowOn = Boolean(proseLanguage(path) && proseOn());
+              return wasOn === nowOn ? null : { effects: prosing.reconfigure(proseCheck(ws, root, path)) };
+            }),
+            diagnosticText,
+          ]
+        : [],
       path?.startsWith("/") || (path && isVirtual(path)) ? EditorState.readOnly.of(true) : [],
       path ? snippetCompletion(extOf(path)) : [],
       path && runTest && !path.startsWith("/") && !isVirtual(path) ? testGutter(path, runTest) : [],

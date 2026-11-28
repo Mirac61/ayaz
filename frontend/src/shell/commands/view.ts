@@ -2,7 +2,7 @@
 import { EditorView } from "@codemirror/view";
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
-import { availableThemes, setThemeOverride, themeName, toggleGlass } from "../../core/settings";
+import { availableThemes, setThemeOverride, themeName, toggleGlass, toggleProse } from "../../core/settings";
 import { LIMIT } from "./context";
 import { previewSkin, revealHeading, SKINS, setSkin, skin, type Skin } from "../../editor/mdrender";
 import { isMarkdown, mdOutline } from "../../editor/mdlive";
@@ -96,6 +96,16 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
           return fail("No editor here for spellcheck");
         }
         say(on ? "Spellcheck on" : "Spellcheck off");
+      },
+    },
+    {
+      id: "prose.toggle",
+      title: "Toggle prose check (<Space>up)",
+      run() {
+        const on = toggleProse();
+        ed.settingsChanged();
+        ed.emit();
+        say(on ? "Prose check on" : "Prose check off");
       },
     },
     {

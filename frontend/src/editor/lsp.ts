@@ -35,7 +35,10 @@ const dec = new TextDecoder();
 export const fileUri = (root: string, path = "") =>
   "file://" + [...root.split("/"), ...path.split("/").filter(Boolean)].map(encodeURIComponent).join("/");
 
-type Stream = Pick<WebSocket, "readyState" | "send" | "close" | "onopen" | "onmessage" | "onclose" | "onerror" | "binaryType">;
+export type Stream = Pick<
+  WebSocket,
+  "readyState" | "send" | "close" | "onopen" | "onmessage" | "onclose" | "onerror" | "binaryType"
+>;
 
 // Messages sent before the stream is open wait in a queue; the first frame is {ws, lang}.
 // What servers are told about themselves: the inlay hints they leave off by default (shown only with
@@ -702,6 +705,18 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-fedora": "sudo dnf install lua-language-server",
     "linux-debian": "sudo apt install lua-language-server, or brew install lua-language-server",
     linux: "install lua-language-server with your package manager",
+  },
+  harper: {
+    darwin: "brew install harper",
+    windows: "cargo install harper-ls",
+    "linux-arch": "sudo pacman -S harper",
+    linux: "cargo install harper-ls",
+  },
+  "harper-ls": {
+    darwin: "brew install harper",
+    windows: "cargo install harper-ls",
+    "linux-arch": "sudo pacman -S harper",
+    linux: "cargo install harper-ls",
   },
 };
 
