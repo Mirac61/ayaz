@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.13.0](https://github.com/Mirac61/ayaz/compare/v0.12.0...v0.13.0) (2026-11-29)
+
+
+### Features
+
+* **lang:** add legacy-modes highlighting fallback ([1f683ef](https://github.com/Mirac61/ayaz/commit/1f683ef3c01522ef19bbd64c91e496fa59068baa))
+* **lsp:** support custom language servers in settings.json ([829463d](https://github.com/Mirac61/ayaz/commit/829463de16be0151f0a610f43f410c52cdae3fc3))
+* **prose:** add harper-ls client and wavy underline decorations ([e7361c8](https://github.com/Mirac61/ayaz/commit/e7361c8a33bd9fcacefae1286ba0a27f93be238e))
+* **prose:** add hover suggestions, &lt;Space&gt;up toggle and status indicator ([0ec2e13](https://github.com/Mirac61/ayaz/commit/0ec2e13130e535f47d92eb6ff68a65472af7a9ba))
+
+
+### Bug Fixes
+
+* harden terminal dispose and WebGL, prose client reuse, prototype-named files ([e7162bc](https://github.com/Mirac61/ayaz/commit/e7162bc0e56e9a4aca3892eac15758196f3eafb1))
+* harden terminal, prose client and language lookup ([b51d05c](https://github.com/Mirac61/ayaz/commit/b51d05cd820caa477ea97b6b4dde2a2734cc9054))
+* make the glass backdrop follow the theme, not the system ([#95](https://github.com/Mirac61/ayaz/issues/95)) ([357bbe6](https://github.com/Mirac61/ayaz/commit/357bbe68f41030c79a9de5709ec3e01c7cf4a8ff))
+* Seite scrollt nicht mehr mit, wenn ein Scroll-Container sein Ende erreicht ([#97](https://github.com/Mirac61/ayaz/issues/97)) ([adeda2b](https://github.com/Mirac61/ayaz/commit/adeda2b1d06bbabc9b2d32f6908decaeb385b1a6))
+
+
+### Performance Improvements
+
+* less RAM from terminals and closed files ([1beb152](https://github.com/Mirac61/ayaz/commit/1beb1524f1871abcfe436846b98782628f4fd791))
+* load xterm, docs text, dialogs and spikes on demand ([#98](https://github.com/Mirac61/ayaz/issues/98)) ([41281f7](https://github.com/Mirac61/ayaz/commit/41281f71fc4bf6672f3aca795afcac9fe29df201))
+
 ## [0.12.0](https://github.com/Mirac61/ayaz/compare/v0.11.0...v0.12.0) (2026-11-26)
 
 
