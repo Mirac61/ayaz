@@ -1,4 +1,5 @@
-import { extOf } from "../lang/registry";
+import { backend } from "./backend";
+import { extOf, setUserServers, type UserServer } from "../lang/registry";
 import { adapters } from "./tests";
 import { applyTheme, DEFAULT_THEME, parseThemeSpecs, resolveTheme, themeNames, type ThemeSpec } from "../theme/themes";
 
@@ -25,6 +26,7 @@ export interface Settings extends FileSettings {
   inlayHints: boolean; // parameter names and types from the language server, inline
   semanticTokens: boolean; // the language server's token types colour the code over the syntax highlighting
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
+  prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
   sidebar: "left" | "right"; // the file tree's side of the window
   statusline: "top" | "bottom"; // mode, messages and meta in the title bar, or in their own line under the code
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
@@ -38,6 +40,7 @@ export interface Settings extends FileSettings {
   statusColors: Partial<Record<StatusColor, string>>; // hex colors over tokens.css --status-*
   tasks: Record<string, string>; // name → shell command, run with <Space>rr in the folder
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
+  servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -63,6 +66,7 @@ export const DEFAULTS: Settings = {
   inlayHints: false,
   semanticTokens: true,
   stickyScroll: true,
+  prose: false,
   sidebar: "left",
   statusline: "top",
   markdownSkin: "github",
@@ -75,6 +79,7 @@ export const DEFAULTS: Settings = {
   statusColors: {},
   tasks: {},
   tests: {},
+  servers: {},
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -164,6 +169,7 @@ export function parseSettings(json: string): Settings {
     inlayHints,
     semanticTokens,
     stickyScroll,
+    prose,
     sidebar,
     statusline,
     markdownSkin,
@@ -177,6 +183,7 @@ export function parseSettings(json: string): Settings {
     statusColors,
     tasks,
     tests,
+    servers,
     languages,
     ...file
   } = data as Record<string, unknown>;
@@ -186,7 +193,7 @@ export function parseSettings(json: string): Settings {
   if (inlayHints !== undefined && typeof inlayHints !== "boolean") {
     throw new Error('settings.json: "inlayHints" must be a boolean');
   }
-  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, glass, vim })) {
+  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, prose, glass, vim })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
     }
@@ -258,6 +265,46 @@ export function parseSettings(json: string): Settings {
       }
     }
   }
+  if (servers !== undefined && (!servers || typeof servers !== "object" || Array.isArray(servers))) {
+    throw new Error('settings.json: "servers" must be an object');
+  }
+  const userServers: Record<string, UserServer> = {};
+  for (const [name, raw] of Object.entries((servers ?? {}) as Record<string, unknown>)) {
+    if (!name.trim()) {
+      throw new Error('settings.json: "servers" keys must not be empty');
+    }
+    if (name === "__proto__") {
+      throw new Error(`settings.json: servers.${name} is not a valid server name`);
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error(`settings.json: servers.${name} must be an object`);
+    }
+    const s = raw as Record<string, unknown>;
+    for (const k of Object.keys(s)) {
+      if (k !== "command" && k !== "extensions" && k !== "languageId") {
+        throw new Error(`settings.json: servers.${name} has unknown setting "${k}"`);
+      }
+    }
+    if (typeof s.command !== "string" || !s.command.trim()) {
+      throw new Error(`settings.json: servers.${name}.command must be a non-empty string`);
+    }
+    if (!Array.isArray(s.extensions) || s.extensions.length === 0) {
+      throw new Error(`settings.json: servers.${name}.extensions must be a non-empty array of extensions`);
+    }
+    for (const ext of s.extensions) {
+      if (typeof ext !== "string" || !ext || ext.includes(".") || ext !== ext.toLowerCase() || /\s|\//.test(ext)) {
+        throw new Error(`settings.json: servers.${name}.extensions must be lowercase extensions without a dot`);
+      }
+    }
+    if (s.languageId !== undefined && (typeof s.languageId !== "string" || !s.languageId.trim())) {
+      throw new Error(`settings.json: servers.${name}.languageId must be a non-empty string`);
+    }
+    userServers[name] = {
+      command: s.command,
+      extensions: [...(s.extensions as string[])],
+      ...(s.languageId !== undefined && { languageId: s.languageId as string }),
+    };
+  }
   for (const [k, v] of Object.entries({ fontSize, terminalFontSize })) {
     if (v !== undefined && !(typeof v === "number" && v >= 6 && v <= 48)) {
       throw new Error(`settings.json: "${k}" must be a number from 6 to 48`);
@@ -285,6 +332,7 @@ export function parseSettings(json: string): Settings {
     ...(inlayHints !== undefined && { inlayHints }),
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
+    ...(prose !== undefined && { prose: prose as boolean }),
     ...(sidebar !== undefined && { sidebar }),
     ...(statusline !== undefined && { statusline }),
     ...(markdownSkin !== undefined && { markdownSkin }),
@@ -298,6 +346,7 @@ export function parseSettings(json: string): Settings {
     ...(statusColors !== undefined && { statusColors: statusColors as Settings["statusColors"] }), // checked above
     ...(tasks !== undefined && { tasks: tasks as Settings["tasks"] }), // checked above
     ...(tests !== undefined && { tests: tests as Settings["tests"] }), // checked above
+    servers: userServers,
     languages: langs,
   };
 }
@@ -305,6 +354,7 @@ export function parseSettings(json: string): Settings {
 let current = DEFAULTS;
 let problem = "";
 let glassOverride: boolean | null = null; // the transparency command
+let proseOverride: boolean | null = null; // the prose check command (<Space>up)
 let vimOverride: boolean | null = null; // the vim mode toggle override
 let override = ""; // a theme picked with the theme command: kept until settings.json names another one
 let fileTheme = DEFAULTS.theme;
@@ -314,6 +364,8 @@ export const settingsError = () => problem; // why settings.json was ignored, ""
 export const themeName = () => override || current.theme;
 // Glass is on when the command said so, else as settings.json has it.
 export const glassOn = () => glassOverride ?? !!current.glass;
+// Prose check is on when <Space>up said so for this session, else as settings.json has it.
+export const proseOn = () => proseOverride ?? current.prose;
 export const availableThemes = () => themeNames(current.themes);
 
 const VIM_KEY = "ayaz.vim";
@@ -352,6 +404,8 @@ export function toggleVim(): boolean {
 function paintTheme() {
   applyTheme(resolveTheme(themeName(), current.themes), glassOn());
   document.documentElement.toggleAttribute("data-glass", glassOn());
+  // The glass shows the window's native backdrop, which macOS draws light or dark by the system: make it follow the theme.
+  void backend.setAppearance(document.documentElement.style.colorScheme === "light").catch(() => {});
   const root = document.documentElement.style;
   for (const k of STATUS_COLORS) {
     const c = current.statusColors[k];
@@ -366,6 +420,12 @@ export function toggleGlass(): boolean {
   glassOverride = !glassOn();
   paintTheme();
   return glassOverride;
+}
+
+// The prose check command (<Space>up): on or off for this session until settings.json is read again.
+export function toggleProse(): boolean {
+  proseOverride = !proseOn();
+  return proseOverride;
 }
 
 // The theme command: this theme until settings.json names another one. Returns false for an unknown name.
@@ -392,8 +452,13 @@ export function loadSettings(text: string) {
   } catch (e) {
     problem = e instanceof Error ? e.message : String(e);
   }
+  setUserServers(current.servers);
+  if (typeof document === "undefined") {
+    return;
+  }
   const root = document.documentElement.style;
   glassOverride = null;
+  proseOverride = null;
   // The vim toggle holds until settings.json changes "vim" (like a picked theme), across restarts too.
   try {
     const seen = localStorage.getItem(VIM_FILE_KEY);

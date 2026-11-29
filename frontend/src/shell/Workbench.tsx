@@ -2,7 +2,7 @@ import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
 import { AyazLogo } from "./AyazLogo";
 import { StartHub } from "./StartHub";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
 import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
@@ -15,13 +15,14 @@ import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
+import { proseLanguage } from "../editor/prose";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { Editors, PANEL, type Status } from "./editors";
 import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, type Dir, type Layout } from "./layout";
-import { isVim, loadSettings, settings, settingsError } from "../core/settings";
+import { isVim, loadSettings, proseOn, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type Item, type PickerSource } from "./Picker";
 import { Tree, type TreeHandle } from "./Tree";
@@ -45,17 +46,19 @@ import { harpoonCommands } from "./commands/harpoon";
 import { testCommands } from "./commands/tests";
 import { recentFolders } from "./folders";
 import { updaterStore, type UpdateProgress, type UpdateState } from "../core/updater";
-import { UpdateDialog } from "./UpdateDialog";
 import { applyDiagText } from "./diagText";
 import { recentCommands, rememberCommand } from "./recentCommands";
 import { forget, remember } from "./resume";
 import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
 import { Notifications } from "./Notifications";
+import { Deferred } from "./Deferred";
 import { Cmdline } from "./Cmdline";
-import { WhatsNewDialog } from "./WhatsNewDialog";
-import { DocsHub } from "./DocsHub";
-import { DOC_ITEMS, findDoc } from "../docs/docsData";
+
+// Opened rarely: their own chunks, so the docs text and the dialogs don't weigh on the start.
+const UpdateDialog = lazy(() => import("./UpdateDialog").then((m) => ({ default: m.UpdateDialog })));
+const WhatsNewDialog = lazy(() => import("./WhatsNewDialog").then((m) => ({ default: m.WhatsNewDialog })));
+const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
 import { Handle, Hints, Pane } from "./parts";
 import { ContextMenu, IconButton, Seg, type MenuItem } from "../ui/ui";
 import "./shell.css";
@@ -133,8 +136,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       const next = !open;
       if (next) {
         setFloatMounted(true);
-        requestAnimationFrame(() => floatHandle.current?.focus());
+        requestAnimationFrame(() => {
+          // after the dialog is in the layout again
+          floatHandle.current?.gpu(true);
+          floatHandle.current?.focus();
+        });
       } else {
+        floatHandle.current?.gpu(false);
         ed.focus(ed.active);
       }
       return next;
@@ -173,10 +181,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
   const [showCmdline, setShowCmdline] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
-  const [showDocs, setShowDocs] = useState<string | false>(false);
+  // true: open at the first topic
+  const [showDocs, setShowDocs] = useState<string | boolean>(false);
   const lastActivePaneRef = useRef<number | null>(null);
 
-  const openDocs = (docId: string | false) => {
+  const openDocs = (docId: string | boolean) => {
     if (docId !== false) {
       lastActivePaneRef.current = ed.active;
     }
@@ -971,16 +980,16 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       {
         id: "app.docs",
         title: "Docs (<F1>, :help, :help <topic>)",
-        run(a) {
+        async run(a) {
           if (a) {
-            const doc = findDoc(a);
+            const doc = (await import("../docs/docsData")).findDoc(a);
             if (doc) {
               openDocs(doc.id);
             } else {
               run("app.docsTopics", a);
             }
           } else {
-            openDocs(DOC_ITEMS[0].id);
+            openDocs(true);
           }
         },
       },
@@ -994,12 +1003,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             placeholder: "Filter topics",
             async query(q) {
               const ql = q.toLowerCase();
+              const { DOC_ITEMS } = await import("../docs/docsData");
               return DOC_ITEMS.filter((d) => d.title.toLowerCase().includes(ql) || d.id.includes(ql)).map((d) => ({
                 label: d.title,
                 hint: d.id,
               }));
             },
-            pick: (it) => openDocs(it.hint ?? DOC_ITEMS[0].id),
+            pick: (it) => openDocs(it.hint ?? true),
           }),
       },
       {
@@ -1462,8 +1472,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         if (s.state === "missing") {
           setLspMissing((m) => new Set(m).add(s.lang));
           const text = `${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`;
-          // marksman is an extra on top of the Markdown support: opening a README is no error without it
-          if (s.lang === "marksman") {
+          // marksman and harper are extras on top of Markdown/prose editing: opening a file is no error without them
+          if (s.lang === "marksman" || s.lang === "harper") {
             setMsg({ text });
           } else {
             fail(text);
@@ -1645,6 +1655,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const ft = status.path && !status.path.startsWith("term://") && !status.path.startsWith("debug://") ? extOf(status.path) : "";
   const server = status.path && serverFor(status.path)?.[1];
   const missing = !!server && lspMissing.has(server);
+  const proseSupported = !!(status.path && proseLanguage(status.path));
+  const proseMissing = lspMissing.has("harper");
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const palette = go("find.commands");
   const tool = (id: string, label: string, glyph: string) => (
@@ -1694,6 +1706,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title={missing ? `${server} not found in PATH` : `Language server: ${server}`}
           >
             {server}
+          </Seg>
+        )}
+        {proseOn() && proseSupported && (
+          <Seg
+            className="lsp"
+            onPress={go("prose.toggle")}
+            title={proseMissing ? `harper-ls not found in PATH` : tip("Prose check (harper-ls)", "prose.toggle")}
+          >
+            {proseMissing ? "prose: not installed" : status.prose !== undefined ? `prose ${status.prose}` : "prose"}
           </Seg>
         )}
         {status.search && (
@@ -2297,19 +2318,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           }}
         />
       )}
-      {showUpdateDialog && <UpdateDialog onClose={() => setShowUpdateDialog(false)} />}
-      {showWhatsNew && <WhatsNewDialog version="v0.5.0" onClose={() => setShowWhatsNew(false)} />}
+      {showUpdateDialog && (
+        <Deferred onFail={() => setShowUpdateDialog(false)}>
+          <UpdateDialog onClose={() => setShowUpdateDialog(false)} />
+        </Deferred>
+      )}
+      {showWhatsNew && (
+        <Deferred onFail={() => setShowWhatsNew(false)}>
+          <WhatsNewDialog version="v0.5.0" onClose={() => setShowWhatsNew(false)} />
+        </Deferred>
+      )}
       {showDocs && (
-        <DocsHub
-          initialDocId={typeof showDocs === "string" ? showDocs : undefined}
-          onClose={() => {
-            setShowDocs(false);
-            ed.focus(lastActivePaneRef.current ?? ed.active);
-          }}
-          onCloseAutoFocus={() => {
-            ed.focus(lastActivePaneRef.current ?? ed.active);
-          }}
-        />
+        <Deferred onFail={() => setShowDocs(false)}>
+          <DocsHub
+            initialDocId={typeof showDocs === "string" ? showDocs : undefined}
+            onClose={() => {
+              setShowDocs(false);
+              ed.focus(lastActivePaneRef.current ?? ed.active);
+            }}
+            onCloseAutoFocus={() => {
+              ed.focus(lastActivePaneRef.current ?? ed.active);
+            }}
+          />
+        </Deferred>
       )}
     </div>
   );

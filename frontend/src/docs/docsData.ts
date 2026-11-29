@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { DOCS } from "../core/buffers";
 import { Compass, Key, Code, FileText, Terminal, GitBranch, Bug, Cpu, Layers, CheckCircle, Map, Sliders } from "lucide-react";
 
 export interface DocItem {
@@ -39,6 +40,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>tf\` | \`term.float\` | Toggle floating scratchpad terminal |
 | \`<Space>tt\` | \`term.tab\` | Open terminal in current pane tab |
 | \`<Space>uz\` / \`:zen\` | \`view.zen\` | Toggle distraction-free Zen mode |
+| \`<Space>up\` | \`prose.toggle\` | Toggle prose spelling and grammar check (\`harper-ls\`) for this session |
 | \`<Space>ub\` | \`git.toggleInlineBlame\` | Toggle ghost line Git blame |
 | \`<Space>uv\` (Vim mode) / \`Cmd+Shift+M\` | \`editor.toggleVim\` | Toggle modal Vim vs. modeless Standard editing |
 | \`<F1>\` / \`:help\` / \`:docs\` | \`app.docs\` | Open this interactive Docs Hub |
@@ -125,10 +127,12 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`tabs\` | \`boolean\` | \`false\` | Indent with tabs instead of spaces. |
 | \`formatOnSave\` | \`boolean\` | \`false\` | Run language formatter automatically on file save. |
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
+| \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |
 | \`inlayHints\` | \`boolean\` | \`false\` | Display inline parameter names and type hints from LSP. |
 | \`semanticTokens\`| \`boolean\` | \`true\` | Semantic syntax highlighting from language servers. |
 | \`glass\` | \`boolean\` | \`false\` | Enable translucent frosted glass surfaces and blur. |
 | \`glassOpacity\` | \`number\` | \`1.0\` | Glass surface opacity (0.3 to 1.0). |
+| \`servers\` | \`object\` | \`{}\` | Custom or overridden LSP servers keyed by server name (\`command\`, \`extensions\`, optional \`languageId\`). |
 
 ---
 
@@ -163,6 +167,19 @@ Customize behavior per language:
   "md": { "wrap": true },
   "typ": { "wrap": true, "formatOnSave": true },
   "tex": { "wrap": true }
+}
+\`\`\`
+
+---
+
+## Custom Language Servers (\`servers\`)
+
+Connect any stdio language server from \`PATH\` (or override a built-in one) in the global \`settings.json\`:
+
+\`\`\`jsonc
+"servers": {
+  "zls": { "command": "zls", "extensions": ["zig"], "languageId": "zig" },
+  "ruby-lsp": { "command": "ruby-lsp", "extensions": ["rb"] }
 }
 \`\`\`
 `;
@@ -332,7 +349,7 @@ const noImages = (md: string) => md.replace(/^\[?!\[[^\]]*\]\([^)]*\)(\]\([^)]*\
 
 export const DOC_ITEMS: DocItem[] = ITEMS.map((d) => ({ ...d, content: noImages(d.content) }));
 
-export const DOCS = "docs://";
+export { DOCS };
 export const DOCS_INDEX = `${DOCS}index.md`;
 export const docPath = (id: string) => `${DOCS}${id}.md`;
 

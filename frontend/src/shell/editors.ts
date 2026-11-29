@@ -7,8 +7,9 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
-import { Buffers, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
+import { Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
 import { setLspHost, formatBeforeSave, fileOps, toChanges, type WorkspaceEdit } from "../editor/lsp";
+import { proseCount } from "../editor/prose";
 import {
   createState,
   editorExtensions,
@@ -56,7 +57,6 @@ import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
 import { isVim, settings, toggleVim } from "../core/settings";
 import { extOf } from "../lang/registry";
-import { DOCS, docText } from "../docs/docsData";
 
 export interface Status {
   pane: number;
@@ -70,6 +70,7 @@ export interface Status {
   plain?: boolean; // a line too long to highlight
   indent?: string; // "Tabs" or "Spaces 4"
   words?: number; // prose files only (Markdown, text, Typst, LaTeX)
+  prose?: number; // active harper-ls hit count once published
   recording?: string; // the register of the macro being recorded ("q" for qq)
   search?: string; // "3/12" for Vim's last search
   selected?: string; // the selection's size, "3 lines"; absent when nothing is selected
@@ -113,6 +114,8 @@ export function cursorAt(doc: Text, line: number, col: number): number {
   const l = doc.line(Math.min(Math.max(line, 1), doc.lines));
   return Math.min(l.from + Math.max(col, 0), l.to);
 }
+
+const KEEP_CLOSED = 15;
 
 export class Editors {
   readonly buffers: Buffers;
@@ -307,6 +310,20 @@ export class Editors {
 
   private pushClosed(...paths: string[]) {
     this.closed = [...this.closed.filter((p) => !paths.includes(p)), ...paths].slice(-50);
+    // A closed file keeps its buffer for a quick reopen, but only the last KEEP_CLOSED: every one holds its document, syntax tree and undo history.
+    const open = new Set([...this.tabs.values()].flat());
+    const shown = new Set([...this.panes.values()].map((p) => p.buf));
+    const gone = this.buffers.dropIdle(
+      this.closed.slice(0, -KEEP_CLOSED),
+      (b) => open.has(b.path) || shown.has(b) || breakpointsOf(b.state).length > 0,
+    );
+    for (const b of gone) {
+      // opening it again is a first display: cursor, git gutter and test marks come back
+      this.sourceOpened.delete(b.path);
+      this.cursors[b.path] = b.state.selection.main.head;
+      // it had none, an older list from the session must not return
+      delete this.bps[b.path];
+    }
   }
 
   // Opens the tab closed last; false if there is none.
@@ -366,8 +383,8 @@ export class Editors {
     return [...(this.tabs.get(id) ?? [])];
   }
 
-  // Drops a file (default: the current one) from the pane's tabs and shows its neighbor. The buffer itself stays
-  // loaded, so nothing is lost.
+  // Drops a file (default: the current one) from the pane's tabs and shows its neighbor. Its buffer stays loaded
+  // (with its edits, breakpoints and undo history) until KEEP_CLOSED newer files were closed.
   async tabClose(path?: string, id = this.active) {
     const cur = this.currentTab(id);
     const list = this.tabs.get(id),
@@ -816,6 +833,7 @@ export class Editors {
       return id;
     }
     if (path.startsWith(DOCS)) {
+      const { docText } = await import("../docs/docsData");
       await this.buffers.virtual(path, docText(path));
     }
     const firstDisplay = !this.sourceOpened.has(path);
@@ -826,6 +844,13 @@ export class Editors {
       } // a retry is still the first display
       throw e;
     });
+    // the pane may have been closed while the file (or the docs chunk) was loading
+    if (!this.panes.has(id)) {
+      if (firstDisplay) {
+        this.sourceOpened.delete(path);
+      } // never shown, so the next open is still the first display
+      return id;
+    }
     if (firstDisplay) {
       void this.loadHead(path);
       this.shownResults.delete(path);
@@ -1476,6 +1501,7 @@ export class Editors {
       plain: p.buf?.plain || undefined,
       indent: unit.includes("\t") ? "Tabs" : `Spaces ${unit.length}`,
       words: (p.buf && isProse(p.buf.path) ? countWords(st.doc) : null) ?? undefined,
+      prose: proseCount(st) ?? undefined,
       selected: selectionSize(st.doc, st.selection.main.from, st.selection.main.to) || undefined,
       search: this.searchCount(p.view, head),
       recording: (this.recording = recordingRegister()),
@@ -1593,6 +1619,8 @@ export class Editors {
 
   private showTerm(id: number, el: HTMLElement, h: { term: TermHandle; box: HTMLElement; title: string; cmd: string }) {
     el.append(h.box);
+    // back from hidden: it is in the layout again
+    h.term.gpu(true);
     const mode = h.box.dataset.mode ?? "terminal";
     this.panes.set(id, { el, term: h.term, buf: null, mode, title: h.title, cmd: h.cmd });
     if (id > 0) {

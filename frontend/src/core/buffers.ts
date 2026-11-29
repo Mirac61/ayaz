@@ -33,6 +33,8 @@ export function hasLongLine(doc: string): boolean {
 export const lf = (text: string) => text.replace(/\r\n/g, "\n");
 
 // Buffers with no file: the debugger's output, git HEAD snapshots, or the in-app docs.
+// The scheme of the in-app docs; here, not in docs/docsData.ts, so asking "is this a docs path" doesn't load all the text.
+export const DOCS = "docs://";
 export const isVirtual = (path: string) => /^(debug|head|docs):\/\//.test(path);
 
 export const isDirty = (b: Buffer) => !b.state.doc.eq(b.saved);
@@ -77,6 +79,19 @@ export class Buffers {
   // Forgets a buffer whose file was renamed or trashed.
   drop(path: string) {
     this.m.delete(path);
+  }
+  // Forgets the clean, non-virtual buffers among paths that inUse() doesn't claim (a closed file: document, syntax tree, undo history).
+  // Returns the ones it forgot.
+  dropIdle(paths: string[], inUse: (b: Buffer) => boolean): Buffer[] {
+    const gone: Buffer[] = [];
+    for (const path of paths) {
+      const b = this.m.get(path);
+      if (b && !isVirtual(path) && !isDirty(b) && !inUse(b)) {
+        this.m.delete(path);
+        gone.push(b);
+      }
+    }
+    return gone;
   }
 
   // Returns the loaded buffer, or reads the file. A missing file gives an empty new buffer (like `:e new.txt`).

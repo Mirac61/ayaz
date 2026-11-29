@@ -1,20 +1,16 @@
-import { LanguageDescription, LanguageSupport, StreamLanguage, type StreamParser } from "@codemirror/language";
+import { LanguageDescription, LanguageSupport } from "@codemirror/language";
+import { legacy, legacyLanguages, type Loader } from "./legacy";
 import { typst } from "./typst";
 
 // Extension → highlighter package and language server, one row per language: adding one is one line here.
 // Packages load lazily so a Go file never pulls in the Java parser (ADR-0015). lsp: [LSP languageId, server name];
 // the server name's command lives in app/lsp.go.
-type Loader = () => Promise<LanguageSupport>;
 const cpp: Loader = () => import("@codemirror/lang-cpp").then((m) => m.cpp());
 const js =
   (opts: { jsx?: boolean; typescript?: boolean }): Loader =>
   () =>
     import("@codemirror/lang-javascript").then((m) => m.javascript(opts));
 const jsPlain = js({});
-const legacy =
-  (mode: () => Promise<StreamParser<unknown>>): Loader =>
-  async () =>
-    new LanguageSupport(StreamLanguage.define(await mode()));
 const python: Loader = () => import("@codemirror/lang-python").then((m) => m.python());
 const yaml: Loader = () => import("@codemirror/lang-yaml").then((m) => m.yaml());
 const xml: Loader = () => import("@codemirror/lang-xml").then((m) => m.xml());
@@ -76,16 +72,21 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
 };
 
 // Dockerfile / Containerfile may have no extension or variants like Dockerfile.dev, *.dockerfile.
+const known = (k: string) => Object.prototype.hasOwnProperty.call(langs, k); // not "constructor", "toString", ...
+const entryOf = (path: string) => {
+  const k = keyOf(path);
+  return known(k) ? langs[k] : undefined;
+};
 const keyOf = (path: string) => {
   if (path.startsWith("docs://")) {
     return "md";
   }
   const ext = extOf(path);
-  if (ext && langs[ext]) {
+  if (ext && known(ext)) {
     return ext;
   }
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-  if (langs[name]) {
+  if (known(name)) {
     return name;
   }
   if (
@@ -104,10 +105,41 @@ export const extOf = (path: string) => {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 };
 
-export const loadLanguage = (path: string): Promise<LanguageSupport | null> =>
-  langs[keyOf(path)]?.load() ?? Promise.resolve(null);
+export const loadLanguage = (path: string): Promise<LanguageSupport | null> => entryOf(path)?.load() ?? Promise.resolve(null);
 
-export const serverFor = (path: string): [lang: string, server: string] | undefined => langs[keyOf(path)]?.lsp;
+export interface UserServer {
+  command: string;
+  extensions: string[];
+  languageId?: string;
+}
+
+// shortcut: highlighting is not configurable here; extend registry.ts for a language that needs a parser
+let userServers = new Map<string, [string, string]>();
+let userCommands = new Map<string, string>();
+
+export function setUserServers(servers: Record<string, UserServer>) {
+  const byExt = new Map<string, [string, string]>();
+  const cmds = new Map<string, string>();
+  for (const [name, s] of Object.entries(servers)) {
+    cmds.set(name, s.command);
+    const lang = s.languageId ?? s.extensions[0];
+    if (!lang) {
+      continue;
+    }
+    for (const ext of s.extensions) {
+      byExt.set(ext, [lang, name]);
+    }
+  }
+  userServers = byExt;
+  userCommands = cmds;
+}
+
+export const userServerCommand = (server: string): string | undefined => userCommands.get(server);
+
+export const serverFor = (path: string): [lang: string, server: string] | undefined => {
+  const ext = extOf(path);
+  return (ext ? userServers.get(ext) : undefined) ?? entryOf(path)?.lsp;
+};
 
 const names: Record<string, string[]> = {
   go: ["golang"],
@@ -125,6 +157,17 @@ const names: Record<string, string[]> = {
   lua: ["lua"],
   dockerfile: ["docker", "containerfile"],
 };
+
+export const curatedKeys = Object.keys(langs);
+for (const { name, keys, load } of legacyLanguages) {
+  for (const key of keys) {
+    langs[key] ??= { load };
+  }
+  const first = keys.find((k) => langs[k]?.load === load);
+  if (first && name !== first) {
+    names[first] = [...(names[first] ?? []), name];
+  }
+}
 
 // Fenced code blocks in Markdown: info string → language. One entry per loader, so c/h/cc/cpp/hpp share one parser.
 const byLoader = new Map<() => Promise<LanguageSupport>, string[]>();
