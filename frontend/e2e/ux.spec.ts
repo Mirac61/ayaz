@@ -112,13 +112,15 @@ test("drag the sidebar edge", async ({ page }) => {
   await expect.poll(async () => (await box(side)).width).toBeCloseTo(w0, 0);
 });
 
-// Prose files count their words; a selection says its size.
-test("status line: words and selection size", async ({ page }) => {
+// Prose files count their words (file card); a selection says its size in the corner.
+test("file card and corner: words and selection size", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await expect(page.getByRole("tree", { name: "Files" })).toBeFocused(); // the app is ready for keys
   // notes.md: other specs change README.md and search.txt while this one runs
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "notes.md" }).click();
-  await expect(page.locator(".statusline")).toContainText(/\d+ words/);
+  await expect(page.locator(".titlebar .tab.active")).toContainText("notes.md");
+  await page.keyboard.press("Control+g");
+  await expect(page.locator(".filecard")).toContainText(/\d+ words/);
   await page.locator(".cm-content").click();
   await page.keyboard.type("ggVj");
   await expect(page.locator(".statusline .selected")).toContainText("2 lines");
@@ -129,7 +131,7 @@ test("empty window lists recent files", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await expect(page.getByRole("tree", { name: "Files" })).toBeFocused(); // the app is ready for keys
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "notes.md" }).click();
-  await expect(page.locator(".titlebar")).toContainText("notes.md");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("notes.md");
   await page.reload();
   await page.getByRole("tree", { name: "Files" }).focus();
   await page.keyboard.type(" bd"); // close the restored tab: the window is empty again
@@ -156,13 +158,13 @@ test("open a picked file to the side", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "hello.go" }).click();
-  await expect(page.locator(".titlebar")).toContainText("hello.go");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("hello.go");
   await page.keyboard.type(" ff");
   await page.keyboard.type("notes.md");
   await expect(page.getByRole("dialog", { name: "Files" }).getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Control+Enter");
   await expect(page.locator("[data-pane]")).toHaveCount(2);
-  await expect(page.locator(".titlebar")).toContainText("notes.md");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("notes.md");
   await expect(page.locator("[data-pane]").first().locator(".cm-content")).toContainText("func hello");
 });
 
@@ -174,8 +176,8 @@ test("find files with name:line", async ({ page }) => {
   await page.keyboard.type("hello.go:6");
   await expect(page.locator(".picker-preview .hit")).toContainText('fmt.Println("hi")');
   await page.keyboard.press("Enter");
-  await expect(page.locator(".titlebar")).toContainText("hello.go");
-  await expect(page.locator(".statusline .location")).toHaveText("6:1");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("hello.go");
+  await expect(page.locator(".statusline")).toHaveAttribute("data-position", "6:1");
 });
 
 // qq starts a macro and the status line says so until q ends it.

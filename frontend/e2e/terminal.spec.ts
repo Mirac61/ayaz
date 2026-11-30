@@ -117,7 +117,7 @@ test("terminal tab: shell next to the files, kept when switching, ended when clo
   await page.locator(".cm-content").click();
   await page.keyboard.type(":Terminal in a tab\n");
   const term = page.locator(".panes [data-term] .xterm-rows");
-  const tabs = page.locator(".panes .tabbar .tab");
+  const tabs = page.locator(".titlebar .tab");
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(1)).toHaveClass(/active/);
   await expect(term).toHaveCount(1);
@@ -154,9 +154,9 @@ test("tab bar +: New terminal opens a second tab", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
   await expect(page.locator(".cm-content")).toBeVisible();
-  const tabs = page.locator(".panes .tabbar .tab");
+  const tabs = page.locator(".titlebar .tab");
   await expect(tabs).toHaveCount(1);
-  await page.locator(".panes .tabbar .tab-plus").dispatchEvent("mousedown");
+  await page.locator(".titlebar .tabbar .tab-plus").dispatchEvent("mousedown");
   await page.getByRole("menuitem", { name: "New terminal" }).dispatchEvent("mousedown");
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(1)).toHaveClass(/active/);
@@ -167,7 +167,7 @@ test("tab bar +: New terminal opens a second tab", async ({ page }) => {
 test("title bar: palette and sidebar buttons, the path of the open file", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
-  await expect(page.locator(".titlebar")).toContainText("README.md");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("README.md");
   await page.getByRole("button", { name: "Command palette" }).dispatchEvent("mousedown");
   await expect(page.getByRole("dialog", { name: "Commands" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -196,9 +196,9 @@ test("panel terminal dragged to a split", async ({ page }) => {
   await expect(page.locator(".panel")).toHaveCount(0);
   await page.keyboard.type("echo $PWD\n");
   await expect(page.locator(".panes .xterm-rows")).toContainText("ayaz-e2e-ws", { timeout: 10_000 });
-  // the empty pane below: its tab strip sits above its editor
+  // the empty pane below: its name sits above its editor
   const empty = page.locator(".panes .pane", { has: page.locator(".cm-editor") });
-  const strip = (await empty.locator(":scope > .tabbar").boundingBox())!;
+  const strip = (await empty.locator(":scope > .pane-name").boundingBox())!;
   const editor = (await empty.locator(":scope > .cm-editor").boundingBox())!;
   expect(strip.y).toBeLessThan(editor.y);
 });

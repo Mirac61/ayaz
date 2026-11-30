@@ -60,7 +60,8 @@ test("theme and themes in settings.json recolor the chrome, the code and the ter
   const root = page.locator("html");
   const bg = () => root.evaluate((el) => getComputedStyle(el).getPropertyValue("--bg-0").trim());
   const syn = () => root.evaluate((el) => getComputedStyle(el).getPropertyValue("--syn-keyword").trim());
-  await expect.poll(bg).toBe("#161617"); // graphite, the default
+  // frostnacht, the default
+  await expect.poll(bg).toBe("#0c0f14");
 
   writeFileSync(join(e2eConfig, "settings.json"), JSON.stringify({ theme: "tokyo-night" }));
   await expect.poll(bg).toBe("#16161e");
@@ -78,7 +79,7 @@ test("theme and themes in settings.json recolor the chrome, the code and the ter
   expect(await bg()).toBe("#101014"); // the last good theme stays
 
   rmSync(join(e2eConfig, "settings.json"));
-  await expect.poll(bg).toBe("#161617");
+  await expect.poll(bg).toBe("#0c0f14");
 });
 
 const hasGo = (() => {
@@ -107,19 +108,18 @@ test("inlay hints follow settings.json", async ({ page }) => {
   rmSync(join(e2eConfig, "settings.json"));
 });
 
-// "statusline": "bottom" moves mode and meta under the code, the file stays on top; statusColors recolor the mode.
-test("status line at the bottom, with its own colors", async ({ page }) => {
+// statusColors recolor the mode in the corner; the old "statusline" setting is read without complaint.
+test("the corner's mode takes its colors from statusColors", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "search.txt" }).click();
-  await expect(page.locator("header.statusline .mode")).toHaveText("normal");
+  const mode = page.locator(".statusline .mode");
+  await expect(mode).toHaveText("normal", { ignoreCase: true });
   writeFileSync(join(e2eConfig, "settings.json"), JSON.stringify({ statusline: "bottom", statusColors: { normal: "#ff0000" } }));
-  const bottom = page.locator("footer.statusline");
-  await expect(bottom.locator(".mode")).toHaveText("normal");
-  await expect(bottom.locator(".mode")).toHaveCSS("color", "rgb(255, 0, 0)");
-  await expect(page.locator("header.titlebar")).toContainText("search.txt");
-  await expect(page.locator("header.statusline")).toHaveCount(0);
+  await expect(mode).toHaveCSS("color", "rgb(255, 0, 0)");
+  await expect(page.locator(".statusline .msg.error")).toHaveCount(0);
   rmSync(join(e2eConfig, "settings.json"));
-  await expect(page.locator("header.statusline .mode")).toHaveCSS("color", "rgb(126, 156, 216)"); // back to the default
+  // back to the default
+  await expect(mode).toHaveCSS("color", "rgb(125, 135, 154)");
 });
 
 // M52: a task from settings.json runs in a split; its file:line:col lines land in the quickfix list.
@@ -135,8 +135,8 @@ test("task: go vet on broken.go fills the quickfix list, <Space>rl runs it again
   await expect(page.getByRole("dialog", { name: "Run task" })).toContainText("go vet ./broken.go");
   await page.keyboard.press("Enter");
   // The quickfix list jumps to the first entry; its message may give way to gopls' own on opening broken.go.
-  await expect(page.locator(".titlebar")).toContainText("broken.go", { timeout: 15_000 });
-  await expect(status).toContainText("4:2");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("broken.go", { timeout: 15_000 });
+  await expect(status).toHaveAttribute("data-position", "4:2");
   await expect(page.locator("[data-term]")).toContainText("[process exited]"); // the pane stays with the output
 
   await page.keyboard.press("Space");

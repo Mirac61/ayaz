@@ -86,7 +86,7 @@ export function startDrag(
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-pane]");
     if (el) {
       const paneId = Number(el.dataset.pane);
-      const isTabbar = !!document.elementFromPoint(e.clientX, e.clientY)?.closest(".tabbar, .panel-head");
+      const isTabbar = !!document.elementFromPoint(e.clientX, e.clientY)?.closest(".tabbar, .panel-head, .pane-name");
       const r = el.getBoundingClientRect();
       const effectiveRect = { left: r.left, top: r.top, width: r.width, height: r.height };
 

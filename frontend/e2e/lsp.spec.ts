@@ -32,7 +32,7 @@ test("gd into the Go stdlib opens a read-only buffer", async ({ page }) => {
   await page.locator(".cm-content").click();
   await page.keyboard.type("gg5j"); // line 6: fmt.Println("hi")
   await page.keyboard.type("^4lgd"); // ^ then onto Println
-  await expect(page.locator(".titlebar")).toContainText("fmt/print.go", { timeout: 30_000 });
+  await expect(page.locator(".titlebar .tab.active")).toHaveAttribute("title", /fmt\/print\.go$/, { timeout: 30_000 });
   await page.keyboard.type("x");
   await page.waitForTimeout(200);
   await expect(page.locator(".titlebar .dirty")).toHaveCount(0);
@@ -64,14 +64,15 @@ test("symbol pickers find hello and jump to it", async ({ page }) => {
   const file = page.getByRole("dialog", { name: /Symbols in file/ });
   await expect(file.getByRole("option").first()).toContainText("hello", { timeout: 30_000 });
   await page.keyboard.press("Enter");
-  await expect(status).toContainText("5:1"); // gopls sends SymbolInformation: the whole declaration
+  // gopls sends SymbolInformation: the whole declaration
+  await expect(status).toHaveAttribute("data-position", "5:1");
 
   await page.keyboard.type("gg fS");
   const project = page.getByRole("dialog", { name: /Symbols in project/ });
   await page.keyboard.type("main");
   await expect(project.getByRole("option").filter({ hasText: "broken.go" })).toHaveCount(1, { timeout: 30_000 });
   await project.getByRole("option").filter({ hasText: "broken.go" }).click();
-  await expect(page.locator(".titlebar")).toContainText("broken.go");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("broken.go");
 });
 
 // M21: E/W counts in the status line, the list as quickfix (errors first), ]d to the next one in the file.
@@ -83,7 +84,7 @@ test("diagnostics: counts, list and ]d", async ({ page }) => {
   // undefinedThing, and hello.c in the package for broken.go and hello.go (not open: the store still has it)
   await expect(status.locator(".diag .e")).toHaveText("3", { timeout: 30_000 });
   await page.keyboard.type("gg]d");
-  await expect(status).toContainText("4:2");
+  await expect(status).toHaveAttribute("data-position", "4:2");
   await status.locator(".diag").click();
   await expect(status).toContainText("(1 of 3) error: C source files"); // errors first, then file and line
   await page.keyboard.type(":copen\n");

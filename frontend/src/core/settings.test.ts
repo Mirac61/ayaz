@@ -67,9 +67,8 @@ test("the file tree goes left or right", () => {
   expect(() => parseSettings('{"glassOpacity": 0.1}')).toThrow('"glassOpacity" must be a number from 0.3 to 1');
 });
 
-test("the status line goes top or bottom, its colors are hex per key", () => {
-  expect(parseSettings('{"statusline": "bottom"}').statusline).toBe("bottom");
-  expect(() => parseSettings('{"statusline": "left"}')).toThrow('"statusline" must be "top" or "bottom"');
+test("an old statusline setting is ignored, status colors are hex per key", () => {
+  expect(parseSettings('{"statusline": "bottom"}')).toEqual(DEFAULTS);
   expect(parseSettings('{"statusColors": {"insert": "#98bb6c", "standard": "#7aa2f7"}}').statusColors).toEqual({
     insert: "#98bb6c",
     standard: "#7aa2f7",

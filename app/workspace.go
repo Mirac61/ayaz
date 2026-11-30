@@ -284,8 +284,9 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 		// them see-through, so the mode switches live. Clear until the first paint, which is bg-0 anyway.
 		BackgroundType:   application.BackgroundTypeTranslucent,
 		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
-		// Standard 30 px macOS titlebar (--bar) with native traffic lights.
-		Mac:            application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 30, Backdrop: application.MacBackdropTranslucent},
+		// A hidden macOS titlebar with native traffic lights. No InvisibleTitleBarHeight: it drags the window on every
+		// press in that band, also on the file names of the top line. shell.css marks the empty parts as draggable.
+		Mac:            application.MacWindow{TitleBar: application.MacTitleBarHidden, Backdrop: application.MacBackdropTranslucent},
 		URL:            url,
 		EnableFileDrop: true,
 	}

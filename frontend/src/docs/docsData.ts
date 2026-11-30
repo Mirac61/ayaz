@@ -36,6 +36,9 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>fo\` | \`find.recent\` | Recently opened files |
 | \`<Space>fb\` | \`find.buffers\` | List open editor buffers |
 | \`<Space>fp\` | \`folder.switch\` | Switch project: recent folders, or open another one |
+| \`<Space>e\` | \`tree.focus\` | File drawer: \`j\`/\`k\` previews, \`Enter\` opens, \`Esc\` goes back, \`P\` pins |
+| \`Cmd+B\` | \`view.sidebar\` | Pin the file tree beside the code, or put it away |
+| \`<C-g>\` | \`file.info\` | File info: position, language, indentation, line endings, server, words |
 | \`<Space>t\` / \`Cmd+J\` | \`term.panel\` | Toggle integrated terminal bottom panel |
 | \`<Space>tf\` | \`term.float\` | Toggle floating scratchpad terminal |
 | \`<Space>tt\` | \`term.tab\` | Open terminal in current pane tab |
@@ -117,9 +120,8 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | \`vim\` | \`boolean\` | \`true\` | Enable modal Vim editing. Set to \`false\` for modeless standard editing. |
-| \`theme\` | \`string\` | \`"graphite"\` | Color theme (\`"graphite"\`, \`"kanagawa"\`, \`"tokyo-night"\`, \`"catppuccin-mocha"\`, \`"gruvbox-dark"\`). |
-| \`statusline\` | \`"top" \| "bottom"\` | \`"top"\` | Status line position (in title bar or bottom row). |
-| \`sidebar\` | \`"left" \| "right"\` | \`"left"\` | Position of the file tree sidebar. |
+| \`theme\` | \`string\` | \`"frostnacht"\` | Color theme (\`"frostnacht"\`, \`"graphite"\`, \`"kanagawa"\`, \`"tokyo-night"\`, \`"catppuccin-mocha"\`, \`"gruvbox-dark"\`). |
+| \`sidebar\` | \`"left" \| "right"\` | \`"left"\` | Side of the file tree, pinned or as a drawer. |
 | \`fontSize\` | \`number\` | \`13\` | Editor and terminal font size in px (6–48). |
 | \`ligatures\` | \`boolean\` | \`true\` | Font ligatures in the editor (\`!=\`, \`:=\`, \`>=\`). The terminal is not affected. |
 | \`font\` | \`string\` | \`""\` | Monospace editor font family. Fallbacks include Nerd Font symbols. |
@@ -136,21 +138,21 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 
 ---
 
-## Statusline Colors (\`statusColors\`)
+## Mode and Count Colors (\`statusColors\`)
 
-Override individual mode and status line colors with hex strings:
+Override the colors of the mode name and the counts in the bottom corners with hex strings:
 
 \`\`\`jsonc
 "statusColors": {
   "normal": "#7e9cd8",    // Normal mode (Sapphire Blue)
-  "insert": "#98bb6c",    // Insert mode & Clean Git branch icon (Jade Green)
+  "insert": "#98bb6c",    // Insert mode (Jade Green)
   "visual": "#957fb8",    // Visual mode (Amethyst Purple)
   "replace": "#e46876",   // Replace mode (Coral Red)
   "standard": "#7aa2f7",  // Standard non-Vim mode (Sky Cyan)
   "terminal": "#c0a36e",  // Terminal pane mode (Warm Ochre)
   "read": "#7aa89f",      // Read-only / Markdown preview mode (Sage Teal)
   "view": "#9cabca",      // Custom viewer mode (Slate Blue)
-  "warning": "#dca561",   // Warning counts & Dirty Git branch icon (Warm Amber / Orange)
+  "warning": "#dca561",   // Warning counts (Warm Amber / Orange)
   "error": "#e46876"      // Error counts & error messages (Coral Red)
 }
 \`\`\`

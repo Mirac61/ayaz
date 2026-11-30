@@ -62,13 +62,20 @@ test("hide and show the file tree", async ({ page }) => {
   await page.keyboard.press(toggle);
   await expect(tree).toBeHidden();
   await expect.poll(async () => (await box(page.locator(".panes"))).width).toBeGreaterThan(wide + 200);
+  // not pinned any more, and nothing to show: the window starts with the drawer
   await page.reload();
-  await expect(page.locator(".panes")).toBeVisible();
+  await expect(page.locator(".sidebar.drawer")).toBeVisible();
+  await expect(tree).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(tree).toBeHidden();
   await page.keyboard.type(" e");
   await expect(tree).toBeFocused();
+  // in the drawer the same key pins it
+  await page.keyboard.press(toggle);
+  await expect(page.locator(".sidebar.drawer")).toHaveCount(0);
   await page.reload();
   await expect(tree).toBeVisible();
+  await expect(page.locator(".sidebar.drawer")).toHaveCount(0);
 });
 
 // Chromium 158+ returns a Promise from scrollIntoView; the palette's effect handed it to React as a cleanup and the
@@ -76,7 +83,7 @@ test("hide and show the file tree", async ({ page }) => {
 test("palette: picking a split keeps the UI alive", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
-  await expect(page.locator(".titlebar")).toContainText("README.md");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("README.md");
   await page.locator(".cm-content").click();
   await page.keyboard.type(":vsplit");
   await page.keyboard.press("Enter");
@@ -89,7 +96,7 @@ test("empty window shows the first keys", async ({ page }) => {
   const hints = page.locator(".pane-empty");
   await expect(hints).toContainText("Command palette");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
-  await expect(page.locator(".titlebar")).toContainText("README.md");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("README.md");
   await expect(hints).toHaveCount(0);
 });
 
@@ -101,9 +108,9 @@ test("terminal panel docks right and top, a split pane closes with its x", async
   await page.keyboard.press("v");
   const panes = page.locator(".panes > .pane");
   await expect(panes).toHaveCount(2);
-  await page.waitForTimeout(300); // the editor's own tab bar logic must leave the ghost alone
-  await expect(panes.last().locator(".ghost")).toBeVisible();
-  await panes.last().locator(".ghost .tab-close").click();
+  await expect(panes.last().locator(".pane-name")).toBeVisible();
+  await panes.last().locator(".pane-name").hover();
+  await panes.last().locator(".pane-name .tab-close").click();
   await expect(panes).toHaveCount(1);
 
   await page.keyboard.type(" t");
