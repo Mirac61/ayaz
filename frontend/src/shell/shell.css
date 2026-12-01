@@ -1458,10 +1458,21 @@
   max-width: 360px;
   margin: auto;
 }
+/* an italic serif (New York on macOS), snow at the top running into ice */
 .start-word {
-  display: flex;
-  justify-content: center;
-  margin: 0;
+  width: fit-content;
+  margin: 0 auto;
+  /* room for the slant: the clipped colour ends at the box */
+  padding: 0 8px;
+  font:
+    italic 400 66px/80px ui-serif,
+    "New York",
+    Georgia,
+    serif;
+  letter-spacing: 0.01em;
+  background: linear-gradient(var(--fg-1) 35%, var(--accent) 85%);
+  background-clip: text;
+  color: transparent;
 }
 .start-tag {
   margin: 4px 0 40px;
