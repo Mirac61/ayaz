@@ -7,7 +7,7 @@ import { viewerFor } from "../core/viewers";
 import { createState } from "../editor/editor";
 import { previewable } from "./previewable";
 
-// characters; a bigger file would stall the cursor
+// bytes; a bigger file would stall the cursor, and is never read whole
 const MAX = 1 << 20;
 // ms the cursor has to rest, so holding j reads no file
 const WAIT = 80;
@@ -43,11 +43,14 @@ export function PeekPreview({
         return none();
       }
       try {
-        const { content } = await files.readText(path);
-        if (content.length > MAX) {
-          return live ? none() : undefined;
+        const { text, more } = await files.preview(path, MAX);
+        if (!live) {
+          return;
         }
-        const state = await createState(path, lf(content));
+        if (more) {
+          return none();
+        }
+        const state = await createState(path, lf(text));
         if (!live) {
           return;
         }

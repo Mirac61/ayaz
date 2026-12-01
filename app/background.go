@@ -88,8 +88,17 @@ func setBackground(file string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if err := (ConfigService{}).RemoveBackground(); err != nil {
+	// the new one first, so a failed write leaves the old picture in place
+	if err := os.WriteFile(filepath.Join(dir, "background"+ext), b, 0o644); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "background"+ext), b, 0o644)
+	for other := range backgroundTypes {
+		if other == ext {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, "background"+other)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
