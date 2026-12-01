@@ -12,6 +12,20 @@
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 /**
+ * Background returns the picture as a data URL, "" if there is none.
+ */
+export function Background(): $CancellablePromise<string> {
+    return $Call.ByID(256922144);
+}
+
+/**
+ * ChooseBackground asks for a picture and takes it over. false: the dialog was cancelled.
+ */
+export function ChooseBackground(): $CancellablePromise<boolean> {
+    return $Call.ByID(2578166493);
+}
+
+/**
  * DocsFolder writes the in-app docs (file name → Markdown, sent by the frontend) to <config>/docs and returns the folder.
  * Written on every call, so the files match the running version. Only plain *.md names are accepted.
  */
@@ -38,6 +52,13 @@ export function Keymap(): $CancellablePromise<string> {
  */
 export function OpenSettings(): $CancellablePromise<void> {
     return $Call.ByID(4252645001);
+}
+
+/**
+ * RemoveBackground goes back to the plain night sky.
+ */
+export function RemoveBackground(): $CancellablePromise<void> {
+    return $Call.ByID(1503608112);
 }
 
 /**

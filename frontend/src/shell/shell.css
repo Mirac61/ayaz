@@ -1401,20 +1401,36 @@
   height: 100%;
   pointer-events: none;
   animation:
-    sky-twinkle 5s ease-in-out infinite alternate,
-    sky-drift 90s ease-in-out infinite alternate;
+    sky-twinkle 4s ease-in-out infinite alternate,
+    sky-drift 24s ease-in-out infinite alternate;
 }
 .welcome-sky:nth-of-type(2) {
-  animation-duration: 7s, 130s;
+  animation-duration: 6s, 36s;
   animation-delay:
     -2s,
-    -40s;
+    -11s;
 }
 .welcome-sky:nth-of-type(3) {
-  animation-duration: 9s, 170s;
+  animation-duration: 8s, 52s;
   animation-delay:
     -5s,
-    -100s;
+    -30s;
+}
+.welcome.still .welcome-sky {
+  animation: none;
+}
+/* the own picture, darkened so the text on it stays readable */
+.welcome-picture {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.welcome-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg-0) 62%, transparent);
 }
 @keyframes sky-twinkle {
   from {
@@ -1427,10 +1443,10 @@
 /* scaled up a little, so the drift never shows an edge */
 @keyframes sky-drift {
   from {
-    transform: scale(1.04) translate(-1.5%, 0);
+    transform: scale(1.1) translate(-4%, -1%);
   }
   to {
-    transform: scale(1.04) translate(1.5%, 1%);
+    transform: scale(1.1) translate(4%, 2%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1497,15 +1513,16 @@
 }
 .start-row kbd {
   flex: none;
-  width: 14px;
+  width: 22px;
   min-width: 0;
   padding: 0;
-  background: none;
-  border: 0;
+  background: color-mix(in srgb, var(--fg-1) 10%, var(--bg-0));
+  border: 1px solid color-mix(in srgb, var(--fg-1) 24%, transparent);
+  border-radius: 5px;
   box-shadow: none;
-  font: 600 15px/20px var(--font-ui);
+  font: 600 13px/20px var(--font-mono);
   text-align: center;
-  color: var(--star);
+  color: var(--fg-1);
 }
 .start-row span {
   overflow: hidden;

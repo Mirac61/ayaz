@@ -50,6 +50,10 @@ test("start page: keys and recent folders", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Open folder" })).toBeFocused();
   await page.keyboard.press("k");
   await expect(page.getByRole("button", { name: "All recent folders" })).toBeFocused();
+  await page.keyboard.press("a"); // the stars stand still, also after a reload
+  await page.reload();
+  await expect(page.locator(".welcome-sky").first()).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".welcome")).toBeFocused();
   await page.keyboard.press("r");
   await expect(page.getByRole("dialog", { name: "Recent folders" }).getByRole("option")).toHaveText(/src/);
   await page.keyboard.press("Escape");

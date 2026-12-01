@@ -17,6 +17,16 @@ const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub
 const SKY = sky();
 const RECENT = 5; // listed on the start page and opened by 1-5; "r" lists all of them
 
+// Whether the stars move. Shared by all windows, like the recent folders.
+const STILL_KEY = "ayaz.sky.still";
+const skyStill = () => {
+  try {
+    return localStorage.getItem(STILL_KEY) === "1";
+  } catch {
+    return false; // storage blocked
+  }
+};
+
 const shorten = (root: string) => root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
 
 // Opens the folder from the command line (first window only), otherwise shows the start page.
@@ -39,6 +49,11 @@ export function Shell() {
   const [cloneUrl, setCloneUrl] = useState("");
   const [cloning, setCloning] = useState(false);
   const [initial, setInitial] = useState<string | undefined>(); // a file the next workbench opens first
+
+  const [still, setStill] = useState(skyStill);
+  const [picture, setPicture] = useState("");
+  const loadPicture = () => backend.background().then(setPicture, (e) => setErr(errText(e)));
+  useEffect(() => void loadPicture(), []);
 
   const show = (w: Info | null) => {
     if (w) {
@@ -156,12 +171,40 @@ export function Shell() {
     });
   };
 
+  const toggleSky = () => {
+    try {
+      localStorage.setItem(STILL_KEY, still ? "0" : "1");
+    } catch {
+      /* then it holds for this window only */
+    }
+    setStill(!still);
+  };
+
+  const openBackgroundPicker = () => {
+    const choices: [string, () => Promise<unknown>][] = [["Choose picture…", () => backend.chooseBackground()]];
+    if (picture) {
+      choices.push(["Remove picture", () => backend.removeBackground()]);
+    }
+    setPicker({
+      title: "Background",
+      async query(q) {
+        return choices.filter(([label]) => label.toLowerCase().includes(q.toLowerCase())).map(([label]) => ({ label }));
+      },
+      pick: (it) =>
+        void choices
+          .find(([label]) => label === it.label)?.[1]()
+          .then(loadPicture, (e) => setErr(errText(e))),
+    });
+  };
+
   // Single keys like a Neovim dashboard.
   const actions: { key: string; label: string; sub?: string; run: () => void }[] = [
     { key: "o", label: "Open folder", run: () => void pick(null) },
     { key: "c", label: "Clone repository", run: () => setShowClone(true) },
     { key: "n", label: "New window", run: () => void backend.newWindow() },
     { key: "t", label: "Theme", sub: theme, run: openThemePicker },
+    { key: "b", label: "Background", sub: picture ? "own picture" : "night sky", run: openBackgroundPicker },
+    { key: "a", label: "Star animation", sub: still ? "off" : "on", run: toggleSky },
     { key: ",", label: "Settings", run: () => void backend.openSettings() },
     { key: "?", label: "Docs", run: () => setShowDocs(true) },
   ];
@@ -215,7 +258,8 @@ export function Shell() {
   };
 
   return (
-    <div className="welcome" onKeyDown={onKey} tabIndex={-1} ref={focusOnMount}>
+    <div className={still ? "welcome still" : "welcome"} onKeyDown={onKey} tabIndex={-1} ref={focusOnMount}>
+      {picture && <div className="welcome-picture" style={{ backgroundImage: `url("${picture}")` }} aria-hidden="true" />}
       {/* Three layers, so the stars twinkle out of step; only opacity and transform move (see shell.css). */}
       {[0, 1, 2].map((layer) => (
         <svg key={layer} className="welcome-sky" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
