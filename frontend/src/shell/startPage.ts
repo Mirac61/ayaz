@@ -1,6 +1,6 @@
 import type { Summary } from "../core/backend";
 
-// Text for the start page's detail block, from what git says about a recent folder.
+// The start page's sky, and the texts it shares with the empty window's hub.
 
 const DAY = 86_400_000;
 
@@ -51,19 +51,6 @@ export function branchText(s: Summary): string {
   return `${s.branch || "detached HEAD"}, ${parts.join(", ") || "up to date"}`;
 }
 
-export function changesText(s: Summary): string {
-  const n = s.changed?.length ?? 0;
-  return n === 0 ? "Nothing to commit" : `${n} file${n === 1 ? "" : "s"} not committed`;
-}
-
-// The names of up to three changed files, without their folders.
-export function changedNames(s: Summary): string {
-  return (s.changed ?? [])
-    .slice(0, 3)
-    .map((p) => p.split("/").pop())
-    .join(", ");
-}
-
 // Deterministic night sky: dense at the top, none at the bottom, a few bigger warm stars.
 export function sky(count = 170, w = 1200, h = 720) {
   let seed = 7;
@@ -71,9 +58,6 @@ export function sky(count = 170, w = 1200, h = 720) {
   return Array.from({ length: count }, () => {
     const y = Math.pow(rnd(), 1.6) * h * 0.8;
     const big = rnd() > 0.94;
-    return { x: rnd() * w, y, r: big ? 1.2 : 0.35 + rnd() * 0.5, big, o: (0.2 + rnd() * 0.5) * (1 - y / (h * 0.95)) };
+    return { x: rnd() * w, y, r: big ? 1.5 : 0.5 + rnd() * 0.6, big, o: (0.45 + rnd() * 0.5) * (1 - y / (h * 0.95)) };
   });
 }
-
-// Keeps a name inside the chart.
-export const clip = (name: string, max = 14) => (name.length > max ? name.slice(0, max - 1) + "…" : name);

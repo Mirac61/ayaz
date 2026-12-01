@@ -1379,10 +1379,7 @@
 /* Start page: a clear frosty night (the meaning of "ayaz"). Static sky, frosted panels, single keys like a Neovim dashboard. */
 .welcome {
   --star: var(--status-terminal);
-  --line: color-mix(in srgb, var(--accent) 28%, transparent);
   --ice: color-mix(in srgb, var(--accent) 55%, rgb(112 214 255));
-  --frost: color-mix(in srgb, var(--bg-1) 72%, transparent);
-  --frost-edge: color-mix(in srgb, var(--ice) 14%, var(--edge));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1396,13 +1393,50 @@
   outline: none;
 }
 
-/* The night sky: seeded stars drawn as SVG, dense at the top. */
+/* The night sky: seeded stars, dense at the top. It twinkles and drifts; opacity and transform stay on the compositor. */
 .welcome-sky {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+  animation:
+    sky-twinkle 5s ease-in-out infinite alternate,
+    sky-drift 90s ease-in-out infinite alternate;
+}
+.welcome-sky:nth-of-type(2) {
+  animation-duration: 7s, 130s;
+  animation-delay:
+    -2s,
+    -40s;
+}
+.welcome-sky:nth-of-type(3) {
+  animation-duration: 9s, 170s;
+  animation-delay:
+    -5s,
+    -100s;
+}
+@keyframes sky-twinkle {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+/* scaled up a little, so the drift never shows an edge */
+@keyframes sky-drift {
+  from {
+    transform: scale(1.04) translate(-1.5%, 0);
+  }
+  to {
+    transform: scale(1.04) translate(1.5%, 1%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-sky {
+    animation: none;
+  }
 }
 .welcome .titlebar {
   position: relative;
@@ -1420,279 +1454,79 @@
   justify-content: center;
   padding: 4vh 16px 32px;
 }
-/* Start page, as in docs/mockups: two columns, no panels, text and thin lines on the sky. */
+/* Start page: one centred column of keys and recent folders on the sky. */
 .start {
   width: 100%;
-  max-width: 1120px;
-  display: grid;
-  grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
-  gap: 72px;
-  align-content: start;
+  max-width: 420px;
+  margin: auto;
 }
-
-@media (max-width: 900px) {
-  .start {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
+.start-word {
+  margin: 0;
+  font: 600 64px/72px var(--font-ui);
+  letter-spacing: -0.02em;
+  text-align: center;
+  color: var(--fg-1);
 }
-.start-left,
-.start-map {
-  min-width: 0;
+.start-tag {
+  margin: 4px 0 32px;
+  font: 400 15px/22px var(--font-ui);
+  text-align: center;
+  color: var(--fg-3);
 }
-.start kbd {
+.start-head {
+  margin: 24px 0 4px;
+  padding: 0 8px;
+  font: 500 var(--text-sm) var(--font-ui);
+  color: var(--fg-3);
+}
+.start-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--fg-1);
+  font: 13px/20px var(--font-ui);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.start-row kbd {
+  flex: none;
+  width: 14px;
   min-width: 0;
   padding: 0;
   background: none;
   border: 0;
   box-shadow: none;
-  font: 600 19px/20px var(--font-ui);
-  color: var(--star);
-}
-.start-word {
-  margin: 8px 0 0;
-  font: 600 88px/96px var(--font-ui);
-  letter-spacing: -0.02em;
-  color: var(--fg-1);
-}
-.start-tag {
-  margin: 4px 0 28px;
-  font: 400 20px/28px var(--font-ui);
-  color: var(--fg-2);
-}
-.start-ask {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 48px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--line);
-}
-.start-ask:focus-within {
-  border-bottom-color: var(--star);
-}
-.start-ask input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-  outline: none;
-  color: var(--fg-1);
-  font: 15px/24px var(--font-ui);
-  user-select: text;
-}
-.start-ask input::placeholder {
-  color: var(--fg-3);
-}
-.start-acts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 24px;
-  margin-bottom: 28px;
-}
-.start-act {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 36px;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--fg-1);
-  font: 13px/20px var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.start-act kbd {
-  width: 14px;
+  font: 600 15px/20px var(--font-ui);
   text-align: center;
-}
-.start-act small {
-  margin-left: auto;
-  font: 11px/20px var(--font-mono);
-  color: var(--fg-3);
-}
-.start-act:hover,
-.start-act:focus-visible {
-  outline: none;
   color: var(--star);
 }
-.start-gh {
-  display: flex;
-  align-items: baseline;
-  height: 28px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--edge);
-  color: var(--fg-2);
-}
-.start-gh .welcome-repo {
-  flex: 1;
-  width: auto;
-  height: 28px;
-  padding: 0;
-  font: 13px var(--font-ui);
-  color: var(--fg-2);
-  text-align: left;
-}
-.start-gh > span {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--fg-3);
-}
-.start-iss {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 32px;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--fg-1);
-  font: 13px/20px var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.start-iss svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  fill: none;
-  stroke: var(--fg-3);
-  stroke-width: 1.5;
-}
-.start-iss.pr svg {
-  stroke: var(--insert);
-}
-.start-iss span {
-  flex: 1;
-  min-width: 0;
+.start-row span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.start-iss small {
+.start-row small {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: 11px/20px var(--font-mono);
   color: var(--fg-3);
 }
-.start-iss:hover span,
-.start-iss:focus-visible span {
-  color: var(--star);
+.start-row:hover {
+  background: var(--hover);
 }
-.start-iss:focus-visible {
+/* :focus, not :focus-visible: WebKit does not count a focus() from j/k */
+.start-row:focus {
   outline: none;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-
-/* Recent folders as a star chart (positions in constellation.ts). */
-.start-map svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-.start-map polyline {
-  fill: none;
-  stroke: var(--accent);
-  stroke-opacity: 0.22;
-}
-.start-map g {
-  cursor: pointer;
-  outline: none;
-}
-.start-map .dot {
-  fill: var(--fg-1);
-}
-.start-map .star {
-  fill: var(--star);
-}
-.start-map .halo {
-  fill: var(--star);
-  opacity: 0.07;
-}
-.start-map .ring {
-  fill: none;
-  stroke: var(--star);
-  stroke-opacity: 0.5;
-}
-.start-map .nm {
-  font: 400 14px var(--font-ui);
-  fill: var(--fg-2);
-  paint-order: stroke;
-  stroke: var(--bg-0);
-  stroke-width: 5px;
-  stroke-linejoin: round;
-}
-.start-map g.on .nm {
-  fill: var(--fg-1);
-  font-weight: 600;
-}
-.start-map .ky {
-  font: 500 15px var(--font-ui);
-  font-style: italic;
-  fill: var(--star);
-}
-.start-map g:focus-visible .nm {
-  text-decoration: underline;
-}
-.start-none p {
-  margin: 0;
-  color: var(--fg-3);
-  font: 14px/20px var(--font-ui);
-}
-.start-none p:first-child {
-  margin: 120px 0 4px;
-  color: var(--fg-2);
-  font: 400 28px/36px var(--font-ui);
-}
-.start-leg {
-  margin: 0 0 16px;
-  font-size: 12px;
-  color: var(--fg-3);
-}
-.start-det {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 24px;
-  padding-top: 12px;
-  border-top: 1px solid var(--edge);
-}
-.start-det h3 {
-  margin: 0;
-  font: 400 28px/36px var(--font-ui);
-  color: var(--fg-1);
-}
-.start-det .pth {
-  margin-bottom: 8px;
-  font: 12px/20px var(--font-mono);
-  color: var(--fg-3);
-}
-.start-det .go {
-  align-self: start;
-  padding-top: 10px;
-  display: inline-flex;
-  gap: 6px;
-  align-items: baseline;
-  font-size: 12px;
-  color: var(--fg-3);
-}
-.start-det .go kbd {
-  font: 600 12px var(--font-ui);
-}
-.start-det dl {
-  grid-column: 1 / -1;
-  margin: 0;
-  display: grid;
-  grid-template-columns: 72px 1fr;
-}
-.start-det dt {
-  color: var(--fg-3);
-}
-.start-det dd {
-  margin: 0;
-  color: var(--fg-2);
-}
-
 .welcome-err {
   padding: 8px 12px;
   font: var(--text-sm) var(--font-mono);
@@ -1701,55 +1535,6 @@
   border: 1px solid var(--edge-overlay);
   border-radius: var(--radius-sm);
   user-select: text;
-}
-
-.welcome-empty {
-  margin: 0;
-  padding: 10px 8px 12px;
-  font-size: var(--text-sm);
-  color: var(--fg-4);
-}
-.welcome-repo {
-  margin-left: auto;
-  width: 16ch;
-  height: 22px;
-  padding: 0 6px;
-  font: var(--text-xs) var(--font-mono);
-  color: var(--fg-4);
-  text-align: right;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 5px;
-}
-.welcome-repo:hover {
-  border-color: var(--edge);
-}
-.welcome-repo:focus {
-  outline: none;
-  color: var(--fg-1);
-  text-align: left;
-  border-color: color-mix(in srgb, var(--ice) 50%, transparent);
-}
-
-/* Keys strip */
-.welcome-keys {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 18px;
-  position: relative;
-  flex: none;
-  padding: 12px 16px 16px;
-}
-.welcome-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: var(--text-sm) var(--font-ui);
-  color: var(--fg-4);
-}
-.welcome-key kbd {
-  color: var(--fg-2);
 }
 
 /* Clone dialog: a .picker overlay (shared tokens); only its width and body are its own */
