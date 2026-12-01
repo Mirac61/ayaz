@@ -70,6 +70,43 @@ test("diff against HEAD", async ({ page }) => {
   await expect(page.locator(".cm-deletedChunk")).toHaveCount(0);
 });
 
+// merge caches a deleted block's DOM by its chunk: two views on one state took that node from each other forever.
+for (const file of ["gitsplit.txt", "gitsplit.md"]) {
+  test(`a second pane opens with the inline diff on: ${file}`, async ({ page }) => {
+    writeFileSync(join(e2eWorkspace, file), "red\ngreen\nblue\npink\ngray\n");
+    commit(file);
+    writeFileSync(join(e2eWorkspace, file), "red\nGREEN\nblue\npink\ngray\n");
+    await page.goto("/");
+    await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: file }).click();
+    await expect(page.locator(".cm-git-mod")).toHaveCount(1);
+    await page.keyboard.type(" gd");
+    const editors = page.locator(".pane .cm-editor");
+    const deleted = page.locator(".cm-deletedChunk");
+    await expect(deleted).toHaveCount(1);
+
+    await page.keyboard.type(" gD");
+    await expect(editors).toHaveCount(2);
+    // the HEAD side
+    await expect(editors.first().locator(".cm-content")).toContainText("green");
+    // the other side keeps its inline diff
+    await expect(deleted).toHaveCount(1);
+    await page.keyboard.type(" gD");
+    await expect(editors).toHaveCount(1);
+
+    // A plain split shows the inline diff in both panes, also for a hunk made afterwards.
+    await page.keyboard.type(":vsplit");
+    await page.keyboard.press("Enter");
+    await expect(editors).toHaveCount(2);
+    await expect(deleted).toHaveCount(2);
+    await page.keyboard.type("4GAX");
+    await page.keyboard.press("Escape");
+    await expect(deleted).toHaveCount(4);
+    // nothing of this reaches the disk
+    await page.keyboard.type("u");
+    await expect(deleted).toHaveCount(2);
+  });
+}
+
 // M60: <Space>gb shows who changed the line, at its end; an edited line is "not committed"; moving clears it.
 test("inline blame", async ({ page }) => {
   const file = "gitblame.txt";
@@ -189,8 +226,6 @@ test("markdown with changes opens in the source, a diff leaves the reading view"
   await expect(page.locator(".cm-deletedChunk")).toContainText("old line");
 
   // The diff split leaves it too, and its HEAD side opens as source.
-  await page.keyboard.type(" gd"); // inline diff off: <Space>gD on top of it freezes the page, without the reading view too
-  await expect(page.locator(".cm-deletedChunk")).toHaveCount(0);
   await page.keyboard.type(" mr");
   await expect(reading).toHaveCount(1);
   await page.keyboard.type(" gD");

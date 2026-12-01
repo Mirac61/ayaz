@@ -120,6 +120,16 @@ export function isDiffing(s: EditorState) {
   return Array.isArray(ext) && ext.length > 0;
 }
 
+// For a view that takes over a stored state: its inline diff gets chunks of its own. merge caches the DOM of a deleted
+// block by chunk, so two views with the same chunks take that one node from each other forever and the page freezes.
+export function ownDiff(s: EditorState): EditorState {
+  if (!isDiffing(s)) {
+    return s;
+  }
+  const off = s.update({ effects: diffing.reconfigure([]) }).state;
+  return off.update({ effects: diffing.reconfigure(diffView(getOriginalDoc(s))) }).state;
+}
+
 // Turns the diff on or off. false: no HEAD text to compare with.
 export function toggleDiff(view: EditorView): boolean {
   const head = view.state.field(gitField, false)?.head;

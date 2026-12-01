@@ -45,7 +45,7 @@ import {
   type Breakpoint,
 } from "../editor/breakpoints";
 import { setDebugLine } from "../editor/debugline";
-import { diffWith, differsFromHead, headEffects, isDiffing, toggleDiff } from "../editor/gitgutter";
+import { diffWith, differsFromHead, headEffects, isDiffing, ownDiff, toggleDiff } from "../editor/gitgutter";
 import { setEditorConfig } from "../core/editorconfig";
 import { countWords, selectionSize } from "../core/words";
 import { searchCount } from "../core/searchcount";
@@ -1529,7 +1529,7 @@ export class Editors {
       this.steps.forget(id, p.buf);
     } // its view takes the other buffer's history
     p.buf = b;
-    p.view!.setState(b.state);
+    p.view!.setState(ownDiff(b.state));
     if (isReading(b.state)) {
       toggleReading(p.view!);
     } // a preview pane's reading view stays in that pane

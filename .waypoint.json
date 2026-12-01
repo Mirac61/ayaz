@@ -140,6 +140,11 @@
       "id": "28",
       "title": "Markdown mit Git-Änderungen: Quelltext statt Leseansicht, Diff verlässt die Leseansicht",
       "status": "DONE"
+    },
+    {
+      "id": "29",
+      "title": "Diff-Split und :vsplit bei offenem Inline-Diff: zweite Pane statt eingefrorener Seite",
+      "status": "DONE"
     }
   ],
   "updated_at": "2026-12-01T16:50:07.343407Z"
