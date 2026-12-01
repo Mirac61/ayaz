@@ -1376,48 +1376,44 @@
   display: none;
 }
 
-/* Start page: a clear frosty night (the meaning of "ayaz"). Static sky, frosted panels, single keys like a Neovim dashboard. */
+/* Start page: a clear frosty night (the meaning of "ayaz"). One still picture, single keys like a Neovim dashboard.
+   Opaque also with "glass": --night is the theme's ground without transparency. */
 .welcome {
   --star: var(--status-terminal);
-  --ice: color-mix(in srgb, var(--accent) 55%, rgb(112 214 255));
+  --ground: var(--night, var(--bg-0));
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
   background:
-    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--ice) 24%, transparent), transparent 62%),
-    radial-gradient(60% 50% at 100% 110%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
-    var(--bg-0);
+    radial-gradient(110% 65% at 50% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 65%),
+    var(--ground);
   user-select: none;
   outline: none;
 }
 
-/* The night sky: seeded stars, dense at the top. It twinkles and drifts; opacity and transform stay on the compositor. */
+/* The night sky: seeded stars, dense at the top, over two quiet ridges. */
 .welcome-sky {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  animation:
-    sky-twinkle 4s ease-in-out infinite alternate,
-    sky-drift 24s ease-in-out infinite alternate;
 }
-.welcome-sky:nth-of-type(2) {
-  animation-duration: 6s, 36s;
-  animation-delay:
-    -2s,
-    -11s;
+.welcome-ridges {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 18%;
+  pointer-events: none;
 }
-.welcome-sky:nth-of-type(3) {
-  animation-duration: 8s, 52s;
-  animation-delay:
-    -5s,
-    -30s;
+.welcome-ridges .far {
+  fill: color-mix(in srgb, var(--accent) 9%, var(--ground));
 }
-.welcome.still .welcome-sky {
-  animation: none;
+.welcome-ridges .near {
+  fill: color-mix(in srgb, var(--accent) 4%, var(--ground));
 }
 /* the own picture, darkened so the text on it stays readable */
 .welcome-picture {
@@ -1430,29 +1426,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--bg-0) 62%, transparent);
-}
-@keyframes sky-twinkle {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.35;
-  }
-}
-/* scaled up a little, so the drift never shows an edge */
-@keyframes sky-drift {
-  from {
-    transform: scale(1.1) translate(-4%, -1%);
-  }
-  to {
-    transform: scale(1.1) translate(4%, 2%);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .welcome-sky {
-    animation: none;
-  }
+  background: color-mix(in srgb, var(--night, var(--bg-0)) 62%, transparent);
 }
 .welcome .titlebar {
   position: relative;
@@ -1478,8 +1452,10 @@
 }
 .start-word {
   margin: 0;
-  font: 600 64px/72px var(--font-ui);
-  letter-spacing: -0.02em;
+  font: 200 56px/72px var(--font-ui);
+  letter-spacing: 0.24em;
+  /* the spacing after the last letter would push the word off centre */
+  margin-right: -0.24em;
   text-align: center;
   color: var(--fg-1);
 }

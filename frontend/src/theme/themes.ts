@@ -1110,6 +1110,7 @@ export function applyTheme(theme: Theme, glass = false, root = document.document
     const share = glass ? GLASS_SURFACES[k] : undefined;
     root.setProperty(v, share === undefined ? theme.ui[k] : glassed(theme.ui[k], share));
   }
+  root.setProperty("--night", theme.ui.bg0); // opaque even with glass: the start page's ground
   for (const k of SYNTAX_KEYS) {
     root.setProperty(synVar(k), theme.syntax[k]);
   }

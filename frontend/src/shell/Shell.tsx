@@ -17,16 +17,6 @@ const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub
 const SKY = sky();
 const RECENT = 5; // listed on the start page and opened by 1-5; "r" lists all of them
 
-// Whether the stars move. Shared by all windows, like the recent folders.
-const STILL_KEY = "ayaz.sky.still";
-const skyStill = () => {
-  try {
-    return localStorage.getItem(STILL_KEY) === "1";
-  } catch {
-    return false; // storage blocked
-  }
-};
-
 const shorten = (root: string) => root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
 
 // Opens the folder from the command line (first window only), otherwise shows the start page.
@@ -50,7 +40,6 @@ export function Shell() {
   const [cloning, setCloning] = useState(false);
   const [initial, setInitial] = useState<string | undefined>(); // a file the next workbench opens first
 
-  const [still, setStill] = useState(skyStill);
   const [picture, setPicture] = useState("");
   const loadPicture = () => backend.background().then(setPicture, (e) => setErr(errText(e)));
   useEffect(() => void loadPicture(), []);
@@ -171,15 +160,6 @@ export function Shell() {
     });
   };
 
-  const toggleSky = () => {
-    try {
-      localStorage.setItem(STILL_KEY, still ? "0" : "1");
-    } catch {
-      /* then it holds for this window only */
-    }
-    setStill(!still);
-  };
-
   const openBackgroundPicker = () => {
     const choices: [string, () => Promise<unknown>][] = [["Choose picture…", () => backend.chooseBackground()]];
     if (picture) {
@@ -204,7 +184,6 @@ export function Shell() {
     { key: "n", label: "New window", run: () => void backend.newWindow() },
     { key: "t", label: "Theme", sub: theme, run: openThemePicker },
     { key: "b", label: "Background", sub: picture ? "own picture" : "night sky", run: openBackgroundPicker },
-    { key: "a", label: "Star animation", sub: still ? "off" : "on", run: toggleSky },
     { key: ",", label: "Settings", run: () => void backend.openSettings() },
     { key: "?", label: "Docs", run: () => setShowDocs(true) },
   ];
@@ -258,16 +237,22 @@ export function Shell() {
   };
 
   return (
-    <div className={still ? "welcome still" : "welcome"} onKeyDown={onKey} tabIndex={-1} ref={focusOnMount}>
+    <div className="welcome" onKeyDown={onKey} tabIndex={-1} ref={focusOnMount}>
       {picture && <div className="welcome-picture" style={{ backgroundImage: `url("${picture}")` }} aria-hidden="true" />}
-      {/* Three layers, so the stars twinkle out of step; only opacity and transform move (see shell.css). */}
-      {[0, 1, 2].map((layer) => (
-        <svg key={layer} className="welcome-sky" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          {SKY.filter((_, i) => i % 3 === layer).map((d, i) => (
-            <circle key={i} cx={d.x} cy={d.y} r={d.r} fill={d.big ? "var(--star)" : "var(--fg-2)"} opacity={d.o} />
-          ))}
-        </svg>
-      ))}
+      {!picture && (
+        <>
+          <svg className="welcome-sky" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            {SKY.map((d, i) => (
+              <circle key={i} cx={d.x} cy={d.y} r={d.r} fill={d.big ? "var(--star)" : "var(--fg-2)"} opacity={d.o} />
+            ))}
+          </svg>
+          {/* two ridges along the bottom edge, stretched to the window's width */}
+          <svg className="welcome-ridges" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true">
+            <path className="far" d="M0 96 150 52 262 88 420 24 560 84 690 58 820 100 980 38 1090 76 1200 50V160H0Z" />
+            <path className="near" d="M0 132 190 98 340 128 520 92 700 134 880 104 1040 130 1200 108V160H0Z" />
+          </svg>
+        </>
+      )}
       <div className="titlebar" />
 
       <div className="welcome-scroll">
