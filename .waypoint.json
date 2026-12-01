@@ -135,7 +135,12 @@
       "id": "27",
       "title": "README: shorter, new hero screenshot, doc table, building.md",
       "status": "DONE"
+    },
+    {
+      "id": "28",
+      "title": "Markdown mit Git-Änderungen: Quelltext statt Leseansicht, Diff verlässt die Leseansicht",
+      "status": "DONE"
     }
   ],
-  "updated_at": "2026-11-16T21:57:23.123359Z"
+  "updated_at": "2026-12-01T16:50:07.343407Z"
 }

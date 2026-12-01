@@ -45,7 +45,7 @@ import {
   type Breakpoint,
 } from "../editor/breakpoints";
 import { setDebugLine } from "../editor/debugline";
-import { diffWith, headEffects, toggleDiff } from "../editor/gitgutter";
+import { diffWith, differsFromHead, headEffects, isDiffing, toggleDiff } from "../editor/gitgutter";
 import { setEditorConfig } from "../core/editorconfig";
 import { countWords, selectionSize } from "../core/words";
 import { searchCount } from "../core/searchcount";
@@ -935,8 +935,9 @@ export class Editors {
       } // never shown, so the next open is still the first display
       return id;
     }
+    // not awaited here: HEAD doesn't hold up the file showing
+    const head = firstDisplay ? this.loadHead(path) : undefined;
     if (firstDisplay) {
-      void this.loadHead(path);
       this.shownResults.delete(path);
       this.pushResults(path);
       const lines = this.bps[path];
@@ -956,7 +957,8 @@ export class Editors {
     }
     if (path.startsWith(DOCS) && !isReading(v.state)) {
       toggleReading(v); // docs always read rendered, like a help page
-    } else if (extOf(path) === "md") {
+    } else if (extOf(path) === "md" && !path.startsWith("head://")) {
+      // head:// is a side of the diff split, which the reading view would hide
       const mode = settings().markdownReadingMode;
       if (mode === "always") {
         if (!isReading(v.state)) {
@@ -972,7 +974,12 @@ export class Editors {
         // Brand new/unsaved file (mtime === 0) or recently edited (< timeout): stay in editor mode.
         // Existing file opened fresh after inactivity (ageSec >= timeout): open in reading mode!
         if (firstDisplay && fileMtimeMs > 0 && ageSec >= timeoutSec) {
-          if (!isReading(v.state)) {
+          // The reading view would hide the Git changes, so it waits for HEAD. Awaited, so that it can't land on top
+          // of what the caller does next (the Git panel's diff).
+          const doc = v.state.doc;
+          await head;
+          const untouched = this.panes.get(id)?.buf === b && v.state.doc === doc && !isDiffing(v.state);
+          if (untouched && !isReading(v.state) && !differsFromHead(v.state)) {
             toggleReading(v);
           }
         }
@@ -1301,8 +1308,17 @@ export class Editors {
     void this.loadHead(b.path);
   }
 
-  // Fetches the file's text at HEAD and in the index for the git gutter, without holding up the open. Library files have none.
-  private async loadHead(path: string) {
+  // The latest load per path, for what needs HEAD right after an open.
+  private heads = new Map<string, Promise<void>>();
+
+  // Fetches the file's text at HEAD and in the index for the git gutter. Library files have none.
+  private loadHead(path: string): Promise<void> {
+    const load = this.fetchHead(path);
+    this.heads.set(path, load);
+    return load;
+  }
+
+  private async fetchHead(path: string) {
     if (path.startsWith("/") || isVirtual(path)) {
       return;
     }
@@ -1345,9 +1361,27 @@ export class Editors {
   }
 
   // <Space>gd in the active editor; false when there is nothing to compare with.
-  toggleDiff() {
-    const v = this.activeView();
-    return !!v && toggleDiff(v);
+  async toggleDiff(): Promise<boolean> {
+    const v = this.activeView(),
+      path = this.current()?.path;
+    if (!v || !path) {
+      return false;
+    }
+    await this.heads.get(path);
+    // A diff that the reading view hides is shown again, not turned off.
+    const hidden = isReading(v.state) && isDiffing(v.state);
+    if (!hidden && !toggleDiff(v)) {
+      return false;
+    }
+    this.uncover(v);
+    return true;
+  }
+
+  // The reading view covers the editor, a diff in it included.
+  private uncover(v: EditorView) {
+    if (isDiffing(v.state) && isReading(v.state)) {
+      toggleReading(v);
+    }
   }
 
   // <Space>fh: the active editor against an older text of its file; false without an editor.
@@ -1355,6 +1389,7 @@ export class Editors {
     const v = this.activeView();
     if (v) {
       diffWith(v, original);
+      this.uncover(v);
     }
     return !!v;
   }

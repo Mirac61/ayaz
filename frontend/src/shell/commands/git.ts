@@ -96,8 +96,8 @@ export function gitCommands(c: Ctx): Command[] {
     {
       id: "git.diff",
       title: "Toggle diff against HEAD (<Space>gd)",
-      run: () => {
-        if (!c.ed.toggleDiff()) {
+      run: async () => {
+        if (!(await c.ed.toggleDiff())) {
           c.fail("This file has no version at HEAD to compare with");
         }
       },
