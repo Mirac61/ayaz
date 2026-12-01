@@ -51,13 +51,13 @@ export function branchText(s: Summary): string {
   return `${s.branch || "detached HEAD"}, ${parts.join(", ") || "up to date"}`;
 }
 
-// Deterministic night sky: dense at the top, none at the bottom, a few bigger warm stars.
-export function sky(count = 170, w = 1200, h = 720) {
+// Deterministic night sky: dense at the top, none at the bottom, a few brighter stars.
+export function sky(count = 110, w = 1200, h = 720) {
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   return Array.from({ length: count }, () => {
     const y = Math.pow(rnd(), 1.6) * h * 0.8;
     const big = rnd() > 0.94;
-    return { x: rnd() * w, y, r: big ? 1.5 : 0.5 + rnd() * 0.6, big, o: (0.45 + rnd() * 0.5) * (1 - y / (h * 0.95)) };
+    return { x: rnd() * w, y, r: big ? 1.1 : 0.35 + rnd() * 0.45, o: (big ? 0.95 : 0.35 + rnd() * 0.45) * (1 - y / (h * 0.95)) };
   });
 }

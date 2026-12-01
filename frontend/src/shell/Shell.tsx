@@ -18,6 +18,8 @@ const SKY = sky();
 const RECENT = 5; // listed on the start page and opened by 1-5; "r" lists all of them
 
 const shorten = (root: string) => root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
+// The folder a project sits in, its last two parts: enough to tell two of a name apart.
+const folderOf = (root: string) => shorten(root).split(/[/\\]/).slice(0, -1).slice(-2).join("/");
 
 // Opens the folder from the command line (first window only), otherwise shows the start page.
 export function Shell() {
@@ -178,23 +180,25 @@ export function Shell() {
   };
 
   // Single keys like a Neovim dashboard.
-  const actions: { key: string; label: string; sub?: string; run: () => void }[] = [
+  const actions: { key: string; label: string; run: () => void }[] = [
     { key: "o", label: "Open folder", run: () => void pick(null) },
     { key: "c", label: "Clone repository", run: () => setShowClone(true) },
     { key: "n", label: "New window", run: () => void backend.newWindow() },
-    { key: "t", label: "Theme", sub: theme, run: openThemePicker },
-    { key: "b", label: "Background", sub: picture ? "own picture" : "night sky", run: openBackgroundPicker },
+  ];
+  const extras: { key: string; label: string; title?: string; run: () => void }[] = [
+    { key: "t", label: "Theme", title: theme, run: openThemePicker },
+    { key: "b", label: "Background", title: picture ? "own picture" : "night sky", run: openBackgroundPicker },
     { key: ",", label: "Settings", run: () => void backend.openSettings() },
     { key: "?", label: "Docs", run: () => setShowDocs(true) },
   ];
   const singleKeys: Record<string, () => void> = {
-    ...Object.fromEntries(actions.map((a) => [a.key, a.run])),
+    ...Object.fromEntries([...actions, ...extras].map((a) => [a.key, a.run])),
     ...Object.fromEntries(recent.map((f, i) => [String(i + 1), () => void pick(f.root)])),
     r: openRecentPicker,
   };
   // j/k and the arrows walk the rows; Enter on a row is the button's own.
   const move = (d: number) => {
-    const rows = [...(page.current?.querySelectorAll<HTMLButtonElement>(".start-row") ?? [])];
+    const rows = [...(page.current?.querySelectorAll<HTMLButtonElement>(".start button") ?? [])];
     const at = rows.indexOf(document.activeElement as HTMLButtonElement);
     rows[at < 0 ? (d > 0 ? 0 : rows.length - 1) : (at + d + rows.length) % rows.length]?.focus();
   };
@@ -243,14 +247,10 @@ export function Shell() {
         <>
           <svg className="welcome-sky" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
             {SKY.map((d, i) => (
-              <circle key={i} cx={d.x} cy={d.y} r={d.r} fill={d.big ? "var(--star)" : "var(--fg-2)"} opacity={d.o} />
+              <circle key={i} cx={d.x} cy={d.y} r={d.r} fill="var(--fg-1)" opacity={d.o} />
             ))}
           </svg>
-          {/* two ridges along the bottom edge, stretched to the window's width */}
-          <svg className="welcome-ridges" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true">
-            <path className="far" d="M0 96 150 52 262 88 420 24 560 84 690 58 820 100 980 38 1090 76 1200 50V160H0Z" />
-            <path className="near" d="M0 132 190 98 340 128 520 92 700 134 880 104 1040 130 1200 108V160H0Z" />
-          </svg>
+          <div className="welcome-horizon" aria-hidden="true" />
         </>
       )}
       <div className="titlebar" />
@@ -265,9 +265,8 @@ export function Shell() {
           <section aria-label="Start">
             {actions.map((a) => (
               <button key={a.key} type="button" className="start-row" onClick={a.run}>
-                <kbd aria-hidden="true">{a.key}</kbd>
                 <span>{a.label}</span>
-                {a.sub && <small>{a.sub}</small>}
+                <kbd aria-hidden="true">{a.key}</kbd>
               </button>
             ))}
           </section>
@@ -283,17 +282,26 @@ export function Shell() {
                   onClick={() => void pick(f.root)}
                   title={[shorten(f.root), ago(f.at)].filter(Boolean).join(" · ")}
                 >
-                  <kbd aria-hidden="true">{i + 1}</kbd>
                   <span>{f.name}</span>
-                  <small>{shorten(f.root).replace(/[/\\][^/\\]*$/, "")}</small>
+                  <small>{folderOf(f.root)}</small>
+                  <kbd aria-hidden="true">{i + 1}</kbd>
                 </button>
               ))}
-              <button type="button" className="start-row" onClick={openRecentPicker}>
-                <kbd aria-hidden="true">r</kbd>
+              <button type="button" className="start-row more" onClick={openRecentPicker}>
                 <span>All recent folders</span>
+                <kbd aria-hidden="true">r</kbd>
               </button>
             </nav>
           )}
+
+          <div className="start-extras">
+            {extras.map((a) => (
+              <button key={a.key} type="button" onClick={a.run} title={a.title}>
+                {a.label}
+                <kbd aria-hidden="true">{a.key}</kbd>
+              </button>
+            ))}
+          </div>
         </main>
       </div>
 

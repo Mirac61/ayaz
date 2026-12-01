@@ -49,7 +49,7 @@ test("start page: keys and recent folders", async ({ page }) => {
   await page.keyboard.press("j");
   await expect(page.getByRole("button", { name: "Open folder" })).toBeFocused();
   await page.keyboard.press("k");
-  await expect(page.getByRole("button", { name: "All recent folders" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Docs" })).toBeFocused(); // k wraps to the last one
   await page.keyboard.press("r");
   await expect(page.getByRole("dialog", { name: "Recent folders" }).getByRole("option")).toHaveText(/src/);
   await page.keyboard.press("Escape");
