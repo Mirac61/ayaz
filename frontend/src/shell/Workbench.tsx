@@ -645,6 +645,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         fail(`HEAD version not available for ${path}: ${errText(e)}`);
         return;
       }
+      if (ed.isReading()) {
+        ed.toggleReading(); // it would hide this side of the diff
+      }
       const nid = splitPane("row", undefined, ed.active, true);
       openNext.current.set(nid, headPath);
     };

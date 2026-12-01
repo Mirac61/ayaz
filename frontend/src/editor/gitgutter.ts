@@ -154,6 +154,12 @@ export const gitGutter = [
 
 const chunksOf = (s: EditorState) => s.field(gitField, false)?.chunks ?? [];
 
+// Whether the buffer has changes against HEAD, line endings aside: a file committed with CRLF isn't changed by that.
+export function differsFromHead(s: EditorState): boolean {
+  const g = s.field(gitField, false);
+  return !!g?.chunks.length && g.head.toString().replace(/\r$/gm, "") !== s.doc.toString();
+}
+
 // The chunk on a line of the B side; a deletion counts on the line it marks and the one below.
 function chunkOnLine(chunks: readonly Chunk[], doc: Text, line: number): Chunk | null {
   return (
