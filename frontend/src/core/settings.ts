@@ -28,7 +28,6 @@ export interface Settings extends FileSettings {
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
   prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
   sidebar: "left" | "right"; // the file tree's side of the window
-  statusline: "top" | "bottom"; // mode, messages and meta in the title bar, or in their own line under the code
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
   markdownReadingMode: "smart" | "always" | "never"; // how markdown files open: "smart" (edit if newly created/modified, read if opened after inactivity), "always" (always reading mode), "never" (always edit mode)
   markdownReadingTimeout: number; // in seconds, default 300 (5 minutes): if a markdown file hasn't been edited/created within this time, open in reading mode
@@ -68,7 +67,6 @@ export const DEFAULTS: Settings = {
   stickyScroll: true,
   prose: false,
   sidebar: "left",
-  statusline: "top",
   markdownSkin: "github",
   markdownReadingMode: "smart",
   markdownReadingTimeout: 300,
@@ -171,7 +169,8 @@ export function parseSettings(json: string): Settings {
     stickyScroll,
     prose,
     sidebar,
-    statusline,
+    // read by earlier versions; the corners replaced the status line
+    statusline: _oldStatusline,
     markdownSkin,
     markdownReadingMode,
     markdownReadingTimeout,
@@ -203,9 +202,6 @@ export function parseSettings(json: string): Settings {
   }
   if (sidebar !== undefined && sidebar !== "left" && sidebar !== "right") {
     throw new Error('settings.json: "sidebar" must be "left" or "right"');
-  }
-  if (statusline !== undefined && statusline !== "top" && statusline !== "bottom") {
-    throw new Error('settings.json: "statusline" must be "top" or "bottom"');
   }
   if (markdownSkin !== undefined && !isSkin(markdownSkin)) {
     throw new Error(`settings.json: "markdownSkin" must be one of ${MD_SKINS.join(", ")}`);
@@ -334,7 +330,6 @@ export function parseSettings(json: string): Settings {
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
     ...(prose !== undefined && { prose: prose as boolean }),
     ...(sidebar !== undefined && { sidebar }),
-    ...(statusline !== undefined && { statusline }),
     ...(markdownSkin !== undefined && { markdownSkin }),
     ...(markdownReadingMode !== undefined && { markdownReadingMode: markdownReadingMode as "smart" | "always" | "never" }),
     ...(markdownReadingTimeout !== undefined && { markdownReadingTimeout: markdownReadingTimeout as number }),

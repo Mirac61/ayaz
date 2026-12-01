@@ -7,7 +7,7 @@ import { stats } from "./stats";
 
 const SPEED = 8000; // px per second
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const status = () => document.querySelector(".statusline .location")?.textContent ?? "";
+const status = () => document.querySelector(".statusline .info")?.textContent ?? "";
 const until = async (ok: () => boolean) => {
   while (!ok()) {
     await sleep(100);

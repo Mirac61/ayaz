@@ -160,32 +160,16 @@ export interface PaneProps {
   style: React.CSSProperties;
   edge: { left: boolean; top: boolean };
   mount(el: HTMLDivElement): () => void;
-  onClose?(): void; // a split pane can be closed with the mouse
+  // the drawer's preview lies over it
+  covered?: boolean;
 }
 
 // Panes are siblings positioned from the layout rects, so a split never remounts an existing editor.
-export function Pane({ id, active, style, edge, mount, onClose }: PaneProps) {
+export function Pane({ id, active, style, edge, mount, covered }: PaneProps) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => mount(el.current!), []);
-  const cls = ["pane", active && "active", edge.left && "edge-left", edge.top && "edge-top"].filter(Boolean).join(" ");
-  return (
-    <div ref={el} className={cls} style={style} data-pane={id}>
-      {onClose && (
-        <div className="tabbar ghost">
-          <button type="button" className="tab active" tabIndex={-1}>
-            <span className="tab-name">[No Name]</span>
-            <span
-              className="tab-close"
-              title="Close"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onClose();
-              }}
-            />
-          </button>
-        </div>
-      )}
-    </div>
-  );
+  const cls = ["pane", active && "active", covered && "covered", edge.left && "edge-left", edge.top && "edge-top"]
+    .filter(Boolean)
+    .join(" ");
+  return <div ref={el} className={cls} style={style} data-pane={id} />;
 }

@@ -1,4 +1,4 @@
-/* Architectural rectangular layout: crisp 1px hairlines, full-box tab and row highlights by color alone. */
+/* One ground: the top line, the code and the two corners stand on the same surface, without bars or lines between. */
 .workbench {
   display: grid;
   grid-template-columns: var(--sidebar-w, 248px) 1fr;
@@ -11,17 +11,24 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 8px 0 12px;
+  padding: 0 10px 0 14px;
   font-size: var(--text-sm);
   height: var(--bar);
   flex: none;
   color: var(--fg-3);
-  background: var(--bg-0);
-  border-bottom: 1px solid var(--edge);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) 3%, transparent);
+  /* a breath of ice at the top, the only ornament */
+  background:
+    radial-gradient(56% 88px at 50% -48px, color-mix(in srgb, var(--accent) 12%, transparent), transparent), var(--bg-1);
   white-space: nowrap;
   overflow: hidden;
   user-select: none;
+  /* Wails reads this: the empty parts of the top line drag the window */
+  --wails-draggable: drag;
+}
+/* what can be pressed, or dragged into a split, keeps its own mouse */
+.titlebar :where(button, [role="tab"]),
+.titlebar-peek {
+  --wails-draggable: no-drag;
 }
 /* The traffic lights sit in the top left corner on macOS (width ~68px). 80px leaves a balanced 12px gap. */
 :root[data-mac] .titlebar {
@@ -83,50 +90,31 @@
   box-shadow: 0 0 0 1px var(--accent);
   outline: none;
 }
-.titlebar-file {
+.titlebar .branch {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 4px;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg-4);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.titlebar .branch:hover {
+  color: var(--fg-1);
+}
+.titlebar .changes {
+  color: var(--fg-4);
+}
+.titlebar-tabs {
   flex: 1;
   min-width: 0;
   display: flex;
-  justify-content: center;
-}
-.titlebar .file {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font: var(--text-sm) var(--font-mono);
-  color: var(--fg-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.titlebar .file .dir {
-  color: var(--fg-4);
-  opacity: 0.75;
-}
-.titlebar .file .name {
-  color: var(--fg-1);
-  font-weight: 500;
-}
-.titlebar .file .dirty {
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin-left: 3px;
-  border-radius: 50%;
-  background: var(--warning);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--warning) 50%, transparent);
-  flex: none;
-}
-.breadcrumb-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.breadcrumb-sep {
-  color: var(--fg-4);
-  font-size: 10px;
-  opacity: 0.5;
-  user-select: none;
+  align-self: stretch;
+  margin-left: 20px;
 }
 .breadcrumb-scope {
   font: var(--text-sm) var(--font-mono);
@@ -228,6 +216,7 @@
 .workbench.zen .panel,
 .workbench.zen .statusline,
 .workbench.zen .titlebar-tools,
+.workbench.zen .titlebar .branch,
 .workbench.zen .titlebar-project {
   display: none !important;
 }
@@ -334,14 +323,6 @@
 .workbench.dock-right .panel > .resize.row {
   margin-left: -4px;
 }
-/* A split pane with no file still gets a tab strip with a close box, like the ones with files. */
-.pane:has(> .tabbar:not(.ghost)) > .ghost {
-  display: none;
-}
-/* React adds the strip only once the pane is one of several, after the editor already in it, so the flex order puts it on top. */
-.pane > .tabbar.ghost {
-  order: -1;
-}
 .panel[hidden] {
   display: none;
 }
@@ -353,12 +334,54 @@
   background: var(--bg-1);
   contain: strict;
 }
-.pane.active {
-  background: var(--bg-2);
+.pane-name {
+  flex: none;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-4);
+  white-space: nowrap;
+  user-select: none;
+}
+.single-pane .pane-name,
+.panel .pane-name {
+  display: none;
+}
+.pane-label {
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.pane.active .pane-label {
+  color: var(--fg-1);
+  font-weight: 500;
+  border-bottom-color: var(--accent);
+}
+.pane-name .tab-close {
+  width: 14px;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0;
+}
+.pane-name .tab-close::after {
+  content: "\ea76";
+  font: 11px var(--font-mono);
+}
+.pane-name:hover .tab-close {
+  opacity: 0.7;
+}
+.pane-name .tab-close:hover {
+  opacity: 1;
+  color: var(--fg-1);
 }
 .render-toggle {
   position: absolute;
-  top: calc(var(--head) + 12px);
+  top: 12px;
   right: 26px;
   z-index: 5;
   display: grid;
@@ -372,6 +395,9 @@
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   cursor: pointer;
+}
+.workbench:not(.single-pane) .render-toggle {
+  top: 42px;
 }
 /* An SVG mask, not a font glyph: glyphs carry side bearing and sit off center. */
 .render-toggle::before {
@@ -497,12 +523,87 @@
 /* Rectangular sidebar: framed by crisp 1px borders, header aligned with the 36px tab strip. */
 .sidebar {
   position: relative;
-  grid-row: 2 / 4;
+  grid-row: 2 / 5;
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--edge);
+}
+/* As a drawer it only fades in: the code moves over in one step, so editors and terminals lay out once. */
+.sidebar.drawer {
+  animation: drawer-in 160ms var(--ease);
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.drawer {
+    animation: none;
+  }
+}
+.drawer-keys {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px 10px;
+  font-size: var(--text-sm);
+  color: var(--fg-4);
+}
+.drawer-keys kbd {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--status-terminal);
+}
+.drawer-keys kbd:not(:first-child) {
+  margin-left: 10px;
+}
+/* opacity, not visibility: Esc focuses the pane while the preview is still on screen */
+.pane.covered {
+  opacity: 0;
+}
+.peek-preview {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  background: var(--bg-1);
+  pointer-events: none;
+}
+.peek-preview > .cm-editor {
+  height: 100%;
+}
+/* The editor fades text without focus; the preview is what you are looking at */
+.peek-preview > .cm-editor:not(.cm-focused) .cm-content {
+  opacity: 1;
+}
+/* The editors' scroll bars wait for the pointer, so nothing lies across the corners at rest */
+.pane .cm-editor:not(:hover) .cm-scroller::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+/* The previewed file stands in italics beside the open ones, whose underline waits */
+.titlebar.peeking .tab.active::after,
+.titlebar.peeking .tab-plus {
+  display: none;
+}
+.titlebar.peeking .titlebar-tabs {
+  flex: 0 1 auto;
+}
+.titlebar-peek {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  font: italic var(--text-md) var(--font-ui);
+  color: var(--fg-1);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 .sidebar-edge {
   display: contents; /* only carries the double click that resets the width */
@@ -518,7 +619,6 @@
   padding: 0 8px;
   color: var(--fg-3);
   background: none; /* the panel's own colour (--bg-sidebar) shows through, so header and tree are exactly one colour */
-  border-bottom: 1px solid var(--edge); /* the same line as the tab strip's, same height */
   gap: 6px;
   overflow: hidden;
 }
@@ -979,7 +1079,7 @@
   color: var(--fg-1);
 }
 .tree:focus .tree-row.cursor {
-  background-color: color-mix(in srgb, var(--accent) 12%, var(--bg-3));
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--fg-1);
 }
 /* Finder files dragged over the tree (Wails sets the class): a calm tint on the row they land in, a fainter one on the
@@ -1076,41 +1176,40 @@
 }
 
 /* Ayaz Glacier Dock: 26px compact statusline with crystalline mode capsule and frost hairlines */
+/* The corners: mode and messages bottom left, bottom right only what has something to say. No bar, no line. */
 .statusline {
-  grid-column: 1 / -1;
+  grid-column: 2;
   grid-row: 4;
   height: var(--row);
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px;
   font-size: var(--text-sm);
   line-height: 16px;
   color: var(--fg-3);
-  background: var(--bg-0);
-  border-top: 1px solid var(--edge);
-  box-shadow: 0 -1px 0 color-mix(in srgb, var(--accent) 3%, transparent);
+  background: var(--bg-1);
   white-space: nowrap;
   overflow: hidden;
   user-select: none;
 }
-/* Mode: Pure typography in vivid color (no boxes, no borders, no icons, no pills) */
+.workbench.nosidebar .statusline,
+.workbench.sidebar-right .statusline {
+  grid-column: 1;
+}
+.corners {
+  flex: none;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px 4px 16px;
+}
+/* Mode: quiet while resting, in a signal color otherwise */
 .statusline .mode {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 4px;
-  margin: 0;
-  font: 700 11px/1 var(--font-mono);
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
+  font: var(--text-sm) var(--font-mono);
+  text-transform: lowercase;
   color: var(--mode, var(--status-normal));
-  background: none;
-  border: none;
-  box-shadow: none;
   cursor: default;
-  user-select: none;
   transition: color var(--t-fast) var(--ease);
 }
 .statusline .normal {
@@ -1137,7 +1236,6 @@
 .statusline .view {
   --mode: var(--status-view);
 }
-/* The clickable fields: subtle ice hover and clean alignment */
 .statusline .seg {
   flex: none;
   width: max-content; /* WebKit sized a button with a ::before and text to its icon alone, so the next field overlapped it */
@@ -1145,52 +1243,63 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 6px;
+  padding: 0 4px;
   font: var(--text-sm) var(--font-mono);
-  color: var(--fg-3);
+  color: var(--fg-2);
   background: none;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition:
-    background-color var(--t-fast) var(--ease),
-    border-color var(--t-fast) var(--ease),
-    color var(--t-fast) var(--ease);
 }
-.statusline .seg:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
+.statusline button.seg {
+  cursor: pointer;
+}
+.statusline button.seg:hover {
   color: var(--fg-1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .statusline .recording {
   flex: none;
-  padding: 0 6px;
-  font: 600 var(--text-xs) var(--font-mono);
+  font: var(--text-sm) var(--font-mono);
   color: var(--status-error);
-}
-.statusline .branch {
-  color: var(--fg-2);
-  font-weight: 500;
-}
-.statusline .branch::before {
-  content: "\e725";
-  font: var(--text-xs) var(--font-mono);
-  color: var(--status-insert);
-  opacity: 0.9;
-  transition: color var(--t-fast) var(--ease);
-}
-.statusline .branch.clean::before {
-  color: var(--status-insert);
-}
-.statusline .branch.dirty::before {
-  color: var(--status-warning);
-}
-.statusline .changes {
-  color: var(--status-warning);
 }
 .statusline .lsp.missing {
   color: var(--fg-4);
-  text-decoration: line-through;
+}
+.filecard {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--row) + 10px);
+  z-index: 20;
+  max-width: min(520px, calc(100vw - 32px));
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 24px;
+  padding: 14px 16px;
+  font: var(--text-sm) / 18px var(--font-ui);
+  background: var(--overlay);
+  border: 1px solid var(--edge-overlay);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 35%);
+}
+:root[data-glass] .filecard {
+  backdrop-filter: blur(24px);
+}
+.filecard > div {
+  display: contents;
+}
+.filecard dt {
+  color: var(--fg-4);
+}
+.filecard dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  color: var(--fg-1);
 }
 .file {
   display: flex;
@@ -1221,12 +1330,9 @@
 .statusline .msg {
   flex: 1;
   min-width: 0;
-  text-align: right;
-  padding: 0 6px;
-  font-size: var(--text-sm);
-  color: var(--fg-4);
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--fg-2);
 }
 .statusline .msg.error {
   color: var(--status-error);
@@ -1236,29 +1342,15 @@
 }
 .statusline .meta {
   flex: none;
+  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 12px;
   font: var(--text-sm) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-.statusline .meta > * + * {
-  position: relative;
-  padding-left: 11px;
-  margin-left: 10px;
-}
-.statusline .meta > * + *::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 1px;
-  height: 12px;
-  transform: translateY(-50%);
-  background: var(--edge);
-}
 .statusline .diag {
-  gap: 10px;
+  gap: 12px;
 }
 .statusline .diag .e,
 .statusline .diag .w {
@@ -1281,44 +1373,67 @@
   font: var(--text-xs) var(--font-mono);
 }
 .statusline .diag .zero {
-  color: var(--fg-4);
-}
-.statusline .filetype {
-  color: var(--fg-3);
-}
-.statusline .location {
-  min-width: 4.5ch;
-  justify-content: flex-end;
-  color: var(--fg-2);
+  display: none;
 }
 
-/* Start page: a clear frosty night (the meaning of "ayaz"). Static sky, frosted panels, single keys like a Neovim dashboard. */
+/* Start page: a clear frosty night (the meaning of "ayaz"). One still picture, single keys like a Neovim dashboard.
+   Opaque also with "glass": --night is the theme's ground without transparency. */
 .welcome {
-  --star: var(--status-terminal);
-  --line: color-mix(in srgb, var(--accent) 28%, transparent);
-  --ice: color-mix(in srgb, var(--accent) 55%, rgb(112 214 255));
-  --frost: color-mix(in srgb, var(--bg-1) 72%, transparent);
-  --frost-edge: color-mix(in srgb, var(--ice) 14%, var(--edge));
+  --ground: var(--night, var(--bg-0));
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
   background:
-    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--ice) 24%, transparent), transparent 62%),
-    radial-gradient(60% 50% at 100% 110%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
-    var(--bg-0);
+    radial-gradient(90% 55% at 50% -12%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
+    var(--ground);
   user-select: none;
   outline: none;
 }
 
-/* The night sky: seeded stars drawn as SVG, dense at the top. */
+/* The night sky: seeded stars, dense at the top. */
 .welcome-sky {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+/* The horizon: the top of a very large circle, lit along its edge, brightest in the middle. */
+.welcome-horizon {
+  position: absolute;
+  left: -50%;
+  width: 200%;
+  top: calc(100% - 56px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 3%, var(--ground));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 80%, transparent),
+    inset 0 18px 40px -26px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 -24px 80px -16px color-mix(in srgb, var(--accent) 40%, transparent);
+  mask-image: linear-gradient(90deg, transparent 28%, black 46%, black 54%, transparent 72%);
+}
+/* in a low window the list reaches down to it */
+@media (max-height: 739px) {
+  .welcome-horizon {
+    display: none;
+  }
+}
+/* the own picture, darkened so the text on it stays readable */
+.welcome-picture {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.welcome-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--night, var(--bg-0)) 62%, transparent);
 }
 .welcome .titlebar {
   position: relative;
@@ -1336,25 +1451,97 @@
   justify-content: center;
   padding: 4vh 16px 32px;
 }
-/* Start page, as in docs/mockups: two columns, no panels, text and thin lines on the sky. */
+/* Start page: one narrow column. What it does reads on the left, the key for it waits on the right.
+   Four steps of type: the name, your projects, the commands, and everything that only informs. */
 .start {
   width: 100%;
-  max-width: 1120px;
-  display: grid;
-  grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
-  gap: 72px;
-  align-content: start;
+  max-width: 360px;
+  margin: auto;
 }
-
-@media (max-width: 900px) {
-  .start {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
+/* an italic serif (New York on macOS), snow at the top running into ice */
+.start-word {
+  width: fit-content;
+  margin: 0 auto;
+  /* room for the slant: the clipped colour ends at the box */
+  padding: 0 8px;
+  font:
+    italic 400 66px/80px ui-serif,
+    "New York",
+    Georgia,
+    serif;
+  letter-spacing: 0.01em;
+  background: linear-gradient(var(--fg-1) 35%, var(--accent) 85%);
+  background-clip: text;
+  color: transparent;
 }
-.start-left,
-.start-map {
+.start-tag {
+  margin: 4px 0 40px;
+  font: 400 14px/20px var(--font-ui);
+  text-align: center;
+  color: var(--fg-3);
+}
+/* a section's name, then a hairline to the edge */
+.start-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 6px;
+  padding: 0 10px;
+  font: 600 11px/16px var(--font-ui);
+  letter-spacing: 0.04em;
+  color: var(--fg-4);
+}
+.start-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--edge);
+}
+.start-tag + nav .start-head,
+.start-tag + section .start-head {
+  margin-top: 0;
+}
+.start-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font: 13px/30px var(--font-ui);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.start-row span {
   min-width: 0;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* your projects are what you came for: bigger, brighter, with more room */
+nav .start-row:not(.more) {
+  height: 36px;
+  font: 500 15px/36px var(--font-ui);
+  color: var(--fg-1);
+}
+/* the folder gives way first, the name stays */
+.start-row small {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 var(--text-sm) var(--font-ui);
+  color: var(--fg-4);
+}
+.start-row.more {
+  height: 26px;
+  font: var(--text-sm) / 26px var(--font-ui);
+  color: var(--fg-4);
 }
 .start kbd {
   min-width: 0;
@@ -1362,253 +1549,44 @@
   background: none;
   border: 0;
   box-shadow: none;
-  font: 600 19px/20px var(--font-ui);
-  color: var(--star);
+  font: 400 var(--text-sm) var(--font-mono);
+  color: var(--fg-4);
 }
-.start-word {
-  margin: 8px 0 0;
-  font: 600 88px/96px var(--font-ui);
-  letter-spacing: -0.02em;
-  color: var(--fg-1);
-}
-.start-tag {
-  margin: 4px 0 28px;
-  font: 400 20px/28px var(--font-ui);
-  color: var(--fg-2);
-}
-.start-ask {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 48px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--line);
-}
-.start-ask:focus-within {
-  border-bottom-color: var(--star);
-}
-.start-ask input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-  outline: none;
-  color: var(--fg-1);
-  font: 15px/24px var(--font-ui);
-  user-select: text;
-}
-.start-ask input::placeholder {
-  color: var(--fg-3);
-}
-.start-acts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 24px;
-  margin-bottom: 28px;
-}
-.start-act {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 36px;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--fg-1);
-  font: 13px/20px var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.start-act kbd {
-  width: 14px;
-  text-align: center;
-}
-.start-act small {
+.start-row kbd {
   margin-left: auto;
-  font: 11px/20px var(--font-mono);
-  color: var(--fg-3);
+  padding-left: 8px;
 }
-.start-act:hover,
-.start-act:focus-visible {
-  outline: none;
-  color: var(--star);
-}
-.start-gh {
+.start-extras {
   display: flex;
-  align-items: baseline;
-  height: 28px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--edge);
-  color: var(--fg-2);
+  justify-content: center;
+  gap: 18px;
+  margin-top: 36px;
 }
-.start-gh .welcome-repo {
-  flex: 1;
-  width: auto;
-  height: 28px;
-  padding: 0;
-  font: 13px var(--font-ui);
-  color: var(--fg-2);
-  text-align: left;
-}
-.start-gh > span {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--fg-3);
-}
-.start-iss {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 32px;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--fg-1);
-  font: 13px/20px var(--font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.start-iss svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  fill: none;
-  stroke: var(--fg-3);
-  stroke-width: 1.5;
-}
-.start-iss.pr svg {
-  stroke: var(--insert);
-}
-.start-iss span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.start-iss small {
-  font: 11px/20px var(--font-mono);
-  color: var(--fg-3);
-}
-.start-iss:hover span,
-.start-iss:focus-visible span {
-  color: var(--star);
-}
-.start-iss:focus-visible {
-  outline: none;
-}
-
-/* Recent folders as a star chart (positions in constellation.ts). */
-.start-map svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-.start-map polyline {
-  fill: none;
-  stroke: var(--accent);
-  stroke-opacity: 0.22;
-}
-.start-map g {
-  cursor: pointer;
-  outline: none;
-}
-.start-map .dot {
-  fill: var(--fg-1);
-}
-.start-map .star {
-  fill: var(--star);
-}
-.start-map .halo {
-  fill: var(--star);
-  opacity: 0.07;
-}
-.start-map .ring {
-  fill: none;
-  stroke: var(--star);
-  stroke-opacity: 0.5;
-}
-.start-map .nm {
-  font: 400 14px var(--font-ui);
-  fill: var(--fg-2);
-  paint-order: stroke;
-  stroke: var(--bg-0);
-  stroke-width: 5px;
-  stroke-linejoin: round;
-}
-.start-map g.on .nm {
-  fill: var(--fg-1);
-  font-weight: 600;
-}
-.start-map .ky {
-  font: 500 15px var(--font-ui);
-  font-style: italic;
-  fill: var(--star);
-}
-.start-map g:focus-visible .nm {
-  text-decoration: underline;
-}
-.start-none p {
-  margin: 0;
-  color: var(--fg-3);
-  font: 14px/20px var(--font-ui);
-}
-.start-none p:first-child {
-  margin: 120px 0 4px;
-  color: var(--fg-2);
-  font: 400 28px/36px var(--font-ui);
-}
-.start-leg {
-  margin: 0 0 16px;
-  font-size: 12px;
-  color: var(--fg-3);
-}
-.start-det {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 24px;
-  padding-top: 12px;
-  border-top: 1px solid var(--edge);
-}
-.start-det h3 {
-  margin: 0;
-  font: 400 28px/36px var(--font-ui);
-  color: var(--fg-1);
-}
-.start-det .pth {
-  margin-bottom: 8px;
-  font: 12px/20px var(--font-mono);
-  color: var(--fg-3);
-}
-.start-det .go {
-  align-self: start;
-  padding-top: 10px;
+.start-extras button {
   display: inline-flex;
-  gap: 6px;
   align-items: baseline;
-  font-size: 12px;
-  color: var(--fg-3);
+  gap: 6px;
+  padding: 4px 6px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: var(--text-sm) / 18px var(--font-ui);
+  color: var(--fg-4);
+  cursor: pointer;
 }
-.start-det .go kbd {
-  font: 600 12px var(--font-ui);
+/* Ice marks where you are, nothing else. :focus, not :focus-visible: WebKit does not count a focus() from j/k. */
+.start button:hover {
+  color: var(--fg-1);
+  background: var(--hover);
 }
-.start-det dl {
-  grid-column: 1 / -1;
-  margin: 0;
-  display: grid;
-  grid-template-columns: 72px 1fr;
+.start button:focus {
+  outline: none;
+  color: var(--fg-1);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
-.start-det dt {
-  color: var(--fg-3);
+.start button:focus kbd {
+  color: var(--accent);
 }
-.start-det dd {
-  margin: 0;
-  color: var(--fg-2);
-}
-
 .welcome-err {
   padding: 8px 12px;
   font: var(--text-sm) var(--font-mono);
@@ -1617,55 +1595,6 @@
   border: 1px solid var(--edge-overlay);
   border-radius: var(--radius-sm);
   user-select: text;
-}
-
-.welcome-empty {
-  margin: 0;
-  padding: 10px 8px 12px;
-  font-size: var(--text-sm);
-  color: var(--fg-4);
-}
-.welcome-repo {
-  margin-left: auto;
-  width: 16ch;
-  height: 22px;
-  padding: 0 6px;
-  font: var(--text-xs) var(--font-mono);
-  color: var(--fg-4);
-  text-align: right;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 5px;
-}
-.welcome-repo:hover {
-  border-color: var(--edge);
-}
-.welcome-repo:focus {
-  outline: none;
-  color: var(--fg-1);
-  text-align: left;
-  border-color: color-mix(in srgb, var(--ice) 50%, transparent);
-}
-
-/* Keys strip */
-.welcome-keys {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 18px;
-  position: relative;
-  flex: none;
-  padding: 12px 16px 16px;
-}
-.welcome-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: var(--text-sm) var(--font-ui);
-  color: var(--fg-4);
-}
-.welcome-key kbd {
-  color: var(--fg-2);
 }
 
 /* Clone dialog: a .picker overlay (shared tokens); only its width and body are its own */
@@ -2096,145 +2025,94 @@
   flex: 1;
   min-height: 0;
 }
-/* Ayaz Crystalline Tab-Bar: 5px micro-chamfer cut, single crystal focus shard, seamless bottom transition */
+/* The files: names as text on the ground. The one in use is bright, with a hairline of ice under it. */
 .tabbar {
   height: var(--head);
   min-height: var(--head);
   box-sizing: border-box;
   display: flex;
   align-items: stretch;
-  gap: 2px;
+  gap: 22px;
   flex: none;
-  padding: 0 6px 0 0;
-  overflow: auto hidden;
-  scrollbar-width: none;
-  background: var(--bg-tabs);
-  border-bottom: 1px solid var(--edge);
+  padding: 0 12px;
+  overflow: hidden;
   position: relative;
 }
-.tabbar::-webkit-scrollbar {
-  display: none;
+.titlebar .tabbar {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
 }
 .tabbar .tab {
   display: flex;
   align-items: center;
   gap: 7px;
-  flex: none;
-  min-width: 80px;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 220px;
-  height: 100%;
-  box-sizing: border-box;
   margin: 0;
-  padding: 0 12px;
+  padding: 0;
   font: var(--text-md) var(--font-ui);
-  color: var(--fg-3);
-  background: var(--tab);
-  border: 1px solid transparent;
-  border-bottom: 1px solid var(--edge);
-  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);
+  color: var(--fg-4);
+  background: none;
+  border: 0;
   white-space: nowrap;
   cursor: pointer;
   position: relative;
-  transition:
-    background-color var(--t-fast),
-    border-color var(--t-fast),
-    color var(--t-fast);
+  transition: color var(--t-fast);
 }
-.tabbar .tab:first-child {
-  margin-left: 0;
-}
-.tabbar .tab:not(.active):hover {
-  background: var(--hover);
+.tabbar .tab:hover {
   color: var(--fg-2);
-  border-color: color-mix(in srgb, var(--edge) 50%, transparent);
-  border-bottom-color: var(--edge);
 }
 .tabbar .tab.active {
-  background: var(--bg-2);
+  flex-shrink: 0;
   color: var(--fg-1);
   font-weight: 500;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--edge));
-  border-top: 2px solid var(--accent);
-  border-bottom: 1px solid var(--bg-2);
-  margin-bottom: -1px;
-  box-shadow: 0 -1px 8px color-mix(in srgb, var(--accent) 25%, transparent);
-  z-index: 1;
 }
-.pane:not(.active) .tabbar .tab.active {
-  background: var(--bg-1);
-  color: var(--fg-3);
-  border: 1px solid var(--edge);
-  border-bottom-color: var(--bg-1);
-  box-shadow: none;
-}
-/* Single Focus Crystal shard on active tab */
-.pane.active .tabbar .tab.active::before {
+.tabbar .tab.active::after {
   content: "";
-  display: block;
-  width: 4px;
-  height: 4px;
-  background: var(--accent);
-  transform: rotate(45deg);
-  border-radius: 0.5px;
-  box-shadow: 0 0 5px var(--accent);
-  flex: none;
-}
-.pane:not(.active) .tabbar .tab.active::before {
-  content: "";
-  display: block;
-  width: 4px;
-  height: 4px;
-  background: var(--fg-4);
-  transform: rotate(45deg);
-  border-radius: 0.5px;
-  opacity: 0.6;
-  flex: none;
-}
-.tabbar .tab-plus {
-  position: sticky;
+  position: absolute;
+  left: 0;
   right: 0;
+  bottom: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.tabbar .tab-more,
+.tabbar .tab-plus {
   flex: none;
-  width: 26px;
-  height: 24px;
   align-self: center;
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font: 400 15px/1 var(--font-mono);
-  color: var(--fg-3);
-  background: var(--bg-tabs);
+  padding: 0 4px;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg-4);
+  background: none;
   border: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  box-shadow: -6px 0 8px var(--bg-tabs);
-  z-index: 2;
-  transition:
-    background-color var(--t-fast),
-    color var(--t-fast);
 }
+.tabbar .tab-plus {
+  margin-left: -8px;
+  font-size: 15px;
+  opacity: 0;
+  transition: opacity var(--t) var(--ease);
+}
+.titlebar:hover .tab-plus {
+  opacity: 1;
+}
+.tabbar .tab-more:hover,
 .tabbar .tab-plus:hover {
   color: var(--fg-1);
-  background: var(--hover);
 }
 .ui-backdrop {
   position: fixed;
   inset: 0;
   z-index: 40;
 }
-/* The active tab's directory shrinks first; the file name never does. */
-.tabbar .tab-name:has(.base) {
-  display: flex;
-}
 .tabbar .tab .dir {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--fg-4);
-  margin-right: 2px;
-}
-.tabbar .tab .base {
-  flex: none;
 }
 .tabbar .tab .tab-head-badge {
   font-size: 9px;
@@ -2310,9 +2188,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Close box: shown on the active tab and on hover; the name (plain text node) still shrinks via the tab's max-width */
+/* Close box: only under the pointer, in the room its name keeps free, so nothing shifts */
 .tabbar .tab-close {
-  margin-left: auto;
+  position: absolute;
+  right: -17px;
+  top: calc(50% - 7px);
+  z-index: 1;
   width: 14px;
   height: 14px;
   flex: none;
@@ -2328,7 +2209,6 @@
     background-color var(--t-fast),
     color var(--t-fast);
 }
-.tabbar .tab.active .tab-close,
 .tabbar .tab:hover .tab-close {
   display: flex;
 }

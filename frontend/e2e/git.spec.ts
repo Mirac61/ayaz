@@ -19,7 +19,7 @@ test("git gutter, hunk keys, branch and a commit from outside", async ({ page })
   commit(file);
   await page.goto("/");
   const status = page.locator(".statusline");
-  await expect(status.locator(".branch")).toContainText("main");
+  await expect(page.locator(".titlebar .branch")).toContainText("main");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: file }).click();
   await expect(page.locator(".cm-content")).toContainText("four");
 
@@ -27,7 +27,7 @@ test("git gutter, hunk keys, branch and a commit from outside", async ({ page })
   await page.keyboard.press("Escape");
   await expect(page.locator(".cm-git-mod")).toHaveCount(1);
   await page.keyboard.type("gg]c");
-  await expect(status).toContainText("3:1");
+  await expect(status).toHaveAttribute("data-position", "3:1");
   await page.keyboard.type(" hp");
   await expect(page.locator(".cm-git-preview")).toContainText("-three");
   await page.keyboard.type(" hr");
@@ -135,9 +135,9 @@ test("merge conflict: colours, ]x, take theirs and ours", async ({ page }) => {
   await expect(page.locator(".cm-conflict-marker")).toHaveCount(6);
   await page.locator(".cm-content").click();
   await page.keyboard.type("gg]x");
-  await expect(page.locator(".statusline")).toContainText("2:1");
+  await expect(page.locator(".statusline")).toHaveAttribute("data-position", "2:1");
   await page.keyboard.type("]x");
-  await expect(page.locator(".statusline")).toContainText("8:1");
+  await expect(page.locator(".statusline")).toHaveAttribute("data-position", "8:1");
   await page.keyboard.type("j mt"); // the second: theirs
   await expect(page.locator(".cm-content")).toContainText("theirs two");
   await expect(page.locator(".cm-content")).not.toContainText("ours two");

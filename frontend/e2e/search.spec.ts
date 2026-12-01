@@ -20,7 +20,7 @@ test("search, quickfix, replace", async ({ page }) => {
   await expect(status).toContainText("(1 of 2) alpha beta");
   await page.keyboard.type("]q");
   await expect(status).toContainText("(2 of 2) beta gamma");
-  await expect(status).toContainText("2:1");
+  await expect(status).toHaveAttribute("data-position", "2:1");
   await page.keyboard.type("]q");
   await expect(status).toContainText("No more items");
 

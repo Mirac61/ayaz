@@ -41,6 +41,15 @@ test("sticky scroll shows the function whose start scrolled away, and follows in
   await expect.poll(() => rows(el)).toEqual([]);
 });
 
+test("the pinned line is colored like the code", async () => {
+  const el = mount();
+  scrollTo(view!, 30);
+  await expect.poll(() => rows(el).length).toBe(1);
+  const row = el.querySelector<HTMLElement>(".cm-sticky-row")!;
+  const keyword = [...row.querySelectorAll("span")].find((s) => s.textContent === "func")!;
+  expect(getComputedStyle(keyword).color).not.toBe(getComputedStyle(row).color);
+});
+
 test("a click on a row jumps to the function", async () => {
   const el = mount();
   scrollTo(view!, 30);

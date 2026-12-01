@@ -35,10 +35,25 @@ test("two windows, switch folder, old workspace closed", async ({ page, context 
   expect(await fsStatus(second, `/fs/${secondWs}/main.go`)).toBe(200); // the other window is untouched
 });
 
-// M28: an empty window lists the first keys to know, as the keymap has them.
-test("welcome page shows the main keys", async ({ page }) => {
+// The start page is one column: single keys, then the recent folders on 1-5 and all of them behind "r".
+test("start page: keys and recent folders", async ({ page }) => {
   await page.goto("/?new");
-  const keys = page.getByRole("region", { name: "Keys" });
-  await expect(keys).toContainText("Find files");
-  await expect(keys.locator("kbd").first()).toHaveText("<Space>ff");
+  await page.evaluate(
+    (root) => {
+      localStorage.setItem("ayaz.folders", JSON.stringify([{ root, name: "src" }]));
+    },
+    join(e2eWorkspace, "src"),
+  );
+  await page.reload();
+  await expect(page.locator(".welcome")).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(page.getByRole("button", { name: /^src/ })).toBeFocused(); // your folders come first
+  await page.keyboard.press("k");
+  await expect(page.getByRole("button", { name: "Docs" })).toBeFocused(); // k wraps to the last one
+  await page.keyboard.press("r");
+  await expect(page.getByRole("dialog", { name: "Recent folders" }).getByRole("option")).toHaveText(/src/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".welcome")).toBeFocused();
+  await page.keyboard.press("1");
+  await expect(page.getByRole("treeitem", { name: "main.go" })).toBeVisible();
 });
