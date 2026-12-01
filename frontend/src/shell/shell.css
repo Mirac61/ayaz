@@ -1513,16 +1513,15 @@
 }
 .start-row kbd {
   flex: none;
-  width: 22px;
+  width: 14px;
   min-width: 0;
   padding: 0;
-  background: color-mix(in srgb, var(--fg-1) 10%, var(--bg-0));
-  border: 1px solid color-mix(in srgb, var(--fg-1) 24%, transparent);
-  border-radius: 5px;
+  background: none;
+  border: 0;
   box-shadow: none;
-  font: 600 13px/20px var(--font-mono);
+  font: 700 14px/20px var(--font-mono);
   text-align: center;
-  color: var(--fg-1);
+  color: var(--accent);
 }
 .start-row span {
   overflow: hidden;
