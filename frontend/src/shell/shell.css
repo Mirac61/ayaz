@@ -1405,7 +1405,7 @@
   position: absolute;
   left: -50%;
   width: 200%;
-  top: calc(100% - 72px);
+  top: calc(100% - 56px);
   aspect-ratio: 1;
   border-radius: 50%;
   pointer-events: none;
@@ -1417,7 +1417,7 @@
   mask-image: linear-gradient(90deg, transparent 28%, #000 46%, #000 54%, transparent 72%);
 }
 /* in a low window the list reaches down to it */
-@media (max-height: 700px) {
+@media (max-height: 739px) {
   .welcome-horizon {
     display: none;
   }
@@ -1451,23 +1451,21 @@
   justify-content: center;
   padding: 4vh 16px 32px;
 }
-/* Start page: one narrow column. What it does reads on the left, the key for it waits on the right. */
+/* Start page: one narrow column. What it does reads on the left, the key for it waits on the right.
+   Four steps of type: the name, your projects, the commands, and everything that only informs. */
 .start {
   width: 100%;
-  max-width: 340px;
+  max-width: 360px;
   margin: auto;
 }
 .start-word {
-  /* the spacing after the last letter would push the word off centre */
-  margin: 0 -0.38em 0 0;
-  font: 200 44px/56px var(--font-ui);
-  letter-spacing: 0.38em;
-  text-align: center;
-  color: var(--fg-1);
+  display: flex;
+  justify-content: center;
+  margin: 0;
 }
 .start-tag {
-  margin: 6px 0 44px;
-  font: 400 var(--text-md) / 20px var(--font-ui);
+  margin: 4px 0 40px;
+  font: 400 14px/20px var(--font-ui);
   text-align: center;
   color: var(--fg-3);
 }
@@ -1476,9 +1474,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 20px 0 8px;
+  margin: 24px 0 6px;
   padding: 0 10px;
-  font: 400 var(--text-sm) / 16px var(--font-ui);
+  font: 600 11px/16px var(--font-ui);
+  letter-spacing: 0.04em;
   color: var(--fg-4);
 }
 .start-head::after {
@@ -1486,6 +1485,10 @@
   flex: 1;
   height: 1px;
   background: var(--edge);
+}
+.start-tag + nav .start-head,
+.start-tag + section .start-head {
+  margin-top: 0;
 }
 .start-row {
   display: flex;
@@ -1505,12 +1508,14 @@
 }
 .start-row span {
   min-width: 0;
-  max-width: 220px;
+  max-width: 230px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* your projects are what you came for: a step brighter than the commands */
+/* your projects are what you came for: bigger, brighter, with more room */
 nav .start-row:not(.more) {
+  height: 36px;
+  font: 500 15px/36px var(--font-ui);
   color: var(--fg-1);
 }
 /* the folder gives way first, the name stays */
@@ -1519,11 +1524,13 @@ nav .start-row:not(.more) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: var(--text-sm) var(--font-ui);
+  font: 400 var(--text-sm) var(--font-ui);
   color: var(--fg-4);
 }
 .start-row.more {
-  color: var(--fg-3);
+  height: 26px;
+  font: var(--text-sm) / 26px var(--font-ui);
+  color: var(--fg-4);
 }
 .start kbd {
   min-width: 0;
@@ -1531,8 +1538,8 @@ nav .start-row:not(.more) {
   background: none;
   border: 0;
   box-shadow: none;
-  font: 500 var(--text-sm) var(--font-mono);
-  color: var(--fg-3);
+  font: 400 var(--text-sm) var(--font-mono);
+  color: var(--fg-4);
 }
 .start-row kbd {
   margin-left: auto;
@@ -1540,9 +1547,9 @@ nav .start-row:not(.more) {
 }
 .start-extras {
   display: flex;
-  justify-content: space-between;
-  margin-top: 28px;
-  padding: 0 4px;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 36px;
 }
 .start-extras button {
   display: inline-flex;
@@ -1553,11 +1560,8 @@ nav .start-row:not(.more) {
   border: 0;
   border-radius: var(--radius-sm);
   font: var(--text-sm) / 18px var(--font-ui);
-  color: var(--fg-3);
-  cursor: pointer;
-}
-.start-extras kbd {
   color: var(--fg-4);
+  cursor: pointer;
 }
 /* Ice marks where you are, nothing else. :focus, not :focus-visible: WebKit does not count a focus() from j/k. */
 .start button:hover {

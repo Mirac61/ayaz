@@ -47,7 +47,7 @@ test("start page: keys and recent folders", async ({ page }) => {
   await page.reload();
   await expect(page.locator(".welcome")).toBeFocused();
   await page.keyboard.press("j");
-  await expect(page.getByRole("button", { name: "Open folder" })).toBeFocused();
+  await expect(page.getByRole("button", { name: /^src/ })).toBeFocused(); // your folders come first
   await page.keyboard.press("k");
   await expect(page.getByRole("button", { name: "Docs" })).toBeFocused(); // k wraps to the last one
   await page.keyboard.press("r");

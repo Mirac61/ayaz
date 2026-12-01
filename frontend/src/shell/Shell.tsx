@@ -9,6 +9,7 @@ import { Picker, type PickerSource } from "./Picker";
 import { setZoom, zoomLevel } from "./zoom";
 import { Workbench } from "./Workbench";
 import { Deferred } from "./Deferred";
+import { AyazWordmark } from "./AyazWordmark";
 import { ago, sky } from "./startPage";
 import { availableThemes, setThemeOverride, themeName } from "../core/settings";
 
@@ -257,19 +258,12 @@ export function Shell() {
 
       <div className="welcome-scroll">
         <main className="start">
-          <h1 className="start-word">ayaz</h1>
+          <h1 className="start-word" aria-label="ayaz">
+            <AyazWordmark />
+          </h1>
           <p className="start-tag">Clear as a frosty night.</p>
 
           {err && <div className="welcome-err">{err}</div>}
-
-          <section aria-label="Start">
-            {actions.map((a) => (
-              <button key={a.key} type="button" className="start-row" onClick={a.run}>
-                <span>{a.label}</span>
-                <kbd aria-hidden="true">{a.key}</kbd>
-              </button>
-            ))}
-          </section>
 
           {recent.length > 0 && (
             <nav aria-label="Recent folders">
@@ -293,6 +287,16 @@ export function Shell() {
               </button>
             </nav>
           )}
+
+          <section aria-label="Start">
+            <h2 className="start-head">Start</h2>
+            {actions.map((a) => (
+              <button key={a.key} type="button" className="start-row" onClick={a.run}>
+                <span>{a.label}</span>
+                <kbd aria-hidden="true">{a.key}</kbd>
+              </button>
+            ))}
+          </section>
 
           <div className="start-extras">
             {extras.map((a) => (
