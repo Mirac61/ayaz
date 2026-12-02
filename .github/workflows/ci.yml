@@ -136,13 +136,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Cache Bun packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('frontend/bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
+      # No package cache here: restoring one costs ~5 s, `bun install` takes 1 s.
       - name: Install
         run: bun install --frozen-lockfile
 
@@ -168,13 +162,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Cache Bun packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('frontend/bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
+      # No package cache here: restoring one costs ~5 s, `bun install` takes 1 s.
       - name: Install
         run: bun install --frozen-lockfile
 
