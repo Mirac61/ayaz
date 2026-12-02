@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.14.0](https://github.com/Mirac61/ayaz/compare/v0.13.0...v0.14.0) (2026-12-02)
+
+
+### Features
+
+* editor shell "stage" with the frostnacht theme ([1e98acb](https://github.com/Mirac61/ayaz/commit/1e98acb72b932fd0363154b5b6ca111d07df5d2c))
+* editor shell "stage" with the frostnacht theme ([62a776b](https://github.com/Mirac61/ayaz/commit/62a776b86555d5fd4cfa91d5d4a867fae51e2122))
+* start page is one column under an animated night sky ([a2d8a2b](https://github.com/Mirac61/ayaz/commit/a2d8a2b673dc90a45eeee0d0601c5869e8473226))
+* start page keys in key caps, own picture, star animation switch ([ba60642](https://github.com/Mirac61/ayaz/commit/ba60642bc27489b226f1343989153be9f64acc84))
+* still night picture and a light wordmark on the start page ([d66e1bc](https://github.com/Mirac61/ayaz/commit/d66e1bc4f8100136883bfbac64bda8ccaee5ec5e))
+
+
+### Bug Fixes
+
+* drawer preview reads at most 1 MiB, a new start page picture replaces the old one safely ([c1a91c2](https://github.com/Mirac61/ayaz/commit/c1a91c2af11be2d03f5013992675c35ec1ff799d))
+* open a second pane while the inline diff is on ([2d2fa91](https://github.com/Mirac61/ayaz/commit/2d2fa914e073b1bf86fe1967ca8ca6c730c56ed5))
+* open a second pane while the inline diff is on ([a49b617](https://github.com/Mirac61/ayaz/commit/a49b61741d19de754da0f65aa2be8153e1f40e90))
+* show Git changes of Markdown files that would open in the reading view ([c1ebdd1](https://github.com/Mirac61/ayaz/commit/c1ebdd19922fdbfddb348cab4af863121566e406))
+* show Git changes of Markdown files that would open in the reading view ([75841da](https://github.com/Mirac61/ayaz/commit/75841da893dfd829f750d6c1183a92a689b64cc4))
+
 ## [0.13.0](https://github.com/Mirac61/ayaz/compare/v0.12.0...v0.13.0) (2026-11-29)
 
 
