@@ -5,7 +5,7 @@ import { Text } from "@codemirror/state";
 import { ago, blameText, showBlame } from "../../editor/blame";
 import { moveConflict, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
-import { isDirty } from "../../core/buffers";
+import { diffSide, isDirty } from "../../core/buffers";
 import type { Item } from "../Picker";
 import { errText, onView, type Ctx } from "./context";
 
@@ -62,7 +62,7 @@ export function gitCommands(c: Ctx): Command[] {
     if (!b || line === null || b.path.startsWith("/")) {
       return c.fail("No file in this folder");
     }
-    const path = b.path.startsWith("head://") ? b.path.slice("head://".length) : b.path;
+    const path = diffSide(b.path)?.real ?? b.path;
     let url: string;
     try {
       url = await c.files.gitBrowseURL(path, line, permalink);
@@ -251,12 +251,31 @@ export function gitCommands(c: Ctx): Command[] {
         if (!buf) {
           return c.fail("No file open");
         }
-        const path = buf.path.startsWith("head://") ? buf.path.slice("head://".length) : buf.path;
+        const path = diffSide(buf.path)?.real ?? buf.path;
         if (path.startsWith("/")) {
           return c.fail("Cannot diff absolute paths");
         }
         try {
           await c.ed.diffSplit(path);
+        } catch (e) {
+          c.fail(errText(e));
+        }
+      },
+    },
+    {
+      id: "git.diffIndex",
+      title: "Diff split against the index (<Space>gI, :Gdiffindex)",
+      run: async () => {
+        const buf = c.ed.current();
+        if (!buf) {
+          return c.fail("No file open");
+        }
+        const path = diffSide(buf.path)?.real ?? buf.path;
+        if (path.startsWith("/")) {
+          return c.fail("Cannot diff absolute paths");
+        }
+        try {
+          await c.ed.diffIndex(path);
         } catch (e) {
           c.fail(errText(e));
         }

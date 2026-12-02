@@ -94,6 +94,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
     n("<Space>gU", "git.unstageAll"),
     n("<Space>gd", "git.diff"),
     n("<Space>gD", "git.diffSplit"),
+    n("<Space>gI", "git.diffIndex"),
     n("<Space>gc", "git.commit"),
     n("<Space>gb", "git.blame"),
     n("<Space>gH", "git.fileHistory"),

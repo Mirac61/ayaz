@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { Buffers, diff, isDirty } from "./buffers";
+import { Buffers, diff, isDiffPair, isDirty } from "./buffers";
 import type { Files } from "./backend";
 
 // In-memory Files with the same conflict rule as Go's WriteText.
@@ -256,6 +256,22 @@ test("head:// virtual buffer loads text from gitHead and is marked virtual", asy
   await expect(bufs.save(b)).rejects.toThrow();
 });
 
+test("idx:// virtual buffer loads the staged text; an untracked file gives an empty buffer", async () => {
+  const { bufs, files } = make({ "a.go": "work" });
+  files.gitIndex = async (p: string) => (p === "a.go" ? { text: "staged", tracked: true } : { text: "", tracked: false });
+  const b = await bufs.open("idx://a.go");
+  expect(b.state.doc.toString()).toBe("staged");
+  await expect(bufs.save(b)).rejects.toThrow();
+  expect((await bufs.open("idx://new.go")).state.doc.toString()).toBe("");
+});
+
+test("isDiffPair: a snapshot and its file, never two snapshots", () => {
+  expect(isDiffPair("idx://a.go", "a.go")).toBe(true);
+  expect(isDiffPair("a.go", "head://a.go")).toBe(true);
+  expect(isDiffPair("idx://a.go", "head://a.go")).toBe(false);
+  expect(isDiffPair("idx://a.go", "b.go")).toBe(false);
+});
+
 describe("plain (a line too long to highlight)", () => {
   test("is set on load and on reload, not for normal files", async () => {
     const { bufs, touch } = make({ "long.json": "x".repeat(20_001), "a.go": "package a\n" });
@@ -281,4 +297,13 @@ test("two concurrent opens of one path share a single buffer and read", async ()
   const [a, b] = await Promise.all([bufs.open("big.go"), bufs.open("big.go")]);
   expect(a).toBe(b);
   expect(reads).toBe(1);
+});
+
+test("sideText reads the snapshot again after the index changed", async () => {
+  const { bufs, files } = make({ "a.go": "work" });
+  let staged = "one";
+  files.gitIndex = async () => ({ text: staged, tracked: true });
+  expect(await bufs.sideText("idx://a.go")).toBe("one");
+  staged = "two";
+  expect(await bufs.sideText("idx://a.go")).toBe("two");
 });
