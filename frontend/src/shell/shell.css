@@ -634,10 +634,29 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  padding: 2px 6px;
+  margin-left: -6px;
+  font: inherit;
   font-family: var(--font-mono);
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.git-changes-branch:hover:not(:disabled) {
+  color: var(--fg-1);
+  background: var(--hover);
+}
+.git-changes-branch:disabled {
+  cursor: default;
 }
 .git-changes-branch .branch-name {
   overflow: hidden;
@@ -653,8 +672,6 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 6px 12px 2px;
-  background: var(--bg-1);
   flex: none;
 }
 .git-remote-btn {

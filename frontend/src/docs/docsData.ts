@@ -67,6 +67,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>gl\` | \`:Gpull\` / \`:Gpul\` | Git pull latest commits from remote |
 | \`<Space>gf\` | \`:Gfetch\` / \`:Gf\` | Git fetch remote references |
 | \`<Space>grb\` | \`:Grebase\` / \`:Greb\` | Git rebase current branch on upstream |
+| \`<Space>gw\` | \`:Gbranch\` / \`:Gbr\` | Git switch branch (local, or remote-only as a new tracking branch) |
 | \`<Space>ga\` | \`:Gwrite\` / \`:Gw\` | Stage current active file |
 | \`<Space>gu\` | \`git.unstageFile\` | Unstage current active file |
 | \`<Space>gA\` | \`git.stageAll\` | Stage all changes in workspace |
@@ -277,6 +278,7 @@ Ayaz features a complete, zero-terminal Git suite directly built into the editor
    - **Push (\`⇡ Push\` / \`<Space>gp\` / \`:Gpush\`):** Push local commits directly to the remote tracking branch.
    - **Pull (\`⇣ Pull\` / \`<Space>gl\` / \`:Gpull\`):** Pull remote changes with live progress state.
    - **Fetch (\`⟳ Fetch\` / \`<Space>gf\` / \`:Gfetch\`):** Fetch upstream refs without modifying the working tree.
+   - **Switch branch (click the branch name / \`<Space>gw\` / \`:Gbranch\`):** Pick a local or remote branch to switch to, or type a new name to create it.
    - **Rebase (\`<Space>grb\` / \`:Grebase\`):** Rebase the current branch smoothly onto upstream.
 
 2. **Sidebar File Operations:**

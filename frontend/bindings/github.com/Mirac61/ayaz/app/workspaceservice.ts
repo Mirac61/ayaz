@@ -96,6 +96,13 @@ export function GitBranch(ws: string): $CancellablePromise<string> {
 }
 
 /**
+ * GitBranches lists the local branches, the most recently committed first.
+ */
+export function GitBranches(ws: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(2440908055, ws);
+}
+
+/**
  * GitBrowseURL is the web address of a file line on origin (the current branch, or the commit with permalink).
  */
 export function GitBrowseURL(ws: string, path: string, line: number, permalink: boolean): $CancellablePromise<string> {
@@ -103,10 +110,24 @@ export function GitBrowseURL(ws: string, path: string, line: number, permalink: 
 }
 
 /**
+ * GitCheckout switches to a local branch.
+ */
+export function GitCheckout(ws: string, branch: string): $CancellablePromise<void> {
+    return $Call.ByID(2853270891, ws, branch);
+}
+
+/**
  * GitCommit creates a new git commit with message from staged changes.
  */
 export function GitCommit(ws: string, msg: string): $CancellablePromise<void> {
     return $Call.ByID(1858349014, ws, msg);
+}
+
+/**
+ * GitCreateBranch creates a branch at HEAD and switches to it.
+ */
+export function GitCreateBranch(ws: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(1070921751, ws, name);
 }
 
 /**

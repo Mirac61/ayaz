@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -226,6 +227,76 @@ func Rebase(root string) error {
 	}
 	if !ok {
 		return fmt.Errorf("git pull --rebase failed: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// Branches lists the local branches, the most recently committed first, then remote branches that have no local one
+// (as "origin/x"; Checkout makes the local branch from them).
+func Branches(root string) ([]string, error) {
+	out, ok, err := run(root, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", "refs/heads", "refs/remotes")
+	if err != nil || !ok {
+		return nil, err
+	}
+	var local, remote []string
+	for _, ref := range strings.Fields(string(out)) {
+		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			local = append(local, name)
+		} else if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok && !strings.HasSuffix(name, "/HEAD") {
+			remote = append(remote, name)
+		}
+	}
+	for _, r := range remote {
+		_, short, _ := strings.Cut(r, "/")
+		if !slices.Contains(local, short) {
+			local = append(local, r)
+		}
+	}
+	return local, nil
+}
+
+// Checkout switches root to a branch from Branches; "origin/x" creates the local x tracking it.
+// Git refuses when local changes would be overwritten.
+func Checkout(root, branch string) error {
+	// Only a real branch goes to git, so a name can never act as an option.
+	args := []string{"switch", branch}
+	if _, ok, err := run(root, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+		return err
+	} else if !ok {
+		if _, ok, err := run(root, "show-ref", "--verify", "--quiet", "refs/remotes/"+branch); err != nil || !ok {
+			if err == nil {
+				err = fmt.Errorf("no branch %q", branch)
+			}
+			return err
+		}
+		_, short, _ := strings.Cut(branch, "/")
+		args = []string{"switch", "--track", "-c", short, branch}
+	}
+	out, ok, err := run(root, args...)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("git switch failed: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// CreateBranch makes a branch at HEAD and switches to it.
+func CreateBranch(root, name string) error {
+	// check-ref-format also refuses a leading "-", so the name can never act as an option.
+	if _, ok, err := run(root, "check-ref-format", "--branch", name); err != nil || !ok {
+		if err == nil {
+			err = fmt.Errorf("%q is not a valid branch name", name)
+		}
+		return err
+	}
+	out, ok, err := run(root, "switch", "-c", name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("git switch failed: %s", strings.TrimSpace(string(out)))
 	}
 	return nil
 }

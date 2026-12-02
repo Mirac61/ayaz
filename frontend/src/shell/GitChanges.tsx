@@ -29,6 +29,7 @@ interface Props {
   onPush?(): Promise<void> | void;
   onPull?(): Promise<void> | void;
   onFetch?(): Promise<void> | void;
+  onBranch?(): void;
   onRebase?(): Promise<void> | void;
 }
 
@@ -68,6 +69,7 @@ export const GitChanges: React.FC<Props> = ({
   onPush,
   onPull,
   onFetch,
+  onBranch,
   onRebase,
 }) => {
   const el = useRef<HTMLDivElement>(null);
@@ -377,10 +379,17 @@ export const GitChanges: React.FC<Props> = ({
   return (
     <div ref={el} className="git-changes" tabIndex={0} role="region" aria-label="Git changes" onKeyDown={onKeyDown}>
       <div className="git-changes-header">
-        <div className="git-changes-branch">
+        <button
+          type="button"
+          className="git-changes-branch"
+          aria-label="Switch branch"
+          title="Switch branch"
+          disabled={!branch || !onBranch}
+          onClick={onBranch}
+        >
           <Glyph icon={["\ue725", "inherit"]} />
           <span className="branch-name">{branch || "no repository"}</span>
-        </div>
+        </button>
         <div className="git-remote-toolbar">
           {onPush && (
             <button

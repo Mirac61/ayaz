@@ -147,3 +147,23 @@ test("merge conflict: colours, ]x, take theirs and ours", async ({ page }) => {
   await page.keyboard.type(":e!"); // nothing of this reaches the disk
   await page.keyboard.press("Enter");
 });
+
+// The branch name in the Git panel opens a picker of branches; the remote icons sit on the header, not in a box.
+// Picking is covered in Go: switching here would change the branch other tests share.
+test("git panel: click the branch to list branches, remote icons have no box", async ({ page }) => {
+  execFileSync("git", ["-C", e2eWorkspace, "branch", "-f", "e2e/other"]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Git", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Git changes" });
+  await expect(panel.locator(".branch-name")).toHaveText("main");
+  const toolbar = panel.locator(".git-remote-toolbar");
+  expect(await toolbar.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+
+  await panel.getByRole("button", { name: "Switch branch" }).click();
+  await expect(page.getByText("Switch or create branch")).toBeVisible();
+  await page.keyboard.type("e2e/other");
+  await expect(page.getByText("e2e/other", { exact: true })).toBeVisible();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("e2e/brand-new");
+  await expect(page.getByText("Create branch e2e/brand-new")).toBeVisible();
+});

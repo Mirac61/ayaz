@@ -173,3 +173,45 @@ func TestActionsNameGitsReason(t *testing.T) {
 	gitIn(t, root, "remote", "add", "origin", filepath.Join(t.TempDir(), "missing.git"))
 	want("Fetch", Fetch(root), "does not appear to be a git repository")
 }
+
+func TestBranchesAndCheckout(t *testing.T) {
+	root := repo(t)
+	gitIn(t, root, "branch", "feat/x")
+	bs, err := Branches(root)
+	if err != nil || len(bs) != 2 {
+		t.Fatalf("Branches = %v, %v; want main and feat/x", bs, err)
+	}
+	if err := Checkout(root, "feat/x"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := Branch(root); b != "feat/x" {
+		t.Errorf("Branch = %q after Checkout, want feat/x", b)
+	}
+	// a remote-only branch comes after the local ones and is checked out as a new local branch
+	gitIn(t, root, "branch", "rem")
+	gitIn(t, root, "remote", "add", "origin", root)
+	gitIn(t, root, "fetch", "-q", "origin")
+	gitIn(t, root, "branch", "-q", "-D", "rem")
+	bs, _ = Branches(root)
+	if len(bs) != 3 || bs[2] != "origin/rem" {
+		t.Fatalf("Branches = %v; want origin/rem last and no origin/main", bs)
+	}
+	if err := Checkout(root, "origin/rem"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := Branch(root); b != "rem" {
+		t.Errorf("Branch = %q, want rem", b)
+	}
+	if err := CreateBranch(root, "new/one"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := Branch(root); b != "new/one" {
+		t.Errorf("Branch = %q after CreateBranch, want new/one", b)
+	}
+	if err := CreateBranch(root, "-x"); err == nil {
+		t.Error("CreateBranch of an invalid name should fail")
+	}
+	if err := Checkout(root, "--detach"); err == nil {
+		t.Error("Checkout of a name that is no branch should fail")
+	}
+}

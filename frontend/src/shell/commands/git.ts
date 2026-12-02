@@ -269,6 +269,49 @@ export function gitCommands(c: Ctx): Command[] {
       },
     },
     {
+      id: "git.branch",
+      title: "Git switch branch",
+      run: async () => {
+        let names: string[], current: string;
+        try {
+          [names, current] = await Promise.all([c.files.gitBranches(), c.files.gitBranch()]);
+        } catch (e) {
+          return c.fail(errText(e));
+        }
+        // Typing a name no branch has offers to create it.
+        const creates = new Map<string, string>();
+        c.setPicker({
+          title: "Switch or create branch",
+          query: async (q) => {
+            const t = q.trim(),
+              found = names
+                .filter((n) => n.toLowerCase().includes(t.toLowerCase()))
+                .map((n) => ({ label: n, hint: n === current ? "current" : undefined }));
+            creates.clear();
+            if (t && !names.includes(t)) {
+              creates.set(`Create branch ${t}`, t);
+              found.push({ label: `Create branch ${t}`, hint: "new" });
+            }
+            return found;
+          },
+          pick: async (it) => {
+            const name = creates.get(it.label);
+            try {
+              if (name) {
+                await c.files.gitCreateBranch(name);
+              } else {
+                await c.files.gitCheckout(it.label);
+              }
+              c.ed.gitChanged();
+              c.say(`Switched to ${name ?? it.label}`);
+            } catch (e) {
+              c.fail(`Git switch failed: ${errText(e)}`);
+            }
+          },
+        });
+      },
+    },
+    {
       id: "git.rebase",
       title: "Git rebase (<Space>grb, :Grebase)",
       run: async () => {

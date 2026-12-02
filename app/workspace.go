@@ -554,6 +554,41 @@ func (s *WorkspaceService) GitFetch(ws string) error {
 	return nil
 }
 
+// GitBranches lists the local branches, the most recently committed first.
+func (s *WorkspaceService) GitBranches(ws string) ([]string, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.Branches(w.Root)
+}
+
+// GitCheckout switches to a local branch.
+func (s *WorkspaceService) GitCheckout(ws, branch string) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	if err := git.Checkout(w.Root, branch); err != nil {
+		return err
+	}
+	s.emit("git:changed", GitChange{WS: ws})
+	return nil
+}
+
+// GitCreateBranch creates a branch at HEAD and switches to it.
+func (s *WorkspaceService) GitCreateBranch(ws, name string) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	if err := git.CreateBranch(w.Root, name); err != nil {
+		return err
+	}
+	s.emit("git:changed", GitChange{WS: ws})
+	return nil
+}
+
 // GitRebase rebases the current branch on its upstream branch.
 func (s *WorkspaceService) GitRebase(ws string) error {
 	w, err := s.reg.Get(ws)
