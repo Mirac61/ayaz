@@ -12,7 +12,7 @@ Updated 2026-11-16
 | E2E | `task build:server`, then `bun run --cwd frontend e2e` | **no, run it yourself** | the whole app against the server build (`frontend/e2e/*.spec.ts`) |
 | Manual | [07 – Manual checks](07-manual-checks.md) | no | native window, dialogs, real clipboard, Hyprland |
 
-`task test` runs Go, typecheck and the Node tests in one go. CI (`ci.yml`, four Ubuntu jobs that run side by side) adds `golangci-lint`, `govulncheck` and the frontend lint. Change anything in the UI, CodeMirror or the DOM: run the browser tests before you push.
+`task test` runs Go, typecheck and the Node tests in one go. CI (`ci.yml`, five Ubuntu jobs that run side by side) adds `golangci-lint`, `govulncheck` and the frontend lint. Change anything in the UI, CodeMirror or the DOM: run the browser tests before you push.
 
 ## Why these layers
 
@@ -102,30 +102,15 @@ BLOCKER, SHOULD-FIX und offene Entscheidung.
 |---|---|
 | `/review [fokus]` | Prüft den aktuellen Diff, ändert nichts |
 | `/work [task-id]` | Setzt einen Waypoint-Task um, reviewt, fixt Findings, committet (kein Push) |
-| `scripts/agent-night.sh` | Setzt Tasks um, reviewt bis zu drei Runden, öffnet PRs und arbeitet Nachfragen ab |
+| `scripts/agent-night.sh` | Blockiert den Task statt eines PRs, wenn das Urteil nicht PASS ist |
 
 Im Nachtlauf startet der Host den Reviewer selbst (`claude -p --agent reviewer`)
-auf dem finalen Diff, erst nach dem Test-Gate. Der Umsetzer reviewt nicht selbst;
-ein Bericht, den er schreibt, wäre kein Nachweis. Sagt der Reviewer FAIL, bekommt
-die Umsetzer-Session (`--resume`) seinen Bericht, fixt, und Tests und Review
-laufen neu. Nach drei Runden ohne PASS wird der Task blockiert und der Bericht
-steht in `QUESTIONS.md`. Bei PASS kommt der Bericht als Kommentar an den PR.
-
-Am Ende des Laufs gibt es einen Folgedurchlauf auf offenen Agent-PRs: einmal die
-CodeRabbit-Hinweise und jedes Mal meine Nachfragen, also PR-Kommentare, die mit
-`@agent` beginnen und nach dem letzten Commit bzw. der letzten Agent-Antwort
-kamen. Folge-Fixes gehen durch dieselbe Review-Schleife; der Agent antwortet
-immer mit einem Kommentar, damit die Nachfrage als erledigt gilt.
-
-**Auto-Merge:** Der Agent mergt nach grüner CI selbst, wenn der PR das Label
-`automerge` hat. Das setzt der Host nur, wenn alles zutrifft: höchstens 100
-Zeilen, nur Pfade aus `AUTOMERGE_PATHS` in `scripts/review-gate.sh` (Docs,
-`internal/**/*.go` ohne `workspace`/`fsserve`, `frontend/src/core|lang/*.ts`),
-der Reviewer meldet `RISK: LOW`, und der Plan-Abschnitt des Tasks sagt nicht
-`Auto-Merge: nein`. UI, Agent-Regeln (`scripts/`, `prompts/`, `.claude/`,
-`AGENTS.md`), CI und Bindings werden nie automatisch gemergt. Wer nachhakt, nimmt
-dem PR das Label: dann merge ich selbst. Reine Docs-PRs mergt der Agent wie
-bisher.
+auf dem finalen Diff, nach dem Test-Gate; sein Bericht landet als Kommentar am PR; der Bericht des Umsetzers zählt nicht als Nachweis, weil er
+ihn selbst schreiben könnte. Das gilt auch für den CodeRabbit-Folgepfad am Ende
+des Laufs: Fixes am PR werden ohne Host-PASS weder committet noch gepusht, der
+Reviewer-Bericht landet dann als Kommentar am PR. Der Umsetzer reviewt vorher
+trotzdem, damit Findings noch vor dem Ende behoben sind — committet wird nur nach
+dem Host-Urteil.
 
 Die Modelle sind getrennt: Umsetzen auf `sonnet` (`--model sonnet` in
 `scripts/agent-night.sh`, im Chat `sonnet` oder `opus`), Review auf `opus` mit
@@ -136,12 +121,10 @@ schonen muss, setzt in `.claude/agents/reviewer.md` `model: inherit`; das Review
 wird dadurch schwächer, nicht das Gate.
 
 Das Gate selbst ist getestet: `bash scripts/review-gate-test.sh` (läuft in
-`task test`) prüft, dass ein leerer oder fehlender Bericht und ein PASS trotz
-fehlgeschlagenem Reviewer blockieren, dass nur ein sauber beendeter Reviewer,
-dessen erstes Urteil `VERDICT: PASS` ist, durchkommt, welche PRs Auto-Merge
-bekommen und dass ein PR-Body über 12 Zeilen, 150 Wörter oder mit fremden
-Überschriften zurück an den Umsetzer geht. Am PR landen nur Urteil und Findings
-des Reviewers, der volle Bericht steht im Log. `/work` legt seine Berichte in `.reviews/` ab (gitignored).
+`task test`) prüft, dass ein selbst geschriebener PASS ohne Host-Urteil
+blockiert, dass ein PASS trotz fehlgeschlagenem Reviewer blockiert und dass nur
+ein sauber beendeter Reviewer, dessen erstes Urteil `VERDICT: PASS` ist,
+durchkommt. `/work` legt seine Berichte in `.reviews/` ab (gitignored).
 
 Der Reviewer ersetzt keine Tests und keine manuellen Prüfungen: native Fenster,
 WebKit, Performance und Aussehen bleiben in [07 – Manual checks](07-manual-checks.md).
@@ -150,15 +133,16 @@ nicht: Sie bleiben PRs, bis sie von Hand getestet sind.
 
 ## CI
 
-Four jobs in `ci.yml` run side by side on Ubuntu for every pull request and push to `main` or `dev`, plus one on Windows:
+Five jobs in `ci.yml` run side by side on Ubuntu for every pull request and push to `main` or `dev`, plus one on Windows:
 
 1. **Go Lint & Format:** `golangci-lint`
-2. **Go Tests:** `go test -race ./...`, then `govulncheck`
-3. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`
-4. **Frontend Tests:** `bun install --frozen-lockfile`, Node tests
-5. **Process tests (Windows):** `go test ./internal/proc ./internal/acp`
+2. **Go Tests:** `go test -race ./...`
+3. **Go Vulnerability Check:** `govulncheck`
+4. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`
+5. **Frontend Tests:** `bun install --frozen-lockfile`, Node tests
+6. **Process tests (Windows):** `go test ./internal/proc ./internal/acp`
 
-A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`, the frontend jobs keep Bun's package cache in `~/.bun/install/cache` keyed on `frontend/bun.lock`. The GTK/WebKit packages are installed in both Go jobs because the Wails cgo build needs the headers; that runs in parallel, so it does not add wall-clock time.
+A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`, the frontend jobs keep Bun's package cache in `~/.bun/install/cache` keyed on `frontend/bun.lock`. The GTK/WebKit packages are installed in all three Go jobs because the Wails cgo build needs the headers; the downloaded `.deb` files are cached too (`APT_ARCHIVES`, see `scripts/ci-apt.sh`), so only the first run pays for them. The installs run in parallel, so they do not add wall-clock time.
 
 `release.yml` builds the macOS, Windows and Linux archives on `v*` tags.
 
