@@ -9,9 +9,11 @@ APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeo
 # Optional: APT_ARCHIVES points apt at a directory of already downloaded .deb
 # files (CI restores it from a cache). Apt then unpacks from there instead of
 # downloading again; a version that does not match is downloaded as usual.
+# Keep-Downloaded-Packages is forced on: images that set it to false delete the
+# .deb right after unpacking, which would leave that directory empty.
 if [ -n "${APT_ARCHIVES:-}" ]; then
   mkdir -p "$APT_ARCHIVES/partial"
-  APT="$APT -o Dir::Cache::archives=$APT_ARCHIVES"
+  APT="$APT -o Dir::Cache::archives=$APT_ARCHIVES -o APT::Keep-Downloaded-Packages=true"
 fi
 if ! timeout 60 sudo apt-get $APT update; then
   sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' $SOURCES 2>/dev/null || true
@@ -19,4 +21,8 @@ if ! timeout 60 sudo apt-get $APT update; then
 fi
 if [ "$#" -gt 0 ]; then
   timeout 600 sudo DEBIAN_FRONTEND=noninteractive apt-get $APT install -y "$@"
+fi
+# CI logs this to show what the cache of the next run can restore.
+if [ -n "${APT_ARCHIVES:-}" ]; then
+  echo "apt: $(ls "$APT_ARCHIVES"/*.deb 2>/dev/null | wc -l) .deb files in $APT_ARCHIVES"
 fi
