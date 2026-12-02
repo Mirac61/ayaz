@@ -1,4 +1,5 @@
 import { startDrag } from "./dnd";
+import { Chunk } from "@codemirror/merge";
 import { EditorState, Transaction, Annotation, Text, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { testResults, type FileResults } from "../core/testResults";
@@ -47,6 +48,7 @@ import {
   type Breakpoint,
 } from "../editor/breakpoints";
 import { setDebugLine } from "../editor/debugline";
+import { followLine, lineMap, syncMarks } from "../editor/diffmarks";
 import { diffWith, differsFromHead, headEffects, isDiffing, ownDiff, toggleDiff } from "../editor/gitgutter";
 import { setEditorConfig } from "../core/editorconfig";
 import { countWords, selectionSize } from "../core/words";
@@ -120,6 +122,11 @@ export function cursorAt(doc: Text, line: number, col: number): number {
 
 const KEEP_CLOSED = 15;
 
+// head://<path> and <path> are the two sides of a diff split.
+export const isDiffPair = (a: string, b: string) => a === `head://${b}` || b === `head://${a}`;
+
+type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
+
 export class Editors {
   readonly buffers: Buffers;
   private panes = new Map<number, Pane>();
@@ -143,6 +150,9 @@ export class Editors {
   private waits = new Waits(); // `ayaz --wait`: files somebody waits to see closed
   private hidden = new HiddenTerms();
   private terms = 0; // numbers the terminals: "shell 1", "lazygit 2"
+  private diffTimer: ReturnType<typeof setTimeout> | undefined;
+  // head view → its line map
+  private pairMaps = new WeakMap<EditorView, PairMap>();
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
   private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
@@ -312,6 +322,7 @@ export class Editors {
     p?.el.querySelector(":scope > .pane-body")?.remove();
     p?.el.querySelector(":scope > .pane-term")?.remove(); // an ended terminal's box (a hidden one has moved out)
     this.panes.delete(id);
+    this.refreshDiffMarks();
     if (closing) {
       this.pushClosed(...(this.tabs.get(id) ?? []).filter((t) => !isTermTab(t)));
       this.tabs.delete(id);
@@ -956,11 +967,58 @@ export class Editors {
       }
       if (o.buf === b && isReading(o.view.state) !== isReading(v.state)) {
         o.view.dispatch({ effects: v.scrollSnapshot() });
-      } else if (o.buf && (b.path === `head://${o.buf.path}` || o.buf.path === `head://${b.path}`)) {
-        o.view.scrollDOM.scrollTop = v.scrollDOM.scrollTop;
+      } else if (o.buf && isDiffPair(b.path, o.buf.path)) {
         o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
+        this.scrollToLine(v, o.view, b.path.startsWith("head://"));
       }
     }
+  }
+
+  private scrollToLine(lead: EditorView, follow: EditorView, leadIsHead: boolean) {
+    const map = this.pairMap(leadIsHead ? lead : follow, leadIsHead ? follow : lead);
+    followLine(lead, follow, leadIsHead ? map.a : map.b);
+  }
+
+  // The line map of a pair, built again only when one of the texts changed.
+  private pairMap(head: EditorView, file: EditorView) {
+    const a = head.state.doc,
+      b = file.state.doc;
+    let have = this.pairMaps.get(head);
+    if (!have || have.a !== a || have.b !== b) {
+      have = { a, b, map: lineMap(Chunk.build(a, b), a, b) };
+      this.pairMaps.set(head, have);
+    }
+    return have.map;
+  }
+
+  // The head pane and the file pane of every open diff split.
+  private diffPairs(): [EditorView, EditorView][] {
+    const out: [EditorView, EditorView][] = [];
+    for (const h of this.panes.values()) {
+      if (!h.view || !h.buf?.path.startsWith("head://")) {
+        continue;
+      }
+      for (const f of this.panes.values()) {
+        if (f.view && f.buf && isDiffPair(h.buf.path, f.buf.path)) {
+          out.push([h.view, f.view]);
+        }
+      }
+    }
+    return out;
+  }
+
+  // Marks the changed lines of both sides, after edits have settled.
+  // shortcut: full rediff per edit burst; upgrade to Chunk.updateA/updateB when big files lag
+  private scheduleDiffMarks() {
+    clearTimeout(this.diffTimer);
+    this.diffTimer = setTimeout(() => this.refreshDiffMarks(), 150);
+  }
+
+  private refreshDiffMarks() {
+    syncMarks(
+      this.diffPairs(),
+      [...this.panes.values()].flatMap((p) => (p.view ? [p.view] : [])),
+    );
   }
 
   // Reading view in the active editor; false if it isn't a Markdown file.
@@ -1763,6 +1821,7 @@ export class Editors {
     } // a preview pane's reading view stays in that pane
     p.mode = isVim() ? "normal" : "standard";
     this.watchMode(id); // setState recreates the vim plugin
+    this.refreshDiffMarks(); // a buffer that kept its marks must not show them even for a moment
   }
 
   // Loaded buffers, most recently shown first (followed by any loaded hidden/restored buffers not yet in MRU).
@@ -2168,6 +2227,7 @@ export class Editors {
       }
       p.buf.state = v.state; // the docs are equal now; keep the state of the pane that was typed in
       if (trs.some((t) => t.docChanged)) {
+        this.scheduleDiffMarks();
         this.lastEdits.set(p.buf.path, Date.now());
         for (const [oid, o] of this.panes) {
           if (oid !== id && o.viewer?.reload && this.pathOf(oid) === p.buf.path) {
