@@ -12,7 +12,7 @@ Updated 2026-11-16
 | E2E | `task build:server`, then `bun run --cwd frontend e2e` | **no, run it yourself** | the whole app against the server build (`frontend/e2e/*.spec.ts`) |
 | Manual | [07 – Manual checks](07-manual-checks.md) | no | native window, dialogs, real clipboard, Hyprland |
 
-`task test` runs Go, typecheck and the Node tests in one go. CI (`ci.yml`, one Ubuntu job) adds `golangci-lint`, `govulncheck` and the frontend lint. Change anything in the UI, CodeMirror or the DOM: run the browser tests before you push.
+`task test` runs Go, typecheck and the Node tests in one go. CI (`ci.yml`, four Ubuntu jobs that run side by side) adds `golangci-lint`, `govulncheck` and the frontend lint. Change anything in the UI, CodeMirror or the DOM: run the browser tests before you push.
 
 ## Why these layers
 
@@ -150,12 +150,15 @@ nicht: Sie bleiben PRs, bis sie von Hand getestet sind.
 
 ## CI
 
-One job (`ci.yml`) on Ubuntu for every pull request and push to `main` or `dev`:
+Four jobs in `ci.yml` run side by side on Ubuntu for every pull request and push to `main` or `dev`, plus one on Windows:
 
-1. `golangci-lint` (Go lint and format)
-2. `go test -race ./...`
-3. `govulncheck`
-4. frontend: `bun install --frozen-lockfile`, typecheck, lint, Node tests
+1. **Go Lint & Format:** `golangci-lint`
+2. **Go Tests:** `go test -race ./...`, then `govulncheck`
+3. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`
+4. **Frontend Tests:** `bun install --frozen-lockfile`, Node tests
+5. **Process tests (Windows):** `go test ./internal/proc ./internal/acp`
+
+A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`, the frontend jobs keep Bun's package cache in `~/.bun/install/cache` keyed on `frontend/bun.lock`. The GTK/WebKit packages are installed in both Go jobs because the Wails cgo build needs the headers; that runs in parallel, so it does not add wall-clock time.
 
 `release.yml` builds the macOS, Windows and Linux archives on `v*` tags.
 
