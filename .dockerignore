@@ -1,0 +1,19 @@
+# Build context for build/docker/Dockerfile.server.
+# frontend/dist stays in: main.go embeds it with //go:embed all:frontend/dist.
+.git
+.github
+.claude
+.serena
+.superpowers
+.impeccable
+.waypoint.json
+.tmp-*.png
+bin
+/dist
+build
+docs
+floorplan
+prompts
+testdata
+**/node_modules
+*.md
