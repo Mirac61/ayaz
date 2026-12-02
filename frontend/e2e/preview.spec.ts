@@ -32,7 +32,7 @@ test("markdown preview scrolls with the source and back", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "long.md" }).click();
   const status = page.locator(".statusline");
-  await expect(page.locator(".titlebar")).toContainText("long.md");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("long.md");
   const source = page.locator(".cm-editor:not(.cm-reading)"),
     preview = page.locator(".cm-editor.cm-reading");
   const scroll = (ed: Locator, y: number) =>
@@ -95,11 +95,14 @@ test("tab bar: toggle, gt, close", async ({ page }) => {
   await expect(page.getByRole("tab", { selected: true })).toHaveText("hello.go");
   await page.keyboard.type(" bd");
   await expect(tabs).toHaveText(["search.txt"]);
-  await expect(page.locator(".titlebar")).toContainText("search.txt");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("search.txt");
 
+  await tree.getByRole("treeitem", { name: "hello.go" }).click();
+  await expect(tabs).toHaveText(["search.txt", "hello.go"]);
+  // off: the top line still says which file this is, and only that
   await palette("Toggle tab bar");
-  await expect(page.locator(".tabbar")).toHaveCount(0);
+  await expect(tabs).toHaveText(["hello.go"]);
   await palette("Toggle tab bar"); // back on: the pane still knows its tabs
-  await expect(tabs).toHaveText(["search.txt"]);
+  await expect(tabs).toHaveText(["search.txt", "hello.go"]);
   await palette("Toggle tab bar"); // leave it off for the other tests' storage
 });

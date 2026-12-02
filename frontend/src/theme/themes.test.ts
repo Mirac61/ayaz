@@ -3,6 +3,7 @@ import { parseSettings } from "../core/settings";
 import {
   applyTheme,
   BUILTIN_THEMES,
+  DEFAULT_THEME,
   resolveTheme,
   SYNTAX_KEYS,
   TERMINAL_KEYS,
@@ -51,13 +52,13 @@ test("a custom theme changes what it names and keeps the rest of its base", () =
   expect(t.terminal.green).toBe(BUILTIN_THEMES.kanagawa.terminal.green);
 });
 
-test("a theme without extends sits on graphite; chains and same-name overrides work", () => {
+test("a theme without extends sits on the default; chains and same-name overrides work", () => {
   const specs = parseThemeSpecs({
     a: { ui: { fg1: "#111111" } },
     b: { extends: "a", ui: { fg2: "#222222" } },
     "tokyo-night": { ui: { bg0: "#010101" } },
   });
-  expect(resolveTheme("a", specs).ui.bg0).toBe(BUILTIN_THEMES.graphite.ui.bg0);
+  expect(resolveTheme("a", specs).ui.bg0).toBe(BUILTIN_THEMES[DEFAULT_THEME].ui.bg0);
   const b = resolveTheme("b", specs);
   expect(b.ui.fg1).toBe("#111111");
   expect(b.ui.fg2).toBe("#222222");
@@ -68,7 +69,7 @@ test("a theme without extends sits on graphite; chains and same-name overrides w
 });
 
 test("mistakes in themes are named", () => {
-  expect(() => resolveTheme("nope")).toThrow('unknown theme "nope", one of graphite');
+  expect(() => resolveTheme("nope")).toThrow('unknown theme "nope", one of frostnacht, graphite');
   expect(() => resolveTheme("a", parseThemeSpecs({ a: { extends: "b" }, b: { extends: "a" } }))).toThrow("in a circle");
   expect(() => parseThemeSpecs([])).toThrow('"themes" must be an object');
   expect(() => parseThemeSpecs({ a: { colors: {} } })).toThrow('unknown part "colors"');
@@ -78,7 +79,7 @@ test("mistakes in themes are named", () => {
 });
 
 test("settings.json: theme and themes are checked together", () => {
-  expect(parseSettings("{}").theme).toBe("graphite");
+  expect(parseSettings("{}").theme).toBe(DEFAULT_THEME);
   const s = parseSettings('{"theme": "mine", "themes": {"mine": {"extends": "gruvbox-dark"}}}');
   expect(s.theme).toBe("mine");
   expect(() => parseSettings('{"theme": "nope"}')).toThrow('unknown theme "nope"');

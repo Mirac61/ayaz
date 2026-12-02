@@ -45,7 +45,7 @@ import {
   type Breakpoint,
 } from "../editor/breakpoints";
 import { setDebugLine } from "../editor/debugline";
-import { diffWith, headEffects, toggleDiff } from "../editor/gitgutter";
+import { diffWith, differsFromHead, headEffects, isDiffing, ownDiff, toggleDiff } from "../editor/gitgutter";
 import { setEditorConfig } from "../core/editorconfig";
 import { countWords, selectionSize } from "../core/words";
 import { searchCount } from "../core/searchcount";
@@ -55,6 +55,7 @@ import { header } from "../editor/sticky";
 import { Waits } from "./waits";
 import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
+import { stripWindow, tabDirs } from "./stripWindow";
 import { isVim, settings, toggleVim } from "../core/settings";
 import { extOf } from "../lang/registry";
 
@@ -143,6 +144,12 @@ export class Editors {
   onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes (the panel passes its own onExit)
   onPlus: (at: DOMRect, id: number) => void = () => {}; // the + in pane id's tab bar, at the button
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
+  // the +N behind the files of the top line
+  onTabsMore: () => void = () => {};
+  // the x behind a split pane's name
+  onPaneClose: (id: number) => void = () => {};
+  // where the top line shows the files
+  private tabHost: HTMLElement | null = null;
   private steps = new UndoSteps(); // see there: u runs in the pane that made the latest step
   active = 0;
 
@@ -271,6 +278,7 @@ export class Editors {
       this.showViewer(id, fromPane.title!);
     } else {
       this.watchMode(id);
+      this.renderTabs(id);
     }
   }
 
@@ -361,7 +369,7 @@ export class Editors {
     return true;
   }
 
-  // The optional tab bar (02-architecture): per pane, the files it showed. Click or gt/gT switch, <Space>bd drops one.
+  // Per pane, the files it showed; the top line names them. Click or gt/gT switch, <Space>bd drops one.
   setTabs(on: boolean) {
     this.tabsOn = on;
     for (const id of this.panes.keys()) {
@@ -457,36 +465,101 @@ export class Editors {
     p.el.append(btn);
   }
 
+  // The top line names the files of the pane in use; every pane keeps its own name for splits (CSS hides a single one).
+  setTabHost(el: HTMLElement | null) {
+    this.tabHost = el;
+    this.renderStrip();
+  }
+
   private renderTabs(id: number) {
     const p = this.panes.get(id);
     if (!p) {
       return;
     }
     this.renderToggle(id, p);
-    const list = this.tabs.get(id) ?? [];
-    let bar = p.el.querySelector<HTMLElement>(":scope > .tabbar:not(.ghost)");
-    if (!this.tabsOn || !list.length) {
+    this.renderPaneName(id, p);
+    if (id === this.stripPane()) {
+      this.renderStrip();
+    }
+  }
+
+  // The panel has no files of its own: the top line stays with the editor used last.
+  private stripPane() {
+    return this.active > 0 ? this.active : this.lastEditor;
+  }
+
+  private tabLabel(path: string): string {
+    if (isTermTab(path)) {
+      return path.slice(TERM.length);
+    }
+    if (path.startsWith(BROWSER)) {
+      return path.slice(BROWSER.length);
+    }
+    return path.slice(path.lastIndexOf("/") + 1);
+  }
+
+  private renderPaneName(id: number, p: Pane) {
+    if (id <= 0) {
+      return;
+    }
+    let el = p.el.querySelector<HTMLElement>(":scope > .pane-name");
+    if (!el) {
+      el = Object.assign(document.createElement("div"), { className: "pane-name" });
+      p.el.prepend(el);
+    }
+    const cur = this.currentTab(id);
+    const label = Object.assign(document.createElement("span"), {
+      className: "pane-label",
+      textContent: cur ? this.tabLabel(cur) : "[No Name]",
+      title: cur ?? "",
+    });
+    const b = cur === undefined ? undefined : this.buffers.get(cur);
+    if (b && isDirty(b)) {
+      label.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
+    }
+    label.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      this.focus(id);
+      if (cur) {
+        startDrag(e, cur, id, isTermTab(cur) ? cur.slice(TERM.length) : undefined);
+      }
+    });
+    label.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (cur) {
+        this.onTabMenu({ x: e.clientX, y: e.clientY }, cur, id);
+      }
+    });
+    const x = Object.assign(document.createElement("span"), { className: "tab-close", title: "Close pane" });
+    x.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onPaneClose(id);
+    });
+    el.replaceChildren(label, x);
+  }
+
+  private renderStrip() {
+    const host = this.tabHost;
+    const id = this.stripPane();
+    const p = this.panes.get(id);
+    if (!host || !p) {
+      return;
+    }
+    const all = this.tabs.get(id) ?? [];
+    const open = this.currentTab(id);
+    // With the tab bar switched off the line still says which file this is.
+    const { shown, hidden } = this.tabsOn ? stripWindow(all, open) : { shown: all.filter((t) => t === open), hidden: 0 };
+    let bar = host.querySelector<HTMLElement>(":scope > .tabbar");
+    if (!shown.length) {
       return void bar?.remove();
     }
     if (!bar) {
       bar = document.createElement("div");
       bar.className = "tabbar";
       bar.setAttribute("role", "tablist");
-      // A mouse wheel turns the strip sideways when the tabs overflow (a trackpad already does).
-      bar.addEventListener(
-        "wheel",
-        (e) => {
-          if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || bar!.scrollWidth <= bar!.clientWidth) {
-            return;
-          }
-          bar!.scrollLeft += e.deltaY;
-          e.preventDefault();
-        },
-        { passive: false },
-      );
-      p.el.prepend(bar);
+      host.append(bar);
     }
-    const cur = this.currentTab(id);
     const plus = Object.assign(document.createElement("button"), {
       type: "button",
       className: "tab-plus",
@@ -499,8 +572,21 @@ export class Editors {
       e.preventDefault();
       this.onPlus(plus.getBoundingClientRect(), id);
     });
+    const more = Object.assign(document.createElement("button"), {
+      type: "button",
+      className: "tab-more",
+      title: "All open files",
+      textContent: `+${hidden}`,
+    });
+    more.tabIndex = -1;
+    more.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      this.onTabsMore();
+    });
+    const cur = open;
+    const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER)));
     bar.replaceChildren(
-      ...list.map((path) => {
+      ...shown.map((path) => {
         const term = isTermTab(path);
         const web = path.startsWith(BROWSER);
         const isPreview = path.startsWith(PREVIEW);
@@ -534,12 +620,11 @@ export class Editors {
             textContent: real.slice(headSlash + 1),
           });
           name.append(badge, base);
-        } else if (active && slash >= 0) {
-          const dir = document.createElement("span");
-          dir.className = "dir";
-          dir.textContent = path.slice(0, slash + 1);
-          const base = Object.assign(document.createElement("span"), { className: "base", textContent: path.slice(slash + 1) });
-          name.append(dir, base);
+        } else if (dirs.get(path)) {
+          name.append(
+            Object.assign(document.createElement("span"), { className: "dir", textContent: dirs.get(path) }),
+            path.slice(slash + 1),
+          );
         } else {
           name.textContent = term
             ? path.slice(TERM.length)
@@ -577,10 +662,9 @@ export class Editors {
         });
         return t;
       }),
+      ...(hidden > 0 && this.tabsOn ? [more] : []),
       plus,
     );
-    const scrollOpts = { inline: "nearest", block: "nearest", container: "nearest" } as ScrollIntoViewOptions;
-    bar.querySelector(".active")?.scrollIntoView(scrollOpts);
   }
 
   focus(id: number) {
@@ -851,8 +935,9 @@ export class Editors {
       } // never shown, so the next open is still the first display
       return id;
     }
+    // not awaited here: HEAD doesn't hold up the file showing
+    const head = firstDisplay ? this.loadHead(path) : undefined;
     if (firstDisplay) {
-      void this.loadHead(path);
       this.shownResults.delete(path);
       this.pushResults(path);
       const lines = this.bps[path];
@@ -872,7 +957,8 @@ export class Editors {
     }
     if (path.startsWith(DOCS) && !isReading(v.state)) {
       toggleReading(v); // docs always read rendered, like a help page
-    } else if (extOf(path) === "md") {
+    } else if (extOf(path) === "md" && !path.startsWith("head://")) {
+      // head:// is a side of the diff split, which the reading view would hide
       const mode = settings().markdownReadingMode;
       if (mode === "always") {
         if (!isReading(v.state)) {
@@ -888,7 +974,12 @@ export class Editors {
         // Brand new/unsaved file (mtime === 0) or recently edited (< timeout): stay in editor mode.
         // Existing file opened fresh after inactivity (ageSec >= timeout): open in reading mode!
         if (firstDisplay && fileMtimeMs > 0 && ageSec >= timeoutSec) {
-          if (!isReading(v.state)) {
+          // The reading view would hide the Git changes, so it waits for HEAD. Awaited, so that it can't land on top
+          // of what the caller does next (the Git panel's diff).
+          const doc = v.state.doc;
+          await head;
+          const untouched = this.panes.get(id)?.buf === b && v.state.doc === doc && !isDiffing(v.state);
+          if (untouched && !isReading(v.state) && !differsFromHead(v.state)) {
             toggleReading(v);
           }
         }
@@ -1217,8 +1308,17 @@ export class Editors {
     void this.loadHead(b.path);
   }
 
-  // Fetches the file's text at HEAD and in the index for the git gutter, without holding up the open. Library files have none.
-  private async loadHead(path: string) {
+  // The latest load per path, for what needs HEAD right after an open.
+  private heads = new Map<string, Promise<void>>();
+
+  // Fetches the file's text at HEAD and in the index for the git gutter. Library files have none.
+  private loadHead(path: string): Promise<void> {
+    const load = this.fetchHead(path);
+    this.heads.set(path, load);
+    return load;
+  }
+
+  private async fetchHead(path: string) {
     if (path.startsWith("/") || isVirtual(path)) {
       return;
     }
@@ -1261,9 +1361,27 @@ export class Editors {
   }
 
   // <Space>gd in the active editor; false when there is nothing to compare with.
-  toggleDiff() {
-    const v = this.activeView();
-    return !!v && toggleDiff(v);
+  async toggleDiff(): Promise<boolean> {
+    const v = this.activeView(),
+      path = this.current()?.path;
+    if (!v || !path) {
+      return false;
+    }
+    await this.heads.get(path);
+    // A diff that the reading view hides is shown again, not turned off.
+    const hidden = isReading(v.state) && isDiffing(v.state);
+    if (!hidden && !toggleDiff(v)) {
+      return false;
+    }
+    this.uncover(v);
+    return true;
+  }
+
+  // The reading view covers the editor, a diff in it included.
+  private uncover(v: EditorView) {
+    if (isDiffing(v.state) && isReading(v.state)) {
+      toggleReading(v);
+    }
   }
 
   // <Space>fh: the active editor against an older text of its file; false without an editor.
@@ -1271,6 +1389,7 @@ export class Editors {
     const v = this.activeView();
     if (v) {
       diffWith(v, original);
+      this.uncover(v);
     }
     return !!v;
   }
@@ -1410,7 +1529,7 @@ export class Editors {
       this.steps.forget(id, p.buf);
     } // its view takes the other buffer's history
     p.buf = b;
-    p.view!.setState(b.state);
+    p.view!.setState(ownDiff(b.state));
     if (isReading(b.state)) {
       toggleReading(p.view!);
     } // a preview pane's reading view stays in that pane
@@ -1435,13 +1554,11 @@ export class Editors {
 
   emit() {
     this.checkWaits();
-    // Every change of a buffer's dirty state ends in emit(), so the dot in the tabs follows from here.
-    const dirty = this.tabsOn
-      ? this.buffers
-          .dirty()
-          .map((b) => b.path)
-          .join("\n")
-      : "";
+    // Every change of a buffer's dirty state ends in emit(), so the dots on the file names follow from here.
+    const dirty = this.buffers
+      .dirty()
+      .map((b) => b.path)
+      .join("\n");
     if (dirty !== this.dirtyTabs) {
       this.dirtyTabs = dirty;
       for (const id of this.panes.keys()) {
@@ -1712,6 +1829,7 @@ export class Editors {
     if (this.panes.get(id)!.view || this.panes.get(id)!.viewer) {
       this.lastEditor = id;
     }
+    this.renderStrip();
     const b = this.panes.get(id)!.buf;
     if (b) {
       this.touch(b.path);

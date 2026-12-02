@@ -168,7 +168,88 @@ const KANAGAWA_TERMINAL: TerminalColors = {
   brightWhite: "#dcd7ba",
 };
 
-// Neutral graphite chrome with Kanagawa colors in the code and the terminal. The default.
+// "Frostnacht": a cool night where chrome and code share one surface. Ice marks where you are. The default.
+const frostnacht: Theme = {
+  ui: {
+    bg0: "#0c0f14",
+    bgSidebar: "#0f131a",
+    bgTabs: "#0c0f14",
+    tab: "transparent",
+    tabActive: "#1a212c",
+    bg1: "#0c0f14",
+    bg2: "#141922",
+    bg3: "#2a3342",
+    hover: "#171e28",
+    overlay: "#141922",
+    edge: "rgb(180 210 255 / 0.08)",
+    edgeSplit: "rgb(180 210 255 / 0.08)",
+    edgeOverlay: "rgb(143 208 255 / 0.14)",
+    fg1: "#eef2f7",
+    fg2: "#b3bccb",
+    fg3: "#939db0",
+    fg4: "#7d879a",
+    accent: "#8fd0ff",
+    insert: "#8fd9a8",
+    visual: "#b39cf0",
+    error: "#f07178",
+    warning: "#f0a35e",
+    gitAdd: "#7fbf8e",
+    gitMod: "#7ea6e0",
+    gitDel: "#f07178",
+    // normal mode is the resting state, so it stays quiet; the others are signals
+    statusNormal: "#7d879a",
+    statusInsert: "#8fd9a8",
+    statusVisual: "#b39cf0",
+    statusReplace: "#f07178",
+    statusTerminal: "#e3c37f",
+    statusRead: "#7ccfc4",
+    statusView: "#8fb4f5",
+    statusError: "#f07178",
+    statusWarning: "#f0a35e",
+  },
+  syntax: {
+    fg: "#d9e1ec",
+    comment: "#737f94",
+    keyword: "#b3a6ef",
+    fn: "#8fb4f5",
+    string: "#9fd4a8",
+    number: "#e8a3b8",
+    type: "#7ccfc4",
+    constant: "#e8a3b8",
+    operator: "#93a3bb",
+    punct: "#7f8aa0",
+    special: "#c7b8f5",
+    field: "#c9d3e3",
+    param: "#c5c0e8",
+    error: "#f07178",
+    cursor: "#8fd0ff",
+    selection: "rgb(143 208 255 / 0.17)",
+    lineHighlight: "rgb(180 210 255 / 0.04)",
+  },
+  terminal: {
+    foreground: "#d9e1ec",
+    cursor: "#8fd0ff",
+    selectionBackground: "#8fd0ff2e",
+    black: "#1a212c",
+    red: "#f07178",
+    green: "#8fd9a8",
+    yellow: "#e3c37f",
+    blue: "#7ea6e0",
+    magenta: "#b39cf0",
+    cyan: "#7ccfc4",
+    white: "#b3bccb",
+    brightBlack: "#737f94",
+    brightRed: "#ff8b92",
+    brightGreen: "#a9e8bf",
+    brightYellow: "#f0d69b",
+    brightBlue: "#8fd0ff",
+    brightMagenta: "#cbb8ff",
+    brightCyan: "#98e2d8",
+    brightWhite: "#eef2f7",
+  },
+};
+
+// Neutral graphite chrome with Kanagawa colors in the code and the terminal.
 const graphite: Theme = {
   ui: {
     bg0: "#161617",
@@ -471,7 +552,7 @@ const gruvboxDark: Theme = {
   },
 };
 
-export const DEFAULT_THEME = "graphite";
+export const DEFAULT_THEME = "frostnacht";
 // A light theme: white paper with Kanagawa Lotus hues, darkened so code keeps 4.5:1 on the page.
 const paper: Theme = {
   ui: {
@@ -923,6 +1004,7 @@ const sternklar: Theme = {
 };
 
 export const BUILTIN_THEMES: Record<string, Theme> = {
+  frostnacht,
   graphite,
   kanagawa,
   "tokyo-night": tokyoNight,
@@ -1028,6 +1110,7 @@ export function applyTheme(theme: Theme, glass = false, root = document.document
     const share = glass ? GLASS_SURFACES[k] : undefined;
     root.setProperty(v, share === undefined ? theme.ui[k] : glassed(theme.ui[k], share));
   }
+  root.setProperty("--night", theme.ui.bg0); // opaque even with glass: the start page's ground
   for (const k of SYNTAX_KEYS) {
     root.setProperty(synVar(k), theme.syntax[k]);
   }

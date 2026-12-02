@@ -280,8 +280,10 @@ test("semantic tokens colour the code over the syntax highlighting, and later ch
     const span = el.querySelector(`.${cls}`);
     return span && getComputedStyle(span).color;
   };
-  await expect.poll(() => colour("cm-sem-function")).toBe("rgb(126, 156, 216)"); // fn #7e9cd8
-  expect(colour("cm-sem-namespace")).toBe("rgb(122, 168, 159)"); // type #7aa89f
+  // fn #8fb4f5
+  await expect.poll(() => colour("cm-sem-function")).toBe("rgb(143, 180, 245)");
+  // type #7ccfc4
+  expect(colour("cm-sem-namespace")).toBe("rgb(124, 207, 196)");
 
   view.dispatch({ changes: { from: 0, insert: " " } });
   await expect.poll(() => sent.some((m) => m.method === "textDocument/semanticTokens/full/delta")).toBe(true);

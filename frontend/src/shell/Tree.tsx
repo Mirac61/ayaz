@@ -69,6 +69,10 @@ interface Props {
   onLeave(): void; // Esc: back to the editor
   onCommand(id: string, arg?: string): void; // file keys: a new, r rename, d trash, y/Y copy path, s reveal in Finder
   git(path: string): string | undefined; // git state for the name's color (gitstatus.ts)
+  // the tree is about to take the focus: it has to be on screen
+  onShow(): void;
+  // the file the cursor moved to while the tree is in use (the drawer's preview)
+  onCursor(file: string | null): void;
 }
 
 const GIT_CLASS: Record<string, string> = {
@@ -84,6 +88,7 @@ export const isHtmlPath = (p: string) => !p.endsWith("/") && (p.endsWith(".html"
 
 const KEYS: Record<string, string> = {
   a: "file.new",
+  P: "view.sidebar",
   r: "file.rename",
   c: "file.duplicate",
   d: "file.trash",
@@ -93,7 +98,10 @@ const KEYS: Record<string, string> = {
 };
 
 // Virtualized file tree: folders load when first expanded, only the visible rows are in the DOM.
-export const Tree = forwardRef<TreeHandle, Props>(function Tree({ files, onOpen, onLeave, onCommand, git }, ref) {
+export const Tree = forwardRef<TreeHandle, Props>(function Tree(
+  { files, onOpen, onLeave, onCommand, onShow, onCursor, git },
+  ref,
+) {
   const [children, setChildren] = useState(new Map<string, Entry[]>());
   const [expanded, setExpanded] = useState(new Set<string>());
   const [cursor, setCursor] = useState(0);
@@ -135,7 +143,10 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree({ files, onOpen,
     );
 
   useImperativeHandle(ref, () => ({
-    focus: () => el.current?.focus(),
+    focus() {
+      onShow();
+      el.current?.focus();
+    },
     refresh(paths) {
       const dirs = paths ? new Set(paths.flatMap((p) => [p, parent(p)])) : null;
       for (const d of loaded.current.keys()) {
@@ -148,6 +159,12 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree({ files, onOpen,
     selected: () => (current.current ? { path: current.current.path, dir: current.current.dir } : null),
     async reveal(path) {
       path = cleanRel(path);
+      // Already on screen: at once, so a key pressed right after moves on from here and is not jumped back over.
+      const at = filter === null ? rows.findIndex((r) => r.path === path) : -1;
+      if (at >= 0) {
+        cursorPath.current = path;
+        return setCursor(at);
+      }
       setFilter(null); // the filter's rows may not include the target
       const dirs = path
         .split("/")
@@ -210,6 +227,13 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree({ files, onOpen,
   }, [children, expanded, filter, found]);
 
   const cur = Math.min(cursor, Math.max(rows.length - 1, 0));
+  const curFile = rows[cur] && !rows[cur].dir ? rows[cur].path : null;
+  useEffect(() => {
+    // not for rows that shift under a cursor nobody is moving, e.g. after files changed on disk
+    if (document.activeElement?.closest(".sidebar")) {
+      onCursor(curFile);
+    }
+  }, [curFile]);
   current.current = rows[cur];
 
   // New rows (a save's temp file, a refresh) keep the cursor on its file, not on its row number; reveal moves it.

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { Chunk } from "@codemirror/merge";
-import { Text } from "@codemirror/state";
-import { hunkText, signs } from "./gitgutter";
+import { EditorState, Text } from "@codemirror/state";
+import { differsFromHead, gitGutter, hunkText, setHead, signs } from "./gitgutter";
 
 const t = (s: string) => Text.of(s.split("\n"));
 const of = (head: string, buf: string) => signs(Chunk.build(t(head), t(buf)), t(buf));
@@ -42,4 +42,14 @@ test("a last line without a newline gets git's marker", () => {
 
 test("two separate changes are two hunks", () => {
   expect(hunks("a\nb\nc\nd\ne\n", "A\nb\nc\nd\nE\n")).toEqual(["@@ -1 +1 @@\n-a\n+A\n", "@@ -5 +5 @@\n-e\n+E\n"]);
+});
+
+test("differs from HEAD, line endings aside", () => {
+  const differs = (head: string, doc: string) =>
+    differsFromHead(EditorState.create({ doc, extensions: gitGutter }).update({ effects: setHead.of(t(head)) }).state);
+  expect(differs("a\nb\n", "a\nb\n")).toBe(false);
+  expect(differs("a\r\nb\r\n", "a\nb\n")).toBe(false); // committed with CRLF, buffers hold LF
+  expect(differs("a\r\nb\r\n", "a\nB\n")).toBe(true);
+  expect(differs("a\nb\n", "a\n")).toBe(true);
+  expect(differsFromHead(EditorState.create({ extensions: gitGutter }))).toBe(false); // untracked: no HEAD
 });

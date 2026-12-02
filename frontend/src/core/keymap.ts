@@ -24,6 +24,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
   const t = (keys: string, command: string): Binding => ({ keys, command, context: "terminal" });
   const panes = { h: "pane.left", j: "pane.down", k: "pane.up", l: "pane.right" };
   return [
+    n("<C-g>", "file.info"),
     n("<Space>e", "tree.focus"),
     n("<Space>er", "tree.revealCurrent"),
     n("<Space>a", "harpoon.toggle"),

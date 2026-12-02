@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { e2eWorkspace } from "../playwright.config";
 
@@ -19,7 +19,7 @@ test("git gutter, hunk keys, branch and a commit from outside", async ({ page })
   commit(file);
   await page.goto("/");
   const status = page.locator(".statusline");
-  await expect(status.locator(".branch")).toContainText("main");
+  await expect(page.locator(".titlebar .branch")).toContainText("main");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: file }).click();
   await expect(page.locator(".cm-content")).toContainText("four");
 
@@ -27,7 +27,7 @@ test("git gutter, hunk keys, branch and a commit from outside", async ({ page })
   await page.keyboard.press("Escape");
   await expect(page.locator(".cm-git-mod")).toHaveCount(1);
   await page.keyboard.type("gg]c");
-  await expect(status).toContainText("3:1");
+  await expect(status).toHaveAttribute("data-position", "3:1");
   await page.keyboard.type(" hp");
   await expect(page.locator(".cm-git-preview")).toContainText("-three");
   await page.keyboard.type(" hr");
@@ -69,6 +69,43 @@ test("diff against HEAD", async ({ page }) => {
   await page.keyboard.type(" gd");
   await expect(page.locator(".cm-deletedChunk")).toHaveCount(0);
 });
+
+// merge caches a deleted block's DOM by its chunk: two views on one state took that node from each other forever.
+for (const file of ["gitsplit.txt", "gitsplit.md"]) {
+  test(`a second pane opens with the inline diff on: ${file}`, async ({ page }) => {
+    writeFileSync(join(e2eWorkspace, file), "red\ngreen\nblue\npink\ngray\n");
+    commit(file);
+    writeFileSync(join(e2eWorkspace, file), "red\nGREEN\nblue\npink\ngray\n");
+    await page.goto("/");
+    await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: file }).click();
+    await expect(page.locator(".cm-git-mod")).toHaveCount(1);
+    await page.keyboard.type(" gd");
+    const editors = page.locator(".pane .cm-editor");
+    const deleted = page.locator(".cm-deletedChunk");
+    await expect(deleted).toHaveCount(1);
+
+    await page.keyboard.type(" gD");
+    await expect(editors).toHaveCount(2);
+    // the HEAD side
+    await expect(editors.first().locator(".cm-content")).toContainText("green");
+    // the other side keeps its inline diff
+    await expect(deleted).toHaveCount(1);
+    await page.keyboard.type(" gD");
+    await expect(editors).toHaveCount(1);
+
+    // A plain split shows the inline diff in both panes, also for a hunk made afterwards.
+    await page.keyboard.type(":vsplit");
+    await page.keyboard.press("Enter");
+    await expect(editors).toHaveCount(2);
+    await expect(deleted).toHaveCount(2);
+    await page.keyboard.type("4GAX");
+    await page.keyboard.press("Escape");
+    await expect(deleted).toHaveCount(4);
+    // nothing of this reaches the disk
+    await page.keyboard.type("u");
+    await expect(deleted).toHaveCount(2);
+  });
+}
 
 // M60: <Space>gb shows who changed the line, at its end; an edited line is "not committed"; moving clears it.
 test("inline blame", async ({ page }) => {
@@ -135,9 +172,9 @@ test("merge conflict: colours, ]x, take theirs and ours", async ({ page }) => {
   await expect(page.locator(".cm-conflict-marker")).toHaveCount(6);
   await page.locator(".cm-content").click();
   await page.keyboard.type("gg]x");
-  await expect(page.locator(".statusline")).toContainText("2:1");
+  await expect(page.locator(".statusline")).toHaveAttribute("data-position", "2:1");
   await page.keyboard.type("]x");
-  await expect(page.locator(".statusline")).toContainText("8:1");
+  await expect(page.locator(".statusline")).toHaveAttribute("data-position", "8:1");
   await page.keyboard.type("j mt"); // the second: theirs
   await expect(page.locator(".cm-content")).toContainText("theirs two");
   await expect(page.locator(".cm-content")).not.toContainText("ours two");
@@ -147,3 +184,72 @@ test("merge conflict: colours, ]x, take theirs and ours", async ({ page }) => {
   await page.keyboard.type(":e!"); // nothing of this reaches the disk
   await page.keyboard.press("Enter");
 });
+
+// A Markdown file that nobody touched for a while, as "smart" mode sees it: committed, and with `text` on disk since an hour.
+const agedMd = (file: string, text?: string) => {
+  const path = join(e2eWorkspace, file);
+  writeFileSync(path, "# Title\n\nold line\n");
+  commit(file);
+  if (text !== undefined) {
+    writeFileSync(path, text);
+  }
+  const hourAgo = new Date(Date.now() - 3_600_000);
+  utimesSync(path, hourAgo, hourAgo);
+};
+
+// The reading view covers the editor, git gutter and diff included.
+test("markdown with changes opens in the source, a diff leaves the reading view", async ({ page }) => {
+  agedMd("mdclean.md");
+  agedMd("mdchanged.md", "# Title\n\nnew line\n");
+  await page.goto("/");
+  const tree = page.getByRole("tree", { name: "Files" });
+  const reading = page.locator(".cm-editor.cm-reading");
+
+  await tree.getByRole("treeitem", { name: "mdclean.md" }).click();
+  await expect(reading).toHaveCount(1);
+
+  await tree.getByRole("treeitem", { name: "mdchanged.md" }).click();
+  await expect(page.locator(".cm-git-mod")).toHaveCount(1); // HEAD has arrived
+  await expect(reading).toHaveCount(0);
+
+  await page.keyboard.type(" mr");
+  await expect(reading).toHaveCount(1);
+  await page.keyboard.type(" gd");
+  await expect(reading).toHaveCount(0);
+  await expect(page.locator(".cm-deletedChunk")).toContainText("old line");
+
+  // A diff hidden by the reading view is shown again, not turned off.
+  await page.keyboard.type(" mr");
+  await expect(reading).toHaveCount(1);
+  await page.keyboard.type(" gd");
+  await expect(reading).toHaveCount(0);
+  await expect(page.locator(".cm-deletedChunk")).toContainText("old line");
+
+  // The diff split leaves it too, and its HEAD side opens as source.
+  await page.keyboard.type(" mr");
+  await expect(reading).toHaveCount(1);
+  await page.keyboard.type(" gD");
+  await expect(page.locator(".pane .cm-editor")).toHaveCount(2);
+  await expect(reading).toHaveCount(0);
+});
+
+// The panel opens the file and asks for the diff at once, before HEAD may have arrived.
+for (const file of ["panelaged.md", "panelfresh.txt"]) {
+  test(`git panel diff of a file that is not open: ${file}`, async ({ page }) => {
+    if (file.endsWith(".md")) {
+      agedMd(file, "# Title\n\nnew line\n");
+    } else {
+      writeFileSync(join(e2eWorkspace, file), "old line\n");
+      commit(file);
+      writeFileSync(join(e2eWorkspace, file), "new line\n");
+    }
+    await page.goto("/");
+    await expect(page.getByRole("tree", { name: "Files" })).toBeVisible();
+    await page.getByRole("tree", { name: "Files" }).press("Space");
+    await page.keyboard.type("gs");
+    await page.locator(".git-change-row", { hasText: file }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: /^Inline diff against HEAD/ }).click();
+    await expect(page.locator(".cm-deletedChunk")).toContainText("old line");
+    await expect(page.locator(".cm-editor.cm-reading")).toHaveCount(0);
+  });
+}

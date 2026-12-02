@@ -48,9 +48,9 @@
 }
 
 .cmdline-badge.mode-ex {
-  background: rgba(126, 156, 216, 0.18);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent);
-  border: 1px solid rgba(126, 156, 216, 0.3);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .cmdline-badge.mode-search {

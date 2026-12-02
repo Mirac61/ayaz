@@ -21,7 +21,9 @@ test('reveal of "./b.go" from a filtered tree leaves the filter and selects b.go
   } as unknown as Files;
   const onOpen = vi.fn();
   const ref = createRef<TreeHandle>();
-  createRoot(host).render(createElement(Tree, { ref, files, onOpen, onLeave() {}, onCommand() {}, git: () => undefined }));
+  createRoot(host).render(
+    createElement(Tree, { ref, files, onOpen, onLeave() {}, onCommand() {}, git: () => undefined, onShow() {}, onCursor() {} }),
+  );
 
   await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(2));
   host.querySelector<HTMLElement>(".tree")!.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }));
@@ -49,7 +51,18 @@ test("Finder drops land in the folder under the pointer: a folder row is itself,
   };
   const files = { list: async (dir: string) => listed[dir] ?? [] } as unknown as Files;
   const ref = createRef<TreeHandle>();
-  createRoot(host).render(createElement(Tree, { ref, files, onOpen() {}, onLeave() {}, onCommand() {}, git: () => undefined }));
+  createRoot(host).render(
+    createElement(Tree, {
+      ref,
+      files,
+      onOpen() {},
+      onLeave() {},
+      onCommand() {},
+      git: () => undefined,
+      onShow() {},
+      onCursor() {},
+    }),
+  );
   await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(2));
   await ref.current!.reveal("src/b.go");
   await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(3));

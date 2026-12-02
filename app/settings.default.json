@@ -28,19 +28,17 @@
   // The file tree's side of the window: "left" or "right". Cmd+B hides and shows it.
   "sidebar": "left",
 
-  // Where mode, messages, errors, branch and position go: "top" (the title bar) or "bottom" (a line under the code).
-  "statusline": "top",
 
   // Optional translucent chrome and blur on floating overlays; solid is the default.
   // "glass": false,
   // How see-through glass is, 0.3 (very) to 1 (as designed). The palette (<Space>fk) has "Toggle transparency", which switches it live.
   // "glassOpacity": 1,
 
-  // The color theme: chrome, editor syntax and terminal together. Built in: "graphite", "kanagawa", "tokyo-night",
-  // "catppuccin-mocha", "gruvbox-dark", plus every name in "themes" below. <Space>ft switches for this session.
-  "theme": "graphite",
+  // The color theme: chrome, editor syntax and terminal together. Built in: "frostnacht", "graphite", "kanagawa",
+  // "tokyo-night", "catppuccin-mocha", "gruvbox-dark", plus every name in "themes" below. <Space>ft switches for this session.
+  "theme": "frostnacht",
 
-  // Your own themes, each on top of another one ("extends", default "graphite"): name only what you change.
+  // Your own themes, each on top of another one ("extends", default "frostnacht"): name only what you change.
   // A theme named like a built-in one ("tokyo-night") changes that one.
   // Parts: "ui" (bg0 bgSidebar bgTabs tab tabActive bg1 bg2 bg3 hover overlay edge edgeSplit edgeOverlay fg1-fg4
   // accent insert visual error warning gitAdd gitMod gitDel statusNormal statusInsert statusVisual statusReplace

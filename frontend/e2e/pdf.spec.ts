@@ -60,7 +60,7 @@ test("pdf: reload on change keeps page and zoom", async ({ page }) => {
   writeFileSync(file, pdf, "latin1");
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "reload.pdf" }).click();
-  const where = page.locator(".statusline .location");
+  const where = page.locator(".statusline .info");
   await expect(where).toContainText("page 1/200");
   await page.keyboard.press("/");
   await page.keyboard.type("zanzibar");

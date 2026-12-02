@@ -21,46 +21,13 @@ const wallpaper = (page: Page) =>
       background: radial-gradient(60% 60% at 20% 20%, #5b7fb5, transparent), radial-gradient(70% 70% at 85% 80%, #b5795b, #2c3e5c); }`,
   });
 
-// The sidebar header and the tab strip are one band: same top, same height, same bottom line.
-// Every icon in the header sits in the middle of its box.
-test("sidebar header and tab strip line up, icons are centered", async ({ page }) => {
+// Glass: the surfaces are the theme's own colours with alpha, nothing under them adds a second layer.
+test("glass surfaces derive from the theme", async ({ page }) => {
   await page.goto("/?renderer=dom");
   const tree = page.getByRole("tree", { name: "Files" });
   await expect(tree).toBeFocused();
   await tree.getByRole("treeitem", { name: "README.md" }).click();
-  await expect(page.locator(".titlebar")).toContainText("README.md");
-
-  const head = (await page.locator(".sidebar-title").boundingBox())!;
-  const strip = (await page.locator(".pane .tabbar").first().boundingBox())!;
-  expect(strip.y).toBeCloseTo(head.y, 1);
-  expect(strip.height).toBeCloseTo(head.height, 1);
-  const line = (sel: string) =>
-    page
-      .locator(sel)
-      .first()
-      .evaluate((el) => getComputedStyle(el).borderBottom);
-  expect(await line(".pane .tabbar")).toBe(await line(".sidebar-title"));
-
-  for (const btn of await page.locator(".sidebar-title button").all()) {
-    const b = (await btn.boundingBox())!;
-    const i = (await btn.locator("svg").boundingBox())!;
-    if ((await btn.locator(".sidebar-tab-badge").count()) === 0) {
-      // with a change count the icon and the badge are centered together
-      expect(i.x + i.width / 2, "icon, horizontally").toBeCloseTo(b.x + b.width / 2, 0);
-    }
-    expect(i.y + i.height / 2, "icon, vertically").toBeCloseTo(b.y + b.height / 2, 0);
-    expect(b.y + b.height / 2, "box in the header").toBeCloseTo(head.y + (head.height - 1) / 2, 0);
-  }
-  await shot(page, "ui-overhaul-normal");
-});
-
-// Glass: the surfaces are the theme's own colours with alpha (not a fixed blue), an inactive tab stays see-through.
-test("glass surfaces derive from the theme and the header line stays", async ({ page }) => {
-  await page.goto("/?renderer=dom");
-  const tree = page.getByRole("tree", { name: "Files" });
-  await expect(tree).toBeFocused();
-  await tree.getByRole("treeitem", { name: "README.md" }).click();
-  await expect(page.locator(".titlebar")).toContainText("README.md");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("README.md");
   await toggleGlass(page);
   await expect(page.locator("html")).toHaveAttribute("data-glass", /.*/);
   for (const sel of ["html", "body", "#root", ".panes", ".sidebar-title"]) {
@@ -76,11 +43,8 @@ test("glass surfaces derive from the theme and the header line stays", async ({ 
       .evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
   const side = await css(".sidebar", "background-color");
   expect(side).toMatch(/0\.\d+\)$/); // translucent
-  expect(side).toMatch(/^color\(srgb 0\.08|^rgba\(22, 22, 23/); // graphite's #161617, not a blue
-  const head = (await page.locator(".sidebar-title").boundingBox())!;
-  const strip = (await page.locator(".pane .tabbar").first().boundingBox())!;
-  expect(strip.height).toBeCloseTo(head.height, 1);
-  expect(await css(".pane .tabbar", "border-bottom-color")).toBe(await css(".sidebar-title", "border-bottom-color"));
+  // frostnacht's #0f131a
+  expect(side).toMatch(/^color\(srgb 0\.0[56]|^rgba\(15, 19, 26/);
   await wallpaper(page);
   await shot(page, "ui-overhaul-glass");
 });
@@ -102,7 +66,7 @@ test("empty window offers the project switch", async ({ page }) => {
   const tree = page.getByRole("tree", { name: "Files" });
   await expect(tree).toBeFocused();
   await tree.getByRole("treeitem", { name: "notes.md" }).click();
-  await expect(page.locator(".titlebar")).toContainText("notes.md");
+  await expect(page.locator(".titlebar .tab.active")).toContainText("notes.md");
   await tree.focus();
   await page.keyboard.type(" bd"); // close the tab: the window is empty again, notes.md is a recent file
   const hub = page.locator(".pane-empty");

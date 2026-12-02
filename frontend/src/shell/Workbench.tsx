@@ -2,7 +2,7 @@ import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
 import { AyazLogo } from "./AyazLogo";
 import { StartHub } from "./StartHub";
-import { lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
 import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
@@ -54,6 +54,7 @@ import { notify } from "../core/notifications";
 import { Notifications } from "./Notifications";
 import { Deferred } from "./Deferred";
 import { Cmdline } from "./Cmdline";
+import { PeekPreview } from "./PeekPreview";
 
 // Opened rarely: their own chunks, so the docs text and the dialogs don't weigh on the start.
 const UpdateDialog = lazy(() => import("./UpdateDialog").then((m) => ({ default: m.UpdateDialog })));
@@ -183,6 +184,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   // true: open at the first topic
   const [showDocs, setShowDocs] = useState<string | boolean>(false);
+  // <C-g>: what there is to know about the file
+  const [card, setCard] = useState(false);
   const lastActivePaneRef = useRef<number | null>(null);
 
   const openDocs = (docId: string | boolean) => {
@@ -222,13 +225,30 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const previewNext = useRef(new Set<number>()); // new panes that turn into a Markdown preview once mounted
   const previews = useRef(new Set<number>()); // panes showing a preview
   const sidebarKey = "ayaz.sidebar";
-  const [sidebar, setSidebar] = useState(() => {
+  // The tree is either pinned beside the code (kept per user) or a drawer: out for one trip, gone once a pane has
+  // the focus again. Without a file to show, the window starts with the drawer out.
+  const [pinned, setPinned] = useState(() => {
     try {
-      return localStorage.getItem(sidebarKey) !== "off";
+      return localStorage.getItem(sidebarKey) === "on";
     } catch {
-      return true;
+      return false;
     }
   });
+  const [peek, setPeek] = useState(() => !pinned && !initial && !Object.keys(session?.panes ?? {}).length);
+  const sidebar = pinned || peek;
+  const peekRef = useRef(peek);
+  peekRef.current = peek;
+  const sideTabRef = useRef(sideTab);
+  sideTabRef.current = sideTab;
+  // under the drawer's cursor
+  const [peekFile, setPeekFile] = useState<string | null>(null);
+  // what the preview actually shows
+  const [peekShown, setPeekShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (!peek) {
+      setPeekFile(null);
+    }
+  }, [peek]);
   const [side, setSide] = useState(() => settings().sidebar);
   const [sidebarW, setSidebarW] = useState(() => {
     try {
@@ -244,17 +264,30 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       /* a convenience */
     }
   }, [sidebarW]);
-  const [bar, setBar] = useState(() => settings().statusline);
   const [zen, setZen] = useState(false);
   const sidebarOn = useRef(sidebar);
   sidebarOn.current = sidebar;
-  // flushSync: the tree must be shown before it can take the focus.
-  const showSidebar = (on: boolean) => {
-    flushSync(() => setSidebar(on));
+  const pinSidebar = (on: boolean) => {
+    setPinned(on);
+    setPeek(false);
     try {
       localStorage.setItem(sidebarKey, on ? "on" : "off");
     } catch {
       /* a convenience */
+    }
+  };
+  // flushSync: the tree must be shown before it can take the focus.
+  const showDrawer = () => {
+    if (!sidebarOn.current) {
+      flushSync(() => setPeek(true));
+      sidebarOn.current = true;
+    }
+  };
+  // The focus went into the code or a terminal: the drawer's trip is over. The Git tab stays until Esc, so a file
+  // can be looked at between two stage clicks.
+  const leaveDrawer = () => {
+    if (peekRef.current && sideTabRef.current === "files") {
+      setPeek(false);
     }
   };
   useEffect(() => restoreTabs(ed), [ed]);
@@ -569,6 +602,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       setTabMenu({ ...at, items });
     };
+    ed.onTabsMore = () => void run("find.buffers");
+    ed.onPaneClose = (id) => {
+      ed.focus(id);
+      void run("pane.close");
+    };
     ed.onPlus = (at, id) => setPlus((p) => (p?.id === id ? null : { x: at.right, y: at.bottom, id }));
     // An empty editor pane (no file) is taken over, otherwise the terminal splits off to the right.
     const termSplit = (cmd?: string, more?: Partial<TermOptions>) => {
@@ -606,6 +644,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       } catch (e) {
         fail(`HEAD version not available for ${path}: ${errText(e)}`);
         return;
+      }
+      if (ed.isReading()) {
+        ed.toggleReading(); // it would hide this side of the diff
       }
       const nid = splitPane("row", undefined, ed.active, true);
       openNext.current.set(nid, headPath);
@@ -801,6 +842,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
+        id: "file.info",
+        title: "File info: language, position, indentation",
+        run: () => setCard(true),
+      },
+      {
         id: "view.cmdline",
         title: "Open command line (:)",
         run: () => setShowCmdline(true),
@@ -858,13 +904,17 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       },
       {
         id: "view.sidebar",
-        title: "Toggle file tree",
+        title: "Toggle file tree (pinned beside the code)",
         run() {
+          // from inside the drawer it keeps the tree that is already there
+          if (peekRef.current && inTree()) {
+            return pinSidebar(true);
+          }
           const on = !sidebarOn.current;
           if (!on && document.activeElement?.closest(".sidebar")) {
             ed.focus(ed.active);
           }
-          showSidebar(on);
+          pinSidebar(on);
         },
       },
       { id: "app.quit", title: "Close window (:qa)", run: (a) => quit(bang(a).force) },
@@ -955,20 +1005,22 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         id: "tree.focus",
         title: "Focus file tree",
         run() {
-          if (!sidebarOn.current) {
-            showSidebar(true);
-          }
-          setSideTab("files");
+          const opening = !sidebarOn.current;
+          flushSync(() => setSideTab("files"));
+          showDrawer();
           tree.current?.focus();
+          // the drawer opens on the file you are in
+          const path = ed.current()?.path;
+          if (opening && path && !path.startsWith("/") && !path.includes("://")) {
+            void tree.current?.reveal(path);
+          }
         },
       },
       {
         id: "git.status",
         title: "Show Git changes in sidebar (<Space>gs)",
         run() {
-          if (!sidebarOn.current) {
-            showSidebar(true);
-          }
+          showDrawer();
           setSideTab("git");
         },
       },
@@ -1252,7 +1304,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         fail(settingsError(), true);
       }
       setSide(settings().sidebar);
-      setBar(settings().statusline);
       ed.settingsChanged();
     });
     return () => {
@@ -1556,11 +1607,38 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
   }, [bindings, picker, showDocs]);
 
+  const tabHost = useCallback((el: HTMLDivElement | null) => ed.setTabHost(el), [ed]);
+
+  // The file card stays until the next key or a click outside it. The key still does what it always does.
+  useEffect(() => {
+    if (!card) {
+      return;
+    }
+    const close = (e: Event) => {
+      if (!(e.target as Element | null)?.closest?.(".filecard")) {
+        setCard(false);
+      }
+    };
+    window.addEventListener("keydown", close, true);
+    window.addEventListener("mousedown", close, true);
+    return () => {
+      window.removeEventListener("keydown", close, true);
+      window.removeEventListener("mousedown", close, true);
+    };
+  }, [card]);
+
   if (!bindings) {
     return null;
   }
 
   const rs = rects(layout);
+  const peekPane = status.pane > 0 ? status.pane : lastSplit.current;
+  const paneStyle = (r: { x: number; y: number; w: number; h: number }) => ({
+    left: `${r.x * 100}%`,
+    top: `${r.y * 100}%`,
+    width: `${r.w * 100}%`,
+    height: `${r.h * 100}%`,
+  });
   const modeLabels: Record<string, string> = {
     standard: "STANDARD",
     normal: "NORMAL",
@@ -1599,15 +1677,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const go = (id: string, arg?: string) => () => run(id, arg);
   const branchEl = branch && (
     <Seg
-      className={`branch ${changes > 0 ? "dirty" : "clean"}`}
+      className={`branch ${changes > 0 ? "changed" : "clean"}`}
       title={tip(
         changes > 0 ? `Git branch: ${branch} (${changes} changed paths)` : `Git branch: ${branch} (clean)`,
         "git.status",
       )}
-      onPress={() => {
-        showSidebar(true);
-        setSideTab("git");
-      }}
+      onPress={go("git.status")}
     >
       {branch}
       {changes > 0 && (
@@ -1616,41 +1691,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         </span>
       )}
     </Seg>
-  );
-  const isTerm = status.path?.startsWith("term://") ?? false;
-  const termName = isTerm && status.path ? status.path.slice(7) : null;
-  const dir = isTerm ? "" : status.path?.slice(0, status.path.lastIndexOf("/") + 1);
-  const file = isTerm ? (
-    <span className="file" title={status.path ?? undefined}>
-      <span className="dir">terminal</span>
-      <span className="name">{termName || "shell"}</span>
-    </span>
-  ) : (
-    <span className="file" title={status.path ?? undefined}>
-      {dir && <span className="dir">{dir}</span>}
-      <span className="name">{status.path?.slice(dir?.length) ?? "[No Name]"}</span>
-      {status.dirty && <span className="dirty" title="Modified" />}
-      {status.scopes?.map((s, idx) => (
-        <span key={idx} className="breadcrumb-wrap">
-          <span className="breadcrumb-sep">›</span>
-          <button
-            type="button"
-            className="breadcrumb-scope"
-            title={`Jump to ${s.text}`}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              const v = ed.activeView();
-              if (v) {
-                v.dispatch({ selection: { anchor: s.at }, effects: EditorView.scrollIntoView(s.at, { y: "center" }) });
-                v.focus();
-              }
-            }}
-          >
-            {s.text}
-          </button>
-        </span>
-      ))}
-    </span>
   );
   const ft = status.path && !status.path.startsWith("term://") && !status.path.startsWith("debug://") ? extOf(status.path) : "";
   const server = status.path && serverFor(status.path)?.[1];
@@ -1673,7 +1713,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }}
     />
   );
-  const diagnostics = (
+  const diagnostics = (diag.errors > 0 || diag.warnings > 0) && (
     <Seg
       className="diag"
       onPress={go("lsp.diagnostics")}
@@ -1684,12 +1724,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     </Seg>
   );
   const copy = copyLabel(copying);
-  // Left: mode, branch and diagnostics; then the message; right: language server, indent, line ending, filetype, position.
+  // The two corners under the pane in use. Left: mode and messages. Right: only what has something to say right now;
+  // what merely describes the file is in the card (<C-g>).
+  const corner = rs.get(status.pane) ?? rs.get(lastSplit.current) ?? { x: 0, w: 1 };
   const line = (
-    <>
+    <div className="corners" style={{ marginLeft: `${corner.x * 100}%`, width: `${corner.w * 100}%` }}>
       {mode}
-      {branchEl}
-      {diagnostics}
       <span role="status" className={msg?.error ? "msg error" : msg?.warning ? "msg warning" : "msg"}>
         {msg?.text}
       </span>
@@ -1699,22 +1739,18 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             DEBUG {debug}
           </span>
         )}
-        {server && (
-          <Seg
-            className={missing ? "lsp missing" : "lsp"}
-            onPress={palette}
-            title={missing ? `${server} not found in PATH` : `Language server: ${server}`}
-          >
-            {server}
+        {server && missing && (
+          <Seg className="lsp missing" onPress={palette} title={`${server} not found in PATH`}>
+            {server} missing
           </Seg>
         )}
-        {proseOn() && proseSupported && (
+        {proseOn() && proseSupported && (proseMissing || !!status.prose) && (
           <Seg
             className="lsp"
             onPress={go("prose.toggle")}
             title={proseMissing ? `harper-ls not found in PATH` : tip("Prose check (harper-ls)", "prose.toggle")}
           >
-            {proseMissing ? "prose: not installed" : status.prose !== undefined ? `prose ${status.prose}` : "prose"}
+            {proseMissing ? "prose: not installed" : `prose ${status.prose}`}
           </Seg>
         )}
         {status.search && (
@@ -1727,18 +1763,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             {status.selected}
           </Seg>
         )}
-        {status.words !== undefined && <Seg title="Words in this file">{plural(status.words, "word")}</Seg>}
-        {status.indent && (
-          <Seg onPress={palette} title="Indentation of this file">
-            {status.indent}
-          </Seg>
-        )}
-        {status.eol && (
-          <Seg onPress={palette} title="Line endings of this file are kept on save">
-            {status.eol}
-          </Seg>
-        )}
         {status.plain && <Seg title="A line over 20,000 characters: syntax highlighting is off for this file">plain text</Seg>}
+        {status.info && <Seg className="info">{status.info}</Seg>}
         {copy && <Seg title={copy.title}>⇣ Copying {copy.percent}%</Seg>}
         {updateState === "ready" ? (
           <Seg className="update-ready" onPress={() => setShowUpdateDialog(true)} title="Update ready! Click to restart Ayaz">
@@ -1761,25 +1787,59 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             ↑ v{updateInfo.latestVersion}
           </Seg>
         ) : null}
-        {ft && (
-          <span className="filetype" title="Language">
-            {ft}
-          </span>
-        )}
-        <Seg className="location" onPress={go("view.cmdline")} title="Command line (:)">
-          {status.info ?? `${status.line}:${status.col}`}
-        </Seg>
+        {diagnostics}
       </span>
-    </>
+    </div>
   );
+  const isTerm = status.path?.startsWith("term://") ?? false;
+  const facts: [string, ReactNode][] = [["File", isTerm ? `terminal ${status.path!.slice(7)}` : (status.path ?? "[No Name]")]];
+  if (status.scopes) {
+    facts.push([
+      "Inside",
+      status.scopes.map((sc, i) => (
+        <button
+          key={i}
+          type="button"
+          className="breadcrumb-scope"
+          title={`Jump to ${sc.text}`}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            const v = ed.activeView();
+            if (v) {
+              v.dispatch({ selection: { anchor: sc.at }, effects: EditorView.scrollIntoView(sc.at, { y: "center" }) });
+              v.focus();
+            }
+          }}
+        >
+          {sc.text}
+        </button>
+      )),
+    ]);
+  }
+  facts.push(["Position", <span className="location">{status.info ?? `${status.line}:${status.col}`}</span>]);
+  if (ft) {
+    facts.push(["Language", <span className="filetype">{ft}</span>]);
+  }
+  if (status.indent) {
+    facts.push(["Indent", status.indent]);
+  }
+  if (status.eol) {
+    facts.push(["Line endings", status.eol]);
+  }
+  if (status.words !== undefined) {
+    facts.push(["Words", plural(status.words, "word")]);
+  }
+  if (server) {
+    facts.push(["Language server", missing ? `${server} (not found in PATH)` : server]);
+  }
   return (
     <div
-      className={`workbench${max && panel === "shown" ? " max" : ` dock-${dock}`}${sidebar ? ` sidebar-${side}` : " nosidebar"} bar-${bar}${zen ? " zen" : ""}${panes(layout).length === 1 ? " single-pane" : ""}`}
+      className={`workbench${max && panel === "shown" ? " max" : ` dock-${dock}`}${sidebar ? ` sidebar-${side}` : " nosidebar"}${zen ? " zen" : ""}${panes(layout).length === 1 ? " single-pane" : ""}`}
       style={{ "--sidebar-w": `${sidebarW}px` } as React.CSSProperties}
       data-ws={ws.id}
     >
-      {/* Title bar across the full width; the Neovim laststatus=3 statusline sits under the code (shell.css). */}
-      <header className="titlebar">
+      {/* The top line: which project and branch, which files. No bar of its own, it stands on the code's ground. */}
+      <header className={peekShown ? "titlebar peeking" : "titlebar"}>
         <button
           type="button"
           className="titlebar-project"
@@ -1793,7 +1853,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           <AyazLogo size={12} variant="frost" className="titlebar-project-logo" />
           <span className="titlebar-project-name">{ws.name}</span>
         </button>
-        <span className="titlebar-file">{file}</span>
+        {branchEl}
+        <div className="titlebar-tabs" ref={tabHost} />
+        {peekShown && (
+          <span className="titlebar-peek" title={peekShown}>
+            {peekShown.slice(peekShown.lastIndexOf("/") + 1)}
+          </span>
+        )}
         <span className="titlebar-tools">
           {tool("find.commands", "Command palette", "\uf11c")}
           {tool("term.panel", "Terminal panel", "\uf120")}
@@ -1801,8 +1867,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           {tool("settings.open", "Settings", "\uf013")}
         </span>
       </header>
-      {bar === "top" && <header className="statusline">{line}</header>}
-      <aside className="sidebar" hidden={!sidebar}>
+      <aside className={peek ? "sidebar drawer" : "sidebar"} hidden={!sidebar}>
         <div className="sidebar-edge" onDoubleClick={() => setSidebarW(SIDEBAR_W)}>
           <Handle
             dir="row"
@@ -1819,7 +1884,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               if (document.activeElement?.closest(".sidebar")) {
                 ed.focus(ed.active);
               }
-              showSidebar(false); // dragged shut, like Cmd+B; the width stays for next time
+              // dragged shut, like Cmd+B; the width stays for next time
+              pinSidebar(false);
             }}
           />
         </div>
@@ -1867,8 +1933,17 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             files={files}
             onOpen={(p) => run("file.open", p)}
             git={git}
-            onLeave={() => ed.focus(ed.active)}
+            onLeave={() => {
+              setPeek(false);
+              ed.focus(ed.active);
+            }}
             onCommand={run}
+            onShow={showDrawer}
+            onCursor={(file) => {
+              if (peekRef.current) {
+                setPeekFile(file);
+              }
+            }}
           />
         ) : (
           <GitChanges
@@ -1894,7 +1969,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 throw e;
               }
             }}
-            onLeave={() => ed.focus(ed.active)}
+            onLeave={() => {
+              setPeek(false);
+              ed.focus(ed.active);
+            }}
             onLazygit={() => run("term.lazygit")}
             onPush={() => run("git.push")}
             onPull={() => run("git.pull")}
@@ -1942,8 +2020,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             }}
           />
         )}
+        {peek && sideTab === "files" && (
+          <div className="drawer-keys" aria-hidden="true">
+            <kbd>⏎</kbd>open <kbd>P</kbd>pin <kbd>esc</kbd>back
+          </div>
+        )}
       </aside>
-      <div className="panes" ref={panesEl}>
+      <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer}>
         {debug !== "idle" && (
           <div className="debug-toolbar" role="toolbar" aria-label="Debug step controls">
             <span className="debug-toolbar-status">{debug}</span>
@@ -2029,16 +2112,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             key={id}
             id={id}
             active={id === status.pane}
-            style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` }}
+            covered={peekShown !== null && id === peekPane}
+            style={paneStyle(r)}
             edge={{ left: r.x > 0, top: r.y > 0 }}
-            onClose={
-              rs.size > 1
-                ? () => {
-                    ed.focus(id);
-                    run("pane.close");
-                  }
-                : undefined
-            }
             mount={(el) => {
               const termMove = moveTermNext.current.get(id);
               moveTermNext.current.delete(id);
@@ -2139,6 +2215,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             switchTo={switchProject}
           />
         )}
+        {peek && sideTab === "files" && peekFile && peekFile !== status.path && rs.has(peekPane) && (
+          <PeekPreview files={files} path={peekFile} style={paneStyle(rs.get(peekPane)!)} onShown={setPeekShown} />
+        )}
         {borders(layout).map((b) => (
           <Handle
             key={`${b.path.join(".")}:${b.i}`}
@@ -2162,6 +2241,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       {panel && (
         <div
           className="panel"
+          onFocusCapture={leaveDrawer}
           ref={panelEl}
           hidden={panel === "hidden"}
           style={dock === "right" ? { width: `${panelH * 100}vw` } : { height: `${panelH * 100}vh` }}
@@ -2240,7 +2320,19 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           />
         </div>
       )}
-      {bar === "bottom" && <footer className="statusline bottom">{line}</footer>}
+      <footer className="statusline" data-position={`${status.line}:${status.col}`}>
+        {line}
+      </footer>
+      {card && (
+        <dl className="filecard" aria-label="File info">
+          {facts.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {plus && (
         <ContextMenu
           at={{ x: plus.x - 220, y: plus.y }}
@@ -2271,7 +2363,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           onQuery={(q) => remember(picker, q)}
           onClose={() => {
             setPicker(null);
-            if (!document.activeElement?.closest(".sidebar")) {
+            if (peekRef.current && sideTabRef.current === "files") {
+              tree.current?.focus();
+            } else if (!document.activeElement?.closest(".sidebar")) {
               ed.focus(ed.active);
             }
           }}

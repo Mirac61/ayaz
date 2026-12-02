@@ -1,34 +1,36 @@
-/* The first paint, before a theme is applied: the values of the default theme "graphite". theme/themes.ts holds every
+/* The first paint, before a theme is applied: the values of the default theme "frostnacht". theme/themes.ts holds every
    theme and applyTheme() sets these same variables from it, so a theme in settings.json overrides this file. */
 :root {
   color-scheme: dark;
-  --bg-0: #161617; /* deepest chrome: titlebar, statusline */
-  --bg-sidebar: #161617; /* rectangular file tree panel */
-  --bg-tabs: #161617; /* tab strip track and sidebar header */
+  --bg-0: #0c0f14;
+  --bg-sidebar: #0f131a;
+  --bg-tabs: #0c0f14;
   --tab: transparent; /* inactive tab cell: defined by its rectangular 1px border */
-  --tab-active: #2a2a2d; /* focused/active tab cell: fills 100% of the rectangular box */
-  --bg-1: #161617; /* inactive split pane */
-  --bg-2: #1b1b1d; /* active split pane */
-  --bg-3: #3a3a3d; /* focused row highlight, keycaps */
-  --hover: #2c2c2e; /* full-box hover state */
-  --overlay: #242426; /* floating spotlight, picker, tooltips */
-  --edge: rgb(255 255 255 / 0.09); /* crisp 1px rectangular border for sidebar, tabs, bars */
-  --edge-split: rgb(255 255 255 / 0.09); /* 1px hairline between splits */
-  --edge-overlay: rgb(255 255 255 / 0.13);
-  --fg-1: #f2f2f3; /* primary */
-  --fg-2: #bcbcc1; /* body in the chrome */
-  --fg-3: #a0a0a6; /* secondary */
-  --fg-4: #92929a; /* muted: WCAG AA (>= 4.5:1) on --bg-2 and --tab-active */
-  --accent: #7e9cd8;
-  --insert: #98bb6c;
-  --visual: #957fb8;
-  --error: #e82424;
-  --warning: #ff9e3b;
-  --git-add: #76946a; /* Kanagawa autumnGreen, crystalBlue, autumnRed as gitsigns uses them */
-  --git-mod: #7e9cd8;
-  --git-del: #c34043;
+  --tab-active: #1a212c;
+  --bg-1: #0c0f14;
+  --bg-2: #141922;
+  --bg-3: #2a3342;
+  --hover: #171e28;
+  --overlay: #141922;
+  --edge: rgb(180 210 255 / 0.08);
+  --edge-split: rgb(180 210 255 / 0.08);
+  --edge-overlay: rgb(143 208 255 / 0.14);
+  --fg-1: #eef2f7;
+  --fg-2: #b3bccb;
+  --fg-3: #939db0;
+  /* muted: WCAG AA (>= 4.5:1) */
+  --fg-4: #7d879a;
+  --accent: #8fd0ff;
+  --insert: #8fd9a8;
+  --visual: #b39cf0;
+  --error: #f07178;
+  --warning: #f0a35e;
+  --git-add: #7fbf8e;
+  --git-mod: #7ea6e0;
+  --git-del: #f07178;
 
-  --bar: 30px; /* standard compact titlebar height (30 px across platforms) */
+  /* the top line */
+  --bar: 40px;
 
   /* One scale for the chrome (the editor's own size is --editor-font-size): sizes, row heights, corners, motion. */
   --text-xs: 11px; /* meta: footers, keycaps, counts */
@@ -44,17 +46,17 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --t-fast: 80ms; /* hover and press */
   --t: 120ms; /* something that enters */
-  /* The mode name and counts in the status line: Kanagawa's softer hues, settings.json "statusColors" overrides them */
-  --status-normal: #7e9cd8;
-  --status-insert: #98bb6c;
-  --status-visual: #957fb8;
-  --status-replace: #e46876;
-  --status-terminal: #c0a36e;
-  --status-read: #7aa89f;
-  --status-view: #9cabca;
+  /* The mode name and counts in the corners; settings.json "statusColors" overrides them */
+  --status-normal: #7d879a;
+  --status-insert: #8fd9a8;
+  --status-visual: #b39cf0;
+  --status-replace: #f07178;
+  --status-terminal: #e3c37f;
+  --status-read: #7ccfc4;
+  --status-view: #8fb4f5;
   --status-standard: #7aa2f7;
-  --status-error: #e46876;
-  --status-warning: #dca561;
+  --status-error: #f07178;
+  --status-warning: #f0a35e;
 
   --font-ui: system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
   --font-sans: var(--font-ui);
@@ -66,7 +68,7 @@
 }
 
 :root[data-mac] {
-  --bar: 30px;
+  --bar: 40px;
 }
 
 html,

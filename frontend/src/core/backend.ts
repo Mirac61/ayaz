@@ -75,6 +75,9 @@ export interface Backend {
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
+  background(): Promise<string>; // the start page's own picture as a data URL, "" without one
+  chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
+  removeBackground(): Promise<void>;
   // Fuzzy-ranks a short list (recent files, buffers, commands) with the Go matcher.
   rank(items: string[], query: string, limit: number): Promise<FileMatch[]>;
   // Calls fn for changes on disk in workspace ws, also our own saves. Returns the unsubscribe function.
@@ -192,6 +195,9 @@ export const backend: Backend = {
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
   openSettings: () => ConfigService.OpenSettings(),
+  background: () => ConfigService.Background(),
+  chooseBackground: () => ConfigService.ChooseBackground(),
+  removeBackground: () => ConfigService.RemoveBackground(),
   rank: async (items, q, limit) => (await WorkspaceService.Rank(items, q, limit)) ?? [],
   openURL: (url) => Browser.OpenURL(url),
   copy: (text) => Clipboard.SetText(text),

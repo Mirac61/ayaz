@@ -120,6 +120,16 @@ export function isDiffing(s: EditorState) {
   return Array.isArray(ext) && ext.length > 0;
 }
 
+// For a view that takes over a stored state: its inline diff gets chunks of its own. merge caches the DOM of a deleted
+// block by chunk, so two views with the same chunks take that one node from each other forever and the page freezes.
+export function ownDiff(s: EditorState): EditorState {
+  if (!isDiffing(s)) {
+    return s;
+  }
+  const off = s.update({ effects: diffing.reconfigure([]) }).state;
+  return off.update({ effects: diffing.reconfigure(diffView(getOriginalDoc(s))) }).state;
+}
+
 // Turns the diff on or off. false: no HEAD text to compare with.
 export function toggleDiff(view: EditorView): boolean {
   const head = view.state.field(gitField, false)?.head;
@@ -153,6 +163,12 @@ export const gitGutter = [
 ];
 
 const chunksOf = (s: EditorState) => s.field(gitField, false)?.chunks ?? [];
+
+// Whether the buffer has changes against HEAD, line endings aside: a file committed with CRLF isn't changed by that.
+export function differsFromHead(s: EditorState): boolean {
+  const g = s.field(gitField, false);
+  return !!g?.chunks.length && g.head.toString().replace(/\r$/gm, "") !== s.doc.toString();
+}
 
 // The chunk on a line of the B side; a deletion counts on the line it marks and the one below.
 function chunkOnLine(chunks: readonly Chunk[], doc: Text, line: number): Chunk | null {
