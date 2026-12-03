@@ -1,9 +1,46 @@
 import { expect, test } from "./test";
 import { createServer } from "node:http";
+import { writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { e2eWorkspace } from "../playwright.config";
 
 // Without a content type WebKit sniffs: "<title>…" renders as a page, a bare "<h1>" as plain text.
 const page200 = (html: string) => createServer((_, res) => res.writeHead(200, { "content-type": "text/html" }).end(html));
+
+// The Band top bar in the state from the screenshot that triggered the complaint: three tabs, one of them an HTML
+// preview. The preview is italic text (no BROWSER capsule), and the right side stays at two tools with no +.
+test("band top bar with an HTML preview tab", async ({ page }) => {
+  const file = "band-preview.html";
+  writeFileSync(join(e2eWorkspace, file), "<title>Band preview</title><h1>preview</h1>");
+  await page.goto("/");
+  const tree = page.getByRole("tree", { name: "Files" });
+  await tree.getByRole("treeitem", { name: "README.md" }).click();
+  await tree.getByRole("treeitem", { name: "hello.go" }).click();
+  await tree.getByRole("treeitem", { name: file }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in Browser" }).click();
+
+  await expect(page.locator(".titlebar .tab")).toHaveCount(3);
+  const preview = page.locator(".titlebar .tab.preview");
+  await expect(preview).toHaveCount(1);
+  await expect(preview).toHaveText(file);
+  await expect(preview).not.toContainText("BROWSER");
+  await expect(page.getByRole("tab", { name: `HTML preview: ${file}` })).toHaveCount(1);
+  expect(await preview.evaluate((el) => getComputedStyle(el).fontStyle)).toBe("italic");
+  await expect(page.locator(".titlebar .tab.active")).toHaveText(file);
+  await expect(page.locator(".titlebar-tools button")).toHaveCount(2);
+  await expect(page.locator(".titlebar .tab-plus")).toBeHidden();
+  expect(await page.locator(".titlebar .tab.active").evaluate((el) => getComputedStyle(el, "::after").backgroundColor)).not.toBe(
+    "rgba(0, 0, 0, 0)",
+  );
+  // The tools must still open above a preview page, not just over an editor.
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "New terminal" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "New file" }).click();
+  await expect(page.getByRole("dialog", { name: /New file in/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+});
 
 // The browser tab shows a local page, remembers it in the tab, and turns anything but localhost down.
 test("browser tab: local page, tab title, no remote addresses", async ({ page }) => {

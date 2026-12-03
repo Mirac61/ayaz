@@ -79,6 +79,7 @@ export interface Status {
 // Closing a terminal's pane hides the terminal, like nvim's terminal buffers: the shell runs on, <Space>fb brings it back.
 interface Pane {
   el: HTMLElement;
+  bar?: HTMLElement; // its tab strip; the workbench may move it into the title bar, so it is kept here, not looked up in el
   view?: EditorView;
   term?: TermHandle;
   viewer?: ViewHandle;
@@ -138,6 +139,7 @@ export class Editors {
   onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes (the panel passes its own onExit)
   onPlus: (at: DOMRect, id: number) => void = () => {}; // the + in pane id's tab bar, at the button
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
+  onTabs: () => void = () => {}; // a pane's tab bar was drawn: the workbench can place the active pane's one in the title bar
   private steps = new UndoSteps(); // see there: u runs in the pane that made the latest step
   active = 0;
 
@@ -285,6 +287,7 @@ export class Editors {
     p?.viewer?.dispose();
     p?.el.querySelector(":scope > .pane-body")?.remove();
     p?.el.querySelector(":scope > .pane-term")?.remove(); // an ended terminal's box (a hidden one has moved out)
+    p?.bar?.remove(); // wherever it is: the tab bar can be in the title bar
     this.panes.delete(id);
     if (closing) {
       this.pushClosed(...(this.tabs.get(id) ?? []).filter((t) => !isTermTab(t)));
@@ -445,12 +448,17 @@ export class Editors {
     }
     this.renderToggle(id, p);
     const list = this.tabs.get(id) ?? [];
-    let bar = p.el.querySelector<HTMLElement>(":scope > .tabbar:not(.ghost)");
+    p.el.classList.toggle("has-tabs", list.length > 0);
+    let bar = p.bar;
     if (!this.tabsOn || !list.length) {
-      return void bar?.remove();
+      bar?.remove();
+      p.bar = undefined;
+      this.onTabs();
+      return;
     }
-    if (!bar) {
+    if (!bar || !bar.isConnected) {
       bar = document.createElement("div");
+      p.bar = bar;
       bar.className = "tabbar";
       bar.setAttribute("role", "tablist");
       // A mouse wheel turns the strip sideways when the tabs overflow (a trackpad already does).
@@ -507,14 +515,10 @@ export class Editors {
           });
           name.append(badge, base);
         } else if (isPreview) {
-          const badge = document.createElement("span");
-          badge.className = "tab-preview-badge";
-          badge.textContent = "BROWSER";
-          const base = Object.assign(document.createElement("span"), {
-            className: "base",
-            textContent: real.slice(headSlash + 1),
-          });
-          name.append(badge, base);
+          // The Band mockup sets an HTML preview apart with italics, not a badge; the title tooltip keeps the path.
+          t.classList.add("preview");
+          name.textContent = real.slice(headSlash + 1);
+          t.setAttribute("aria-label", `HTML preview: ${name.textContent}`);
         } else if (active && slash >= 0) {
           const dir = document.createElement("span");
           dir.className = "dir";
@@ -562,6 +566,17 @@ export class Editors {
     );
     const scrollOpts = { inline: "nearest", block: "nearest", container: "nearest" } as ScrollIntoViewOptions;
     bar.querySelector(".active")?.scrollIntoView(scrollOpts);
+    this.onTabs();
+  }
+
+  // The pane's tab strip, wherever the workbench has put it (the active pane's is in the title bar).
+  tabBar(id: number): HTMLElement | null {
+    return this.panes.get(id)?.bar ?? null;
+  }
+
+  // The pane's box, to put its tab strip back when another pane becomes active.
+  paneEl(id: number): HTMLElement | null {
+    return this.panes.get(id)?.el ?? null;
   }
 
   focus(id: number) {

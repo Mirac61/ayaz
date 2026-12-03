@@ -278,7 +278,7 @@ Ayaz features a complete, zero-terminal Git suite directly built into the editor
    - **Push (\`⇡ Push\` / \`<Space>gp\` / \`:Gpush\`):** Push local commits directly to the remote tracking branch.
    - **Pull (\`⇣ Pull\` / \`<Space>gl\` / \`:Gpull\`):** Pull remote changes with live progress state.
    - **Fetch (\`⟳ Fetch\` / \`<Space>gf\` / \`:Gfetch\`):** Fetch upstream refs without modifying the working tree.
-   - **Switch branch (click the branch name / \`<Space>gw\` / \`:Gbranch\`):** Pick a local or remote branch to switch to, or type a new name to create it.
+   - **Switch branch (click the branch name / \`<Space>gw\` / \`:Gbranch\`):** The branch name opens the list in the panel; pick a local or remote branch there. \`<Space>gw\` and \`:Gbranch\` also let you type a new name to create one.
    - **Rebase (\`<Space>grb\` / \`:Grebase\`):** Rebase the current branch smoothly onto upstream.
 
 2. **Sidebar File Operations:**

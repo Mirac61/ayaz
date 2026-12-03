@@ -46,6 +46,13 @@ func TestActions(t *testing.T) {
 	if newStatus == nil || newStatus.Staged || !newStatus.Unstaged || newStatus.Status != "?" {
 		t.Errorf("unexpected new.txt status: %+v", newStatus)
 	}
+	// The sidebar's +/− counts: a.txt replaced one line with one, new.txt is one untracked line.
+	if aStatus.UnstagedAdditions != 1 || aStatus.UnstagedDeletions != 1 {
+		t.Errorf("a.txt lines = +%d −%d, want +1 −1", aStatus.UnstagedAdditions, aStatus.UnstagedDeletions)
+	}
+	if newStatus.UnstagedAdditions != 1 || newStatus.UnstagedDeletions != 0 {
+		t.Errorf("new.txt lines = +%d −%d, want +1 −0", newStatus.UnstagedAdditions, newStatus.UnstagedDeletions)
+	}
 
 	// 2. Stage a.txt
 	if err := StageFile(root, "a.txt"); err != nil {
@@ -59,6 +66,9 @@ func TestActions(t *testing.T) {
 	}
 	if !aStatus.Staged || aStatus.Unstaged {
 		t.Errorf("after stage, a.txt should be staged only: %+v", aStatus)
+	}
+	if aStatus.StagedAdditions != 1 || aStatus.StagedDeletions != 1 {
+		t.Errorf("staged a.txt lines = +%d −%d, want +1 −1", aStatus.StagedAdditions, aStatus.StagedDeletions)
 	}
 
 	// 3. Unstage a.txt
@@ -121,6 +131,9 @@ func TestActions(t *testing.T) {
 	st, _ = StatusDetailed(root)
 	if len(st) != 1 || st[0].Path != "a.txt" || st[0].Status != "D" {
 		t.Errorf("expected deleted a.txt with D status, got: %+v", st)
+	}
+	if st[0].UnstagedDeletions != 1 || st[0].UnstagedAdditions != 0 {
+		t.Errorf("deleted a.txt lines = +%d −%d, want +0 −1", st[0].UnstagedAdditions, st[0].UnstagedDeletions)
 	}
 
 	// Discard on deleted file restores it

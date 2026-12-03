@@ -42,6 +42,14 @@ export interface FileStatus {
      * true if working tree has changes or is untracked
      */
     "unstaged": boolean;
+
+    /**
+     * Line counts for the sidebar: each side is against HEAD or the index, so a file staged and edited again has both.
+     */
+    "stagedAdditions": number;
+    "stagedDeletions": number;
+    "unstagedAdditions": number;
+    "unstagedDeletions": number;
 }
 
 /**

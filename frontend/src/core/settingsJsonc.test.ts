@@ -1,0 +1,80 @@
+import { expect, test } from "vitest";
+import { writeSettings } from "./settingsJsonc";
+import { parseSettings } from "./settings";
+import template from "../../../app/settings.default.json?raw";
+
+const FILE = `// Ayaz settings. Saving applies them right away.
+{
+  // Editor font.
+  "font": "Iosevka",
+
+  // Font size in px.
+  "fontSize": 13, // the default
+
+  /* The theme. */
+  "theme": "graphite",
+}
+`;
+
+test("replacing a value keeps every comment and other line", () => {
+  const out = writeSettings(FILE, { fontSize: 16 });
+  expect(out).toBe(FILE.replace('"fontSize": 13', '"fontSize": 16'));
+});
+
+test("a missing key is inserted into the object, commas and comments kept", () => {
+  const out = writeSettings(FILE, { wrap: true });
+  expect(parseSettings(out).wrap).toBe(true);
+  expect(parseSettings(out).font).toBe("Iosevka");
+  expect(out).toContain("// Editor font.");
+  expect(out).toContain('"theme": "graphite"');
+  expect(out.trimEnd().endsWith("}")).toBe(true);
+});
+
+test("a missing key goes into an empty object and into an empty file", () => {
+  expect(parseSettings(writeSettings("{}", { vim: false })).vim).toBe(false);
+  expect(parseSettings(writeSettings("", { vim: false })).vim).toBe(false);
+  expect(writeSettings("", {})).toBe("{}\n");
+});
+
+test("removing drops the key's line, a missing key changes nothing", () => {
+  const out = writeSettings(FILE, { fontSize: undefined });
+  expect(out).not.toContain('"fontSize"');
+  expect(out).toContain("// Font size in px.");
+  expect(parseSettings(out).fontSize).toBe(parseSettings(FILE).fontSize);
+  expect(writeSettings(FILE, { nothere: undefined })).toBe(FILE);
+});
+
+test("braces, commas and comment marks inside strings and nested values survive", () => {
+  const text = `{
+  "tasks": { "a": "echo '}' // not a comment", "b": "echo */" },
+  "font": "a, b",
+}
+`;
+  const array = `{
+  "list": ["x", "*/", "}"],
+  "font": "a",
+}
+`;
+  expect(writeSettings(array, { font: "b" })).toContain('"list": ["x", "*/", "}"]');
+  expect(parseSettings(writeSettings(text, { fontSize: 15 })).tasks).toEqual({
+    a: "echo '}' // not a comment",
+    b: "echo */",
+  });
+  const out = writeSettings(text, { font: "b, }" });
+  expect(parseSettings(out).font).toBe("b, }");
+  expect(parseSettings(out).tasks).toEqual(parseSettings(text).tasks);
+});
+
+test("the shipped template keeps its comments and language defaults", () => {
+  const out = writeSettings(template, { fontSize: 15, glass: true, ligatures: undefined });
+  const s = parseSettings(out);
+  expect(s.fontSize).toBe(15);
+  expect(s.glass).toBe(true);
+  expect(out).toContain("// Ayaz settings.");
+  expect(s.languages.go).toEqual(parseSettings(template).languages.go);
+});
+
+test("writing the same value twice changes nothing the second time", () => {
+  const once = writeSettings(template, { fontSize: 15 });
+  expect(writeSettings(once, { fontSize: 15 })).toBe(once);
+});

@@ -266,7 +266,98 @@
       "id": "52",
       "title": "[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Docs: Roadmap, Tasten und Manual-Checks für Git-Log",
       "status": "DONE"
+    },
+    {
+      "id": "53",
+      "title": "UI-Bugs: Spalt neben Sidebar nach PDF (pdf.js-CSS global), Panel-Terminal auf Split gezogen endet als zwei leere [No Name]-Panes (fix/sidebar-gap-terminal, 4946ee7)",
+      "status": "DONE"
+    },
+    {
+      "id": "54",
+      "title": "4 rote e2e-Tests auf dev: pdf render worker, terminal panel and split, hidden terminals, palette ':' (Dialog heißt 'Command Line', Test erwartet 'Commands') – behoben auf Branch fix/e2e-red (noch nicht gepusht)",
+      "status": "DONE"
+    },
+    {
+      "id": "67",
+      "title": "Review der PRs 91-99: Fixes in die PR-Branches gepusht. PR 92 ist auf PR 98 gestapelt (Basis perf/lazy-load); PR 98 zuerst mergen",
+      "status": "DONE"
+    },
+    {
+      "id": "56",
+      "title": "Release 0.12.0: ausliefern (ohne",
+      "status": "TODO",
+      "tags": [
+        "93",
+        "94",
+        "96",
+        "99",
+        "91",
+        "92",
+        "95",
+        "97",
+        "98"
+      ]
+    },
+    {
+      "id": "57",
+      "title": "[docs/plans/2026-11-16-vscode-compat-plan.md] Branch feat/vscode-tasks: .vscode/tasks.json in \u003cSpace\u003err + Docs",
+      "status": "TODO"
+    },
+    {
+      "id": "58",
+      "title": "[docs/plans/2026-11-16-languages-plan.md] Branch feat/more-languages: Legacy-Modes Fallback + eigene LSP-Server + Docs",
+      "status": "TODO"
+    },
+    {
+      "id": "59",
+      "title": "[docs/plans/2026-11-16-prose-check-plan.md] Branch feat/prose-check: harper-ls Prosa-Prüfer + Hover/Toggle + Docs",
+      "status": "TODO"
+    },
+    {
+      "id": "60",
+      "title": "[docs/plans/2026-11-16-vim-fidelity-plan.md] Branch feat/vim-fidelity: Vim-Muster, :retab, Tag-Objekte + Docs",
+      "status": "TODO"
+    },
+    {
+      "id": "61",
+      "title": "[docs/plans/2026-11-16-launch-configs-plan.md] Branch feat/launch-configs: launch.json, Picker, preLaunchTask, Attach + Docs",
+      "status": "TODO"
+    },
+    {
+      "id": "68",
+      "title": "UI-Redesign: Recherche und HTML-Mockups (docs/mockups/ui-redesign/index.html), wartet auf Entscheidung",
+      "status": "TODO"
+    },
+    {
+      "id": "69",
+      "title": "Editor-Shell Bühne/Frostnacht + neue Startseite: PR #110 gegen dev offen; offen: native Checks (Startseite, Dateidialog Hintergrundbild, Tab ziehen, Fenster ziehen, Ampel, Drawer), + neben Dateiname",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "70",
+      "title": "[docs/plans/2026-11-16-diff-merge-plan.md] Diff-Split: geänderte Zeilen markieren und zeilenrichtig scrollen (diffmarks, lineMap)",
+      "status": "DONE"
+    },
+    {
+      "id": "71",
+      "title": "[docs/plans/2026-11-16-diff-merge-plan.md] Diff gegen den Index (Space gI, idx://)",
+      "status": "DONE"
+    },
+    {
+      "id": "72",
+      "title": "[docs/plans/2026-11-16-diff-merge-plan.md] Merge-Ansicht mit drei Versionen (Space mv, stage://)",
+      "status": "DONE"
+    },
+    {
+      "id": "73",
+      "title": "[docs/plans/2026-11-16-diff-merge-plan.md] Docs: Diff und Merge in Roadmap, Architektur und Manual-Checks",
+      "status": "DONE"
+    },
+    {
+      "id": "74",
+      "title": "Topbar-Band: Projekt + Tabs in einer 40px-Zeile (macOS-Ampel) und Git-Zeilenstatistik",
+      "status": "DONE"
     }
   ],
-  "updated_at": "2026-11-18T19:49:38.41837Z"
+  "updated_at": "2026-12-03T21:35:38.726265Z"
 }

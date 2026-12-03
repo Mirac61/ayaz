@@ -35,7 +35,7 @@ test("gd into the Go stdlib opens a read-only buffer", async ({ page }) => {
   await expect(page.locator(".titlebar")).toContainText("fmt/print.go", { timeout: 30_000 });
   await page.keyboard.type("x");
   await page.waitForTimeout(200);
-  await expect(page.locator(".titlebar .dirty")).toHaveCount(0);
+  await expect(page.locator(".titlebar .dirty:visible")).toHaveCount(0);
 });
 
 // gr fills the quickfix list from gopls.
@@ -147,7 +147,7 @@ test("signature help while typing a call", async ({ page }) => {
   // u would undo only "()" (the wait splits the undo group); a dirty hello.go leaves a swap whose picker blocks the next tests.
   await page.keyboard.press("Escape");
   await page.keyboard.type(":e!\n");
-  await expect(page.locator(".titlebar .dirty")).toHaveCount(0);
+  await expect(page.locator(".titlebar .dirty:visible")).toHaveCount(0);
 });
 
 // M44: an action whose edit creates a file (gopls' "Extract declarations to new file").

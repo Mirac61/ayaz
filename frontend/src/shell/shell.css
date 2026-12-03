@@ -10,37 +10,57 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 8px 0 12px;
+  gap: 0;
+  box-sizing: border-box;
+  padding: 0; /* no right inset: the tools cell holds it, so its hairline reaches the window edge */
   font-size: var(--text-sm);
   height: var(--bar);
   flex: none;
   color: var(--fg-3);
   background: var(--bg-0);
   border-bottom: 1px solid var(--edge);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) 3%, transparent);
   white-space: nowrap;
   overflow: hidden;
   user-select: none;
 }
+/* The project sits in a cell exactly as wide as the sidebar, so the band and the tree share one vertical hairline. */
+.titlebar-left {
+  flex: 0 1 var(--sidebar-w, 248px);
+  width: var(--sidebar-w, 248px);
+  min-width: 0;
+  overflow: hidden;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 14px;
+  border-right: 1px solid var(--edge);
+}
 /* The traffic lights sit in the top left corner on macOS (width ~68px). 80px leaves a balanced 12px gap. */
-:root[data-mac] .titlebar {
+:root[data-mac] .titlebar-left {
   padding-left: 80px;
+}
+.workbench.nosidebar .titlebar-left,
+.workbench.sidebar-right .titlebar-left {
+  width: auto;
+  border-right: 0;
 }
 .titlebar-project {
   flex: none;
-  height: 22px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px 0 6px;
-  font: 500 var(--text-sm) var(--font-ui);
-  color: var(--fg-2);
+  padding: 0 8px;
+  font: 600 12.5px var(--font-ui);
+  color: var(--fg-1);
   background: transparent;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
   cursor: pointer;
-  max-width: 220px;
   user-select: none;
   transition:
     background-color var(--t-fast) var(--ease),
@@ -53,6 +73,7 @@
   display: block;
 }
 .titlebar-project-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -83,23 +104,108 @@
   box-shadow: 0 0 0 1px var(--accent);
   outline: none;
 }
+/* The active pane's tab strip, in the band next to the project. It is the pane's own .tabbar, moved here by the
+   workbench; the pane keeps its editor and only loses the 36 px strip above it. */
+.titlebar-tabs {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  overflow: hidden;
+}
+/* Tabs need room before the project cell gives way; an empty host (no open tabs) does not. */
+.titlebar-tabs:has(.tabbar) {
+  flex-basis: 120px;
+  min-width: 120px;
+}
+.titlebar-tabs .tabbar {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding-left: 10px;
+  gap: 6px;
+  box-sizing: border-box;
+  background:
+    linear-gradient(var(--edge), var(--edge)) left bottom / 100% 1px no-repeat,
+    transparent;
+  border-bottom: 0;
+}
+.titlebar-tabs .tabbar .tab {
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  font-size: 12.5px;
+  background: transparent;
+  color: var(--fg-3);
+}
+.titlebar-tabs .tabbar .tab:not(.active):hover {
+  background: transparent;
+  color: var(--fg-2);
+}
+.titlebar-tabs .tabbar .tab.active {
+  background: transparent;
+  color: var(--fg-1);
+  border: 0;
+  box-shadow: none;
+  font-weight: 500;
+}
+.titlebar-tabs .tabbar .tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: -6px;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+}
+/* The mockup's Band keeps only two tools on the right; + lives in the More menu. */
+.titlebar-tabs .tabbar .tab-plus {
+  display: none;
+}
+/* With tabs in the band the header's own line goes away: the project cell, the tab strip and the tools draw it,
+   and the active tab's ice underline marks the band without boxing it. */
+.titlebar:has(.titlebar-tabs .tabbar) {
+  border-bottom-width: 0;
+}
+.titlebar:has(.titlebar-tabs .tabbar) .titlebar-left,
+.titlebar:has(.titlebar-tabs .tabbar) .titlebar-tools {
+  border-bottom: 1px solid var(--edge);
+}
+.titlebar:has(.titlebar-tabs .tabbar) .titlebar-file {
+  display: none;
+}
+/* In a very narrow window the tabs and their tools come first; the project keeps its mark, not its name. */
+@media (max-width: 480px) {
+  .titlebar-left {
+    padding-left: 8px;
+  }
+  .titlebar-project {
+    padding: 0 4px;
+    gap: 4px;
+  }
+  .titlebar-project-name {
+    display: none;
+  }
+}
 .titlebar-file {
   flex: 1;
   min-width: 0;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
+  padding: 0 12px;
 }
 .titlebar .file {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 22px;
-  padding: 0 10px;
+  padding: 0 2px;
   box-sizing: border-box;
   font: var(--text-xs) var(--font-mono);
   color: var(--fg-3);
-  background: color-mix(in srgb, var(--fg-1) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--edge) 60%, transparent);
+  background: none;
+  border: 0;
   border-radius: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -111,8 +217,8 @@
 }
 .titlebar .file:hover {
   color: var(--fg-1);
-  background: var(--hover);
-  border-color: var(--edge);
+  background: none;
+  border-color: transparent;
 }
 .titlebar .file .dir {
   color: var(--fg-4);
@@ -165,17 +271,22 @@
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-color: color-mix(in srgb, var(--accent) 25%, transparent);
 }
+/* Full height like the project cell, so the band's bottom hairline runs under the tools too instead of stopping at
+   their button row; the 8 px right inset lives here, else the line ends short of the window edge. */
 .titlebar-tools {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+  height: 100%;
+  box-sizing: border-box;
   margin-left: auto;
+  padding: 0 8px 0 10px;
 }
 .titlebar-tools .ui-icon {
-  width: 24px;
-  height: 22px;
-  border-radius: var(--radius-sm);
+  width: 27px;
+  height: 27px;
+  border-radius: 6px;
   color: var(--fg-3);
   transition:
     color var(--t-fast) var(--ease),
@@ -184,6 +295,9 @@
 .titlebar-tools .ui-icon:hover {
   color: var(--fg-1);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.titlebar-more {
+  display: flex;
 }
 .panes {
   grid-column: 2;
@@ -350,7 +464,8 @@
   margin-left: -4px;
 }
 /* A split pane with no file still gets a tab strip with a close box, like the ones with files. */
-.pane:has(> .tabbar:not(.ghost)) > .ghost {
+.pane:has(> .tabbar:not(.ghost)) > .ghost,
+.pane.has-tabs > .ghost {
   display: none;
 }
 .panel[hidden] {
@@ -366,6 +481,9 @@
 }
 .pane.active {
   background: var(--bg-2);
+}
+.pane.bar-in-titlebar > .render-toggle {
+  top: 12px;
 }
 .render-toggle {
   position: absolute;
@@ -526,17 +644,17 @@
   min-height: var(--head);
   box-sizing: border-box;
   flex: none;
-  padding: 0 8px;
+  padding: 0 8px 0 16px;
   color: var(--fg-3);
   background: none; /* the panel's own colour (--bg-sidebar) shows through, so header and tree are exactly one colour */
   border-bottom: 1px solid var(--edge); /* the same line as the tab strip's, same height */
-  gap: 6px;
+  gap: 16px;
   overflow: hidden;
 }
 .sidebar-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 16px;
   flex: none;
 }
 /* Every header control is one 24 px square with its icon centered by flex (SVG, not a font glyph). */
@@ -572,7 +690,7 @@
 }
 /* The tab you are on takes a colour; the others stay grey. */
 .sidebar-tab.active {
-  background: var(--hover);
+  background: transparent;
 }
 .sidebar-tab.files.active {
   color: var(--warning);
@@ -580,30 +698,40 @@
 .sidebar-tab.git.active {
   color: var(--status-terminal);
 }
-/* A tab with a badge is wider than a square: icon and count sit side by side, centered together. */
+/* Words, as in the mockup: the two views are labels with a quiet count, not icon buttons. */
+.sidebar-tab {
+  height: var(--head);
+  min-width: 0;
+  padding: 0;
+  gap: 7px;
+  border-radius: 0;
+  font: 500 13px var(--font-ui);
+}
+.sidebar-tab:hover {
+  background: transparent;
+}
+.sidebar-tab.files.active,
+.sidebar-tab.git.active {
+  color: var(--fg-1);
+}
 .sidebar-tab:has(.sidebar-tab-badge) {
-  padding: 0 6px 0 5px;
-  gap: 4px;
+  padding: 0;
+  gap: 6px;
 }
 .sidebar-tab-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 9px;
-  font-weight: 700;
-  font-family: var(--font-mono);
-  padding: 0 4px;
-  min-width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  border-radius: 7px;
-  background: var(--bg-3);
-  color: var(--fg-2);
+  display: inline;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--fg-3);
+  font: 500 11px var(--font-mono);
   line-height: 1;
 }
 .sidebar-tab.active .sidebar-tab-badge {
-  background: var(--bg-1);
-  color: var(--fg-2);
+  background: none;
+  color: var(--fg-3);
 }
 .sidebar-tools {
   display: flex;
@@ -613,6 +741,7 @@
   margin-left: auto;
 }
 .git-changes {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -662,6 +791,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.branch-caret {
+  flex: none;
+  color: var(--fg-4);
+  font: 8px var(--font-mono);
+}
 .git-changes-count {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -707,12 +841,12 @@
   color: var(--accent);
 }
 .git-commit-box {
-  padding: 6px 12px 12px;
-  border-bottom: 1px solid var(--edge);
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--edge);
   background: var(--bg-1);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   flex: none;
 }
 .git-commit-input {
@@ -726,8 +860,8 @@
   font-family: var(--font-sans);
   font-size: 11px;
   line-height: 1.4;
-  resize: vertical;
-  min-height: 72px;
+  resize: none;
+  min-height: 42px;
   outline: none;
 }
 .git-commit-input:focus {
@@ -738,8 +872,10 @@
 }
 .git-commit-actions {
   display: flex;
-  flex-direction: column-reverse;
-  gap: 6px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .git-commit-meta {
   font-size: 10px;
@@ -747,12 +883,13 @@
   font-family: var(--font-mono);
 }
 .git-commit-btn {
-  height: 30px;
-  font-size: 12px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
   font-weight: 600;
-  border-radius: 6px;
+  border-radius: 4px;
   border: 0;
-  background: var(--fg-1);
+  background: var(--accent);
   color: var(--bg-0);
   cursor: pointer;
   transition:
@@ -828,6 +965,22 @@
 .git-change-name {
   font-weight: 500;
 }
+.git-status {
+  width: 12px;
+  flex: none;
+  font: 600 10.5px var(--font-mono);
+  text-align: center;
+}
+.git-status.git-mod {
+  color: var(--git-mod);
+}
+.git-status.git-add {
+  color: var(--git-add);
+}
+.git-status.git-del,
+.git-status.git-conflict {
+  color: var(--git-del);
+}
 .git-change-name.git-mod {
   color: var(--git-mod);
 }
@@ -865,6 +1018,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.git-section-count {
+  margin-left: 6px;
+  color: var(--fg-4);
+  font-weight: 500;
+}
 .git-section-actions {
   display: flex;
   gap: 4px;
@@ -888,6 +1046,23 @@
   background: var(--bg-3);
   color: var(--fg-0);
   border-color: var(--fg-4);
+}
+.git-row-stats {
+  flex: none;
+  display: flex;
+  gap: 5px;
+  font: 10px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.git-add-count {
+  color: var(--git-add);
+}
+.git-del-count {
+  color: var(--git-del);
+}
+/* The row's actions take the stats' place under the pointer; the keyboard cursor keeps the counts visible. */
+.git-change-row:hover .git-row-stats {
+  display: none;
 }
 .git-row-actions {
   display: none;
@@ -1109,17 +1284,17 @@
 .statusline {
   grid-column: 1 / -1;
   grid-row: 4;
+  box-sizing: border-box;
   height: var(--row);
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 10px;
+  gap: 18px;
+  padding: 0 14px;
   font-size: var(--text-sm);
   line-height: 16px;
   color: var(--fg-3);
   background: var(--bg-0);
   border-top: 1px solid var(--edge);
-  box-shadow: 0 -1px 0 color-mix(in srgb, var(--accent) 3%, transparent);
   white-space: nowrap;
   overflow: hidden;
   user-select: none;
@@ -1127,13 +1302,14 @@
 /* Mode: Pure typography in vivid color (no boxes, no borders, no icons, no pills) */
 .statusline .mode {
   flex: none;
+  min-width: 52px;
   display: inline-flex;
   align-items: center;
   height: 20px;
-  padding: 0 4px;
+  padding: 0;
   margin: 0;
-  font: 700 11px/1 var(--font-mono);
-  letter-spacing: 0.8px;
+  font: 600 12px/1 var(--font-mono);
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--mode, var(--status-normal));
   background: none;
@@ -1175,7 +1351,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 6px;
+  padding: 0;
   font: var(--text-sm) var(--font-mono);
   color: var(--fg-3);
   background: none;
@@ -1187,22 +1363,11 @@
     border-color var(--t-fast) var(--ease),
     color var(--t-fast) var(--ease);
 }
+/* The mockup's quiet bar: fields are separated by space, not by rules. */
 .statusline > .seg + .seg,
 .statusline > .mode + .seg {
-  position: relative;
-  padding-left: 11px;
-  margin-left: 4px;
-}
-.statusline > .seg + .seg::before,
-.statusline > .mode + .seg::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 1px;
-  height: 12px;
-  transform: translateY(-50%);
-  background: var(--edge);
+  padding-left: 0;
+  margin-left: 0;
 }
 .statusline .seg:hover {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -1217,23 +1382,12 @@
 }
 .statusline .branch {
   color: var(--fg-2);
-  font-weight: 500;
-}
-.statusline .branch::before {
-  content: "\e725";
-  font: var(--text-xs) var(--font-mono);
-  color: var(--status-insert);
-  opacity: 0.9;
-  transition: color var(--t-fast) var(--ease);
-}
-.statusline .branch.clean::before {
-  color: var(--status-insert);
-}
-.statusline .branch.dirty::before {
-  color: var(--status-warning);
+  font-family: var(--font-mono);
+  font-weight: 400;
 }
 .statusline .changes {
   color: var(--status-warning);
+  font-family: var(--font-mono);
 }
 .statusline .lsp.missing {
   color: var(--fg-4);
@@ -1285,24 +1439,16 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 18px;
   font: var(--text-sm) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .statusline .meta > * + * {
-  position: relative;
-  padding-left: 11px;
-  margin-left: 10px;
+  padding-left: 0;
+  margin-left: 0;
 }
 .statusline .meta > * + *::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 1px;
-  height: 12px;
-  transform: translateY(-50%);
-  background: var(--edge);
+  display: none;
 }
 .statusline .diag {
   gap: 10px;
@@ -2172,12 +2318,11 @@
   height: 100%;
   box-sizing: border-box;
   margin: 0;
-  padding: 0 14px;
+  padding: 0 16px;
   font: var(--text-md) var(--font-ui);
   color: var(--fg-3);
-  background: var(--tab);
+  background: transparent;
   border: 0;
-  border-right: 1px solid var(--edge);
   border-bottom: 1px solid var(--edge);
   border-radius: 0;
   white-space: nowrap;
@@ -2199,15 +2344,21 @@
   background: var(--bg-2);
   color: var(--fg-1);
   font-weight: 500;
+  border-right: 1px solid var(--edge);
   border-bottom: 1px solid transparent;
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow:
+    -1px 0 0 var(--edge),
+    0 1px 0 var(--bg-2);
   z-index: 1;
 }
 .pane:not(.active) .tabbar .tab.active {
   background: var(--bg-1);
   color: var(--fg-3);
+  border-right: 1px solid var(--edge);
   border-bottom: 1px solid transparent;
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow:
+    -1px 0 0 var(--edge),
+    0 1px 0 var(--bg-1);
 }
 .tabbar .tab-plus {
   position: sticky;
@@ -2268,18 +2419,8 @@
   display: inline-block;
   vertical-align: middle;
 }
-.tabbar .tab .tab-preview-badge {
-  font-size: 9px;
-  font-weight: 700;
-  text-transform: uppercase;
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--accent);
-  color: var(--bg-1);
-  margin-right: 5px;
-  letter-spacing: 0.5px;
-  display: inline-block;
-  vertical-align: middle;
+.tabbar .tab.preview {
+  font-style: italic;
 }
 .tabbar .dirty {
   display: inline-block;

@@ -21,37 +21,95 @@ const wallpaper = (page: Page) =>
       background: radial-gradient(60% 60% at 20% 20%, #5b7fb5, transparent), radial-gradient(70% 70% at 85% 80%, #b5795b, #2c3e5c); }`,
   });
 
-// The sidebar header and the tab strip are one band: same top, same height, same bottom line.
+// The top band holds the project cell and the active pane's tabs, like the mockup; the sidebar header sits below it.
 // Every icon in the header sits in the middle of its box.
-test("sidebar header and tab strip line up, icons are centered", async ({ page }) => {
+test("title bar holds project and tabs, the sidebar header sits below", async ({ page }) => {
   await page.goto("/?renderer=dom");
   const tree = page.getByRole("tree", { name: "Files" });
   await expect(tree).toBeFocused();
   await tree.getByRole("treeitem", { name: "README.md" }).click();
   await expect(page.locator(".titlebar")).toContainText("README.md");
+  await expect(page.locator(".titlebar .tabbar")).toBeVisible();
 
+  const top = (await page.locator(".titlebar").boundingBox())!;
+  const strip = (await page.locator(".titlebar .tabbar").boundingBox())!;
   const head = (await page.locator(".sidebar-title").boundingBox())!;
-  const strip = (await page.locator(".pane .tabbar").first().boundingBox())!;
-  expect(strip.y).toBeCloseTo(head.y, 1);
-  expect(strip.height).toBeCloseTo(head.height, 1);
-  const line = (sel: string) =>
-    page
-      .locator(sel)
-      .first()
-      .evaluate((el) => getComputedStyle(el).borderBottom);
-  expect(await line(".pane .tabbar")).toBe(await line(".sidebar-title"));
+  expect(strip.y).toBeCloseTo(top.y, 1);
+  expect(strip.height).toBeCloseTo(top.height, 1);
+  expect(head.y).toBeCloseTo(top.y + top.height, 1);
+  // The project cell above the tree is exactly as wide as the sidebar, so the band and the panel share one edge;
+  // the tabs start where that cell ends.
+  const panel = (await page.locator(".sidebar").boundingBox())!;
+  const cell = (await page.locator(".titlebar-left").boundingBox())!;
+  expect(cell.width).toBeCloseTo(panel.width, 0);
+  expect(strip.x).toBeCloseTo(cell.x + cell.width, 0);
+  // One unbroken line under the band: the tools cell ends on the band's bottom edge and runs to the window's right
+  // edge; a shorter cell floats its hairline above the line the tabs draw.
+  const tools = (await page.locator(".titlebar-tools").boundingBox())!;
+  expect(tools.y + tools.height, "tools end on the band's bottom").toBeCloseTo(top.y + top.height, 0);
+  expect(tools.x + tools.width, "tools reach the window's right edge").toBeCloseTo(page.viewportSize()!.width, 0);
 
-  for (const btn of await page.locator(".sidebar-title button").all()) {
+  // Files and Git are words now; the icon controls sit to the right of them.
+  for (const btn of await page.locator(".sidebar-title .sidebar-tools button").all()) {
     const b = (await btn.boundingBox())!;
     const i = (await btn.locator("svg").boundingBox())!;
-    if ((await btn.locator(".sidebar-tab-badge").count()) === 0) {
-      // with a change count the icon and the badge are centered together
-      expect(i.x + i.width / 2, "icon, horizontally").toBeCloseTo(b.x + b.width / 2, 0);
-    }
+    expect(i.x + i.width / 2, "icon, horizontally").toBeCloseTo(b.x + b.width / 2, 0);
     expect(i.y + i.height / 2, "icon, vertically").toBeCloseTo(b.y + b.height / 2, 0);
     expect(b.y + b.height / 2, "box in the header").toBeCloseTo(head.y + (head.height - 1) / 2, 0);
   }
   await shot(page, "ui-overhaul-normal");
+});
+
+// The mockup's Band header: words instead of boxes, an ice underline under the active tab, two tools on the right,
+// and + moved into the More menu with the other actions that used to sit around it.
+test("title bar follows the Band mockup: text tabs, two tools, plus in More", async ({ page }) => {
+  await page.goto("/?renderer=dom");
+  const tree = page.getByRole("tree", { name: "Files" });
+  await expect(tree).toBeFocused();
+  await tree.getByRole("treeitem", { name: "README.md" }).click();
+  const tabs = page.locator(".titlebar .tab");
+  await expect(tabs).toHaveCount(1);
+  await expect(page.locator(".titlebar-tools button")).toHaveCount(2);
+  for (const tool of await page.locator(".titlebar-tools .ui-icon").all()) {
+    const box = (await tool.boundingBox())!;
+    expect(box.width).toBe(27);
+    expect(box.height).toBe(27);
+  }
+  expect(await page.locator(".titlebar-tabs .tabbar").evaluate((el) => getComputedStyle(el).paddingLeft)).toBe("10px");
+  await expect(page.locator(".titlebar .tab-plus")).toBeHidden();
+  const active = page.locator(".titlebar .tab.active");
+  expect(await active.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  expect(await active.evaluate((el) => getComputedStyle(el, "::after").backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await page.getByRole("button", { name: "More" }).dispatchEvent("mousedown");
+  await expect(page.getByRole("menu")).toBeVisible();
+  for (const name of ["New file", "New folder", "New terminal", "Terminal panel", "Sidebar", "Settings"]) {
+    await expect(page.getByRole("menuitem", { name })).toBeVisible();
+  }
+  await page.getByRole("menuitem", { name: "New file" }).click();
+  await expect(page.getByRole("dialog", { name: /New file in/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More" }).dispatchEvent("mousedown");
+  await page.getByRole("menuitem", { name: "New folder" }).click();
+  await expect(page.getByRole("dialog", { name: /New folder in/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+// A narrow window keeps the active tab and the tools usable: the project cell gives way, the strip does not vanish.
+test("narrow window keeps tabs and tools in the title bar", async ({ page }) => {
+  await page.setViewportSize({ width: 312, height: 640 });
+  await page.goto("/?renderer=dom");
+  const tree = page.getByRole("tree", { name: "Files" });
+  await expect(tree).toBeFocused();
+  await tree.getByRole("treeitem", { name: "README.md" }).click();
+  await tree.getByRole("treeitem", { name: "notes.md" }).click();
+  const strip = page.locator(".titlebar .tabbar");
+  await expect(strip).toBeVisible();
+  await expect(strip.locator(".tab.active")).toContainText("notes.md");
+  const bar = (await strip.boundingBox())!;
+  const tools = (await page.locator(".titlebar-tools").boundingBox())!;
+  expect(bar.width).toBeGreaterThan(110);
+  expect(bar.x + bar.width).toBeLessThanOrEqual(tools.x + 1);
+  expect(tools.x + tools.width).toBeLessThanOrEqual(312);
 });
 
 // Glass: the surfaces are the theme's own colours with alpha (not a fixed blue), an inactive tab stays see-through.
@@ -61,6 +119,10 @@ test("glass surfaces derive from the theme and the header line stays", async ({ 
   await expect(tree).toBeFocused();
   await tree.getByRole("treeitem", { name: "README.md" }).click();
   await expect(page.locator(".titlebar")).toContainText("README.md");
+  await expect(page.locator(".titlebar .tabbar")).toBeVisible();
+  // A second tab leaves one inactive, whose hairline the glass check reads.
+  await tree.getByRole("treeitem", { name: "notes.md" }).click();
+  await expect(page.locator(".titlebar .tabbar .tab:not(.active)")).toBeVisible();
   await toggleGlass(page);
   await expect(page.locator("html")).toHaveAttribute("data-glass", /.*/);
   for (const sel of ["html", "body", "#root", ".panes", ".sidebar-title"]) {
@@ -77,10 +139,15 @@ test("glass surfaces derive from the theme and the header line stays", async ({ 
   const side = await css(".sidebar", "background-color");
   expect(side).toMatch(/0\.\d+\)$/); // translucent
   expect(side).toMatch(/^color\(srgb 0\.08|^rgba\(22, 22, 23/); // graphite's #161617, not a blue
-  const head = (await page.locator(".sidebar-title").boundingBox())!;
-  const strip = (await page.locator(".pane .tabbar").first().boundingBox())!;
-  expect(strip.height).toBeCloseTo(head.height, 1);
-  expect(await css(".pane .tabbar", "border-bottom-color")).toBe(await css(".sidebar-title", "border-bottom-color"));
+  const top = (await page.locator(".titlebar").boundingBox())!;
+  const strip = (await page.locator(".titlebar .tabbar").boundingBox())!;
+  expect(strip.height).toBeCloseTo(top.height, 1);
+  // Text tabs have no boxes; the active tab's ice underline is the only marker on the band.
+  const underline = await page
+    .locator(".titlebar .tabbar .tab.active")
+    .evaluate((el) => getComputedStyle(el, "::after").backgroundColor);
+  expect(underline).not.toBe("rgba(0, 0, 0, 0)");
+  expect(await css(".titlebar .tabbar .tab:not(.active)", "border-bottom-width")).toBe("0px");
   await wallpaper(page);
   await shot(page, "ui-overhaul-glass");
 });

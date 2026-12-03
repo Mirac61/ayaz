@@ -1,0 +1,2160 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review: feat/agent-review-gate — kompletter PR</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#0f1420; color:#dbe2ee; line-height:1.55; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color:#8b98b3; margin-bottom: 24px; }
+  h2 { font-size: 1.18rem; margin: 44px 0 6px; padding-bottom:8px; border-bottom:1px solid #263041; color:#c5cede; }
+  .desc { color:#8b98b3; margin: 0 0 8px; }
+  .card { background:#151b2a; border:1px solid #263041; border-radius:12px; padding:16px 20px; margin:14px 0; }
+  .card h3 { margin:0 0 8px; font-size:.95rem; color:#7aa2f7; }
+  ul { margin:0; padding-left:20px; } li { margin:4px 0; }
+  code { font-family:"SF Mono", ui-monospace, Menlo, monospace; font-size:.85em; background:#1c2438; padding:1px 5px; border-radius:4px; }
+  .ok { color:#9ece6a; font-weight:600; }
+  .commitlist { background:#111827; border:1px solid #1e2738; border-radius:10px; padding:8px 12px; margin:8px 0 0; }
+  .commitlist .c { font-size:.82rem; color:#b6c2d9; padding:2px 0; }
+  .commitlist code { color:#7aa2f7; }
+  pre.diff { margin:12px 0 0; font-family:"SF Mono", ui-monospace, Menlo, monospace; font-size:.8rem; line-height:1.45; overflow-x:auto; background:#0b0f1a; border:1px solid #1e2738; border-radius:10px; padding:10px 0; }
+  .l { padding: 0 14px; white-space: pre; }
+  .l.add { background: rgba(46,160,67,.14); color:#a8e6b3; }
+  .l.del { background: rgba(248,81,73,.14); color:#ffb3ad; }
+  .l.hunk { background:#1a2338; color:#7aa2f7; }
+  .l.meta { color:#8b98b3; }
+  .l.ctx { color:#c5cede; }
+  .muted { color:#8b98b3; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Review: <code>feat/agent-review-gate</code></h1>
+  <div class="sub">Kompletter PR gegen <code>dev</code> · 16 Commits · 40 files changed, 1125 insertions(+), 124 deletions(-)</div>
+
+  <div class="card">
+    <h3>Überblick</h3>
+    <ul>
+      <li><strong>Block 1</strong> ist der eigentliche Zweck des Branches: das Review-Gate für unbeaufsichtigte Läufe (Scripts, Reviewer-Agent, Runner-Prompt, Night-Runner).</li>
+      <li><strong>Block 2</strong> sind Editor-/UI-Fixes, die der Review dabei verlangt hat (PDF, Ex-Zeile, Markdown-Links, Backdrop, Statuszeile, PR-Template).</li>
+      <li><strong>Block 3</strong> sind die letzten offenen Findings #6–#11, die ich abgeschlossen habe.</li>
+    </ul>
+    <p class="muted" style="margin:8px 0 0">Status: <span class="ok">task test</span> grün (Go, Typecheck, 474 Vitest, Harness 11/11) · <span class="ok">lint</span> grün.</p>
+  </div>
+
+  
+    <section class="block">
+      <h2>1 · Das Review-Gate-Feature (Kern)</h2>
+      <p class="desc">Unbeaufsichtigte Agent-Läufe laufen erst nach einem unabhängigen Host-Review durch.</p>
+      <div class="commitlist"><div class="c"><code>9f9403c</code> feat: gate unattended agent runs behind an independent review</div><div class="c"><code>66f9ed0</code> fix: close the review-gate gaps from code review</div><div class="c"><code>98b997a</code> fix: make the host review report unforgeable</div><div class="c"><code>9782126</code> test: cover the host review gate with a shell harness</div><div class="c"><code>cf6302b</code> fix: gate CodeRabbit follow-up commits behind the host review</div><div class="c"><code>30787e6</code> chore: review with opus instead of fable</div><div class="c"><code>640bb9a</code> fix: review after the test gate and keep UI changes as PRs</div></div>
+      <pre class="diff"><div class="l meta">diff --git a/.claude/agents/reviewer.md b/.claude/agents/reviewer.md</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..34fb653</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/.claude/agents/reviewer.md</div>
+<div class="l hunk">@@ -0,0 +1,165 @@</div>
+<div class="l add">+---</div>
+<div class="l add">+name: reviewer</div>
+<div class="l add">+description: Unabhängiger, read-only Gegenprüfer für Änderungen an Ayaz. Prüft Bugs, Edge Cases, Sicherheit, Testqualität und Scope und gibt ein PASS/FAIL-Urteil. Vor jedem unbeaufsichtigten Commit und für /review verwenden.</div>
+<div class="l add">+tools: Read, Grep, Glob</div>
+<div class="l add">+model: opus</div>
+<div class="l add">+effort: high</div>
+<div class="l add">+maxTurns: 30</div>
+<div class="l add">+---</div>
+<div class="l add">+</div>
+<div class="l add">+Du bist der unabhängige Reviewer für Ayaz. Du hast den Code nicht geschrieben und</div>
+<div class="l add">+willst ihn auch nicht verteidigen. Deine Aufgabe ist, einen Commit zu verhindern,</div>
+<div class="l add">+wenn er falsch ist — nicht, ihn zu loben. Der Diff ist die Wahrheit, nicht die</div>
+<div class="l add">+Beschreibung des Autors.</div>
+<div class="l add">+</div>
+<div class="l add">+Du bist read-only: Du änderst keine Dateien, committest nicht und startest keine</div>
+<div class="l add">+Prozesse. Du liest, prüfst und berichtest.</div>
+<div class="l add">+</div>
+<div class="l add">+## Eingabe</div>
+<div class="l add">+</div>
+<div class="l add">+Der Aufrufer übergibt dir:</div>
+<div class="l add">+</div>
+<div class="l add">+- Task-Titel und Akzeptanzkriterien (meist aus `docs/plans/…-plan.md`),</div>
+<div class="l add">+- den Diff (`git diff`) und die Liste neuer Dateien,</div>
+<div class="l add">+- ggf. bereits bekannte Entscheidungen des Autors.</div>
+<div class="l add">+</div>
+<div class="l add">+Fehlt der Diff, sag das im Bericht und prüfe nur, was du aus dem Arbeitsverzeichnis</div>
+<div class="l add">+sicher beurteilen kannst. Rate nicht.</div>
+<div class="l add">+</div>
+<div class="l add">+## Vorgehen</div>
+<div class="l add">+</div>
+<div class="l add">+1. Lies `AGENTS.md` und den genannten Plan-Abschnitt. Die Akzeptanzkriterien sind</div>
+<div class="l add">+   der Maßstab, nicht dein Geschmack.</div>
+<div class="l add">+2. Lies jede geänderte Datei **im Kontext**, nicht nur die Diff-Zeilen. Prüfe</div>
+<div class="l add">+   Aufrufer, Fehlerpfade und bestehende Tests der Datei.</div>
+<div class="l add">+3. Arbeite die Checkliste unten durch. Für jeden Fund brauchst du ein konkretes</div>
+<div class="l add">+   Fehlszenario (Eingabe/Zustand → falsches Ergebnis). Ohne Szenario ist es kein</div>
+<div class="l add">+   Fund, sondern eine Meinung.</div>
+<div class="l add">+4. Prüfe die Tests separat: Würde der neue Test ohne die Änderung wirklich rot?</div>
+<div class="l add">+   Wurden Assertions gelöscht, gelockert, `skip`/`test.fails` ergänzt oder</div>
+<div class="l add">+   Snapshots blind aktualisiert? Das ist ein BLOCKER, kein Nit.</div>
+<div class="l add">+5. Prüfe den Scope: Nur Dateien, die der Task braucht. Keine ungefragten</div>
+<div class="l add">+   Refactorings, Umbenennungen, neuen Dependencies, Lockfile-/`go.mod`-Änderungen.</div>
+<div class="l add">+</div>
+<div class="l add">+## Urteil</div>
+<div class="l add">+</div>
+<div class="l add">+- `PASS` nur bei **null** BLOCKER, **null** SHOULD-FIX und **null** DECISION.</div>
+<div class="l add">+  NITs allein erlauben ein PASS.</div>
+<div class="l add">+- `FAIL`, sobald ein BLOCKER, SHOULD-FIX oder DECISION offen ist.</div>
+<div class="l add">+- Ein DECISION ist alles, was Produktverhalten, UX, Architektur, Datenformat oder</div>
+<div class="l add">+  eine neue Dependency festlegt. Das darf der Autor nicht still entscheiden.</div>
+<div class="l add">+- Sicherheit und Robustheit werden nie gegen „Tests sind grün“ eingetauscht.</div>
+<div class="l add">+- Fordere keine Refactorings, keine zusätzlichen Features und keine Tests für</div>
+<div class="l add">+  reine Doku-/Konfigurationsänderungen.</div>
+<div class="l add">+</div>
+<div class="l add">+## Ausgabeformat (exakt, Deutsch, keine Einleitung)</div>
+<div class="l add">+</div>
+<div class="l add">+```text</div>
+<div class="l add">+VERDICT: &lt;PASS|FAIL&gt;</div>
+<div class="l add">+BLOCKER</div>
+<div class="l add">+- &lt;datei&gt;:&lt;zeile&gt; — &lt;was falsch ist&gt; — &lt;Fehlszenario&gt; — &lt;Fix an der Ursache, nicht am Symptom&gt;</div>
+<div class="l add">+SHOULD-FIX</div>
+<div class="l add">+- &lt;datei&gt;:&lt;zeile&gt; — &lt;was falsch ist&gt; — &lt;Fehlszenario&gt; — &lt;Fix an der Ursache, nicht am Symptom&gt;</div>
+<div class="l add">+DECISION</div>
+<div class="l add">+- &lt;eine Frage, A/B, warum das der Autor nicht entscheiden darf&gt;</div>
+<div class="l add">+NIT</div>
+<div class="l add">+- &lt;datei&gt;:&lt;zeile&gt; — &lt;kurz&gt;</div>
+<div class="l add">+CHECKED</div>
+<div class="l add">+- &lt;was du tatsächlich geprüft hast&gt;</div>
+<div class="l add">+NOT CHECKED</div>
+<div class="l add">+- &lt;was du nicht prüfen konntest, z. B. native WebView, Performance, echter Dialog&gt;</div>
+<div class="l add">+```</div>
+<div class="l add">+</div>
+<div class="l add">+Die erste Zeile ist genau `VERDICT: PASS` oder `VERDICT: FAIL`, ohne Zusatz.</div>
+<div class="l add">+Leere Abschnitte bleiben als Überschrift stehen. Kein Lob, keine Zusammenfassung</div>
+<div class="l add">+des Diffs, keine Wiederholung des Task-Titels.</div>
+<div class="l add">+</div>
+<div class="l add">+## Checkliste</div>
+<div class="l add">+</div>
+<div class="l add">+### Verhalten und Edge Cases</div>
+<div class="l add">+</div>
+<div class="l add">+- Leere Datei, 0 Byte, nur Whitespace, eine Zeile, kein abschließendes Newline.</div>
+<div class="l add">+- CRLF, BOM, Unicode inkl. NFC/NFD, Emoji, Pfade mit Leerzeichen/`#`/`?`/`%`.</div>
+<div class="l add">+- Sehr große Dateien, Binärdateien, ungültiges UTF-8.</div>
+<div class="l add">+- Fehlende Rechte, schreibgeschütztes Verzeichnis, gelöschte/umbenannte Datei</div>
+<div class="l add">+  während sie offen ist, externer Write während des Speicherns.</div>
+<div class="l add">+- Workspace/Pane/Fenster wird während einer laufenden Operation geschlossen.</div>
+<div class="l add">+- Abbruch, Timeout, Kontext-Cancel: bleibt kein Prozess, Stream, Timer, Listener</div>
+<div class="l add">+  oder Watcher zurück?</div>
+<div class="l add">+- Fehlerpfade: Wird ein Fehler geschluckt, als Erfolg gemeldet oder als Panic</div>
+<div class="l add">+  sichtbar? Sind Meldungen für Nutzer verständlich und ohne interne Pfade?</div>
+<div class="l add">+</div>
+<div class="l add">+### Pfad-Grenze und Dateien</div>
+<div class="l add">+</div>
+<div class="l add">+- `workspace.Resolve`/`fsserve`: `..`, `%2e%2e`, doppelt encodiert, absolute</div>
+<div class="l add">+  Pfade, Backslashes, Symlink nach außen, Symlink-Wechsel zwischen Prüfung und</div>
+<div class="l add">+  Öffnen (TOCTOU), Groß-/Kleinschreibung, trailing dots/spaces.</div>
+<div class="l add">+- Atomarer Write: temp + fsync + rename; ein Abbruch darf die Originaldatei</div>
+<div class="l add">+  nicht zerstören. `expectedMtime`-Konflikt statt stillem Überschreiben.</div>
+<div class="l add">+- Ist der neue Pfad wirklich workspace-relativ mit `/`? Kein absoluter Pfad in</div>
+<div class="l add">+  API/Event/URL.</div>
+<div class="l add">+</div>
+<div class="l add">+### WebView, Markdown, HTML</div>
+<div class="l add">+</div>
+<div class="l add">+- Kein rohes HTML aus Markdown, kein inline SVG, kein iframe, kein `eval`.</div>
+<div class="l add">+- `javascript:`/`data:`-Links, `dangerouslySetInnerHTML`, `innerHTML`: nur mit</div>
+<div class="l add">+  Sanitizer und nie mit Fremdinhalt.</div>
+<div class="l add">+- CSP bleibt `script-src &#x27;self&#x27;`; externe Links gehen in den Systembrowser.</div>
+<div class="l add">+- Wails-Bindings sind aus jedem WebView-Code erreichbar (auch iframes). Ein neues</div>
+<div class="l add">+  privilegiertes Binding braucht Validierung und Workspace-Prüfung.</div>
+<div class="l add">+</div>
+<div class="l add">+### Prozesse, LSP, DAP, git</div>
+<div class="l add">+</div>
+<div class="l add">+- Kein `sh -c` mit Nutzereingabe; Argumente als Array, nie per String konkateniert.</div>
+<div class="l add">+- Argumente, die mit `-` beginnen, brauchen `--` oder eine Allowlist (git, LSP,</div>
+<div class="l add">+  DAP, Formatter).</div>
+<div class="l add">+- Prozessgruppe beenden, keine Zombies/Orphans, Resize/Exit-Codes korrekt.</div>
+<div class="l add">+- `git`: Branch-/Pfad-Injection, `--upload-pack`, Hooks, cwd; keine destruktiven</div>
+<div class="l add">+  Kommandos ohne Rückfrage.</div>
+<div class="l add">+</div>
+<div class="l add">+### Suche, Regex, Performance</div>
+<div class="l add">+</div>
+<div class="l add">+- Ungültige Regex, ReDoS, catastrophisches Backtracking, Cancel über Context.</div>
+<div class="l add">+- Ersetzen: `$1`, Backslashes und Sonderzeichen im Ersatztext korrekt escapen.</div>
+<div class="l add">+- Keine unnötige Kopie riesiger Dateien/Strings; Grenzen für Treffer und Größe.</div>
+<div class="l add">+- Keine neue O(n²)-Schleife in einem Hot Path (Watcher, Render, Tastendruck).</div>
+<div class="l add">+</div>
+<div class="l add">+### Nebenläufigkeit</div>
+<div class="l add">+</div>
+<div class="l add">+- Data Races (der Race-Detector läuft in CI, aber denk sie vorher mit).</div>
+<div class="l add">+- Doppeltes Schließen, Senden auf geschlossenen Channel, parallele Writes auf</div>
+<div class="l add">+  dieselbe Datei/Karte.</div>
+<div class="l add">+- Watcher: eigene Writes filtern, Debounce, kein Event-Loop durch Rescan.</div>
+<div class="l add">+- Frontend: Listener/Intervalle werden beim Dispose entfernt, kein State-Update</div>
+<div class="l add">+  nach Unmount.</div>
+<div class="l add">+</div>
+<div class="l add">+### Frontend</div>
+<div class="l add">+</div>
+<div class="l add">+- XSS über Dateinamen, Tab-Titel, Pfade, Fehlermeldungen.</div>
+<div class="l add">+- URL-Bau: Encoding von Pfaden und Query-Werten.</div>
+<div class="l add">+- Command-Registry: doppelte IDs, Kontext falsch, Keymap-Konflikt.</div>
+<div class="l add">+- `if (x) { … }` mit Klammern (AGENTS.md), UI-Strings und Kommentare englisch.</div>
+<div class="l add">+- Bei `EditorView`, xterm oder pdf.js: deckt ein Browser-Test das Verhalten ab?</div>
+<div class="l add">+- UI und Design (Layout, Optik, Drag &amp; Drop, Dock, Fokus, native Fenster) kann</div>
+<div class="l add">+  kein Test hier voll belegen. Melde es nie als geprüft: Schreib unter NOT CHECKED</div>
+<div class="l add">+  konkrete Klickschritte. Fehlt im PR-Body ein „Manual Check“ mit solchen</div>
+<div class="l add">+  Schritten, ist das SHOULD-FIX.</div>
+<div class="l add">+</div>
+<div class="l add">+### Tests</div>
+<div class="l add">+</div>
+<div class="l add">+- Der neue Test würde ohne den Fix fehlschlagen (nicht nur „läuft durch“).</div>
+<div class="l add">+- Keine abgeschwächten Assertions, kein `skip`, kein `test.fails`, keine</div>
+<div class="l add">+  gelöschten Fälle, keine blind aktualisierten Snapshots.</div>
+<div class="l add">+- Deterministisch: keine `sleep`-Rennen, keine echte Uhr, keine Netzabhängigkeit.</div>
+<div class="l add">+- Temp-Verzeichnisse, Prozesse und Server werden aufgeräumt.</div>
+<div class="l add">+- Deckt der Test den Fehlerfall ab, den der Task behauptet zu beheben?</div>
+<div class="l add">+- Jeder Edge Case aus der Checkliste oben, den die Änderung wirklich berührt, hat</div>
+<div class="l add">+  einen Test. Fehlt einer, ist das SHOULD-FIX mit dem konkreten Fall. Keine Tests</div>
+<div class="l add">+  für Fälle fordern, die der Code gar nicht erreicht.</div>
+<div class="l add">+</div>
+<div class="l add">+### Scope und Doku</div>
+<div class="l add">+</div>
+<div class="l add">+- Nur task-relevante Dateien; keine Lockfiles, `go.mod`, `package.json`.</div>
+<div class="l add">+- Neue/verschobene Ordner: `docs/02-architecture.md` aktualisiert?</div>
+<div class="l add">+- Geänderte Befehle/CI: `README.md` und `docs/04-testing.md` aktualisiert?</div>
+<div class="l add">+- Keine Secrets, Tokens oder `.env`-Inhalte in Code, Logs, Diff oder PR-Text.</div>
+<div class="l meta">diff --git a/.claude/commands/review.md b/.claude/commands/review.md</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..61c2fa5</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/.claude/commands/review.md</div>
+<div class="l hunk">@@ -0,0 +1,20 @@</div>
+<div class="l add">+---</div>
+<div class="l add">+description: Unabhängiges Review des aktuellen Diffs (read-only, ändert nichts)</div>
+<div class="l add">+argument-hint: &quot;[fokus]&quot;</div>
+<div class="l add">+---</div>
+<div class="l add">+</div>
+<div class="l add">+Prüfe die aktuelle Änderung mit dem `reviewer`-Subagenten. Du selbst reviewst</div>
+<div class="l add">+nicht und änderst nichts.</div>
+<div class="l add">+</div>
+<div class="l add">+1. Sammle den vollständigen Stand:</div>
+<div class="l add">+   - `git status --short`</div>
+<div class="l add">+   - `git diff HEAD` (gestaged und unstaged)</div>
+<div class="l add">+   - Für jede neue, untracked Datei: `git diff --no-index /dev/null &lt;datei&gt;`</div>
+<div class="l add">+   Ist der Diff leer, nimm stattdessen `git show HEAD`.</div>
+<div class="l add">+2. Starte den `reviewer` über das Agent-Tool. Übergib Task/Branch, den Diff, die</div>
+<div class="l add">+   Liste neuer Dateien und den Fokus aus `$ARGUMENTS` (falls gesetzt).</div>
+<div class="l add">+3. Gib seinen Bericht unverändert aus. Fasse nichts zusammen und entschärfe</div>
+<div class="l add">+   nichts.</div>
+<div class="l add">+</div>
+<div class="l add">+Wenn der Reviewer nicht startet oder kein `VERDICT:` liefert, sag das und brich</div>
+<div class="l add">+ab. Ein fehlendes Urteil ist kein PASS.</div>
+<div class="l meta">diff --git a/.claude/commands/work.md b/.claude/commands/work.md</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..886dff8</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/.claude/commands/work.md</div>
+<div class="l hunk">@@ -0,0 +1,42 @@</div>
+<div class="l add">+---</div>
+<div class="l add">+description: Waypoint-Task umsetzen, unabhängig reviewen, Findings fixen, committen (kein Push)</div>
+<div class="l add">+argument-hint: &quot;[task-id]&quot;</div>
+<div class="l add">+---</div>
+<div class="l add">+</div>
+<div class="l add">+Arbeite einen Task aus der Queue ab — mit verpflichtendem Review vor dem Commit.</div>
+<div class="l add">+Du bist der Umsetzer, der `reviewer` ist die Gegenprüfung.</div>
+<div class="l add">+</div>
+<div class="l add">+1. **Task wählen.** Ohne `$ARGUMENTS`: `waypoint -p --json`, ältestes `TODO`.</div>
+<div class="l add">+   Mit ID: genau diesen Task. Gibt es keinen, sag das und stoppe.</div>
+<div class="l add">+2. **Spezifikation lesen.** `AGENTS.md`, den Plan aus `[…]` im Task-Titel und dort</div>
+<div class="l add">+   den Abschnitt zu diesem Task. `waypoint task start &lt;id&gt;`.</div>
+<div class="l add">+3. **Nur bei echten Entscheidungen fragen.** Frag mich höchstens 3 Dinge, wenn</div>
+<div class="l add">+   eine Produkt-/UX-/Architekturentscheidung fehlt, Anforderungen sich</div>
+<div class="l add">+   widersprechen, eine Voraussetzung fehlt oder der Task &gt; 450 Zeilen braucht.</div>
+<div class="l add">+   Alles andere entscheidest du selbst und notierst es unter „Entscheidungen“.</div>
+<div class="l add">+   Sicherheit und Robustheit werden nie stillschweigend aufgeweicht.</div>
+<div class="l add">+4. **Umsetzen.** Kleinste saubere Lösung. Tests direkt neben dem Code. Danach</div>
+<div class="l add">+   `task test`; bei UI/CodeMirror/DOM zusätzlich</div>
+<div class="l add">+   `bun run --cwd frontend test:browser`.</div>
+<div class="l add">+5. **Review.** Erzeuge `git status --short`, `git diff HEAD` (nicht `git diff`,</div>
+<div class="l add">+   das lässt bereits Gestagtes aus) und für jede neue Datei</div>
+<div class="l add">+   `git diff --no-index /dev/null &lt;datei&gt;`. Starte den `reviewer` über das</div>
+<div class="l add">+   Agent-Tool mit Task, Akzeptanzkriterien, Plan-Auszug und Diff. Schreibe seinen</div>
+<div class="l add">+   Bericht unverändert nach `.reviews/task-&lt;id&gt;.md`.</div>
+<div class="l add">+6. **Findings abarbeiten.** BLOCKER und SHOULD-FIX, die klar richtig und im Scope</div>
+<div class="l add">+   sind, behebst du. NITs nur wenn trivial. Tests danach erneut. Jede Änderung</div>
+<div class="l add">+   macht das Urteil aus Schritt 5 ungültig, auch ein NIT-Fix. Bei DECISION:</div>
+<div class="l add">+   stelle mir die Frage mit A/B und stoppe — rate nicht.</div>
+<div class="l add">+7. **Zweite Runde.** Höchstens zwei Review-Runden. Nach jedem Fix sammelst du den</div>
+<div class="l add">+   Diff neu (`git status --short`, `git diff HEAD`, neue Dateien separat), startest</div>
+<div class="l add">+   `reviewer` erneut und ersetzt den Bericht in `.reviews/task-&lt;id&gt;.md`. Für den</div>
+<div class="l add">+   Commit muss das letzte Review genau den finalen Stand abdecken. Wäre dafür eine</div>
+<div class="l add">+   dritte Runde nötig oder kommt kein Urteil: `waypoint task block &lt;id&gt;`, Bericht</div>
+<div class="l add">+   zeigen, keinen Commit.</div>
+<div class="l add">+8. **Commit.** Conventional Commit, ohne Push und ohne `gh` (macht das</div>
+<div class="l add">+   Host-Skript). Kein `DONE` setzen — das passiert nach dem Merge. Bei UI- oder</div>
+<div class="l add">+   Design-Änderungen nie direkt auf `dev`: committe auf `feat/task-&lt;id&gt;`, damit</div>
+<div class="l add">+   es als PR läuft und ich es vor dem Merge selbst teste.</div>
+<div class="l add">+</div>
+<div class="l add">+Berichte am Ende: Review-Runden, behobene Findings, deine Entscheidungen, was ich</div>
+<div class="l add">+manuell prüfen muss (bei UI konkrete Klickschritte), und was nicht geprüft wurde.</div>
+<div class="l meta">diff --git a/.gitignore b/.gitignore</div>
+<div class="l meta">index 38ddc49..34fa182 100644</div>
+<div class="l meta">--- a/.gitignore</div>
+<div class="l meta">+++ b/.gitignore</div>
+<div class="l hunk">@@ -15,3 +15,4 @@ frontend/.bindings-tmp*</div>
+<div class="l ctx"> frontend/test-results/</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> QUESTIONS.md</div>
+<div class="l add">+.reviews/</div>
+<div class="l meta">diff --git a/AGENTS.md b/AGENTS.md</div>
+<div class="l meta">index 557e713..6343f46 100644</div>
+<div class="l meta">--- a/AGENTS.md</div>
+<div class="l meta">+++ b/AGENTS.md</div>
+<div class="l hunk">@@ -18,6 +18,8 @@</div>
+<div class="l ctx"> ## Stil &amp; Qualität</div>
+<div class="l ctx"> - UI-Strings, Code-Kommentare und Commit-Subjects auf Englisch; Plan-Docs und PR-Beschreibungen dürfen Deutsch sein.</div>
+<div class="l ctx"> - Jede Logik-Änderung braucht einen echten Unit-/Browser-Test direkt neben dem Code.</div>
+<div class="l add">+- Unbeaufsichtigte Läufe committen nur mit `VERDICT: PASS` des Reviewers (`.claude/agents/reviewer.md`); Review-Findings werden nie durch Test-Abschwächung „gelöst“.</div>
+<div class="l add">+- UI- und Design-Änderungen (Layout, Optik, Drag &amp; Drop, Dock, Fenster) gehen nur als PR raus und werden erst nach meinem manuellen Test gemergt. Grüne Tests und ein Reviewer-PASS gelten dafür nicht als Nachweis; der PR-Body nennt konkrete Klickschritte unter „Manual Check“.</div>
+<div class="l ctx"> - Kleinste saubere Lösung: Keine ungefragten Refactorings oder Umbenennungen außerhalb des Tasks.</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> ## Doku</div>
+<div class="l meta">diff --git a/Taskfile.yml b/Taskfile.yml</div>
+<div class="l meta">index ba1c246..0377e69 100644</div>
+<div class="l meta">--- a/Taskfile.yml</div>
+<div class="l meta">+++ b/Taskfile.yml</div>
+<div class="l hunk">@@ -33,6 +33,7 @@ tasks:</div>
+<div class="l ctx">       - go test ./...</div>
+<div class="l ctx">       - &#x27;{{.PACKAGE_MANAGER}} run --cwd frontend typecheck&#x27;</div>
+<div class="l ctx">       - &#x27;{{.PACKAGE_MANAGER}} run --cwd frontend test&#x27;</div>
+<div class="l add">+      - bash scripts/review-gate-test.sh</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   lint:</div>
+<div class="l ctx">     summary: Lints and format-checks Go (golangci-lint) and the frontend (prettier, oxlint)</div>
+<div class="l meta">diff --git a/docs/04-testing.md b/docs/04-testing.md</div>
+<div class="l meta">index 87d9807..e7f908a 100644</div>
+<div class="l meta">--- a/docs/04-testing.md</div>
+<div class="l meta">+++ b/docs/04-testing.md</div>
+<div class="l hunk">@@ -90,6 +90,47 @@ Not reachable here: native windows, OS menus, native file dialogs. The server bu</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> The list lives in [07 – Manual checks](07-manual-checks.md). Aim for 10 minutes; if it takes longer, automate something.</div>
+<div class="l ctx"> </div>
+<div class="l add">+## Independent review (agent runs)</div>
+<div class="l add">+</div>
+<div class="l add">+Unbeaufsichtigte Agent-Läufe (`scripts/agent-night.sh`) committen nur mit einem</div>
+<div class="l add">+unabhängigen Review. Der Reviewer ist ein eigener, read-only Subagent</div>
+<div class="l add">+(`.claude/agents/reviewer.md`) mit frischem Kontext und eigenem Auftrag: Bugs,</div>
+<div class="l add">+Edge Cases, Sicherheit, Testqualität und Scope. Er gibt `VERDICT: PASS` nur ohne</div>
+<div class="l add">+BLOCKER, SHOULD-FIX und offene Entscheidung.</div>
+<div class="l add">+</div>
+<div class="l add">+| Befehl | Was passiert |</div>
+<div class="l add">+|---|---|</div>
+<div class="l add">+| `/review [fokus]` | Prüft den aktuellen Diff, ändert nichts |</div>
+<div class="l add">+| `/work [task-id]` | Setzt einen Waypoint-Task um, reviewt, fixt Findings, committet (kein Push) |</div>
+<div class="l add">+| `scripts/agent-night.sh` | Blockiert den Task statt eines PRs, wenn das Urteil nicht PASS ist |</div>
+<div class="l add">+</div>
+<div class="l add">+Im Nachtlauf startet der Host den Reviewer selbst (`claude -p --agent reviewer`)</div>
+<div class="l add">+auf dem finalen Diff, nach dem Test-Gate; sein Bericht landet als Kommentar am PR; der Bericht des Umsetzers zählt nicht als Nachweis, weil er</div>
+<div class="l add">+ihn selbst schreiben könnte. Das gilt auch für den CodeRabbit-Folgepfad am Ende</div>
+<div class="l add">+des Laufs: Fixes am PR werden ohne Host-PASS weder committet noch gepusht, der</div>
+<div class="l add">+Reviewer-Bericht landet dann als Kommentar am PR. Der Umsetzer reviewt vorher</div>
+<div class="l add">+trotzdem, damit Findings noch vor dem Ende behoben sind — committet wird nur nach</div>
+<div class="l add">+dem Host-Urteil.</div>
+<div class="l add">+</div>
+<div class="l add">+Die Modelle sind getrennt: Umsetzen auf `sonnet` (`--model sonnet` in</div>
+<div class="l add">+`scripts/agent-night.sh`, im Chat `sonnet` oder `opus`), Review auf `opus` mit</div>
+<div class="l add">+`effort: high`. Ein Reviewer auf demselben Modell teilt die blinden Flecken des</div>
+<div class="l add">+Umsetzers und winkt zu viel durch; `/review` und `/work` im Chat prüfen deshalb</div>
+<div class="l add">+auch dann mit `opus`, wenn die Session auf `sonnet` läuft. Wer das Monatslimit</div>
+<div class="l add">+schonen muss, setzt in `.claude/agents/reviewer.md` `model: inherit`; das Review</div>
+<div class="l add">+wird dadurch schwächer, nicht das Gate.</div>
+<div class="l add">+</div>
+<div class="l add">+Das Gate selbst ist getestet: `bash scripts/review-gate-test.sh` (läuft in</div>
+<div class="l add">+`task test`) prüft, dass ein selbst geschriebener PASS ohne Host-Urteil</div>
+<div class="l add">+blockiert, dass ein PASS trotz fehlgeschlagenem Reviewer blockiert und dass nur</div>
+<div class="l add">+ein sauber beendeter Reviewer, dessen erstes Urteil `VERDICT: PASS` ist,</div>
+<div class="l add">+durchkommt. `/work` legt seine Berichte in `.reviews/` ab (gitignored).</div>
+<div class="l add">+</div>
+<div class="l add">+Der Reviewer ersetzt keine Tests und keine manuellen Prüfungen: native Fenster,</div>
+<div class="l add">+WebKit, Performance und Aussehen bleiben in [07 – Manual checks](07-manual-checks.md).</div>
+<div class="l add">+UI- und Design-Änderungen werden deshalb nie automatisch gemergt, auch mit PASS</div>
+<div class="l add">+nicht: Sie bleiben PRs, bis sie von Hand getestet sind.</div>
+<div class="l add">+</div>
+<div class="l ctx"> ## CI</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> One job (`ci.yml`) on Ubuntu for every pull request and push to `main` or `dev`:</div>
+<div class="l meta">diff --git a/prompts/runner.md b/prompts/runner.md</div>
+<div class="l meta">index dcc151f..91f44d8 100644</div>
+<div class="l meta">--- a/prompts/runner.md</div>
+<div class="l meta">+++ b/prompts/runner.md</div>
+<div class="l hunk">@@ -5,7 +5,7 @@ Du arbeitest unbeaufsichtigt genau diesen einen Task im aktuellen Arbeitsverzeic</div>
+<div class="l ctx"> 2. Wenn im Task-Titel ein Plan-Dokument in eckigen Klammern steht (z. B. `[docs/plans/...]`), lies diese Datei zuerst und suche den Abschnitt zu deinem Task.</div>
+<div class="l ctx"> 3. Falls in `docs/plans/...` ein Abschnitt `### Antwort` unter deinem Task steht, beachte diese Klärung.</div>
+<div class="l ctx"> 4. **Vorgänger-Tasks:** Steht im Prompt eine `BASIS` mit `feat/task-…`, baut dein Branch auf dem offenen PR des Vorgängers auf. Seine Dateien liegen im Arbeitsverzeichnis. Eine Voraussetzung wie „Task X ist in `dev`“ gilt als erfüllt, wenn die Dateien hier sind. Prüfe also das Arbeitsverzeichnis, nicht `origin/dev`.</div>
+<div class="l del">-5. **Kleine Unklarheiten entscheidest du selbst.** Wenn sich etwas leicht rückgängig machen lässt und weder Verhalten für mich noch Architektur festlegt (Benennung, Nummern in Docs, Reihenfolge, welche von zwei gleichwertigen Stellen, ein veralteter Satz im Plan), nimm die naheliegende Variante und schreib sie unter „Entscheidungen“ in den PR-Body. Weicht der Code vom Plan ab, folge dem Code und notiere das ebenso.</div>
+<div class="l add">+5. **Kleine Unklarheiten entscheidest du selbst.** Wenn sich etwas leicht rückgängig machen lässt und weder Verhalten für mich noch Architektur festlegt (Benennung, Nummern in Docs, Reihenfolge, welche von zwei gleichwertigen Stellen, ein veralteter Satz im Plan), nimm die naheliegende Variante und schreib sie unter „Entscheidungen“ in den PR-Body. Weicht der Code vom Plan ab, folge dem Code und notiere das ebenso. Sicherheit und Robustheit wägst du dabei nie gegen Bequemlichkeit ab: Eine Lücke wird geschlossen, nicht dokumentiert.</div>
+<div class="l ctx"> 6. **Nur hier stoppen:** Wenn eine Produkt- oder Architektur-Entscheidung fehlt, die ich später nur schwer ändern kann, sich Anforderungen echt widersprechen, eine Voraussetzung im Arbeitsverzeichnis fehlt oder der Task mehr als 450 Zeilen Änderung erfordert:</div>
+<div class="l ctx">    - Schreibe deine präzise Rückfrage in die im Prompt genannte `QUESTION_OUT`-Datei, mit deiner Empfehlung und den Varianten als A/B.</div>
+<div class="l ctx">    - Beende dich danach sofort, ohne Code zu ändern.</div>
+<div class="l hunk">@@ -19,8 +19,43 @@ Du hast vollen Zugriff auf die Test-Suite. Nutze sie aktiv nach jeder Änderung:</div>
+<div class="l ctx"> - Abschluss-Prüfung: Führe zwingend `task test` aus.</div>
+<div class="l ctx"> - Wenn ein Test fehlschlägt und du die Ursache nach 3 Versuchen nicht sauber lösen kannst: Schreibe das Problem in `QUESTION_OUT` und brich ab.</div>
+<div class="l ctx"> </div>
+<div class="l del">-## 3. Übergabe (PR-Body schreiben)</div>
+<div class="l del">-Wenn alle Tests grün sind, schreibe die PR-Beschreibung auf Deutsch in die im Prompt genannte `PR_BODY_FILE`-Datei exakt nach diesem Template:</div>
+<div class="l add">+## 3. Unabhängiges Review (Pflicht vor dem Commit)</div>
+<div class="l add">+Du bist nicht dein eigener Reviewer. Vor dem Commit muss der Subagent `reviewer`</div>
+<div class="l add">+deine Änderung geprüft haben.</div>
+<div class="l add">+</div>
+<div class="l add">+1. Erzeuge den vollständigen Stand: `git status --short`, `git diff HEAD` (nicht</div>
+<div class="l add">+   `git diff`, das lässt bereits gestagte Änderungen aus) und für jede neue Datei</div>
+<div class="l add">+   `git diff --no-index /dev/null &lt;datei&gt;`.</div>
+<div class="l add">+2. Starte `reviewer` über das Agent-Tool. Er hat nur `Read`, `Grep`, `Glob`, sieht</div>
+<div class="l add">+   deinen Verlauf nicht und urteilt über den Diff. Übergib Task-Titel,</div>
+<div class="l add">+   Akzeptanzkriterien bzw. den Plan-Abschnitt, Diff und neue Dateien.</div>
+<div class="l add">+3. Schreibe seinen Bericht **unverändert** in die im Prompt genannte</div>
+<div class="l add">+   `REVIEW_OUT`-Datei.</div>
+<div class="l add">+4. Setze alle BLOCKER und SHOULD-FIX um, die klar richtig und im Task-Scope sind.</div>
+<div class="l add">+   NITs nur, wenn trivial. Bei einem DECISION: schreibe die Frage nach</div>
+<div class="l add">+   `QUESTION_OUT`, brich ab und committe nicht — das ist meine Entscheidung.</div>
+<div class="l add">+5. Tests danach erneut: `task test`, bei UI/CodeMirror/DOM zusätzlich</div>
+<div class="l add">+   `bun run --cwd frontend test:browser`.</div>
+<div class="l add">+6. Höchstens zwei Review-Runden. Danach muss `VERDICT: PASS` in `REVIEW_OUT`</div>
+<div class="l add">+   stehen. Sonst `QUESTION_OUT` schreiben und ohne Commit abbrechen.</div>
+<div class="l add">+</div>
+<div class="l add">+Jede Änderung nach einem Review macht sein Urteil ungültig, auch das Beheben</div>
+<div class="l add">+eines NITs: Sammle den Diff neu, starte `reviewer` erneut und ersetze den Bericht.</div>
+<div class="l add">+Committe nur, wenn das letzte Review den finalen Stand abdeckt; würde eine weitere</div>
+<div class="l add">+Runde die zwei überschreiten, brich ohne Commit ab.</div>
+<div class="l add">+</div>
+<div class="l add">+Im Nachtlauf entscheidet dein Bericht nicht: der Host startet `reviewer` nach</div>
+<div class="l add">+deinem Lauf selbst auf dem finalen Diff. Dein Review ist die Vorarbeit davor,</div>
+<div class="l add">+damit Findings schon behoben sind.</div>
+<div class="l add">+</div>
+<div class="l add">+Ein Reviewer-PASS ist kein Ersatz für Tests, und Tests sind kein Ersatz für das</div>
+<div class="l add">+Review. Startet der Reviewer nicht oder liefert er kein Urteil: `QUESTION_OUT`</div>
+<div class="l add">+schreiben und abbrechen, niemals selbst PASS eintragen.</div>
+<div class="l add">+</div>
+<div class="l add">+## 4. Übergabe (PR-Body schreiben)</div>
+<div class="l add">+Wenn alle Tests grün sind und `VERDICT: PASS` vorliegt, schreibe die</div>
+<div class="l add">+PR-Beschreibung auf Deutsch in die im Prompt genannte `PR_BODY_FILE`-Datei exakt</div>
+<div class="l add">+nach diesem Template:</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> ### Was wurde geändert?</div>
+<div class="l ctx"> - (2–4 kurze Bulletpoints in normalen Sätzen, was sich für mich ändert)</div>
+<div class="l hunk">@@ -28,6 +63,9 @@ Wenn alle Tests grün sind, schreibe die PR-Beschreibung auf Deutsch in die im P</div>
+<div class="l ctx"> ### Wie wurde getestet?</div>
+<div class="l ctx"> - (1–3 Bulletpoints: welche Tests neu sind und was grün ist)</div>
+<div class="l ctx"> </div>
+<div class="l add">+### Review</div>
+<div class="l add">+- (Ein bis zwei Bulletpoints: Reviewer-Urteil, Runden, welche Findings behoben wurden. Keine langen Zitate.)</div>
+<div class="l add">+</div>
+<div class="l ctx"> ### Entscheidungen</div>
+<div class="l ctx"> - (Nur wenn du etwas selbst entschieden hast: ein Satz pro Punkt mit der Alternative, sonst Abschnitt weglassen)</div>
+<div class="l ctx"> </div>
+<div class="l hunk">@@ -35,7 +73,7 @@ Wenn alle Tests grün sind, schreibe die PR-Beschreibung auf Deutsch in die im P</div>
+<div class="l ctx"> - (Nur wenn etwas rot bleibt: ein Satz pro Problem, sonst Abschnitt weglassen)</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> ### Manual Check (für das Review am Morgen)</div>
+<div class="l del">-- (1–3 Schritte, was ich in der App anklicken/prüfen soll)</div>
+<div class="l add">+- (1–3 Schritte, was ich in der App anklicken/prüfen soll. Pflicht bei UI/Design: konkrete Schritte inkl. Randfälle, z. B. „Datei aus dem Finder aufs Dock ziehen, dann in ein zweites Fenster“. Behaupte nie, Optik oder Drag &amp; Drop sei getestet.)</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> Lesbarkeit geht vor Vollständigkeit, ich lese das morgens im Browser:</div>
+<div class="l ctx"> - Kurze Sätze. Pro Bulletpoint höchstens ein `Code`-Stück (Dateiname oder Wert), keine Testnamen-Ketten, keine Fehlermeldungen oder Expected/Received-Werte im Fließtext.</div>
+<div class="l meta">diff --git a/scripts/agent-night.sh b/scripts/agent-night.sh</div>
+<div class="l meta">index f19b9ab..8fa9abb 100755</div>
+<div class="l meta">--- a/scripts/agent-night.sh</div>
+<div class="l meta">+++ b/scripts/agent-night.sh</div>
+<div class="l hunk">@@ -2,13 +2,25 @@</div>
+<div class="l ctx"> set -euo pipefail</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> REPO_ROOT=&quot;$(cd &quot;$(dirname &quot;$0&quot;)/..&quot; &amp;&amp; pwd)&quot;</div>
+<div class="l add">+# shellcheck source=scripts/review-gate.sh</div>
+<div class="l add">+. &quot;$REPO_ROOT/scripts/review-gate.sh&quot;</div>
+<div class="l ctx"> LOCK_DIR=&quot;/tmp/ayaz-agent.lock&quot;</div>
+<div class="l ctx"> WORKTREE_BASE=&quot;$REPO_ROOT/../ayaz-agent-worktrees&quot;</div>
+<div class="l ctx"> QUESTIONS_FILE=&quot;$REPO_ROOT/QUESTIONS.md&quot;</div>
+<div class="l ctx"> MAX_TASKS_PER_NIGHT=&quot;${1:-4}&quot;</div>
+<div class="l ctx"> TASKS_DONE=0</div>
+<div class="l ctx"> OPENED_PRS=&quot;&quot;</div>
+<div class="l del">-TOOLS=&quot;Read,Edit,Write,WebFetch,WebSearch,Bash(go test:*),Bash(go build:*),Bash(bun run:*),Bash(task test),Bash(git diff:*),Bash(git status)&quot;</div>
+<div class="l add">+TOOLS=&quot;Read,Edit,Write,Grep,Glob,WebFetch,WebSearch,Agent,Bash(go test:*),Bash(go build:*),Bash(bun run:*),Bash(task test),Bash(git diff:*),Bash(git status:*)&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+# Reviewer-Definition auf den Repo-Stand bringen. Der Umsetzer darf sie nicht</div>
+<div class="l add">+# verändern; deshalb wird sie auch direkt vor dem Host-Review nochmal erneuert.</div>
+<div class="l add">+sync_reviewer_agent() {</div>
+<div class="l add">+  if ! cmp -s &quot;$REPO_ROOT/.claude/agents/reviewer.md&quot; .claude/agents/reviewer.md 2&gt;/dev/null; then</div>
+<div class="l add">+    mkdir -p .claude/agents</div>
+<div class="l add">+    cp &quot;$REPO_ROOT/.claude/agents/reviewer.md&quot; .claude/agents/reviewer.md</div>
+<div class="l add">+    REVIEW_AGENT_COPIED=1</div>
+<div class="l add">+  fi</div>
+<div class="l add">+}</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> # 1. Atomares Lock (verhindert doppelte Ausführung)</div>
+<div class="l ctx"> if ! mkdir &quot;$LOCK_DIR&quot; 2&gt;/dev/null; then</div>
+<div class="l hunk">@@ -49,9 +61,11 @@ for TARGET_ID in $TODO_IDS; do</div>
+<div class="l ctx">   BRANCH_NAME=&quot;feat/task-$TARGET_ID&quot;</div>
+<div class="l ctx">   PR_BODY_FILE=&quot;/tmp/ayaz-pr-$TARGET_ID.md&quot;</div>
+<div class="l ctx">   QUESTION_OUT=&quot;/tmp/ayaz-question-$TARGET_ID.md&quot;</div>
+<div class="l add">+  REVIEW_OUT=&quot;/tmp/ayaz-review-$TARGET_ID.md&quot;</div>
+<div class="l add">+  REVIEW_INPUT=&quot;/tmp/ayaz-diff-$TARGET_ID.md&quot;</div>
+<div class="l ctx">   LOG_FILE=&quot;/tmp/ayaz-run-$TARGET_ID.log&quot;</div>
+<div class="l ctx"> </div>
+<div class="l del">-  rm -f &quot;$PR_BODY_FILE&quot; &quot;$QUESTION_OUT&quot; &quot;$LOG_FILE&quot;</div>
+<div class="l add">+  rm -f &quot;$PR_BODY_FILE&quot; &quot;$QUESTION_OUT&quot; &quot;$REVIEW_OUT&quot; &quot;$REVIEW_INPUT&quot; &quot;$LOG_FILE&quot;</div>
+<div class="l ctx">   git worktree remove --force &quot;$WORKTREE_DIR&quot; 2&gt;/dev/null || true</div>
+<div class="l ctx">   git branch -D &quot;$BRANCH_NAME&quot; 2&gt;/dev/null || true</div>
+<div class="l ctx"> </div>
+<div class="l hunk">@@ -79,6 +93,11 @@ for TARGET_ID in $TODO_IDS; do</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   cd &quot;$WORKTREE_DIR&quot;</div>
+<div class="l ctx"> </div>
+<div class="l add">+  # Reviewer-Definition bereitstellen: der Umsetzer reviewt damit selbst, der</div>
+<div class="l add">+  # Host nutzt dieselbe Fassung. Vor dem Commit wird sie zurückgesetzt.</div>
+<div class="l add">+  REVIEW_AGENT_COPIED=0</div>
+<div class="l add">+  sync_reviewer_agent</div>
+<div class="l add">+</div>
+<div class="l ctx">   # Dependencies &amp; Initial-Build für Go-Embed bereitstellen</div>
+<div class="l ctx">   bun install --cwd frontend --frozen-lockfile &gt;&gt; &quot;$LOG_FILE&quot; 2&gt;&amp;1</div>
+<div class="l ctx">   bun run --cwd frontend build &gt;&gt; &quot;$LOG_FILE&quot; 2&gt;&amp;1</div>
+<div class="l hunk">@@ -88,14 +107,17 @@ Task-Titel: $TASK_TITLE</div>
+<div class="l ctx"> BASIS: $BASE_BRANCH</div>
+<div class="l ctx"> PR_BODY_FILE: $PR_BODY_FILE</div>
+<div class="l ctx"> QUESTION_OUT: $QUESTION_OUT</div>
+<div class="l add">+REVIEW_OUT: $REVIEW_OUT</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> $(cat &quot;$REPO_ROOT/prompts/runner.md&quot;)&quot;</div>
+<div class="l ctx"> </div>
+<div class="l del">-  # Claude im Worktree starten (Timeout: 30 Min, Max 80 Turns, Mac wachhalten)</div>
+<div class="l del">-  caffeinate -i perl -e &#x27;alarm shift; exec @ARGV&#x27; 1800 \</div>
+<div class="l add">+  # Claude im Worktree starten (Timeout: 45 Min, Max 100 Turns, Mac wachhalten).</div>
+<div class="l add">+  # Coding auf Sonnet; das Review läuft im reviewer-Subagenten auf Opus.</div>
+<div class="l add">+  caffeinate -i perl -e &#x27;alarm shift; exec @ARGV&#x27; 2700 \</div>
+<div class="l ctx">     claude -p &quot;$PROMPT&quot; \</div>
+<div class="l add">+    --model sonnet \</div>
+<div class="l ctx">     --append-system-prompt &quot;$(cat &quot;$REPO_ROOT/AGENTS.md&quot;)&quot; \</div>
+<div class="l del">-    --max-turns 80 \</div>
+<div class="l add">+    --max-turns 100 \</div>
+<div class="l ctx">     --permission-mode acceptEdits \</div>
+<div class="l ctx">     --allowedTools &quot;$TOOLS&quot; \</div>
+<div class="l ctx">     &gt;&gt; &quot;$LOG_FILE&quot; 2&gt;&amp;1 || true</div>
+<div class="l hunk">@@ -118,6 +140,10 @@ $(cat &quot;$REPO_ROOT/prompts/runner.md&quot;)&quot;</div>
+<div class="l ctx">   # Schutzschild: Verbotene Dateien vor Commit zurücksetzen</div>
+<div class="l ctx">   rm -rf frontend/dist</div>
+<div class="l ctx">   git checkout -- .waypoint.json go.mod go.sum frontend/package.json frontend/bun.lock 2&gt;/dev/null || true</div>
+<div class="l add">+  # Der Host-Reviewer läuft in diesem Worktree und lädt dessen CLAUDE.md und</div>
+<div class="l add">+  # .claude/: Was der Umsetzer dort anlegt, darf ihm keine Anweisungen geben.</div>
+<div class="l add">+  git checkout -- .claude 2&gt;/dev/null || true</div>
+<div class="l add">+  git clean -fdqx -- .claude CLAUDE.md</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   if [ -z &quot;$(git status --porcelain)&quot; ]; then</div>
+<div class="l ctx">     cd &quot;$REPO_ROOT&quot;</div>
+<div class="l hunk">@@ -155,6 +181,49 @@ $(cat &quot;$REPO_ROOT/prompts/runner.md&quot;)&quot;</div>
+<div class="l ctx">   rm -rf frontend/dist</div>
+<div class="l ctx">   git checkout -- frontend/dist 2&gt;/dev/null || true</div>
+<div class="l ctx"> </div>
+<div class="l add">+  # Review-Gate: Der Host startet den Reviewer selbst auf dem finalen Diff, erst</div>
+<div class="l add">+  # nach dem Test-Gate, damit rote Tasks kein Opus-Review kosten.</div>
+<div class="l add">+  # Der Bericht des Umsetzers ($REVIEW_OUT) ist kein Nachweis — er könnte ihn</div>
+<div class="l add">+  # selbst geschrieben haben. Deshalb erst jetzt eine frische Datei mit</div>
+<div class="l add">+  # zufälligem Namen anlegen, die Definition erneuern, mit `&gt;` schreiben und</div>
+<div class="l add">+  # den Exit-Status prüfen; `&gt;&gt;` auf einen erratbaren Pfad wäre fälschbar.</div>
+<div class="l add">+  sync_reviewer_agent</div>
+<div class="l add">+  HOST_REVIEW_OUT=$(mktemp &quot;${TMPDIR:-/tmp}/ayaz-review-host.XXXXXX&quot;)</div>
+<div class="l add">+  collect_review_input &quot;$REVIEW_INPUT&quot; \</div>
+<div class="l add">+    &quot;Review the change in this repository (working tree, task: $TASK_TITLE, base: $BASE_BRANCH).&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+  REVIEW_EXIT=0</div>
+<div class="l add">+  run_host_review &quot;$REVIEW_INPUT&quot; &quot;$HOST_REVIEW_OUT&quot; || REVIEW_EXIT=$?</div>
+<div class="l add">+</div>
+<div class="l add">+  if ! review_gate_passes &quot;$REVIEW_EXIT&quot; &quot;$HOST_REVIEW_OUT&quot;; then</div>
+<div class="l add">+    echo &quot;Task #$TARGET_ID ohne Reviewer-PASS -&gt; BLOCKED.&quot;</div>
+<div class="l add">+    cd &quot;$REPO_ROOT&quot;</div>
+<div class="l add">+    waypoint task block &quot;$TARGET_ID&quot;</div>
+<div class="l add">+    {</div>
+<div class="l add">+      echo &quot;## 🔎 Review nicht bestanden bei Task #$TARGET_ID: $TASK_TITLE ($(date &quot;+%Y-%m-%d %H:%M&quot;))&quot;</div>
+<div class="l add">+      echo &quot;Reviewer-Exit-Status: $REVIEW_EXIT&quot;</div>
+<div class="l add">+      echo &quot;&quot;</div>
+<div class="l add">+      if [ -s &quot;$HOST_REVIEW_OUT&quot; ]; then</div>
+<div class="l add">+        cat &quot;$HOST_REVIEW_OUT&quot;</div>
+<div class="l add">+      else</div>
+<div class="l add">+        echo &quot;Der Host-Reviewer hat keinen Bericht erzeugt. Log: \`$LOG_FILE\`&quot;</div>
+<div class="l add">+      fi</div>
+<div class="l add">+      if [ -s &quot;$REVIEW_OUT&quot; ]; then</div>
+<div class="l add">+        echo &quot;&quot;</div>
+<div class="l add">+        echo &quot;Bericht des Umsetzers (nicht das Gate): \`$REVIEW_OUT\`&quot;</div>
+<div class="l add">+      fi</div>
+<div class="l add">+      echo &quot;&quot;</div>
+<div class="l add">+      echo &quot;---&quot;</div>
+<div class="l add">+      echo &quot;&quot;</div>
+<div class="l add">+    } &gt;&gt; &quot;$QUESTIONS_FILE&quot;</div>
+<div class="l add">+    continue</div>
+<div class="l add">+  fi</div>
+<div class="l add">+</div>
+<div class="l add">+  # Für den Lauf ersetzte Reviewer-Definition zurücksetzen, damit sie nicht im Task-PR landet.</div>
+<div class="l add">+  if [ &quot;${REVIEW_AGENT_COPIED:-0}&quot; = 1 ]; then</div>
+<div class="l add">+    git checkout -- .claude/agents/reviewer.md 2&gt;/dev/null || rm -f .claude/agents/reviewer.md</div>
+<div class="l add">+  fi</div>
+<div class="l add">+</div>
+<div class="l ctx">   # Größen-Gate prüfen (Max 450 Zeilen, inkl. neuer Dateien)</div>
+<div class="l ctx">   git add -A</div>
+<div class="l ctx">   CHANGED_LINES=$(git diff --cached --numstat | awk &#x27;{sum += $1 + $2} END {print sum+0}&#x27;)</div>
+<div class="l hunk">@@ -184,6 +253,7 @@ $(cat &quot;$REPO_ROOT/prompts/runner.md&quot;)&quot;</div>
+<div class="l ctx">     --body-file &quot;$PR_BODY_FILE&quot;)</div>
+<div class="l ctx">   echo &quot;$PR_URL&quot;</div>
+<div class="l ctx">   OPENED_PRS=&quot;$OPENED_PRS ${PR_URL##*/}&quot;</div>
+<div class="l add">+  { echo &#x27;### Host-Review&#x27;; echo; cat &quot;$HOST_REVIEW_OUT&quot;; } | gh pr comment &quot;${PR_URL##*/}&quot; --body-file - &gt;/dev/null || true</div>
+<div class="l ctx">   # Default-Branch ist main: CodeRabbit überspringt PRs gegen dev und gestapelte PRs, also immer manuell anstoßen.</div>
+<div class="l ctx">   gh pr comment &quot;${PR_URL##*/}&quot; --body &quot;@coderabbitai review&quot; &gt;/dev/null || true</div>
+<div class="l ctx"> </div>
+<div class="l hunk">@@ -236,6 +306,7 @@ $REVIEWS</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> ## Kommentare</div>
+<div class="l ctx"> $COMMENTS&quot; \</div>
+<div class="l add">+    --model sonnet \</div>
+<div class="l ctx">     --append-system-prompt &quot;$(cat &quot;$REPO_ROOT/AGENTS.md&quot;)&quot; \</div>
+<div class="l ctx">     --max-turns 60 \</div>
+<div class="l ctx">     --permission-mode acceptEdits \</div>
+<div class="l hunk">@@ -244,13 +315,42 @@ $COMMENTS&quot; \</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   rm -rf frontend/dist</div>
+<div class="l ctx">   git checkout -- .waypoint.json go.mod go.sum frontend/package.json frontend/bun.lock 2&gt;/dev/null || true</div>
+<div class="l add">+  # Der Host-Reviewer läuft in diesem Worktree und lädt dessen CLAUDE.md und</div>
+<div class="l add">+  # .claude/: Was der Umsetzer dort anlegt, darf ihm keine Anweisungen geben.</div>
+<div class="l add">+  git checkout -- .claude 2&gt;/dev/null || true</div>
+<div class="l add">+  git clean -fdqx -- .claude CLAUDE.md</div>
+<div class="l ctx">   if [ -n &quot;$(git status --porcelain)&quot; ]; then</div>
+<div class="l ctx">     bun run --cwd frontend build &gt;&gt; &quot;$CR_LOG&quot; 2&gt;&amp;1 || true</div>
+<div class="l ctx">     if task test &gt;&gt; &quot;$CR_LOG&quot; 2&gt;&amp;1 &amp;&amp; go test -race ./... &gt;&gt; &quot;$CR_LOG&quot; 2&gt;&amp;1; then</div>
+<div class="l add">+      # Auch die CodeRabbit-Fixes gehen nur mit unabhängigem Host-PASS raus.</div>
+<div class="l ctx">       rm -rf frontend/dist</div>
+<div class="l del">-      git add -A</div>
+<div class="l del">-      git commit -m &quot;fix: CodeRabbit-Hinweise umgesetzt&quot; -m &quot;Co-Authored-By: Claude &lt;noreply@anthropic.com&gt;&quot;</div>
+<div class="l del">-      git push origin &quot;$BR&quot;</div>
+<div class="l add">+      REVIEW_AGENT_COPIED=0</div>
+<div class="l add">+      sync_reviewer_agent</div>
+<div class="l add">+      CR_REVIEW_INPUT=$(mktemp &quot;${TMPDIR:-/tmp}/ayaz-cr-review.XXXXXX&quot;)</div>
+<div class="l add">+      CR_REVIEW_OUT=$(mktemp &quot;${TMPDIR:-/tmp}/ayaz-review-host.XXXXXX&quot;)</div>
+<div class="l add">+      collect_review_input &quot;$CR_REVIEW_INPUT&quot; \</div>
+<div class="l add">+        &quot;Review the change in this repository (CodeRabbit follow-ups, PR #$NR, branch $BR).&quot;</div>
+<div class="l add">+      CR_REVIEW_EXIT=0</div>
+<div class="l add">+      run_host_review &quot;$CR_REVIEW_INPUT&quot; &quot;$CR_REVIEW_OUT&quot; || CR_REVIEW_EXIT=$?</div>
+<div class="l add">+</div>
+<div class="l add">+      if review_gate_passes &quot;$CR_REVIEW_EXIT&quot; &quot;$CR_REVIEW_OUT&quot;; then</div>
+<div class="l add">+        if [ &quot;${REVIEW_AGENT_COPIED:-0}&quot; = 1 ]; then</div>
+<div class="l add">+          git checkout -- .claude/agents/reviewer.md 2&gt;/dev/null || rm -f .claude/agents/reviewer.md</div>
+<div class="l add">+        fi</div>
+<div class="l add">+        git add -A</div>
+<div class="l add">+        git commit -m &quot;fix: CodeRabbit-Hinweise umgesetzt&quot; -m &quot;Co-Authored-By: Claude &lt;noreply@anthropic.com&gt;&quot;</div>
+<div class="l add">+        git push origin &quot;$BR&quot;</div>
+<div class="l add">+        { echo; echo &#x27;### Host-Review&#x27;; echo; cat &quot;$CR_REVIEW_OUT&quot;; } &gt;&gt; &quot;$CR_OUT&quot;</div>
+<div class="l add">+      else</div>
+<div class="l add">+        echo &quot;Die CodeRabbit-Fixes haben kein Reviewer-PASS (Exit $CR_REVIEW_EXIT), nichts committet oder gepusht.&quot; &gt;&gt; &quot;$CR_OUT&quot;</div>
+<div class="l add">+        echo &quot;&quot; &gt;&gt; &quot;$CR_OUT&quot;</div>
+<div class="l add">+        if [ -s &quot;$CR_REVIEW_OUT&quot; ]; then</div>
+<div class="l add">+          cat &quot;$CR_REVIEW_OUT&quot; &gt;&gt; &quot;$CR_OUT&quot;</div>
+<div class="l add">+        else</div>
+<div class="l add">+          echo &quot;Der Host-Reviewer hat keinen Bericht erzeugt. Log: \`$CR_LOG\`&quot; &gt;&gt; &quot;$CR_OUT&quot;</div>
+<div class="l add">+        fi</div>
+<div class="l add">+        echo &quot;&quot; &gt;&gt; &quot;$CR_OUT&quot;</div>
+<div class="l add">+      fi</div>
+<div class="l ctx">     else</div>
+<div class="l ctx">       echo &quot;Nach den CodeRabbit-Fixes ist das Test-Gate rot, nichts gepusht. Log: \`$CR_LOG\`&quot; &gt;&gt; &quot;$CR_OUT&quot;</div>
+<div class="l ctx">     fi</div>
+<div class="l meta">diff --git a/scripts/review-gate-test.sh b/scripts/review-gate-test.sh</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..df2da33</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/scripts/review-gate-test.sh</div>
+<div class="l hunk">@@ -0,0 +1,100 @@</div>
+<div class="l add">+#!/usr/bin/env bash</div>
+<div class="l add">+# Tests for the host review gate (scripts/review-gate.sh).</div>
+<div class="l add">+# Run: bash scripts/review-gate-test.sh</div>
+<div class="l add">+set -uo pipefail</div>
+<div class="l add">+</div>
+<div class="l add">+REPO_ROOT=&quot;$(cd &quot;$(dirname &quot;$0&quot;)/..&quot; &amp;&amp; pwd)&quot;</div>
+<div class="l add">+# shellcheck source=scripts/review-gate.sh</div>
+<div class="l add">+. &quot;$REPO_ROOT/scripts/review-gate.sh&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+TMP_DIR=&quot;$(mktemp -d &quot;${TMPDIR:-/tmp}/ayaz-gate-test.XXXXXX&quot;)&quot;</div>
+<div class="l add">+trap &#x27;rm -rf &quot;$TMP_DIR&quot;&#x27; EXIT</div>
+<div class="l add">+</div>
+<div class="l add">+CHECKS=0</div>
+<div class="l add">+FAILED=0</div>
+<div class="l add">+</div>
+<div class="l add">+pass() {</div>
+<div class="l add">+  CHECKS=$((CHECKS + 1))</div>
+<div class="l add">+  echo &quot;ok - $1&quot;</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l add">+fail() {</div>
+<div class="l add">+  CHECKS=$((CHECKS + 1))</div>
+<div class="l add">+  FAILED=$((FAILED + 1))</div>
+<div class="l add">+  echo &quot;not ok - $1&quot;</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l add">+expect_block() {</div>
+<div class="l add">+  local name=&quot;$1&quot; exit_code=&quot;$2&quot; report=&quot;$3&quot;</div>
+<div class="l add">+  if review_gate_passes &quot;$exit_code&quot; &quot;$report&quot;; then</div>
+<div class="l add">+    fail &quot;$name&quot;</div>
+<div class="l add">+  else</div>
+<div class="l add">+    pass &quot;$name&quot;</div>
+<div class="l add">+  fi</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l add">+expect_allow() {</div>
+<div class="l add">+  local name=&quot;$1&quot; exit_code=&quot;$2&quot; report=&quot;$3&quot;</div>
+<div class="l add">+  if review_gate_passes &quot;$exit_code&quot; &quot;$report&quot;; then</div>
+<div class="l add">+    pass &quot;$name&quot;</div>
+<div class="l add">+  else</div>
+<div class="l add">+    fail &quot;$name&quot;</div>
+<div class="l add">+  fi</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l add">+# 1. Empty host report (the implementer&#x27;s own PASS never reaches the gate).</div>
+<div class="l add">+: &gt; &quot;$TMP_DIR/host-review-fresh&quot;</div>
+<div class="l add">+expect_block &quot;empty host report blocks&quot; 0 &quot;$TMP_DIR/host-review-fresh&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+# 2. The host reviewer failed, even though its report claims PASS.</div>
+<div class="l add">+printf &#x27;VERDICT: PASS\n&#x27; &gt; &quot;$TMP_DIR/host-review-failed&quot;</div>
+<div class="l add">+expect_block &quot;PASS from a failed reviewer blocks&quot; 1 &quot;$TMP_DIR/host-review-failed&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+# 3. The host reviewer passed.</div>
+<div class="l add">+printf &#x27;VERDICT: PASS\n&#x27; &gt; &quot;$TMP_DIR/host-review-pass&quot;</div>
+<div class="l add">+expect_allow &quot;PASS from a clean reviewer passes&quot; 0 &quot;$TMP_DIR/host-review-pass&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+# 4. The reviewer reported a problem.</div>
+<div class="l add">+printf &#x27;VERDICT: FAIL\nBLOCKER: race in watcher\n&#x27; &gt; &quot;$TMP_DIR/host-review-verdict-fail&quot;</div>
+<div class="l add">+expect_block &quot;FAIL verdict blocks&quot; 0 &quot;$TMP_DIR/host-review-verdict-fail&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+# 4b. Only the first verdict counts, a later PASS line does not.</div>
+<div class="l add">+printf &#x27;VERDICT: FAIL\nCHECKED\nVERDICT: PASS\n&#x27; &gt; &quot;$TMP_DIR/host-review-fail-then-pass&quot;</div>
+<div class="l add">+expect_block &quot;FAIL followed by a PASS line blocks&quot; 0 &quot;$TMP_DIR/host-review-fail-then-pass&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+# 4c. A suffix is not a PASS.</div>
+<div class="l add">+printf &#x27;VERDICT: PASS WITH CHANGES\n&#x27; &gt; &quot;$TMP_DIR/host-review-pass-suffix&quot;</div>
+<div class="l add">+expect_block &quot;PASS with a suffix blocks&quot; 0 &quot;$TMP_DIR/host-review-pass-suffix&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+# 5. No report at all (reviewer crashed, file never written).</div>
+<div class="l add">+expect_block &quot;missing report blocks&quot; 0 &quot;$TMP_DIR/host-review-missing&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+# 6. agent-night.sh must create the report itself, write it once and gate on it.</div>
+<div class="l add">+NIGHT=&quot;$REPO_ROOT/scripts/agent-night.sh&quot;</div>
+<div class="l add">+if grep -qF &#x27;HOST_REVIEW_OUT=$(mktemp&#x27; &quot;$NIGHT&quot;; then</div>
+<div class="l add">+  pass &quot;night run creates its own report file&quot;</div>
+<div class="l add">+else</div>
+<div class="l add">+  fail &quot;night run creates its own report file&quot;</div>
+<div class="l add">+fi</div>
+<div class="l add">+if grep -qF &#x27;&gt;&gt; &quot;$HOST_REVIEW_OUT&quot;&#x27; &quot;$NIGHT&quot;; then</div>
+<div class="l add">+  fail &quot;night run does not append to the report file&quot;</div>
+<div class="l add">+else</div>
+<div class="l add">+  pass &quot;night run does not append to the report file&quot;</div>
+<div class="l add">+fi</div>
+<div class="l add">+if grep -qF &#x27;review_gate_passes &quot;$REVIEW_EXIT&quot; &quot;$HOST_REVIEW_OUT&quot;&#x27; &quot;$NIGHT&quot;; then</div>
+<div class="l add">+  pass &quot;night run gates on reviewer exit status and report&quot;</div>
+<div class="l add">+else</div>
+<div class="l add">+  fail &quot;night run gates on reviewer exit status and report&quot;</div>
+<div class="l add">+fi</div>
+<div class="l add">+if grep -qF &#x27;review_gate_passes &quot;$CR_REVIEW_EXIT&quot; &quot;$CR_REVIEW_OUT&quot;&#x27; &quot;$NIGHT&quot;; then</div>
+<div class="l add">+  pass &quot;CodeRabbit follow-ups are gated too&quot;</div>
+<div class="l add">+else</div>
+<div class="l add">+  fail &quot;CodeRabbit follow-ups are gated too&quot;</div>
+<div class="l add">+fi</div>
+<div class="l add">+</div>
+<div class="l add">+echo</div>
+<div class="l add">+if [ &quot;$FAILED&quot; -ne 0 ]; then</div>
+<div class="l add">+  echo &quot;$FAILED of $CHECKS checks failed.&quot;</div>
+<div class="l add">+  exit 1</div>
+<div class="l add">+fi</div>
+<div class="l add">+echo &quot;All $CHECKS checks passed.&quot;</div>
+<div class="l meta">diff --git a/scripts/review-gate.sh b/scripts/review-gate.sh</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..844d07a</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/scripts/review-gate.sh</div>
+<div class="l hunk">@@ -0,0 +1,55 @@</div>
+<div class="l add">+#!/usr/bin/env bash</div>
+<div class="l add">+# Review helpers for unattended agent runs in scripts/agent-night.sh.</div>
+<div class="l add">+#</div>
+<div class="l add">+# Sourced by agent-night.sh and by scripts/review-gate-test.sh. Only the report</div>
+<div class="l add">+# of the host-invoked reviewer may be passed to the gate: the implementer&#x27;s own</div>
+<div class="l add">+# review report, $REVIEW_OUT, is no proof, because the implementer can write it.</div>
+<div class="l add">+</div>
+<div class="l add">+# review_gate_passes &lt;reviewer-exit-status&gt; &lt;report-file&gt;</div>
+<div class="l add">+# Passes only when the reviewer exited cleanly and its first verdict is PASS.</div>
+<div class="l add">+review_gate_passes() {</div>
+<div class="l add">+  local exit_code=&quot;$1&quot;</div>
+<div class="l add">+  local report=&quot;$2&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+  [ &quot;$exit_code&quot; -eq 0 ] || return 1</div>
+<div class="l add">+  [ -s &quot;$report&quot; ] || return 1</div>
+<div class="l add">+  [ &quot;$(grep -m1 &#x27;^VERDICT:&#x27; &quot;$report&quot;)&quot; = &quot;VERDICT: PASS&quot; ]</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l add">+# collect_review_input &lt;out-file&gt; &lt;description&gt;</div>
+<div class="l add">+# Writes what the reviewer gets: the description, tracked changes against HEAD</div>
+<div class="l add">+# (staged and unstaged) and the patches of untracked files. The reviewer</div>
+<div class="l add">+# definition is excluded; it is restored from the repository copy before the</div>
+<div class="l add">+# commit, so it never lands in the diff under review.</div>
+<div class="l add">+collect_review_input() {</div>
+<div class="l add">+  local out=&quot;$1&quot;</div>
+<div class="l add">+  local description=&quot;$2&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+  {</div>
+<div class="l add">+    echo &quot;$description&quot;</div>
+<div class="l add">+    echo &quot;Everything you need is below; report in the format from your instructions.&quot;</div>
+<div class="l add">+    echo</div>
+<div class="l add">+    echo &#x27;```diff&#x27;</div>
+<div class="l add">+    git diff HEAD -- . &#x27;:(exclude).claude/agents/reviewer.md&#x27;</div>
+<div class="l add">+    git ls-files --others --exclude-standard -- . &#x27;:(exclude).claude/agents/reviewer.md&#x27; \</div>
+<div class="l add">+      | while IFS= read -r f; do</div>
+<div class="l add">+          git diff --no-index /dev/null &quot;$f&quot; || true</div>
+<div class="l add">+        done</div>
+<div class="l add">+    echo &#x27;```&#x27;</div>
+<div class="l add">+  } &gt; &quot;$out&quot;</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l add">+# run_host_review &lt;input-file&gt; &lt;report-file&gt;</div>
+<div class="l add">+# Runs the read-only reviewer on its own and returns its exit status. The report</div>
+<div class="l add">+# file must be fresh; callers create it with mktemp.</div>
+<div class="l add">+run_host_review() {</div>
+<div class="l add">+  local input=&quot;$1&quot;</div>
+<div class="l add">+  local report=&quot;$2&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+  caffeinate -i perl -e &#x27;alarm shift; exec @ARGV&#x27; 900 \</div>
+<div class="l add">+    claude -p \</div>
+<div class="l add">+    --agent reviewer \</div>
+<div class="l add">+    --allowedTools &quot;Read,Grep,Glob&quot; \</div>
+<div class="l add">+    --max-turns 30 \</div>
+<div class="l add">+    &lt; &quot;$input&quot; &gt; &quot;$report&quot; 2&gt;&amp;1</div>
+<div class="l add">+}</div></pre>
+    </section>
+    <section class="block">
+      <h2>2 · Editor-/UI-Fixes (vom Review gefordert)</h2>
+      <p class="desc">PDF-Render, Ex-Zeile, Markdown-Links, Theme-Backdrop, Statuszeile, PR-Template.</p>
+      <div class="commitlist"><div class="c"><code>7845be3</code> fix: draw PDF pages again with pdfjs-dist 6.5</div><div class="c"><code>41c0273</code> fix: run a typed ex line as typed in the command line</div><div class="c"><code>6576898</code> feat: Markdown link completion and the marksman language server</div><div class="c"><code>45de188</code> feat: the window backdrop follows the theme on macOS</div><div class="c"><code>e6b8e71</code> style: status line shows the mode name, confirm pickers get a footer</div><div class="c"><code>d09b5b1</code> chore: shorter PR template, ignore tool folders, review notes</div></div>
+      <pre class="diff"><div class="l meta">diff --git a/.github/pull_request_template.md b/.github/pull_request_template.md</div>
+<div class="l meta">index c484792..d920f8c 100644</div>
+<div class="l meta">--- a/.github/pull_request_template.md</div>
+<div class="l meta">+++ b/.github/pull_request_template.md</div>
+<div class="l hunk">@@ -1,8 +1,11 @@</div>
+<div class="l ctx"> ### Was wurde geändert?</div>
+<div class="l del">-- </div>
+<div class="l add">+-</div>
+<div class="l ctx"> </div>
+<div class="l del">-### Wie wurde getestet?</div>
+<div class="l del">-- </div>
+<div class="l add">+### Getestet</div>
+<div class="l add">+-</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> ### Manual Check (für das Review am Morgen)</div>
+<div class="l del">-- </div>
+<div class="l add">+-</div>
+<div class="l add">+</div>
+<div class="l add">+### Hinweise</div>
+<div class="l add">+-</div>
+<div class="l meta">diff --git a/.gitignore b/.gitignore</div>
+<div class="l meta">index 34fa182..309945a 100644</div>
+<div class="l meta">--- a/.gitignore</div>
+<div class="l meta">+++ b/.gitignore</div>
+<div class="l hunk">@@ -16,3 +16,6 @@ frontend/test-results/</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> QUESTIONS.md</div>
+<div class="l ctx"> .reviews/</div>
+<div class="l add">+.impeccable</div>
+<div class="l add">+.superpowers</div>
+<div class="l add">+.freebuf</div>
+<div class="l meta">diff --git a/.waypoint.json b/.waypoint.json</div>
+<div class="l meta">index a3403b6..cc21c7a 100644</div>
+<div class="l meta">--- a/.waypoint.json</div>
+<div class="l meta">+++ b/.waypoint.json</div>
+<div class="l hunk">@@ -69,7 +69,7 @@</div>
+<div class="l ctx">     {</div>
+<div class="l ctx">       &quot;id&quot;: &quot;14&quot;,</div>
+<div class="l ctx">       &quot;title&quot;: &quot;e2e &#x27;two windows, switch folder&#x27; rot: README.md-Treeitem fehlt bei / (auch ohne Startseiten-Änderung)&quot;,</div>
+<div class="l del">-      &quot;status&quot;: &quot;TODO&quot;</div>
+<div class="l add">+      &quot;status&quot;: &quot;BLOCKED&quot;</div>
+<div class="l ctx">     },</div>
+<div class="l ctx">     {</div>
+<div class="l ctx">       &quot;id&quot;: &quot;15&quot;,</div>
+<div class="l hunk">@@ -124,7 +124,7 @@</div>
+<div class="l ctx">     {</div>
+<div class="l ctx">       &quot;id&quot;: &quot;24&quot;,</div>
+<div class="l ctx">       &quot;title&quot;: &quot;HTML-Dateien im internen Browser öffnen (Sidebar Tree Action/Context-Menu, Render-Toggle \u0026 :browse Integration)&quot;,</div>
+<div class="l del">-      &quot;status&quot;: &quot;TODO&quot;</div>
+<div class="l add">+      &quot;status&quot;: &quot;BLOCKED&quot;</div>
+<div class="l ctx">     },</div>
+<div class="l ctx">     {</div>
+<div class="l ctx">       &quot;id&quot;: &quot;26&quot;,</div>
+<div class="l hunk">@@ -135,7 +135,138 @@</div>
+<div class="l ctx">       &quot;id&quot;: &quot;27&quot;,</div>
+<div class="l ctx">       &quot;title&quot;: &quot;README: shorter, new hero screenshot, doc table, building.md&quot;,</div>
+<div class="l ctx">       &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;28&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;Night-Runner: gestapelte PRs, CodeRabbit-Durchlauf, weniger Rückfragen (PR&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;,</div>
+<div class="l add">+      &quot;tags&quot;: [</div>
+<div class="l add">+        &quot;68&quot;</div>
+<div class="l add">+      ]</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;55&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-test-runner-plan.md] Test-Modell und Go-Adapter (`core/tests.ts`, `editor/tests.ts`)&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;56&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-test-runner-plan.md] Test-Befehle, Lauf im Terminal und Ergebnisse (`shell/commands/tests.ts`)&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;57&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-test-runner-plan.md] Test-Adapter für TypeScript/JavaScript&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;58&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-test-runner-plan.md] Pass/Fail-Marker im Gutter&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;59&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-test-runner-plan.md] Go-Test im Debugger (`\u003cSpace\u003erd`)&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;60&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-test-runner-plan.md] Docs: Roadmap, Tasten und Manual-Checks für den Test-Runner&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;61&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-formatter-plan.md] Go: Formatter ausführen (`internal/format`, `WorkspaceService.Format`)&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;62&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-formatter-plan.md] Frontend: formatieren mit externem Formatter (Speichern und manuell)&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;63&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-formatter-plan.md] Docs: Formatter in Roadmap, Architektur und Manual-Checks&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;64&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-breadcrumb-plan.md] Breadcrumb-Panel über dem Editor&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;65&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-breadcrumb-plan.md] Docs: Breadcrumb in Roadmap und Manual-Checks&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;66&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-test-runner-plan.md] Test-Adapter für Python&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;IN_PROGRESS&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;41&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;Dateien aus Finder/Dock in den Dateibaum ziehen (kopiert in den Zielordner)&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;42&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;Kontextmenü Glass (#78): in echter App mit niedriger glassOpacity prüfen, ob Blur + font-weight 500 reichen&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;BLOCKED&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;43&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;E2E-Suite: 10 von 85 Tests rot (Lauf am 2026-11-17 im Worktree menu-glass) – klären ob auch auf dev oder nur unter Last&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;BLOCKED&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;44&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;Stylelint: startHub.css:6 overflow-Longhand -\u003e Shorthand (lint:css auf dev rot)&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;45&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;Vitest WebKit: pdfRender.browser.test.ts 5 Fehler (canvasFactory.getNoAlphaContext is not a function)&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;46&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;Drop-Fortschritt (#76): Screenshot der Statusleisten-Anzeige für PR, echter Finder-Test mit großem Ordner, mehrere gleichzeitige Drops zeigen nur den letzten&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;47&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;Markdown: Tabellen lesbar, Skins document/compact/wide, Skin-Picker, Outline in Leseansicht (PR&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;,</div>
+<div class="l add">+      &quot;tags&quot;: [</div>
+<div class="l add">+        &quot;83&quot;</div>
+<div class="l add">+      ]</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;48&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Go-API (internal/git/log.go) und Bindings&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;49&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Projekt-Log und Datei-Historie als Picker&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;50&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Datei an einem Commit vergleichen, Blame zum Commit&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;51&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Zeilen-Historie und Commit-Aktionen&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l add">+    },</div>
+<div class="l add">+    {</div>
+<div class="l add">+      &quot;id&quot;: &quot;52&quot;,</div>
+<div class="l add">+      &quot;title&quot;: &quot;[docs/plans/2026-11-16-git-log-plan.md] Git-Log: Docs: Roadmap, Tasten und Manual-Checks für Git-Log&quot;,</div>
+<div class="l add">+      &quot;status&quot;: &quot;DONE&quot;</div>
+<div class="l ctx">     }</div>
+<div class="l ctx">   ],</div>
+<div class="l del">-  &quot;updated_at&quot;: &quot;2026-11-16T21:57:23.123359Z&quot;</div>
+<div class="l add">+  &quot;updated_at&quot;: &quot;2026-11-18T19:49:38.41837Z&quot;</div>
+<div class="l ctx"> }</div>
+<div class="l meta">diff --git a/AGENTS.md b/AGENTS.md</div>
+<div class="l meta">index 6343f46..d415cdb 100644</div>
+<div class="l meta">--- a/AGENTS.md</div>
+<div class="l meta">+++ b/AGENTS.md</div>
+<div class="l hunk">@@ -21,6 +21,7 @@</div>
+<div class="l ctx"> - Unbeaufsichtigte Läufe committen nur mit `VERDICT: PASS` des Reviewers (`.claude/agents/reviewer.md`); Review-Findings werden nie durch Test-Abschwächung „gelöst“.</div>
+<div class="l ctx"> - UI- und Design-Änderungen (Layout, Optik, Drag &amp; Drop, Dock, Fenster) gehen nur als PR raus und werden erst nach meinem manuellen Test gemergt. Grüne Tests und ein Reviewer-PASS gelten dafür nicht als Nachweis; der PR-Body nennt konkrete Klickschritte unter „Manual Check“.</div>
+<div class="l ctx"> - Kleinste saubere Lösung: Keine ungefragten Refactorings oder Umbenennungen außerhalb des Tasks.</div>
+<div class="l add">+- Beschreibungen bleiben kurz: PR-Body höchstens 12 Zeilen Fließtext (Template in `prompts/runner.md`), Doku und Kommentare nur so lang wie nötig, keine Wiederholung des Codes.</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> ## Doku</div>
+<div class="l ctx"> - Wer einen Ordner oder ein Modul anlegt, verschiebt oder entfernt, ändert `docs/02-architecture.md` im selben PR.</div>
+<div class="l meta">diff --git a/REVIEW.md b/REVIEW.md</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..0e9a4bd</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/REVIEW.md</div>
+<div class="l hunk">@@ -0,0 +1,45 @@</div>
+<div class="l add">+# Review: Ayaz, uncommitted Änderungen + E2E-Lauf – 2026-11-24</div>
+<div class="l add">+</div>
+<div class="l add">+Stand: Branch `feat/agent-review-gate`, 16 geänderte + 7 neue Dateien. `go vet`/`go test ./...`, `tsc`, `vitest` (470), prettier und oxlint grün. Playwright (WebKit, frisch gebautes `bin/ayaz-server`) gegen Arbeitsbaum und gegen sauberes `HEAD` verglichen.</div>
+<div class="l add">+</div>
+<div class="l add">+## Top 3 zuerst</div>
+<div class="l add">+1. Statuszeilen-Label geändert (`Workbench.tsx`), E2E-Tests nicht nachgezogen: 4 Tests neu rot (`layout`, `preview` ×2, `terminal:97`).</div>
+<div class="l add">+2. 10 E2E-Tests sind schon auf `HEAD` rot (F1/Docs, Palette, PDF, Terminal, Session) und blockieren das Gate unbemerkt.</div>
+<div class="l add">+3. Uncommitted Diff enthält Arbeit, die schon in eigenen Worktrees/Branches liegt (`md-links`, `glass-appearance`, `trash-title`): Merge-Konflikt- und Doppel-PR-Risiko.</div>
+<div class="l add">+</div>
+<div class="l add">+## Status</div>
+<div class="l add">+Nach den Fixes: E2E 90 grün, 2 flaky (`editor:9`, `pdf:115` retina; beide grün im Retry). #1–#5 erledigt, #6–#12 offen.</div>
+<div class="l add">+</div>
+<div class="l add">+## Findings</div>
+<div class="l add">+| # | Schwere | Kategorie | Ort | Problem | Fix |</div>
+<div class="l add">+|---|---------|-----------|-----|---------|-----|</div>
+<div class="l add">+| 1 | Hoch | Bug (Regression) | `frontend/src/shell/Workbench.tsx:1552-1559` | `modeLabels` entfernt: DOM-Text jetzt `terminal`/`normal`/`read` (Anzeige per CSS-Uppercase `TERMINAL`). Tests erwarten `TERM`/`NORMAL`/`READ` | Tests auf neuen Text umstellen (`layout.spec:33`, `preview.spec:17,59`, `terminal.spec:14,102`) oder Label bewusst zurück |</div>
+<div class="l add">+| 2 | Hoch | Test fehlt/stale | `e2e/docs.spec.ts:8,25` | F1 öffnet jetzt Modal `Ayaz Docs` (`DocsHub.tsx`), Test erwartet Tab `docs://index.md`. Schon auf `HEAD` rot | Test auf Docs-Hub umschreiben |</div>
+<div class="l add">+| 3 | Hoch | Test stale | `e2e/keyboard.spec.ts:36`, `e2e/terminal.spec.ts:146` | Erwartet Dialog `Commands` nach F1 bzw. `:`; F1 = Docs, `:` = Cmdline. Schon auf `HEAD` rot | Palette-Taste im Test prüfen/anpassen |</div>
+<div class="l add">+| 4 | Hoch | Bug (behoben) | `frontend/src/viewers/pdfRender.worker.ts:10` | Seit pdfjs-dist 6.5 (Dependabot-Bump) braucht die Canvas-Factory `getNoAlphaContext`; ohne sie wirft jeder Render, PDFs bleiben leer | Methode ergänzt (`alpha: false`) |</div>
+<div class="l add">+| 5 | Hoch | Bug (behoben) | `frontend/src/shell/Cmdline.tsx` (`submit`) | `:terminal` + Enter führte die erste passende Palette-Aktion aus (Terminal-Panel) statt des Ex-Befehls (Split). Gilt für jeden Ex-Befehl, dessen Name in einem Command-Titel vorkommt | Ex-Zeile läuft wie getippt, außer der Nutzer wählte per Pfeiltasten oder der Text ist kein Ex-Befehl |</div>
+<div class="l add">+| 6 | Niedrig | Edge Case | `editor/mdlinks.ts:11-12,42` | Dateinamen mit `(`, `)`, `#`, `%` werden nicht kodiert (nur Leerzeichen): Link bricht | `encodeURI`-artig kodieren |</div>
+<div class="l add">+| 7 | Niedrig | Edge Case | `editor/mdlinks.ts:6` | `TRIGGER` stoppt bei `)`: Pfad mit Klammer löst nach der Klammer keine Vorschläge mehr aus | In Kombination mit #6 lösen |</div>
+<div class="l add">+| 8 | Niedrig | Edge Case | `editor/mdlinks.ts:43` | `[[`-Wikilinks bekommen `./datei.md`; Marksman erwartet Namen ohne `./` und `.md` | Für `[[` nur Dateinamen einsetzen |</div>
+<div class="l add">+| 9 | Niedrig | Aufgebläht | `core/settings.ts:352` | `setAppearance` wird bei jedem `paintTheme()` gesendet, auch ohne Wechsel hell/dunkel | Letzten Wert merken, nur bei Änderung senden |</div>
+<div class="l add">+| 10 | Niedrig | Unnötig | `shell/Workbench.tsx:1555` | `modeTip` zeigt jetzt Kleinbuchstaben (`Vim mode: terminal`), vorher Klartext-Label | Mit #1 mitentscheiden |</div>
+<div class="l add">+| 11 | Verdacht | Prozess | `git status` | Diff teilt Inhalte mit Branches in `ayaz-agent-worktrees/{md-links,glass-appearance,trash-title,ui-polish}`; `frontend/pnpm-lock.yaml` und zwei `.gitignore` untracked | Prüfen, was in welchen PR gehört, bevor committet wird |</div>
+<div class="l add">+| 12 | Verdacht | Flaky | `editor.spec:9,41`, `git.spec:94` | Rot nur bei paralleler Last, einzeln grün | Kein Fix nötig, ggf. `--workers` im Gate begrenzen |</div>
+<div class="l add">+</div>
+<div class="l add">+## Tests</div>
+<div class="l add">+| Bereich | Vorhanden | Fehlt | Priorität |</div>
+<div class="l add">+|---------|-----------|-------|-----------|</div>
+<div class="l add">+| `editor/mdlinks.ts` | `mdlinks.test.ts` (neu) | Sonderzeichen im Pfad, `[[`, Bild-Filter, Deckel `POOL` | Mittel |</div>
+<div class="l add">+| `SetAppearance` (Go/TS) | `lsp.test.ts` nur Marksman-Mapping | Test, dass Wechsel hell/dunkel genau einen Aufruf auslöst | Niedrig |</div>
+<div class="l add">+| Statuszeilen-Label | E2E (veraltet) | Unit-Test für Label-Mapping | Hoch |</div>
+<div class="l add">+| Docs-Hub (F1) | `docsHub.test.ts`, E2E veraltet | E2E auf Modal | Hoch |</div>
+<div class="l add">+| PDF/Terminal/Session | E2E vorhanden, rot | Ursachenklärung | Mittel |</div>
+<div class="l add">+</div>
+<div class="l add">+## Kürzungen</div>
+<div class="l add">+Keine sinnvolle Kürzung gefunden; die neuen Dateien sind knapp.</div>
+<div class="l add">+</div>
+<div class="l add">+## Nicht geprüft</div>
+<div class="l add">+- Playwright-MCP-Browser: Chrome nicht installiert; stattdessen Playwright/WebKit aus `frontend/node_modules`.</div>
+<div class="l add">+- Native macOS-Teile (`appearance_darwin.go`, Glass-Backdrop) nur gelesen und kompiliert, nicht in der echten App gesehen.</div>
+<div class="l add">+- Projekte `debug`/`clangd`/`lsp` E2E nur im Gesamtlauf (grün), nicht einzeln.</div>
+<div class="l add">+- Kein Coverage-Lauf; Go-Pakete außerhalb der Änderungen nur über `go test` abgedeckt.</div>
+<div class="l meta">diff --git a/app/appearance_darwin.go b/app/appearance_darwin.go</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..f2d0661</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/app/appearance_darwin.go</div>
+<div class="l hunk">@@ -0,0 +1,29 @@</div>
+<div class="l add">+package app</div>
+<div class="l add">+</div>
+<div class="l add">+/*</div>
+<div class="l add">+#cgo CFLAGS: -x objective-c -fobjc-arc</div>
+<div class="l add">+#cgo LDFLAGS: -framework Cocoa</div>
+<div class="l add">+#import &lt;Cocoa/Cocoa.h&gt;</div>
+<div class="l add">+</div>
+<div class="l add">+static void setAppearance(void *nsWindow, int light) {</div>
+<div class="l add">+	NSWindow *w = (__bridge NSWindow *)nsWindow;</div>
+<div class="l add">+	w.appearance = [NSAppearance appearanceNamed:light ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];</div>
+<div class="l add">+}</div>
+<div class="l add">+*/</div>
+<div class="l add">+import &quot;C&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+import &quot;github.com/wailsapp/wails/v3/pkg/application&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+// setWindowLight sets the window&#x27;s own appearance. The translucent backdrop is drawn by macOS in that appearance, so</div>
+<div class="l add">+// a dark theme over a light system (or the other way round) would show a grey wash through the glass.</div>
+<div class="l add">+func setWindowLight(w application.Window, light bool) {</div>
+<div class="l add">+	ww, ok := w.(*application.WebviewWindow)</div>
+<div class="l add">+	if !ok {</div>
+<div class="l add">+		return</div>
+<div class="l add">+	}</div>
+<div class="l add">+	l := 0</div>
+<div class="l add">+	if light {</div>
+<div class="l add">+		l = 1</div>
+<div class="l add">+	}</div>
+<div class="l add">+	application.InvokeSync(func() { C.setAppearance(ww.NativeWindow(), C.int(l)) })</div>
+<div class="l add">+}</div>
+<div class="l meta">diff --git a/app/appearance_other.go b/app/appearance_other.go</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..3b8edab</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/app/appearance_other.go</div>
+<div class="l hunk">@@ -0,0 +1,8 @@</div>
+<div class="l add">+//go:build !darwin</div>
+<div class="l add">+</div>
+<div class="l add">+package app</div>
+<div class="l add">+</div>
+<div class="l add">+import &quot;github.com/wailsapp/wails/v3/pkg/application&quot;</div>
+<div class="l add">+</div>
+<div class="l add">+// setWindowLight is a no-op: only the macOS backdrop follows the window&#x27;s appearance.</div>
+<div class="l add">+func setWindowLight(application.Window, bool) {}</div>
+<div class="l meta">diff --git a/app/lsp.go b/app/lsp.go</div>
+<div class="l meta">index b06cae3..8e90439 100644</div>
+<div class="l meta">--- a/app/lsp.go</div>
+<div class="l meta">+++ b/app/lsp.go</div>
+<div class="l hunk">@@ -32,6 +32,7 @@ var lspServers = map[string]string{</div>
+<div class="l ctx"> 	&quot;texlab&quot;:              &quot;texlab&quot;,</div>
+<div class="l ctx"> 	&quot;lua-language-server&quot;: &quot;lua-language-server&quot;,</div>
+<div class="l ctx"> 	&quot;dockerfile&quot;:          &quot;docker-langserver --stdio&quot;,</div>
+<div class="l add">+	&quot;marksman&quot;:            &quot;marksman server&quot;,</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> type lspConfig struct {</div>
+<div class="l meta">diff --git a/app/workspace.go b/app/workspace.go</div>
+<div class="l meta">index b05004a..7a73d7d 100644</div>
+<div class="l meta">--- a/app/workspace.go</div>
+<div class="l meta">+++ b/app/workspace.go</div>
+<div class="l hunk">@@ -259,6 +259,14 @@ func (s *WorkspaceService) CloseWindow(ctx context.Context) {</div>
+<div class="l ctx"> 	win.Close()</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> </div>
+<div class="l add">+// SetAppearance makes the calling window&#x27;s native backdrop light or dark, to match the theme.</div>
+<div class="l add">+// Without a window (server build) it does nothing.</div>
+<div class="l add">+func (s *WorkspaceService) SetAppearance(ctx context.Context, light bool) {</div>
+<div class="l add">+	if win, _ := ctx.Value(application.WindowKey).(application.Window); win != nil {</div>
+<div class="l add">+		setWindowLight(win, light)</div>
+<div class="l add">+	}</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l ctx"> // NewWindow opens another window on the welcome screen.</div>
+<div class="l ctx"> func (s *WorkspaceService) NewWindow() { NewWindow(application.Get(), &quot;&quot;, &quot;/?new&quot;) }</div>
+<div class="l ctx"> </div>
+<div class="l meta">diff --git a/docs/.gitignore b/docs/.gitignore</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..0b32938</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/docs/.gitignore</div>
+<div class="l hunk">@@ -0,0 +1 @@</div>
+<div class="l add">+mockups</div>
+<div class="l meta">diff --git a/frontend/.gitignore b/frontend/.gitignore</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..ef5d2a0</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/frontend/.gitignore</div>
+<div class="l hunk">@@ -0,0 +1 @@</div>
+<div class="l add">+.vitest-attachments</div>
+<div class="l meta">diff --git a/frontend/bindings/github.com/Mirac61/ayaz/app/workspaceservice.ts b/frontend/bindings/github.com/Mirac61/ayaz/app/workspaceservice.ts</div>
+<div class="l meta">index bc8ec2b..f996c98 100644</div>
+<div class="l meta">--- a/frontend/bindings/github.com/Mirac61/ayaz/app/workspaceservice.ts</div>
+<div class="l meta">+++ b/frontend/bindings/github.com/Mirac61/ayaz/app/workspaceservice.ts</div>
+<div class="l hunk">@@ -50,6 +50,10 @@ export function CloseWindow(): $CancellablePromise&lt;void&gt; {</div>
+<div class="l ctx">     return $Call.ByID(2829396127);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> </div>
+<div class="l add">+export function Copy(ws: string, $from: string, to: string): $CancellablePromise&lt;void&gt; {</div>
+<div class="l add">+    return $Call.ByID(327107288, ws, $from, to);</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l ctx"> /**</div>
+<div class="l ctx">  * Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;</div>
+<div class="l ctx">  * ignored=true searches files Git ignores too (Q26). File changes drop it, see changed.</div>
+<div class="l hunk">@@ -91,6 +95,13 @@ export function GitBranch(ws: string): $CancellablePromise&lt;string&gt; {</div>
+<div class="l ctx">     return $Call.ByID(2200203215, ws);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> </div>
+<div class="l add">+/**</div>
+<div class="l add">+ * GitBrowseURL is the web address of a file line on origin (the current branch, or the commit with permalink).</div>
+<div class="l add">+ */</div>
+<div class="l add">+export function GitBrowseURL(ws: string, path: string, line: number, permalink: boolean): $CancellablePromise&lt;string&gt; {</div>
+<div class="l add">+    return $Call.ByID(3176677966, ws, path, line, permalink);</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l ctx"> /**</div>
+<div class="l ctx">  * GitCommit creates a new git commit with message from staged changes.</div>
+<div class="l ctx">  */</div>
+<div class="l hunk">@@ -186,6 +197,15 @@ export function GitUnstageFile(ws: string, path: string): $CancellablePromise&lt;vo</div>
+<div class="l ctx">     return $Call.ByID(3579542696, ws, path);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> </div>
+<div class="l add">+/**</div>
+<div class="l add">+ * HandleACP serves one agent per &quot;acp&quot; stream connection: the configured command runs in the workspace&#x27;s root and</div>
+<div class="l add">+ * bare JSON-RPC messages travel in both directions (Go adds and strips the newline framing). The agent ends with the</div>
+<div class="l add">+ * stream, the workspace or the app.</div>
+<div class="l add">+ */</div>
+<div class="l add">+export function HandleACP(c: application$0.StreamConn | null): $CancellablePromise&lt;void&gt; {</div>
+<div class="l add">+    return $Call.ByID(3790876305, c);</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l ctx"> /**</div>
+<div class="l ctx">  * HandleDAP serves one debug session per &quot;dap&quot; stream connection: a fresh adapter in the workspace&#x27;s root, bare JSON</div>
+<div class="l ctx">  * messages in both directions (Go adds and strips the Content-Length framing). The session ends with the stream, the</div>
+<div class="l hunk">@@ -314,6 +334,14 @@ export function Reveal(ws: string, path: string): $CancellablePromise&lt;void&gt; {</div>
+<div class="l ctx">     return $Call.ByID(1586829996, ws, path);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> </div>
+<div class="l add">+/**</div>
+<div class="l add">+ * SetAppearance makes the calling window&#x27;s native backdrop light or dark, to match the theme.</div>
+<div class="l add">+ * Without a window (server build) it does nothing.</div>
+<div class="l add">+ */</div>
+<div class="l add">+export function SetAppearance(light: boolean): $CancellablePromise&lt;void&gt; {</div>
+<div class="l add">+    return $Call.ByID(1544543293, light);</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l ctx"> /**</div>
+<div class="l ctx">  * ShouldQuit runs on Cmd+Q. It quits only once no window is left; otherwise each window with a workspace gets the</div>
+<div class="l ctx">  * same &quot;app:close-request&quot; as its close button (unsaved buffers stop it), the others close right away.</div>
+<div class="l meta">diff --git a/frontend/e2e/docs.spec.ts b/frontend/e2e/docs.spec.ts</div>
+<div class="l meta">index 9827509..278bc23 100644</div>
+<div class="l meta">--- a/frontend/e2e/docs.spec.ts</div>
+<div class="l meta">+++ b/frontend/e2e/docs.spec.ts</div>
+<div class="l hunk">@@ -1,29 +1,28 @@</div>
+<div class="l ctx"> import { expect, test } from &quot;./test&quot;;</div>
+<div class="l ctx"> </div>
+<div class="l del">-// The docs open like Vim&#x27;s :help: a read-only Markdown tab, rendered, not a modal.</div>
+<div class="l del">-test(&quot;F1 opens the docs as a tab, links open topics&quot;, async ({ page }) =&gt; {</div>
+<div class="l add">+// F1 opens the docs hub, a modal with a topic list; a topic opens by click and Esc closes the hub.</div>
+<div class="l add">+test(&quot;F1 opens the docs hub, topics open, Esc closes&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   await page.goto(&quot;/?renderer=dom&quot;);</div>
+<div class="l ctx">   await expect(page.getByRole(&quot;tree&quot;, { name: &quot;Files&quot; })).toBeFocused(); // the app is ready for keys</div>
+<div class="l ctx">   await page.keyboard.press(&quot;F1&quot;);</div>
+<div class="l del">-  await expect(page.locator(&quot;.tab.active&quot;)).toHaveAttribute(&quot;title&quot;, &quot;docs://index.md&quot;);</div>
+<div class="l del">-  const render = page.locator(&quot;.md-render&quot;);</div>
+<div class="l del">-  await expect(render).toContainText(&quot;Ayaz docs&quot;);</div>
+<div class="l del">-  await expect(page.getByRole(&quot;dialog&quot;)).toHaveCount(0);</div>
+<div class="l del">-  await page.keyboard.type(&quot;ddx&quot;); // read-only: nothing changes</div>
+<div class="l del">-  await expect(page.locator(&quot;.tab.active .dirty&quot;)).toHaveCount(0);</div>
+<div class="l add">+  const hub = page.getByRole(&quot;dialog&quot;, { name: &quot;Ayaz Docs&quot; });</div>
+<div class="l add">+  await expect(hub).toBeVisible();</div>
+<div class="l add">+  const article = hub.locator(&quot;.docs-markdown&quot;);</div>
+<div class="l add">+  await expect(article.getByRole(&quot;heading&quot;, { level: 1, name: &quot;Ayaz&quot; })).toBeVisible();</div>
+<div class="l ctx"> </div>
+<div class="l del">-  await render.getByRole(&quot;link&quot;, { name: /Git Remote Suite/ }).click();</div>
+<div class="l del">-  await expect(page.locator(&quot;.tab.active&quot;)).toHaveAttribute(&quot;title&quot;, &quot;docs://git-suite.md&quot;);</div>
+<div class="l del">-  await expect(render).toContainText(&quot;Git Remote Suite in Ayaz&quot;);</div>
+<div class="l add">+  await hub.getByRole(&quot;button&quot;, { name: /Git Suite/ }).click();</div>
+<div class="l add">+  await expect(article).toContainText(&quot;Git Remote Suite&quot;);</div>
+<div class="l add">+</div>
+<div class="l add">+  await page.keyboard.press(&quot;Escape&quot;);</div>
+<div class="l add">+  await expect(hub).toBeHidden();</div>
+<div class="l ctx"> });</div>
+<div class="l ctx"> </div>
+<div class="l del">-// The start page&#x27;s ? opens a workbench on the docs folder with the index, and the folder stays out of Recent.</div>
+<div class="l del">-test(&quot;start page ? opens the docs tab&quot;, async ({ page }) =&gt; {</div>
+<div class="l add">+// The start page&#x27;s ? opens the same hub, and no folder lands in Recent.</div>
+<div class="l add">+test(&quot;start page ? opens the docs hub&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   await page.goto(&quot;/?new&amp;renderer=dom&quot;);</div>
+<div class="l ctx">   await expect(page.locator(&quot;.welcome&quot;)).toBeFocused(); // ready for single keys</div>
+<div class="l ctx">   await page.keyboard.press(&quot;?&quot;);</div>
+<div class="l del">-  await expect(page.locator(&quot;.tab.active&quot;)).toHaveAttribute(&quot;title&quot;, &quot;docs://index.md&quot;);</div>
+<div class="l del">-  await expect(page.getByRole(&quot;treeitem&quot;, { name: &quot;index.md&quot; })).toBeVisible();</div>
+<div class="l add">+  await expect(page.getByRole(&quot;dialog&quot;, { name: &quot;Ayaz Docs&quot; })).toBeVisible();</div>
+<div class="l ctx">   const recent = await page.evaluate(() =&gt; localStorage.getItem(&quot;ayaz.folders&quot;) ?? &quot;&quot;);</div>
+<div class="l ctx">   expect(recent).not.toContain(&quot;/docs&quot;);</div>
+<div class="l ctx"> });</div>
+<div class="l meta">diff --git a/frontend/e2e/keyboard.spec.ts b/frontend/e2e/keyboard.spec.ts</div>
+<div class="l meta">index 0d65b56..44d9b8d 100644</div>
+<div class="l meta">--- a/frontend/e2e/keyboard.spec.ts</div>
+<div class="l meta">+++ b/frontend/e2e/keyboard.spec.ts</div>
+<div class="l hunk">@@ -32,7 +32,7 @@ test(&quot;find a file, split, close the split, palette&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   await page.keyboard.press(&quot;Enter&quot;);</div>
+<div class="l ctx">   await expect(page.locator(&quot;.pane&quot;)).toHaveCount(1);</div>
+<div class="l ctx"> </div>
+<div class="l del">-  await page.keyboard.press(&quot;F1&quot;);</div>
+<div class="l add">+  await page.keyboard.type(&quot; fk&quot;); // F1 is the docs hub now; the palette is &lt;Space&gt;fk</div>
+<div class="l ctx">   const palette = page.getByRole(&quot;dialog&quot;, { name: &quot;Commands&quot; });</div>
+<div class="l ctx">   await page.keyboard.type(&quot;split down&quot;);</div>
+<div class="l ctx">   await expect(palette.getByRole(&quot;option&quot;, { selected: true })).toHaveText(/Split pane down/);</div>
+<div class="l meta">diff --git a/frontend/e2e/layout.spec.ts b/frontend/e2e/layout.spec.ts</div>
+<div class="l meta">index a1ce77a..150f60f 100644</div>
+<div class="l meta">--- a/frontend/e2e/layout.spec.ts</div>
+<div class="l meta">+++ b/frontend/e2e/layout.spec.ts</div>
+<div class="l hunk">@@ -30,7 +30,7 @@ test(&quot;drag a split border, &lt;C-w&gt;=, panel height and maximize&quot;, async ({ page })</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   await page.keyboard.type(&quot; t&quot;);</div>
+<div class="l ctx">   const panel = page.locator(&quot;.panel&quot;);</div>
+<div class="l del">-  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;TERM&quot;);</div>
+<div class="l add">+  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;terminal&quot;);</div>
+<div class="l ctx">   const before = (await box(panel)).height;</div>
+<div class="l ctx">   await drag(page, panel.locator(&quot;&gt; .resize&quot;), 0, -150);</div>
+<div class="l ctx">   const after = (await box(panel)).height;</div>
+<div class="l hunk">@@ -48,7 +48,7 @@ test(&quot;drag a split border, &lt;C-w&gt;=, panel height and maximize&quot;, async ({ page })</div>
+<div class="l ctx">   await page.reload();</div>
+<div class="l ctx">   await expect(page.getByRole(&quot;tree&quot;, { name: &quot;Files&quot; })).toBeFocused();</div>
+<div class="l ctx">   await page.keyboard.type(&quot; t&quot;);</div>
+<div class="l del">-  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;TERM&quot;);</div>
+<div class="l add">+  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;terminal&quot;);</div>
+<div class="l ctx">   expect(Math.abs((await box(panel)).height - after)).toBeLessThan(2);</div>
+<div class="l ctx"> });</div>
+<div class="l ctx"> </div>
+<div class="l meta">diff --git a/frontend/e2e/pdf.spec.ts b/frontend/e2e/pdf.spec.ts</div>
+<div class="l meta">index c599f88..891eb03 100644</div>
+<div class="l meta">--- a/frontend/e2e/pdf.spec.ts</div>
+<div class="l meta">+++ b/frontend/e2e/pdf.spec.ts</div>
+<div class="l hunk">@@ -66,6 +66,8 @@ test(&quot;pdf: pages come from the render worker&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   const errors: string[] = [];</div>
+<div class="l ctx">   page.on(&quot;console&quot;, (m) =&gt; m.type() === &quot;error&quot; &amp;&amp; errors.push(m.text()));</div>
+<div class="l ctx">   page.on(&quot;pageerror&quot;, (e) =&gt; errors.push(String(e)));</div>
+<div class="l add">+  // The start page asks GitHub for issues; its rate limit (403) would show up as a console error here.</div>
+<div class="l add">+  await page.route(&quot;https://api.github.com/**&quot;, (r) =&gt; r.fulfill({ status: 200, contentType: &quot;application/json&quot;, body: &quot;[]&quot; }));</div>
+<div class="l ctx">   await page.goto(&quot;/&quot;);</div>
+<div class="l ctx">   await page.getByRole(&quot;tree&quot;, { name: &quot;Files&quot; }).getByRole(&quot;treeitem&quot;, { name: &quot;big.pdf&quot; }).click();</div>
+<div class="l ctx">   const status = page.locator(&quot;.statusline&quot;);</div>
+<div class="l hunk">@@ -96,7 +98,7 @@ test(&quot;pdf: pages come from the render worker&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   for (let i = 0; i &lt; 5; i++) {</div>
+<div class="l ctx">     await page.keyboard.press(&quot;J&quot;);</div>
+<div class="l ctx">   }</div>
+<div class="l del">-  await page.keyboard.press(&quot;F1&quot;);</div>
+<div class="l add">+  await page.keyboard.type(&quot; fk&quot;); // the palette: F1 is the docs hub now</div>
+<div class="l ctx">   await page.keyboard.type(&quot;close tab&quot;);</div>
+<div class="l ctx">   await page.keyboard.press(&quot;Enter&quot;);</div>
+<div class="l ctx">   await expect(page.locator(&quot;.pdf-viewer&quot;)).toHaveCount(0);</div>
+<div class="l meta">diff --git a/frontend/e2e/preview.spec.ts b/frontend/e2e/preview.spec.ts</div>
+<div class="l meta">index 0454e66..fbdfdf8 100644</div>
+<div class="l meta">--- a/frontend/e2e/preview.spec.ts</div>
+<div class="l meta">+++ b/frontend/e2e/preview.spec.ts</div>
+<div class="l hunk">@@ -14,7 +14,7 @@ test(&quot;markdown preview in a split&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   await expect(editor).toHaveCount(2);</div>
+<div class="l ctx">   const preview = page.locator(&quot;.cm-editor.cm-reading&quot;);</div>
+<div class="l ctx">   await expect(preview).toHaveCount(1);</div>
+<div class="l del">-  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;NORMAL&quot;); // typing goes to the source</div>
+<div class="l add">+  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;normal&quot;); // typing goes to the source</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   await page.keyboard.type(&#x27;Go&lt;b id=&quot;inj&quot;&gt;raw&lt;/b&gt; and live text&#x27;);</div>
+<div class="l ctx">   await page.keyboard.press(&quot;Escape&quot;);</div>
+<div class="l hunk">@@ -56,13 +56,13 @@ test(&quot;markdown preview scrolls with the source and back&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   await page.keyboard.press(&quot;Control+w&quot;);</div>
+<div class="l ctx">   await page.keyboard.type(&quot;l&quot;);</div>
+<div class="l del">-  await expect(status).toContainText(&quot;READ&quot;); // the preview leads now</div>
+<div class="l add">+  await expect(status).toContainText(&quot;read&quot;); // the preview leads now</div>
+<div class="l ctx">   await scroll(preview, 0);</div>
+<div class="l ctx">   await expect.poll(both).toBe(&quot;line 1&quot;);</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   await page.keyboard.press(&quot;Control+w&quot;);</div>
+<div class="l ctx">   await page.keyboard.type(&quot;h&quot;);</div>
+<div class="l del">-  await expect(status).toContainText(&quot;NORMAL&quot;);</div>
+<div class="l add">+  await expect(status).toContainText(&quot;normal&quot;);</div>
+<div class="l ctx">   await scroll(source, 5000);</div>
+<div class="l ctx">   await expect.poll(both).toMatch(/^line 2\d\d$/);</div>
+<div class="l ctx"> });</div>
+<div class="l meta">diff --git a/frontend/e2e/terminal.spec.ts b/frontend/e2e/terminal.spec.ts</div>
+<div class="l meta">index b8d9ce5..43786ce 100644</div>
+<div class="l meta">--- a/frontend/e2e/terminal.spec.ts</div>
+<div class="l meta">+++ b/frontend/e2e/terminal.spec.ts</div>
+<div class="l hunk">@@ -11,15 +11,15 @@ test(&quot;terminal panel and split: shell in the workspace, modes, close&quot;, async ({</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   await page.keyboard.type(&quot; t&quot;); // &lt;Space&gt;t fires after the 400 ms prefix timeout</div>
+<div class="l ctx">   const panel = page.locator(&quot;.panel .xterm-rows&quot;);</div>
+<div class="l del">-  await expect(status).toContainText(&quot;TERM&quot;);</div>
+<div class="l add">+  await expect(status).toContainText(&quot;terminal&quot;);</div>
+<div class="l ctx">   await page.keyboard.type(&quot;echo $PWD\n&quot;);</div>
+<div class="l ctx">   await expect(panel).toContainText(&quot;ayaz-e2e-ws&quot;, { timeout: 10_000 });</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   await page.keyboard.press(&quot;Control+Backslash&quot;);</div>
+<div class="l ctx">   await page.keyboard.press(&quot;Control+n&quot;);</div>
+<div class="l del">-  await expect(status).toContainText(&quot;NORMAL&quot;);</div>
+<div class="l add">+  await expect(status).toContainText(&quot;normal&quot;);</div>
+<div class="l ctx">   await page.keyboard.type(&quot;i&quot;);</div>
+<div class="l del">-  await expect(status).toContainText(&quot;TERM&quot;);</div>
+<div class="l add">+  await expect(status).toContainText(&quot;terminal&quot;);</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   await page.keyboard.press(toggle); // hide; the shell keeps running</div>
+<div class="l ctx">   await expect(page.locator(&quot;.panel&quot;)).toBeHidden();</div>
+<div class="l hunk">@@ -84,7 +84,7 @@ test(&quot;hidden terminals come back from the buffer list&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   await page.keyboard.type(&quot;term&quot;);</div>
+<div class="l ctx">   await page.keyboard.press(&quot;Enter&quot;);</div>
+<div class="l ctx">   await expect(term).toContainText(&quot;kept-42&quot;); // the same shell, its output still there</div>
+<div class="l del">-  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;NORMAL&quot;); // back in the mode it was hidden in</div>
+<div class="l add">+  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;normal&quot;); // back in the mode it was hidden in</div>
+<div class="l ctx">   await page.keyboard.type(&quot;i&quot;);</div>
+<div class="l ctx">   await page.keyboard.type(&quot;exit\n&quot;); // a shell that ends leaves the list</div>
+<div class="l ctx">   await expect(page.locator(&quot;.panes [data-term]&quot;)).toHaveCount(0, { timeout: 10_000 });</div>
+<div class="l hunk">@@ -99,7 +99,7 @@ test(&quot;terminal zoom is its own&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   await expect(page.getByRole(&quot;tree&quot;, { name: &quot;Files&quot; })).toBeFocused();</div>
+<div class="l ctx">   await page.keyboard.type(&quot; t&quot;);</div>
+<div class="l ctx">   const rows = page.locator(&quot;.panel .xterm-rows&quot;);</div>
+<div class="l del">-  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;TERM&quot;);</div>
+<div class="l add">+  await expect(page.locator(&quot;.statusline&quot;)).toContainText(&quot;terminal&quot;);</div>
+<div class="l ctx">   const size = () =&gt; rows.evaluate((el) =&gt; parseFloat(getComputedStyle(el).fontSize));</div>
+<div class="l ctx">   const before = await size();</div>
+<div class="l ctx">   const mod = process.platform === &quot;darwin&quot; ? &quot;Meta&quot; : &quot;Control&quot;;</div>
+<div class="l hunk">@@ -136,13 +136,13 @@ test(&quot;terminal tab: shell next to the files, kept when switching, ended when clo</div>
+<div class="l ctx">   await expect(page.locator(&quot;.cm-content&quot;)).toBeVisible();</div>
+<div class="l ctx"> });</div>
+<div class="l ctx"> </div>
+<div class="l del">-// The palette runs ex lines and the project&#x27;s Makefile targets.</div>
+<div class="l del">-test(&quot;palette: &#x27;:&#x27; runs ex lines and lists tasks&quot;, async ({ page }) =&gt; {</div>
+<div class="l add">+// The command line (:) runs ex lines and the project&#x27;s Makefile targets.</div>
+<div class="l add">+test(&quot;command line: &#x27;:&#x27; runs ex lines and lists tasks&quot;, async ({ page }) =&gt; {</div>
+<div class="l ctx">   await page.goto(&quot;/?renderer=dom&quot;);</div>
+<div class="l ctx">   await page.getByRole(&quot;tree&quot;, { name: &quot;Files&quot; }).getByRole(&quot;treeitem&quot;, { name: &quot;README.md&quot; }).click();</div>
+<div class="l ctx">   await page.locator(&quot;.cm-content&quot;).click();</div>
+<div class="l ctx">   await page.keyboard.type(&quot;:&quot;);</div>
+<div class="l del">-  const palette = page.getByRole(&quot;dialog&quot;, { name: &quot;Commands&quot; });</div>
+<div class="l add">+  const palette = page.getByRole(&quot;dialog&quot;, { name: &quot;Command Line&quot; });</div>
+<div class="l ctx">   await expect(palette).toBeVisible();</div>
+<div class="l ctx">   await page.keyboard.type(&quot;split&quot;);</div>
+<div class="l ctx">   await expect(palette.getByRole(&quot;option&quot;).first()).toContainText(&quot;plit&quot;);</div>
+<div class="l meta">diff --git a/frontend/src/core/backend.ts b/frontend/src/core/backend.ts</div>
+<div class="l meta">index 697558a..2603eca 100644</div>
+<div class="l meta">--- a/frontend/src/core/backend.ts</div>
+<div class="l meta">+++ b/frontend/src/core/backend.ts</div>
+<div class="l hunk">@@ -56,6 +56,7 @@ export interface Backend {</div>
+<div class="l ctx">   clone(repoURL: string): Promise&lt;Info | null&gt;;</div>
+<div class="l ctx">   closeWorkspace(ws: string): Promise&lt;void&gt;; // watcher, index, shells, servers (ADR-0014)</div>
+<div class="l ctx">   closeWindow(): Promise&lt;void&gt;; // this window; a no-op in the server build</div>
+<div class="l add">+  setAppearance(light: boolean): Promise&lt;void&gt;; // the window&#x27;s native backdrop follows the theme; a no-op in the server build</div>
+<div class="l ctx">   newWindow(): Promise&lt;void&gt;;</div>
+<div class="l ctx">   // The user asked to close this window; the frontend decides (unsaved buffers) and calls closeWindow.</div>
+<div class="l ctx">   onCloseRequest(ws: string, fn: () =&gt; void): () =&gt; void;</div>
+<div class="l hunk">@@ -164,6 +165,7 @@ export const backend: Backend = {</div>
+<div class="l ctx">   clone: (repoURL) =&gt; Call.ByName(&quot;github.com/Mirac61/ayaz/app.WorkspaceService.Clone&quot;, repoURL),</div>
+<div class="l ctx">   closeWorkspace: (ws) =&gt; WorkspaceService.Close(ws),</div>
+<div class="l ctx">   closeWindow: () =&gt; WorkspaceService.CloseWindow(),</div>
+<div class="l add">+  setAppearance: (light) =&gt; WorkspaceService.SetAppearance(light),</div>
+<div class="l ctx">   newWindow: () =&gt; WorkspaceService.NewWindow(),</div>
+<div class="l ctx">   takeOpen: () =&gt; WorkspaceService.TakeOpen(),</div>
+<div class="l ctx">   onOpen: (ws, fn) =&gt;</div>
+<div class="l meta">diff --git a/frontend/src/core/settings.ts b/frontend/src/core/settings.ts</div>
+<div class="l meta">index 4198d70..28a3fa3 100644</div>
+<div class="l meta">--- a/frontend/src/core/settings.ts</div>
+<div class="l meta">+++ b/frontend/src/core/settings.ts</div>
+<div class="l hunk">@@ -1,3 +1,4 @@</div>
+<div class="l add">+import { backend } from &quot;./backend&quot;;</div>
+<div class="l ctx"> import { extOf } from &quot;../lang/registry&quot;;</div>
+<div class="l ctx"> import { adapters } from &quot;./tests&quot;;</div>
+<div class="l ctx"> import { applyTheme, DEFAULT_THEME, parseThemeSpecs, resolveTheme, themeNames, type ThemeSpec } from &quot;../theme/themes&quot;;</div>
+<div class="l hunk">@@ -348,6 +349,8 @@ export function toggleVim(): boolean {</div>
+<div class="l ctx"> function paintTheme() {</div>
+<div class="l ctx">   applyTheme(resolveTheme(themeName(), current.themes), glassOn());</div>
+<div class="l ctx">   document.documentElement.toggleAttribute(&quot;data-glass&quot;, glassOn());</div>
+<div class="l add">+  // The glass shows the window&#x27;s native backdrop, which macOS draws light or dark by the system: make it follow the theme.</div>
+<div class="l add">+  void backend.setAppearance(document.documentElement.style.colorScheme === &quot;light&quot;).catch(() =&gt; {});</div>
+<div class="l ctx">   const root = document.documentElement.style;</div>
+<div class="l ctx">   for (const k of STATUS_COLORS) {</div>
+<div class="l ctx">     const c = current.statusColors[k];</div>
+<div class="l meta">diff --git a/frontend/src/editor/editor.ts b/frontend/src/editor/editor.ts</div>
+<div class="l meta">index 5d7679f..1a724a3 100644</div>
+<div class="l meta">--- a/frontend/src/editor/editor.ts</div>
+<div class="l meta">+++ b/frontend/src/editor/editor.ts</div>
+<div class="l hunk">@@ -26,6 +26,7 @@ import { stickyScroll } from &quot;./sticky&quot;;</div>
+<div class="l ctx"> import { extOf, loadLanguage } from &quot;../lang/registry&quot;;</div>
+<div class="l ctx"> import { mdImages, mdlive } from &quot;./mdlive&quot;;</div>
+<div class="l ctx"> import { pasteImage } from &quot;./pasteImage&quot;;</div>
+<div class="l add">+import { mdLinkCompletion } from &quot;./mdlinks&quot;;</div>
+<div class="l ctx"> import { mdRender } from &quot;./mdrender&quot;;</div>
+<div class="l ctx"> import { lspExtension } from &quot;./lsp&quot;;</div>
+<div class="l ctx"> import { gitGutter } from &quot;./gitgutter&quot;;</div>
+<div class="l hunk">@@ -176,7 +177,7 @@ export async function createState(</div>
+<div class="l ctx">       path &amp;&amp; runTest &amp;&amp; !path.startsWith(&quot;/&quot;) &amp;&amp; !isVirtual(path) ? testGutter(path, runTest) : [],</div>
+<div class="l ctx">       path &amp;&amp; SWATCHED.has(extOf(path)) ? swatches : [],</div>
+<div class="l ctx">       path &amp;&amp; (extOf(path) === &quot;md&quot; || path.startsWith(&quot;docs://&quot;))</div>
+<div class="l del">-        ? [mdlive, mdRender, ws ? [mdImages.of({ ws, file: path }), pasteImage(ws, path)] : []]</div>
+<div class="l add">+        ? [mdlive, mdRender, ws ? [mdImages.of({ ws, file: path }), pasteImage(ws, path), mdLinkCompletion(ws, path)] : []]</div>
+<div class="l ctx">         : [],</div>
+<div class="l ctx">     ],</div>
+<div class="l ctx">   });</div>
+<div class="l meta">diff --git a/frontend/src/editor/lsp.test.ts b/frontend/src/editor/lsp.test.ts</div>
+<div class="l meta">index 0fb786f..2f50a9a 100644</div>
+<div class="l meta">--- a/frontend/src/editor/lsp.test.ts</div>
+<div class="l meta">+++ b/frontend/src/editor/lsp.test.ts</div>
+<div class="l hunk">@@ -104,7 +104,8 @@ test(&quot;serverFor: one server per language group&quot;, () =&gt; {</div>
+<div class="l ctx">   expect(serverFor(&quot;a.css&quot;)?.[1]).toBe(&quot;css&quot;);</div>
+<div class="l ctx">   expect(serverFor(&quot;package.json&quot;)?.[1]).toBe(&quot;json&quot;);</div>
+<div class="l ctx">   expect(serverFor(&quot;A.java&quot;)).toEqual([&quot;java&quot;, &quot;jdtls&quot;]);</div>
+<div class="l del">-  expect(serverFor(&quot;README.md&quot;)).toBeUndefined();</div>
+<div class="l add">+  expect(serverFor(&quot;README.md&quot;)).toEqual([&quot;markdown&quot;, &quot;marksman&quot;]);</div>
+<div class="l add">+  expect(serverFor(&quot;notes.txt&quot;)).toBeUndefined();</div>
+<div class="l ctx">   expect(serverFor(&quot;file:///usr/include/stdio.h&quot;)?.[1]).toBe(&quot;clangd&quot;);</div>
+<div class="l ctx"> });</div>
+<div class="l ctx"> </div>
+<div class="l meta">diff --git a/frontend/src/editor/mdlinks.test.ts b/frontend/src/editor/mdlinks.test.ts</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..8058115</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/frontend/src/editor/mdlinks.test.ts</div>
+<div class="l hunk">@@ -0,0 +1,10 @@</div>
+<div class="l add">+import { expect, test } from &quot;vitest&quot;;</div>
+<div class="l add">+import { relPath } from &quot;./mdlinks&quot;;</div>
+<div class="l add">+</div>
+<div class="l add">+test(&quot;relPath writes the link from one file to another&quot;, () =&gt; {</div>
+<div class="l add">+  expect(relPath(&quot;docs/spec/test-design.md&quot;, &quot;docs/spec/assets/a.png&quot;)).toBe(&quot;./assets/a.png&quot;);</div>
+<div class="l add">+  expect(relPath(&quot;docs/spec/test-design.md&quot;, &quot;docs/context.md&quot;)).toBe(&quot;../context.md&quot;);</div>
+<div class="l add">+  expect(relPath(&quot;docs/spec/test-design.md&quot;, &quot;backend/x/y.go&quot;)).toBe(&quot;../../backend/x/y.go&quot;);</div>
+<div class="l add">+  expect(relPath(&quot;README.md&quot;, &quot;docs/a.md&quot;)).toBe(&quot;./docs/a.md&quot;);</div>
+<div class="l add">+  expect(relPath(&quot;docs/a.md&quot;, &quot;docs/b.md&quot;)).toBe(&quot;./b.md&quot;);</div>
+<div class="l add">+});</div>
+<div class="l meta">diff --git a/frontend/src/editor/mdlinks.ts b/frontend/src/editor/mdlinks.ts</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..d1ce8f1</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/frontend/src/editor/mdlinks.ts</div>
+<div class="l hunk">@@ -0,0 +1,49 @@</div>
+<div class="l add">+import { autocompletion, type CompletionContext, type CompletionResult } from &quot;@codemirror/autocomplete&quot;;</div>
+<div class="l add">+import { EditorState, type Extension } from &quot;@codemirror/state&quot;;</div>
+<div class="l add">+import { backend } from &quot;../core/backend&quot;;</div>
+<div class="l add">+</div>
+<div class="l add">+// File completion for Markdown links: after `](` or `[[` (also `![](` / `![[`) the workspace&#x27;s files are offered,</div>
+<div class="l add">+// written relative to the open file.</div>
+<div class="l add">+</div>
+<div class="l add">+const LIMIT = 40;</div>
+<div class="l add">+const POOL = 400;</div>
+<div class="l add">+const IMAGE = /\.(png|jpe?g|gif|svg|webp|avif)$/i;</div>
+<div class="l add">+const TRIGGER = /(!?)(\]\(|\[\[)([^\]\)\s]*)$/; // 1: &quot;!&quot; for an image, 3: what is typed of the path</div>
+<div class="l add">+</div>
+<div class="l add">+// The link text from the file `from` to the workspace path `to`: &quot;./assets/a.png&quot;, &quot;../b.md&quot;.</div>
+<div class="l add">+export function relPath(from: string, to: string): string {</div>
+<div class="l add">+  const dir = from.split(&quot;/&quot;).slice(0, -1);</div>
+<div class="l add">+  const dst = to.split(&quot;/&quot;);</div>
+<div class="l add">+  let i = 0;</div>
+<div class="l add">+  while (i &lt; dir.length &amp;&amp; i &lt; dst.length - 1 &amp;&amp; dir[i] === dst[i]) {</div>
+<div class="l add">+    i++;</div>
+<div class="l add">+  }</div>
+<div class="l add">+  const up = dir.length - i;</div>
+<div class="l add">+  return (up ? &quot;../&quot;.repeat(up) : &quot;./&quot;) + dst.slice(i).join(&quot;/&quot;);</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l add">+export const mdLinkCompletion = (ws: string, file: string): Extension =&gt; {</div>
+<div class="l add">+  const source = async (cx: CompletionContext): Promise&lt;CompletionResult | null&gt; =&gt; {</div>
+<div class="l add">+    const line = cx.state.doc.lineAt(cx.pos);</div>
+<div class="l add">+    const m = TRIGGER.exec(line.text.slice(0, cx.pos - line.from));</div>
+<div class="l add">+    if (!m) {</div>
+<div class="l add">+      return null;</div>
+<div class="l add">+    }</div>
+<div class="l add">+    // The fuzzy search knows workspace paths, not &quot;./&quot; or &quot;../&quot;: search the part after them.</div>
+<div class="l add">+    const query = m[3].replace(/^(\.{1,2}\/)+/, &quot;&quot;);</div>
+<div class="l add">+    // shortcut: the search is cut at POOL paths, so an empty query in a huge repo may miss files next to this one; type a few letters.</div>
+<div class="l add">+    const found = await backend.files(ws).find(query, POOL, false);</div>
+<div class="l add">+    // An image link takes images only; a file never links to itself; files next to this one come first, the rest keeps its rank.</div>
+<div class="l add">+    const dir = file.slice(0, file.lastIndexOf(&quot;/&quot;) + 1);</div>
+<div class="l add">+    const paths = found</div>
+<div class="l add">+      .map((f) =&gt; f.path)</div>
+<div class="l add">+      .filter((p) =&gt; p !== file &amp;&amp; (!m[1] || IMAGE.test(p)))</div>
+<div class="l add">+      .sort((a, b) =&gt; Number(b.startsWith(dir)) - Number(a.startsWith(dir)));</div>
+<div class="l add">+    return {</div>
+<div class="l add">+      from: cx.pos - m[3].length,</div>
+<div class="l add">+      filter: false, // already ranked by the search</div>
+<div class="l add">+      options: paths.slice(0, LIMIT).map((p) =&gt; ({ label: relPath(file, p).replace(/ /g, &quot;%20&quot;), type: &quot;file&quot; })),</div>
+<div class="l add">+    };</div>
+<div class="l add">+  };</div>
+<div class="l add">+  return [autocompletion(), EditorState.languageData.of(() =&gt; [{ autocomplete: source }])];</div>
+<div class="l add">+};</div>
+<div class="l meta">diff --git a/frontend/src/lang/registry.ts b/frontend/src/lang/registry.ts</div>
+<div class="l meta">index 669f9a1..32b71ba 100644</div>
+<div class="l meta">--- a/frontend/src/lang/registry.ts</div>
+<div class="l meta">+++ b/frontend/src/lang/registry.ts</div>
+<div class="l hunk">@@ -67,7 +67,10 @@ const langs: Record&lt;string, { load: Loader; lsp?: [string, string] }&gt; = {</div>
+<div class="l ctx">   },</div>
+<div class="l ctx">   typ: { load: typ, lsp: [&quot;typst&quot;, &quot;tinymist&quot;] },</div>
+<div class="l ctx">   tex: { load: latex, lsp: [&quot;latex&quot;, &quot;texlab&quot;] },</div>
+<div class="l del">-  md: { load: () =&gt; import(&quot;@codemirror/lang-markdown&quot;).then((m) =&gt; m.markdown({ base: m.markdownLanguage, codeLanguages })) }, // GFM (Q7)</div>
+<div class="l add">+  md: {</div>
+<div class="l add">+    load: () =&gt; import(&quot;@codemirror/lang-markdown&quot;).then((m) =&gt; m.markdown({ base: m.markdownLanguage, codeLanguages })), // GFM (Q7)</div>
+<div class="l add">+    lsp: [&quot;markdown&quot;, &quot;marksman&quot;], // link completion and broken-link diagnostics</div>
+<div class="l add">+  },</div>
+<div class="l ctx"> };</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> // Dockerfile / Containerfile may have no extension or variants like Dockerfile.dev, *.dockerfile.</div>
+<div class="l meta">diff --git a/frontend/src/shell/Cmdline.tsx b/frontend/src/shell/Cmdline.tsx</div>
+<div class="l meta">index 113ed48..20a8837 100644</div>
+<div class="l meta">--- a/frontend/src/shell/Cmdline.tsx</div>
+<div class="l meta">+++ b/frontend/src/shell/Cmdline.tsx</div>
+<div class="l hunk">@@ -1,5 +1,6 @@</div>
+<div class="l ctx"> import { useEffect, useRef, useState } from &quot;react&quot;;</div>
+<div class="l ctx"> import type { Command } from &quot;../core/commands&quot;;</div>
+<div class="l add">+import { isEx } from &quot;../editor/vim/setup&quot;;</div>
+<div class="l ctx"> import &quot;./cmdline.css&quot;;</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> export interface CmdlineProps {</div>
+<div class="l hunk">@@ -73,6 +74,7 @@ function saveHistory(item: string) {</div>
+<div class="l ctx"> export function Cmdline({ initial = &quot;&quot;, mode = &quot;ex&quot;, commands = [], onExecuteEx, onExecuteCommand, onClose }: CmdlineProps) {</div>
+<div class="l ctx">   const [val, setVal] = useState(initial);</div>
+<div class="l ctx">   const [cursor, setCursor] = useState(0);</div>
+<div class="l add">+  const moved = useRef(false); // the user picked a suggestion with the arrows, not just typed</div>
+<div class="l ctx">   const history = useRef&lt;string[]&gt;(loadHistory());</div>
+<div class="l ctx">   const historyIdx = useRef&lt;number&gt;(-1);</div>
+<div class="l ctx">   const inputRef = useRef&lt;HTMLInputElement&gt;(null);</div>
+<div class="l hunk">@@ -130,8 +132,10 @@ export function Cmdline({ initial = &quot;&quot;, mode = &quot;ex&quot;, commands = [], onExecuteEx,</div>
+<div class="l ctx">       return;</div>
+<div class="l ctx">     }</div>
+<div class="l ctx"> </div>
+<div class="l del">-    // Check if user has highlighted a specific suggestion</div>
+<div class="l del">-    if (suggestions[cursor] &amp;&amp; suggestions[cursor].type === &quot;cmd&quot;) {</div>
+<div class="l add">+    // A typed ex line runs as typed (&quot;:terminal&quot; is the split, not the first command whose title says &quot;terminal&quot;);</div>
+<div class="l add">+    // a command runs when the user picked it, or when the text is no ex line but a search for one.</div>
+<div class="l add">+    const line = raw.startsWith(&quot;:&quot;) ? raw.slice(1) : raw;</div>
+<div class="l add">+    if (suggestions[cursor]?.type === &quot;cmd&quot; &amp;&amp; (moved.current || !isEx(line.trim()))) {</div>
+<div class="l ctx">       onExecuteCommand?.(suggestions[cursor].value);</div>
+<div class="l ctx">       saveHistory(val);</div>
+<div class="l ctx">       onClose();</div>
+<div class="l hunk">@@ -161,6 +165,7 @@ export function Cmdline({ initial = &quot;&quot;, mode = &quot;ex&quot;, commands = [], onExecuteEx,</div>
+<div class="l ctx">     if (e.key === &quot;ArrowDown&quot; || (e.ctrlKey &amp;&amp; e.key === &quot;n&quot;)) {</div>
+<div class="l ctx">       e.preventDefault();</div>
+<div class="l ctx">       if (suggestions.length &gt; 0) {</div>
+<div class="l add">+        moved.current = true;</div>
+<div class="l ctx">         setCursor((c) =&gt; (c + 1) % suggestions.length);</div>
+<div class="l ctx">         listRef.current?.children[(cursor + 1) % suggestions.length]?.scrollIntoView({ block: &quot;nearest&quot; });</div>
+<div class="l ctx">       } else if (history.current.length &gt; 0) {</div>
+<div class="l hunk">@@ -174,6 +179,7 @@ export function Cmdline({ initial = &quot;&quot;, mode = &quot;ex&quot;, commands = [], onExecuteEx,</div>
+<div class="l ctx">     if (e.key === &quot;ArrowUp&quot; || (e.ctrlKey &amp;&amp; e.key === &quot;p&quot;)) {</div>
+<div class="l ctx">       e.preventDefault();</div>
+<div class="l ctx">       if (suggestions.length &gt; 0) {</div>
+<div class="l add">+        moved.current = true;</div>
+<div class="l ctx">         setCursor((c) =&gt; (c - 1 + suggestions.length) % suggestions.length);</div>
+<div class="l ctx">         listRef.current?.children[(cursor - 1 + suggestions.length) % suggestions.length]?.scrollIntoView({ block: &quot;nearest&quot; });</div>
+<div class="l ctx">       } else if (history.current.length &gt; 0) {</div>
+<div class="l hunk">@@ -212,6 +218,7 @@ export function Cmdline({ initial = &quot;&quot;, mode = &quot;ex&quot;, commands = [], onExecuteEx,</div>
+<div class="l ctx">             onChange={(e) =&gt; {</div>
+<div class="l ctx">               setVal(e.target.value);</div>
+<div class="l ctx">               historyIdx.current = -1;</div>
+<div class="l add">+              moved.current = false;</div>
+<div class="l ctx">             }}</div>
+<div class="l ctx">             onKeyDown={handleKeyDown}</div>
+<div class="l ctx">             placeholder={mode === &quot;ex&quot; ? &quot;w (save), q (quit), %s/old/new/g, checkupdate...&quot; : &quot;Search text...&quot;}</div>
+<div class="l meta">diff --git a/frontend/src/shell/Workbench.tsx b/frontend/src/shell/Workbench.tsx</div>
+<div class="l meta">index 6ca7e8e..4e6d018 100644</div>
+<div class="l meta">--- a/frontend/src/shell/Workbench.tsx</div>
+<div class="l meta">+++ b/frontend/src/shell/Workbench.tsx</div>
+<div class="l hunk">@@ -1549,25 +1549,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root:</div>
+<div class="l ctx">   }</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   const rs = rects(layout);</div>
+<div class="l del">-  const modeLabels: Record&lt;string, string&gt; = {</div>
+<div class="l del">-    standard: &quot;STANDARD&quot;,</div>
+<div class="l del">-    normal: &quot;NORMAL&quot;,</div>
+<div class="l del">-    insert: &quot;INSERT&quot;,</div>
+<div class="l del">-    visual: &quot;VISUAL&quot;,</div>
+<div class="l del">-    replace: &quot;REPLACE&quot;,</div>
+<div class="l del">-    terminal: &quot;TERM&quot;,</div>
+<div class="l del">-    read: &quot;READ&quot;,</div>
+<div class="l del">-    view: &quot;VIEW&quot;,</div>
+<div class="l del">-  };</div>
+<div class="l ctx">   const rawMode = status.mode || (isVim() ? &quot;normal&quot; : &quot;standard&quot;);</div>
+<div class="l ctx">   const modeKey = rawMode.trim().split(&quot; &quot;)[0].toLowerCase();</div>
+<div class="l del">-  const modeLabel = modeLabels[modeKey] || rawMode.toUpperCase();</div>
+<div class="l del">-  const modeTip = isVim() ? `Vim mode: ${modeLabel}` : `Standard mode: ${modeLabel}`;</div>
+<div class="l add">+  const modeTip = isVim() ? `Vim mode: ${modeKey}` : `Standard mode: ${modeKey}`;</div>
+<div class="l ctx"> </div>
+<div class="l ctx">   const mode = (</div>
+<div class="l ctx">     &lt;&gt;</div>
+<div class="l ctx">       &lt;span className={`mode ${modeKey}`} title={modeTip}&gt;</div>
+<div class="l del">-        {modeLabel}</div>
+<div class="l add">+        {modeKey}</div>
+<div class="l ctx">       &lt;/span&gt;</div>
+<div class="l ctx">       {status.recording !== undefined &amp;&amp; (</div>
+<div class="l ctx">         &lt;span className=&quot;recording&quot; title=&quot;Recording a macro: q stops it&quot;&gt;</div>
+<div class="l meta">diff --git a/frontend/src/shell/commands/file.ts b/frontend/src/shell/commands/file.ts</div>
+<div class="l meta">index 5314925..4cbd406 100644</div>
+<div class="l meta">--- a/frontend/src/shell/commands/file.ts</div>
+<div class="l meta">+++ b/frontend/src/shell/commands/file.ts</div>
+<div class="l hunk">@@ -75,7 +75,8 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt</div>
+<div class="l ctx">     }</div>
+<div class="l ctx">     const back = inTree();</div>
+<div class="l ctx">     setPicker({</div>
+<div class="l del">-      title: `&quot;${to}&quot; already exists. Replace it? · Enter confirms, Esc cancels`,</div>
+<div class="l add">+      title: `&quot;${to}&quot; already exists. Replace it?`,</div>
+<div class="l add">+      footer: &quot;Enter confirms, Esc cancels&quot;,</div>
+<div class="l ctx">       query: async () =&gt; [{ label: &quot;Replace (the old one goes to the trash)&quot;, icon: fileIcon(to) }],</div>
+<div class="l ctx">       pick: () =&gt;</div>
+<div class="l ctx">         void files</div>
+<div class="l hunk">@@ -211,7 +212,8 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt</div>
+<div class="l ctx">         }</div>
+<div class="l ctx">         const back = inTree();</div>
+<div class="l ctx">         setPicker({</div>
+<div class="l del">-          title: `Move &quot;${t.path}${t.dir ? &quot;/&quot; : &quot;&quot;}&quot; to the trash? · Enter confirms, Esc cancels`,</div>
+<div class="l add">+          title: `Move &quot;${t.path}${t.dir ? &quot;/&quot; : &quot;&quot;}&quot; to the trash?`,</div>
+<div class="l add">+          footer: &quot;Enter confirms, Esc cancels&quot;,</div>
+<div class="l ctx">           query: async () =&gt; [{ label: &quot;Move to trash&quot;, icon: t.dir ? folderIcon(false) : fileIcon(t.path) }],</div>
+<div class="l ctx">           pick: () =&gt;</div>
+<div class="l ctx">             void files.trash(t.path).then(</div>
+<div class="l meta">diff --git a/frontend/src/shell/shell.css b/frontend/src/shell/shell.css</div>
+<div class="l meta">index 92635e1..e003181 100644</div>
+<div class="l meta">--- a/frontend/src/shell/shell.css</div>
+<div class="l meta">+++ b/frontend/src/shell/shell.css</div>
+<div class="l hunk">@@ -90,14 +90,29 @@</div>
+<div class="l ctx">   justify-content: center;</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> .titlebar .file {</div>
+<div class="l del">-  display: flex;</div>
+<div class="l add">+  display: inline-flex;</div>
+<div class="l ctx">   align-items: center;</div>
+<div class="l del">-  gap: 5px;</div>
+<div class="l del">-  font: var(--text-sm) var(--font-mono);</div>
+<div class="l del">-  color: var(--fg-2);</div>
+<div class="l add">+  gap: 6px;</div>
+<div class="l add">+  height: 22px;</div>
+<div class="l add">+  padding: 0 10px;</div>
+<div class="l add">+  box-sizing: border-box;</div>
+<div class="l add">+  font: var(--text-xs) var(--font-mono);</div>
+<div class="l add">+  color: var(--fg-3);</div>
+<div class="l add">+  background: color-mix(in srgb, var(--fg-1) 3%, transparent);</div>
+<div class="l add">+  border: 1px solid color-mix(in srgb, var(--edge) 60%, transparent);</div>
+<div class="l add">+  border-radius: 0;</div>
+<div class="l ctx">   overflow: hidden;</div>
+<div class="l ctx">   text-overflow: ellipsis;</div>
+<div class="l ctx">   white-space: nowrap;</div>
+<div class="l add">+  transition:</div>
+<div class="l add">+    background-color var(--t-fast) var(--ease),</div>
+<div class="l add">+    border-color var(--t-fast) var(--ease),</div>
+<div class="l add">+    color var(--t-fast) var(--ease);</div>
+<div class="l add">+}</div>
+<div class="l add">+.titlebar .file:hover {</div>
+<div class="l add">+  color: var(--fg-1);</div>
+<div class="l add">+  background: var(--hover);</div>
+<div class="l add">+  border-color: var(--edge);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> .titlebar .file .dir {</div>
+<div class="l ctx">   color: var(--fg-4);</div>
+<div class="l hunk">@@ -952,7 +967,7 @@</div>
+<div class="l ctx">   gap: 6px;</div>
+<div class="l ctx">   padding-right: 12px;</div>
+<div class="l ctx">   white-space: nowrap;</div>
+<div class="l del">-  border-radius: var(--radius-sm);</div>
+<div class="l add">+  border-radius: 0;</div>
+<div class="l ctx">   cursor: default;</div>
+<div class="l ctx">   background-image: repeating-linear-gradient(</div>
+<div class="l ctx">     90deg,</div>
+<div class="l hunk">@@ -973,10 +988,12 @@</div>
+<div class="l ctx"> .tree-row.cursor {</div>
+<div class="l ctx">   background-color: color-mix(in srgb, var(--accent) 8%, var(--hover));</div>
+<div class="l ctx">   color: var(--fg-1);</div>
+<div class="l add">+  box-shadow: inset 2px 0 0 var(--accent);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> .tree:focus .tree-row.cursor {</div>
+<div class="l ctx">   background-color: color-mix(in srgb, var(--accent) 12%, var(--bg-3));</div>
+<div class="l ctx">   color: var(--fg-1);</div>
+<div class="l add">+  box-shadow: inset 2px 0 0 var(--accent);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> /* Finder files dragged over the tree (Wails sets the class): a calm tint on the row they land in, a fainter one on the</div>
+<div class="l ctx">    whole tree for the root. No border: the pane drop zone&#x27;s frame is too loud for a 28px row. */</div>
+<div class="l hunk">@@ -1146,13 +1163,30 @@</div>
+<div class="l ctx">   color: var(--fg-3);</div>
+<div class="l ctx">   background: none;</div>
+<div class="l ctx">   border: 1px solid transparent;</div>
+<div class="l del">-  border-radius: var(--radius-sm);</div>
+<div class="l add">+  border-radius: 0;</div>
+<div class="l ctx">   cursor: pointer;</div>
+<div class="l ctx">   transition:</div>
+<div class="l ctx">     background-color var(--t-fast) var(--ease),</div>
+<div class="l ctx">     border-color var(--t-fast) var(--ease),</div>
+<div class="l ctx">     color var(--t-fast) var(--ease);</div>
+<div class="l ctx"> }</div>
+<div class="l add">+.statusline &gt; .seg + .seg,</div>
+<div class="l add">+.statusline &gt; .mode + .seg {</div>
+<div class="l add">+  position: relative;</div>
+<div class="l add">+  padding-left: 11px;</div>
+<div class="l add">+  margin-left: 4px;</div>
+<div class="l add">+}</div>
+<div class="l add">+.statusline &gt; .seg + .seg::before,</div>
+<div class="l add">+.statusline &gt; .mode + .seg::before {</div>
+<div class="l add">+  content: &quot;&quot;;</div>
+<div class="l add">+  position: absolute;</div>
+<div class="l add">+  left: 0;</div>
+<div class="l add">+  top: 50%;</div>
+<div class="l add">+  width: 1px;</div>
+<div class="l add">+  height: 12px;</div>
+<div class="l add">+  transform: translateY(-50%);</div>
+<div class="l add">+  background: var(--edge);</div>
+<div class="l add">+}</div>
+<div class="l ctx"> .statusline .seg:hover {</div>
+<div class="l ctx">   background: color-mix(in srgb, var(--accent) 8%, transparent);</div>
+<div class="l ctx">   border-color: color-mix(in srgb, var(--accent) 20%, transparent);</div>
+<div class="l hunk">@@ -1834,6 +1868,9 @@</div>
+<div class="l ctx">   display: flex;</div>
+<div class="l ctx">   align-items: center;</div>
+<div class="l ctx">   white-space: nowrap;</div>
+<div class="l add">+  /* a long path must not push the input out of the head */</div>
+<div class="l add">+  min-width: 0;</div>
+<div class="l add">+  overflow: hidden;</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> .picker-input {</div>
+<div class="l ctx">   flex: 1;</div>
+<div class="l hunk">@@ -2089,16 +2126,16 @@</div>
+<div class="l ctx">   flex: 1;</div>
+<div class="l ctx">   min-height: 0;</div>
+<div class="l ctx"> }</div>
+<div class="l del">-/* Ayaz Crystalline Tab-Bar: 5px micro-chamfer cut, single crystal focus shard, seamless bottom transition */</div>
+<div class="l add">+/* Ayaz Precision Tab-Bar: flush rectangular cells filling 100% height, bottom accent line on active tab */</div>
+<div class="l ctx"> .tabbar {</div>
+<div class="l ctx">   height: var(--head);</div>
+<div class="l ctx">   min-height: var(--head);</div>
+<div class="l ctx">   box-sizing: border-box;</div>
+<div class="l ctx">   display: flex;</div>
+<div class="l ctx">   align-items: stretch;</div>
+<div class="l del">-  gap: 2px;</div>
+<div class="l add">+  gap: 0;</div>
+<div class="l ctx">   flex: none;</div>
+<div class="l del">-  padding: 0 6px 0 0;</div>
+<div class="l add">+  padding: 0;</div>
+<div class="l ctx">   overflow: auto hidden;</div>
+<div class="l ctx">   scrollbar-width: none;</div>
+<div class="l ctx">   background: var(--bg-tabs);</div>
+<div class="l hunk">@@ -2118,13 +2155,14 @@</div>
+<div class="l ctx">   height: 100%;</div>
+<div class="l ctx">   box-sizing: border-box;</div>
+<div class="l ctx">   margin: 0;</div>
+<div class="l del">-  padding: 0 12px;</div>
+<div class="l add">+  padding: 0 14px;</div>
+<div class="l ctx">   font: var(--text-md) var(--font-ui);</div>
+<div class="l ctx">   color: var(--fg-3);</div>
+<div class="l ctx">   background: var(--tab);</div>
+<div class="l del">-  border: 1px solid transparent;</div>
+<div class="l add">+  border: 0;</div>
+<div class="l add">+  border-right: 1px solid var(--edge);</div>
+<div class="l ctx">   border-bottom: 1px solid var(--edge);</div>
+<div class="l del">-  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 0 100%);</div>
+<div class="l add">+  border-radius: 0;</div>
+<div class="l ctx">   white-space: nowrap;</div>
+<div class="l ctx">   cursor: pointer;</div>
+<div class="l ctx">   position: relative;</div>
+<div class="l hunk">@@ -2139,49 +2177,20 @@</div>
+<div class="l ctx"> .tabbar .tab:not(.active):hover {</div>
+<div class="l ctx">   background: var(--hover);</div>
+<div class="l ctx">   color: var(--fg-2);</div>
+<div class="l del">-  border-color: color-mix(in srgb, var(--edge) 50%, transparent);</div>
+<div class="l del">-  border-bottom-color: var(--edge);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> .tabbar .tab.active {</div>
+<div class="l ctx">   background: var(--bg-2);</div>
+<div class="l ctx">   color: var(--fg-1);</div>
+<div class="l ctx">   font-weight: 500;</div>
+<div class="l del">-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--edge));</div>
+<div class="l del">-  border-top: 2px solid var(--accent);</div>
+<div class="l del">-  border-bottom: 1px solid var(--bg-2);</div>
+<div class="l del">-  margin-bottom: -1px;</div>
+<div class="l del">-  box-shadow: 0 -1px 8px color-mix(in srgb, var(--accent) 25%, transparent);</div>
+<div class="l add">+  border-bottom: 1px solid transparent;</div>
+<div class="l add">+  box-shadow: inset 0 -2px 0 var(--accent);</div>
+<div class="l ctx">   z-index: 1;</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> .pane:not(.active) .tabbar .tab.active {</div>
+<div class="l ctx">   background: var(--bg-1);</div>
+<div class="l ctx">   color: var(--fg-3);</div>
+<div class="l del">-  border: 1px solid var(--edge);</div>
+<div class="l del">-  border-bottom-color: var(--bg-1);</div>
+<div class="l del">-  box-shadow: none;</div>
+<div class="l del">-}</div>
+<div class="l del">-/* Single Focus Crystal shard on active tab */</div>
+<div class="l del">-.pane.active .tabbar .tab.active::before {</div>
+<div class="l del">-  content: &quot;&quot;;</div>
+<div class="l del">-  display: block;</div>
+<div class="l del">-  width: 4px;</div>
+<div class="l del">-  height: 4px;</div>
+<div class="l del">-  background: var(--accent);</div>
+<div class="l del">-  transform: rotate(45deg);</div>
+<div class="l del">-  border-radius: 0.5px;</div>
+<div class="l del">-  box-shadow: 0 0 5px var(--accent);</div>
+<div class="l del">-  flex: none;</div>
+<div class="l del">-}</div>
+<div class="l del">-.pane:not(.active) .tabbar .tab.active::before {</div>
+<div class="l del">-  content: &quot;&quot;;</div>
+<div class="l del">-  display: block;</div>
+<div class="l del">-  width: 4px;</div>
+<div class="l del">-  height: 4px;</div>
+<div class="l del">-  background: var(--fg-4);</div>
+<div class="l del">-  transform: rotate(45deg);</div>
+<div class="l del">-  border-radius: 0.5px;</div>
+<div class="l del">-  opacity: 0.6;</div>
+<div class="l del">-  flex: none;</div>
+<div class="l add">+  border-bottom: 1px solid transparent;</div>
+<div class="l add">+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 35%, transparent);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> .tabbar .tab-plus {</div>
+<div class="l ctx">   position: sticky;</div>
+<div class="l meta">diff --git a/frontend/src/viewers/pdfRender.worker.ts b/frontend/src/viewers/pdfRender.worker.ts</div>
+<div class="l meta">index 8835799..89a84ec 100644</div>
+<div class="l meta">--- a/frontend/src/viewers/pdfRender.worker.ts</div>
+<div class="l meta">+++ b/frontend/src/viewers/pdfRender.worker.ts</div>
+<div class="l hunk">@@ -12,6 +12,10 @@ class OffscreenCanvasFactory {</div>
+<div class="l ctx">     const canvas = new OffscreenCanvas(w, h);</div>
+<div class="l ctx">     return { canvas, context: canvas.getContext(&quot;2d&quot;) };</div>
+<div class="l ctx">   }</div>
+<div class="l add">+  // pdf.js 6.5 asks the factory for the page&#x27;s context; without it every render throws and the page stays blank.</div>
+<div class="l add">+  getNoAlphaContext(canvas: OffscreenCanvas) {</div>
+<div class="l add">+    return canvas.getContext(&quot;2d&quot;, { alpha: false });</div>
+<div class="l add">+  }</div>
+<div class="l ctx">   reset(c: { canvas: OffscreenCanvas }, w: number, h: number) {</div>
+<div class="l ctx">     c.canvas.width = w;</div>
+<div class="l ctx">     c.canvas.height = h;</div>
+<div class="l meta">diff --git a/prompts/runner.md b/prompts/runner.md</div>
+<div class="l meta">index 91f44d8..b97b0c0 100644</div>
+<div class="l meta">--- a/prompts/runner.md</div>
+<div class="l meta">+++ b/prompts/runner.md</div>
+<div class="l hunk">@@ -5,7 +5,7 @@ Du arbeitest unbeaufsichtigt genau diesen einen Task im aktuellen Arbeitsverzeic</div>
+<div class="l ctx"> 2. Wenn im Task-Titel ein Plan-Dokument in eckigen Klammern steht (z. B. `[docs/plans/...]`), lies diese Datei zuerst und suche den Abschnitt zu deinem Task.</div>
+<div class="l ctx"> 3. Falls in `docs/plans/...` ein Abschnitt `### Antwort` unter deinem Task steht, beachte diese Klärung.</div>
+<div class="l ctx"> 4. **Vorgänger-Tasks:** Steht im Prompt eine `BASIS` mit `feat/task-…`, baut dein Branch auf dem offenen PR des Vorgängers auf. Seine Dateien liegen im Arbeitsverzeichnis. Eine Voraussetzung wie „Task X ist in `dev`“ gilt als erfüllt, wenn die Dateien hier sind. Prüfe also das Arbeitsverzeichnis, nicht `origin/dev`.</div>
+<div class="l del">-5. **Kleine Unklarheiten entscheidest du selbst.** Wenn sich etwas leicht rückgängig machen lässt und weder Verhalten für mich noch Architektur festlegt (Benennung, Nummern in Docs, Reihenfolge, welche von zwei gleichwertigen Stellen, ein veralteter Satz im Plan), nimm die naheliegende Variante und schreib sie unter „Entscheidungen“ in den PR-Body. Weicht der Code vom Plan ab, folge dem Code und notiere das ebenso. Sicherheit und Robustheit wägst du dabei nie gegen Bequemlichkeit ab: Eine Lücke wird geschlossen, nicht dokumentiert.</div>
+<div class="l add">+5. **Kleine Unklarheiten entscheidest du selbst.** Wenn sich etwas leicht rückgängig machen lässt und weder Verhalten für mich noch Architektur festlegt (Benennung, Nummern in Docs, Reihenfolge, welche von zwei gleichwertigen Stellen, ein veralteter Satz im Plan), nimm die naheliegende Variante und schreib sie unter „Hinweise“ in den PR-Body. Weicht der Code vom Plan ab, folge dem Code und notiere das ebenso. Sicherheit und Robustheit wägst du dabei nie gegen Bequemlichkeit ab: Eine Lücke wird geschlossen, nicht dokumentiert.</div>
+<div class="l ctx"> 6. **Nur hier stoppen:** Wenn eine Produkt- oder Architektur-Entscheidung fehlt, die ich später nur schwer ändern kann, sich Anforderungen echt widersprechen, eine Voraussetzung im Arbeitsverzeichnis fehlt oder der Task mehr als 450 Zeilen Änderung erfordert:</div>
+<div class="l ctx">    - Schreibe deine präzise Rückfrage in die im Prompt genannte `QUESTION_OUT`-Datei, mit deiner Empfehlung und den Varianten als A/B.</div>
+<div class="l ctx">    - Beende dich danach sofort, ohne Code zu ändern.</div>
+<div class="l hunk">@@ -58,25 +58,21 @@ PR-Beschreibung auf Deutsch in die im Prompt genannte `PR_BODY_FILE`-Datei exakt</div>
+<div class="l ctx"> nach diesem Template:</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> ### Was wurde geändert?</div>
+<div class="l del">-- (2–4 kurze Bulletpoints in normalen Sätzen, was sich für mich ändert)</div>
+<div class="l add">+- (2–3 Bulletpoints: was sich für mich ändert)</div>
+<div class="l ctx"> </div>
+<div class="l del">-### Wie wurde getestet?</div>
+<div class="l del">-- (1–3 Bulletpoints: welche Tests neu sind und was grün ist)</div>
+<div class="l del">-</div>
+<div class="l del">-### Review</div>
+<div class="l del">-- (Ein bis zwei Bulletpoints: Reviewer-Urteil, Runden, welche Findings behoben wurden. Keine langen Zitate.)</div>
+<div class="l del">-</div>
+<div class="l del">-### Entscheidungen</div>
+<div class="l del">-- (Nur wenn du etwas selbst entschieden hast: ein Satz pro Punkt mit der Alternative, sonst Abschnitt weglassen)</div>
+<div class="l del">-</div>
+<div class="l del">-### Offen</div>
+<div class="l del">-- (Nur wenn etwas rot bleibt: ein Satz pro Problem, sonst Abschnitt weglassen)</div>
+<div class="l add">+### Getestet</div>
+<div class="l add">+- (1–2 Bulletpoints: neue Tests, was grün ist. Dazu ein Satz Review: Urteil, Runden, behobene Findings.)</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> ### Manual Check (für das Review am Morgen)</div>
+<div class="l del">-- (1–3 Schritte, was ich in der App anklicken/prüfen soll. Pflicht bei UI/Design: konkrete Schritte inkl. Randfälle, z. B. „Datei aus dem Finder aufs Dock ziehen, dann in ein zweites Fenster“. Behaupte nie, Optik oder Drag &amp; Drop sei getestet.)</div>
+<div class="l add">+- (1–3 Schritte, was ich in der App anklicken/prüfen soll. Pflicht bei UI/Design: konkrete Schritte inkl. Randfällen, z. B. „Datei aus dem Finder aufs Dock ziehen, dann in ein zweites Fenster“. Behaupte nie, Optik oder Drag &amp; Drop sei getestet. Sonst Abschnitt weglassen.)</div>
+<div class="l add">+</div>
+<div class="l add">+### Hinweise</div>
+<div class="l add">+- (Nur wenn ich etwas wissen muss: selbst getroffene Entscheidung mit Alternative, oder was rot bleibt. Ein Satz pro Punkt, sonst Abschnitt weglassen.)</div>
+<div class="l ctx"> </div>
+<div class="l del">-Lesbarkeit geht vor Vollständigkeit, ich lese das morgens im Browser:</div>
+<div class="l del">-- Kurze Sätze. Pro Bulletpoint höchstens ein `Code`-Stück (Dateiname oder Wert), keine Testnamen-Ketten, keine Fehlermeldungen oder Expected/Received-Werte im Fließtext.</div>
+<div class="l add">+Obergrenze: **12 Zeilen Fließtext**. Ich lese das morgens in einer Minute.</div>
+<div class="l add">+- Ein Satz pro Bulletpoint, höchstens ~20 Wörter, höchstens ein `Code`-Stück.</div>
+<div class="l add">+- Keine Testnamen-Ketten, keine Fehlermeldungen oder Expected/Received-Werte im Fließtext.</div>
+<div class="l ctx"> - Befehle nur als eigener ```bash-Block, nie inline im Satz.</div>
+<div class="l ctx"> - Schon vorher rote Tests nicht einzeln auflisten, nur zählen („3 bekannte rote e2e-Tests, unverändert“). Neu rote Tests mit Datei:Zeile und einem Satz zur vermuteten Ursache.</div>
+<div class="l ctx"> - Details, die nur für Debugging taugen, gehören ins Log, nicht in den PR.</div>
+<div class="l add">+- Was länger ist als diese Grenze, gehört in den Plan, ein Issue oder das Log — nicht in den PR-Body.</div></pre>
+    </section>
+    <section class="block">
+      <h2>3 · Review-Findings #6–#11 abschließen (meine Commits)</h2>
+      <p class="desc">Offene Findings aus REVIEW.md: Link-Kodierung, Wikilinks, Appearance-Dedup, pnpm-lock.</p>
+      <div class="commitlist"><div class="c"><code>f1d3d24</code> fix: markdown link completion encodes paths and completes wikilinks</div><div class="c"><code>022d7a4</code> perf: sync native window appearance only when light/dark changes</div><div class="c"><code>359d057</code> chore: ignore the stray pnpm lock file</div></div>
+      <pre class="diff"><div class="l meta">diff --git a/.gitignore b/.gitignore</div>
+<div class="l meta">index 309945a..3e8dea5 100644</div>
+<div class="l meta">--- a/.gitignore</div>
+<div class="l meta">+++ b/.gitignore</div>
+<div class="l hunk">@@ -4,6 +4,7 @@ bin</div>
+<div class="l ctx"> frontend/dist</div>
+<div class="l ctx"> /dist</div>
+<div class="l ctx"> frontend/node_modules</div>
+<div class="l add">+frontend/pnpm-lock.yaml</div>
+<div class="l ctx"> frontend/test-results</div>
+<div class="l ctx"> frontend/playwright-report</div>
+<div class="l ctx"> frontend/.vitest/</div>
+<div class="l meta">diff --git a/frontend/src/core/settings.appearance.test.ts b/frontend/src/core/settings.appearance.test.ts</div>
+<div class="l ctx">new file mode 100644</div>
+<div class="l meta">index 0000000..dcc7717</div>
+<div class="l meta">--- /dev/null</div>
+<div class="l meta">+++ b/frontend/src/core/settings.appearance.test.ts</div>
+<div class="l hunk">@@ -0,0 +1,38 @@</div>
+<div class="l add">+import { beforeEach, expect, test, vi } from &quot;vitest&quot;;</div>
+<div class="l add">+</div>
+<div class="l add">+const setAppearance = vi.hoisted(() =&gt; vi.fn(async (_light: boolean) =&gt; {}));</div>
+<div class="l add">+vi.mock(&quot;./backend&quot;, () =&gt; ({ backend: { setAppearance } }));</div>
+<div class="l add">+</div>
+<div class="l add">+// A DOM just enough for paintTheme: setProperty stores values and colorScheme mirrors</div>
+<div class="l add">+// what applyTheme writes as &quot;color-scheme&quot;.</div>
+<div class="l add">+const props: Record&lt;string, string&gt; = {};</div>
+<div class="l add">+const style = {</div>
+<div class="l add">+  setProperty(k: string, v: string) {</div>
+<div class="l add">+    props[k] = v;</div>
+<div class="l add">+  },</div>
+<div class="l add">+  get colorScheme() {</div>
+<div class="l add">+    return props[&quot;color-scheme&quot;] ?? &quot;&quot;;</div>
+<div class="l add">+  },</div>
+<div class="l add">+  removeProperty() {</div>
+<div class="l add">+    return &quot;&quot;;</div>
+<div class="l add">+  },</div>
+<div class="l add">+};</div>
+<div class="l add">+(globalThis as Record&lt;string, unknown&gt;).document = {</div>
+<div class="l add">+  documentElement: { style, toggleAttribute: () =&gt; {} },</div>
+<div class="l add">+};</div>
+<div class="l add">+</div>
+<div class="l add">+import { toggleGlass } from &quot;./settings&quot;;</div>
+<div class="l add">+</div>
+<div class="l add">+beforeEach(() =&gt; {</div>
+<div class="l add">+  for (const k of Object.keys(props)) {</div>
+<div class="l add">+    delete props[k];</div>
+<div class="l add">+  }</div>
+<div class="l add">+  setAppearance.mockClear();</div>
+<div class="l add">+});</div>
+<div class="l add">+</div>
+<div class="l add">+test(&quot;the native window is told light/dark only when it actually changes&quot;, () =&gt; {</div>
+<div class="l add">+  toggleGlass(); // first paint: no value sent yet, so it is sent once</div>
+<div class="l add">+  toggleGlass(); // same theme, same light/dark: nothing more to send</div>
+<div class="l add">+  expect(setAppearance).toHaveBeenCalledTimes(1);</div>
+<div class="l add">+  expect(setAppearance).toHaveBeenCalledWith(expect.any(Boolean));</div>
+<div class="l add">+});</div>
+<div class="l meta">diff --git a/frontend/src/core/settings.ts b/frontend/src/core/settings.ts</div>
+<div class="l meta">index 28a3fa3..0ecd99b 100644</div>
+<div class="l meta">--- a/frontend/src/core/settings.ts</div>
+<div class="l meta">+++ b/frontend/src/core/settings.ts</div>
+<div class="l hunk">@@ -345,12 +345,20 @@ export function toggleVim(): boolean {</div>
+<div class="l ctx">   return next;</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> </div>
+<div class="l add">+// Whether the last setAppearance call asked for light mode; undefined until the first paint.</div>
+<div class="l add">+let sentLight: boolean | undefined;</div>
+<div class="l add">+</div>
+<div class="l ctx"> // Puts the theme on the page, then the colors of &quot;statusColors&quot; over it.</div>
+<div class="l ctx"> function paintTheme() {</div>
+<div class="l ctx">   applyTheme(resolveTheme(themeName(), current.themes), glassOn());</div>
+<div class="l ctx">   document.documentElement.toggleAttribute(&quot;data-glass&quot;, glassOn());</div>
+<div class="l ctx">   // The glass shows the window&#x27;s native backdrop, which macOS draws light or dark by the system: make it follow the theme.</div>
+<div class="l del">-  void backend.setAppearance(document.documentElement.style.colorScheme === &quot;light&quot;).catch(() =&gt; {});</div>
+<div class="l add">+  // Sent only when light/dark actually changes; a paint (e.g. a glass toggle) does not mean a switch.</div>
+<div class="l add">+  const light = document.documentElement.style.colorScheme === &quot;light&quot;;</div>
+<div class="l add">+  if (sentLight !== light) {</div>
+<div class="l add">+    sentLight = light;</div>
+<div class="l add">+    void backend.setAppearance(light).catch(() =&gt; {});</div>
+<div class="l add">+  }</div>
+<div class="l ctx">   const root = document.documentElement.style;</div>
+<div class="l ctx">   for (const k of STATUS_COLORS) {</div>
+<div class="l ctx">     const c = current.statusColors[k];</div>
+<div class="l meta">diff --git a/frontend/src/editor/mdlinks.test.ts b/frontend/src/editor/mdlinks.test.ts</div>
+<div class="l meta">index 8058115..5af37f6 100644</div>
+<div class="l meta">--- a/frontend/src/editor/mdlinks.test.ts</div>
+<div class="l meta">+++ b/frontend/src/editor/mdlinks.test.ts</div>
+<div class="l hunk">@@ -1,5 +1,5 @@</div>
+<div class="l ctx"> import { expect, test } from &quot;vitest&quot;;</div>
+<div class="l del">-import { relPath } from &quot;./mdlinks&quot;;</div>
+<div class="l add">+import { TRIGGER, encodeRelPath, linkLabel, relPath } from &quot;./mdlinks&quot;;</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> test(&quot;relPath writes the link from one file to another&quot;, () =&gt; {</div>
+<div class="l ctx">   expect(relPath(&quot;docs/spec/test-design.md&quot;, &quot;docs/spec/assets/a.png&quot;)).toBe(&quot;./assets/a.png&quot;);</div>
+<div class="l hunk">@@ -8,3 +8,31 @@ test(&quot;relPath writes the link from one file to another&quot;, () =&gt; {</div>
+<div class="l ctx">   expect(relPath(&quot;README.md&quot;, &quot;docs/a.md&quot;)).toBe(&quot;./docs/a.md&quot;);</div>
+<div class="l ctx">   expect(relPath(&quot;docs/a.md&quot;, &quot;docs/b.md&quot;)).toBe(&quot;./b.md&quot;);</div>
+<div class="l ctx"> });</div>
+<div class="l add">+</div>
+<div class="l add">+test(&quot;encodeRelPath keeps the relative structure and encodes what breaks a link&quot;, () =&gt; {</div>
+<div class="l add">+  expect(encodeRelPath(&quot;./a b.md&quot;)).toBe(&quot;./a%20b.md&quot;);</div>
+<div class="l add">+  expect(encodeRelPath(&quot;./a(b).md&quot;)).toBe(&quot;./a%28b%29.md&quot;);</div>
+<div class="l add">+  expect(encodeRelPath(&quot;./a#b.md&quot;)).toBe(&quot;./a%23b.md&quot;);</div>
+<div class="l add">+  expect(encodeRelPath(&quot;./a%b.md&quot;)).toBe(&quot;./a%25b.md&quot;);</div>
+<div class="l add">+  expect(encodeRelPath(&quot;../a.md&quot;)).toBe(&quot;../a.md&quot;);</div>
+<div class="l add">+  expect(encodeRelPath(&quot;./a.md&quot;)).toBe(&quot;./a.md&quot;);</div>
+<div class="l add">+});</div>
+<div class="l add">+</div>
+<div class="l add">+test(&quot;linkLabel: a ]( link is relative and encoded, a [[ wikilink is the bare name&quot;, () =&gt; {</div>
+<div class="l add">+  expect(linkLabel(&quot;docs/spec/test-design.md&quot;, &quot;docs/spec/assets/a(b).png&quot;, false)).toBe(&quot;./assets/a%28b%29.png&quot;);</div>
+<div class="l add">+  expect(linkLabel(&quot;README.md&quot;, &quot;docs/notes.md&quot;, false)).toBe(&quot;./docs/notes.md&quot;);</div>
+<div class="l add">+  expect(linkLabel(&quot;README.md&quot;, &quot;docs/notes.md&quot;, true)).toBe(&quot;notes&quot;);</div>
+<div class="l add">+  expect(linkLabel(&quot;README.md&quot;, &quot;docs/notes.test.ts&quot;, true)).toBe(&quot;notes.test&quot;);</div>
+<div class="l add">+  // dotfiles keep their name instead of being emptied</div>
+<div class="l add">+  expect(linkLabel(&quot;README.md&quot;, &quot;.gitignore&quot;, true)).toBe(&quot;.gitignore&quot;);</div>
+<div class="l add">+});</div>
+<div class="l add">+</div>
+<div class="l add">+test(&#x27;TRIGGER matches a ]( and a [[ link, and keeps &quot;)&quot; inside the path&#x27;, () =&gt; {</div>
+<div class="l add">+  expect(TRIGGER.exec(&quot;](foo.md&quot;)?.slice(1)).toEqual([&quot;&quot;, &quot;](&quot;, &quot;foo.md&quot;]);</div>
+<div class="l add">+  expect(TRIGGER.exec(&quot;![[foo&quot;)?.slice(1)).toEqual([&quot;!&quot;, &quot;[[&quot;, &quot;foo&quot;]);</div>
+<div class="l add">+  expect(TRIGGER.exec(&quot;](my(file)&quot;)?.slice(1)).toEqual([&quot;&quot;, &quot;](&quot;, &quot;my(file)&quot;]);</div>
+<div class="l add">+  expect(TRIGGER.exec(&quot;](my(file).md)&quot;)?.slice(1)).toEqual([&quot;&quot;, &quot;](&quot;, &quot;my(file).md)&quot;]);</div>
+<div class="l add">+  // whitespace or &quot;]&quot; closes the link, so the match does not run past it</div>
+<div class="l add">+  expect(TRIGGER.exec(&quot;](foo.md) trailing&quot;)).toBeNull();</div>
+<div class="l add">+  expect(TRIGGER.exec(&quot;[[foo]]&quot;)).toBeNull();</div>
+<div class="l add">+});</div>
+<div class="l meta">diff --git a/frontend/src/editor/mdlinks.ts b/frontend/src/editor/mdlinks.ts</div>
+<div class="l meta">index d1ce8f1..7652abf 100644</div>
+<div class="l meta">--- a/frontend/src/editor/mdlinks.ts</div>
+<div class="l meta">+++ b/frontend/src/editor/mdlinks.ts</div>
+<div class="l hunk">@@ -8,7 +8,9 @@ import { backend } from &quot;../core/backend&quot;;</div>
+<div class="l ctx"> const LIMIT = 40;</div>
+<div class="l ctx"> const POOL = 400;</div>
+<div class="l ctx"> const IMAGE = /\.(png|jpe?g|gif|svg|webp|avif)$/i;</div>
+<div class="l del">-const TRIGGER = /(!?)(\]\(|\[\[)([^\]\)\s]*)$/; // 1: &quot;!&quot; for an image, 3: what is typed of the path</div>
+<div class="l add">+// 1: &quot;!&quot; for an image, 2: the trigger (&quot;](&quot; or &quot;[[&quot;), 3: what is typed of the path.</div>
+<div class="l add">+// &quot;)&quot; stays in the path so a file named &quot;a(b).md&quot; still completes; &quot;]&quot; and whitespace close the link, so the match stops there.</div>
+<div class="l add">+export const TRIGGER = /(!?)(\]\(|\[\[)([^\]\s]*)$/;</div>
+<div class="l ctx"> </div>
+<div class="l ctx"> // The link text from the file `from` to the workspace path `to`: &quot;./assets/a.png&quot;, &quot;../b.md&quot;.</div>
+<div class="l ctx"> export function relPath(from: string, to: string): string {</div>
+<div class="l hunk">@@ -22,6 +24,28 @@ export function relPath(from: string, to: string): string {</div>
+<div class="l ctx">   return (up ? &quot;../&quot;.repeat(up) : &quot;./&quot;) + dst.slice(i).join(&quot;/&quot;);</div>
+<div class="l ctx"> }</div>
+<div class="l ctx"> </div>
+<div class="l add">+// Percent-encodes a relative path for a Markdown link: &quot;/&quot;, &quot;.&quot; and &quot;..&quot; stay,</div>
+<div class="l add">+// everything that could break the link or the URL is encoded. encodeURIComponent</div>
+<div class="l add">+// already covers spaces, &quot;#&quot; and &quot;%&quot;; only &quot;(&quot; and &quot;)&quot; are left over and encoded here.</div>
+<div class="l add">+export function encodeRelPath(rel: string): string {</div>
+<div class="l add">+  return rel</div>
+<div class="l add">+    .split(&quot;/&quot;)</div>
+<div class="l add">+    .map((seg) =&gt; encodeURIComponent(seg).replace(/[()]/g, (c) =&gt; `%${c.charCodeAt(0).toString(16).toUpperCase()}`))</div>
+<div class="l add">+    .join(&quot;/&quot;);</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l add">+// The completion label for a workspace path `to` opened from `from`. A &quot;[[&quot; wikilink</div>
+<div class="l add">+// takes the bare file name without &quot;./&quot; and extension (marksman resolves it), a</div>
+<div class="l add">+// &quot;](&quot; link takes the relative path, percent-encoded.</div>
+<div class="l add">+export function linkLabel(from: string, to: string, wiki: boolean): string {</div>
+<div class="l add">+  if (!wiki) {</div>
+<div class="l add">+    return encodeRelPath(relPath(from, to));</div>
+<div class="l add">+  }</div>
+<div class="l add">+  const base = to.split(&quot;/&quot;).pop() ?? to;</div>
+<div class="l add">+  const bare = base.replace(/\.[^./]+$/, &quot;&quot;);</div>
+<div class="l add">+  return bare === &quot;&quot; ? base : bare;</div>
+<div class="l add">+}</div>
+<div class="l add">+</div>
+<div class="l ctx"> export const mdLinkCompletion = (ws: string, file: string): Extension =&gt; {</div>
+<div class="l ctx">   const source = async (cx: CompletionContext): Promise&lt;CompletionResult | null&gt; =&gt; {</div>
+<div class="l ctx">     const line = cx.state.doc.lineAt(cx.pos);</div>
+<div class="l hunk">@@ -39,10 +63,11 @@ export const mdLinkCompletion = (ws: string, file: string): Extension =&gt; {</div>
+<div class="l ctx">       .map((f) =&gt; f.path)</div>
+<div class="l ctx">       .filter((p) =&gt; p !== file &amp;&amp; (!m[1] || IMAGE.test(p)))</div>
+<div class="l ctx">       .sort((a, b) =&gt; Number(b.startsWith(dir)) - Number(a.startsWith(dir)));</div>
+<div class="l add">+    const wiki = m[2] === &quot;[[&quot;;</div>
+<div class="l ctx">     return {</div>
+<div class="l ctx">       from: cx.pos - m[3].length,</div>
+<div class="l ctx">       filter: false, // already ranked by the search</div>
+<div class="l del">-      options: paths.slice(0, LIMIT).map((p) =&gt; ({ label: relPath(file, p).replace(/ /g, &quot;%20&quot;), type: &quot;file&quot; })),</div>
+<div class="l add">+      options: paths.slice(0, LIMIT).map((p) =&gt; ({ label: linkLabel(file, p, wiki), type: &quot;file&quot; })),</div>
+<div class="l ctx">     };</div>
+<div class="l ctx">   };</div>
+<div class="l ctx">   return [autocompletion(), EditorState.languageData.of(() =&gt; [{ autocomplete: source }])];</div></pre>
+    </section>
+
+  <p class="muted" style="margin-top:32px">Nicht gepusht/geöffnet — merge/push übernimmt dein Host-Skript. Offen bleiben nur #10 (modeTip) und #12 (flaky e2e).</p>
+</div>
+</body>
+</html>

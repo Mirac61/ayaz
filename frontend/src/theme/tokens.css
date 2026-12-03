@@ -28,7 +28,7 @@
   --git-mod: #7e9cd8;
   --git-del: #c34043;
 
-  --bar: 30px; /* standard compact titlebar height (30 px across platforms) */
+  --bar: 40px; /* the mockup's top band: project, tabs and tools in one row */
 
   /* One scale for the chrome (the editor's own size is --editor-font-size): sizes, row heights, corners, motion. */
   --text-xs: 11px; /* meta: footers, keycaps, counts */
@@ -66,7 +66,7 @@
 }
 
 :root[data-mac] {
-  --bar: 30px;
+  --bar: 40px; /* native traffic lights stay; the hidden title bar is 40 px so they sit centred */
 }
 
 html,

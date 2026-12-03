@@ -117,7 +117,7 @@ test("terminal tab: shell next to the files, kept when switching, ended when clo
   await page.locator(".cm-content").click();
   await page.keyboard.type(":Terminal in a tab\n");
   const term = page.locator(".panes [data-term] .xterm-rows");
-  const tabs = page.locator(".panes .tabbar .tab");
+  const tabs = page.locator(".titlebar .tab");
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(1)).toHaveClass(/active/);
   await expect(term).toHaveCount(1);
@@ -149,14 +149,14 @@ test("command line: ':' runs ex lines and lists tasks", async ({ page }) => {
   await page.keyboard.press("Escape");
 });
 
-// The + at the end of the tab bar: New terminal adds a terminal tab next to the file's.
-test("tab bar +: New terminal opens a second tab", async ({ page }) => {
+// The Band header has no +, so the More menu's New terminal adds a terminal tab next to the file's.
+test("More menu: New terminal opens a second tab", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
   await expect(page.locator(".cm-content")).toBeVisible();
-  const tabs = page.locator(".panes .tabbar .tab");
+  const tabs = page.locator(".titlebar .tab");
   await expect(tabs).toHaveCount(1);
-  await page.locator(".panes .tabbar .tab-plus").dispatchEvent("mousedown");
+  await page.getByRole("button", { name: "More" }).dispatchEvent("mousedown");
   await page.getByRole("menuitem", { name: "New terminal" }).dispatchEvent("mousedown");
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(1)).toHaveClass(/active/);
@@ -173,6 +173,7 @@ test("title bar: palette and sidebar buttons, the path of the open file", async 
   await page.keyboard.press("Escape");
   const sidebar = page.locator(".sidebar");
   await expect(sidebar).toBeVisible();
-  await page.getByRole("button", { name: "Sidebar" }).dispatchEvent("mousedown");
+  await page.getByRole("button", { name: "More" }).dispatchEvent("mousedown");
+  await page.getByRole("menuitem", { name: "Sidebar" }).dispatchEvent("mousedown");
   await expect(sidebar).toBeHidden();
 });

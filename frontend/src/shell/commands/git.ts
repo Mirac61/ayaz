@@ -282,6 +282,7 @@ export function gitCommands(c: Ctx): Command[] {
         const creates = new Map<string, string>();
         c.setPicker({
           title: "Switch or create branch",
+          start: Math.max(0, names.indexOf(current)), // the list opens on the branch you are on
           query: async (q) => {
             const t = q.trim(),
               found = names

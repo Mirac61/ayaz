@@ -2,8 +2,8 @@ import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
 import { AyazLogo } from "./AyazLogo";
 import { StartHub } from "./StartHub";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Ellipsis, FilePlus, FolderPlus, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
 import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
@@ -118,11 +118,59 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   }, [panelH, dock]);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null); // right click on a tab
+  const [topMenu, setTopMenu] = useState<{ x: number; y: number } | null>(null); // the title bar's more menu
+  const moreRef = useRef<HTMLSpanElement>(null);
   const [plus, setPlus] = useState<{ x: number; y: number; id: number } | null>(null); // the + menu under a tab bar's button
   const [max, setMax] = useState(false); // the panel fills the editor area
   const panesEl = useRef<HTMLDivElement>(null);
+  const titlebarTabs = useRef<HTMLDivElement>(null); // holds the active pane's tab strip, in the title bar band
+  const titlebarBar = useRef<{ bar: HTMLElement; pane: number } | null>(null);
   const panelEl = useRef<HTMLDivElement>(null);
   const [panelTitle, setPanelTitle] = useState("");
+  // The mockup's top bar is one band: the project cell, the active pane's tabs, the tools. The tab strip stays the
+  // pane's own element (drag, menus and keyboard all keep their handlers); only its parent moves here.
+  const syncTitlebarTabs = useCallback(() => {
+    const host = titlebarTabs.current;
+    if (!host) {
+      return;
+    }
+    // The panel is a dock, not a group of editor tabs: its own strip stays in the panel, and the editor's tabs
+    // remain in the band while the terminal has the focus.
+    const paneId = ed.active === PANEL ? lastSplit.current : ed.active;
+    const moved = titlebarBar.current;
+    if (moved && (!moved.bar.isConnected || moved.pane !== paneId)) {
+      if (moved.bar.isConnected) {
+        const old = ed.paneEl(moved.pane);
+        if (old) {
+          old.prepend(moved.bar);
+        } else {
+          moved.bar.remove();
+        }
+      }
+      moved.bar.classList.remove("in-titlebar");
+      ed.paneEl(moved.pane)?.classList.remove("bar-in-titlebar");
+      titlebarBar.current = null;
+    }
+    const pane = ed.paneEl(paneId);
+    if (titlebarBar.current) {
+      pane?.classList.add("bar-in-titlebar");
+      return;
+    }
+    const bar = ed.tabBar(paneId);
+    if (!bar || !bar.isConnected) {
+      return;
+    }
+    host.append(bar);
+    bar.classList.add("in-titlebar");
+    pane?.classList.add("bar-in-titlebar");
+    titlebarBar.current = { bar, pane: paneId };
+  }, [ed]);
+  useEffect(() => {
+    ed.onTabs = () => requestAnimationFrame(syncTitlebarTabs);
+    return () => {
+      ed.onTabs = () => {};
+    };
+  }, [ed, syncTitlebarTabs]);
   const [floatTerm, setFloatTerm] = useState(false);
   const [floatMounted, setFloatMounted] = useState(false);
   const floatHandle = useRef<TermHandle | null>(null);
@@ -161,6 +209,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   };
   const [layout, setLayout] = useState<Layout>(session?.layout ?? { pane: 1 });
+  useEffect(() => {
+    const frame = requestAnimationFrame(syncTitlebarTabs);
+    return () => cancelAnimationFrame(frame);
+  }, [status.pane, layout, syncTitlebarTabs]);
   const [msg, setMsg] = useState<{ text: string; error?: boolean; warning?: boolean } | null>(null);
   const [branch, setBranch] = useState("");
   const [diag, setDiag] = useState({ errors: 0, warnings: 0 });
@@ -1589,7 +1641,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       {branch}
       {changes > 0 && (
         <span className="changes" title={`${changes} changed paths`}>
-          ±{changes}
+          {changes} changed
         </span>
       )}
     </Seg>
@@ -1747,25 +1799,37 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     >
       {/* Title bar across the full width; the Neovim laststatus=3 statusline sits under the code (shell.css). */}
       <header className="titlebar">
-        <button
-          type="button"
-          className="titlebar-project"
-          title="Open recent project (<Space>fp)"
-          tabIndex={-1}
-          onMouseDown={(e) => {
-            e.preventDefault();
-            run("folder.switch");
-          }}
-        >
-          <AyazLogo size={12} variant="frost" className="titlebar-project-logo" />
-          <span className="titlebar-project-name">{ws.name}</span>
-        </button>
+        <div className="titlebar-left">
+          <button
+            type="button"
+            className="titlebar-project"
+            title="Open recent project (<Space>fp)"
+            tabIndex={-1}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              run("folder.switch");
+            }}
+          >
+            <AyazLogo size={12} variant="frost" className="titlebar-project-logo" />
+            <span className="titlebar-project-name">{ws.name}</span>
+          </button>
+        </div>
+        <div className="titlebar-tabs" ref={titlebarTabs} />
         <span className="titlebar-file">{file}</span>
         <span className="titlebar-tools">
           {tool("find.commands", "Command palette", "\uf11c")}
-          {tool("term.panel", "Terminal panel", "\uf120")}
-          {tool("view.sidebar", "Sidebar", "\uf0c9")}
-          {tool("settings.open", "Settings", "\uf013")}
+          <span className="titlebar-more" ref={moreRef}>
+            <IconButton
+              icon={<Ellipsis />}
+              label="More"
+              onPress={() => {
+                const at = moreRef.current?.getBoundingClientRect();
+                if (at) {
+                  setTopMenu({ x: at.right - 220, y: at.bottom });
+                }
+              }}
+            />
+          </span>
         </span>
       </header>
       {bar === "top" && <header className="statusline">{line}</header>}
@@ -1799,7 +1863,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               aria-label="Files"
               onClick={() => setSideTab("files")}
             >
-              <FolderOpen />
+              Files
             </button>
             <button
               type="button"
@@ -1808,7 +1872,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               aria-label="Git"
               onClick={() => setSideTab("git")}
             >
-              <GitBranch />
+              Git
               {changes > 0 && <span className="sidebar-tab-badge">{changes}</span>}
             </button>
           </div>
@@ -2222,6 +2286,41 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         />
       )}
       {tabMenu && <ContextMenu at={tabMenu} items={tabMenu.items} onClose={() => setTabMenu(null)} />}
+      {topMenu && (
+        <ContextMenu
+          at={topMenu}
+          onClose={() => setTopMenu(null)}
+          items={[
+            {
+              label: "New file",
+              glyph: "\uea7f",
+              run: () => {
+                ed.focus(ed.active === PANEL ? lastSplit.current : ed.active);
+                void run("file.new");
+              },
+            },
+            {
+              label: "New folder",
+              glyph: "\uea80",
+              run: () => {
+                ed.focus(ed.active === PANEL ? lastSplit.current : ed.active);
+                void run("file.new", "dir");
+              },
+            },
+            {
+              label: "New terminal",
+              glyph: "\uf120",
+              run: () => {
+                ed.focus(ed.active === PANEL ? lastSplit.current : ed.active);
+                void run("term.tab");
+              },
+            },
+            { label: "Terminal panel", glyph: "\uf120", run: () => void run("term.panel") },
+            { label: "Sidebar", glyph: "\uf0c9", run: () => void run("view.sidebar") },
+            { label: "Settings", glyph: "\uf013", run: () => void run("settings.open") },
+          ]}
+        />
+      )}
       {hints && (
         <Hints keys={hints.keys} next={hints.next} title={(id) => commands.list().find((c) => c.id === id)?.title ?? id} />
       )}

@@ -1,10 +1,12 @@
 package git
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -14,6 +16,12 @@ type FileStatus struct {
 	Status   string `json:"status"`   // "M", "A", "D", "?", "U", "R"
 	Staged   bool   `json:"staged"`   // true if changes are staged in the index
 	Unstaged bool   `json:"unstaged"` // true if working tree has changes or is untracked
+
+	// Line counts for the sidebar: each side is against HEAD or the index, so a file staged and edited again has both.
+	StagedAdditions   int `json:"stagedAdditions"`
+	StagedDeletions   int `json:"stagedDeletions"`
+	UnstagedAdditions int `json:"unstagedAdditions"`
+	UnstagedDeletions int `json:"unstagedDeletions"`
 }
 
 // StatusDetailed returns each changed, untracked, or conflicted file with staged/unstaged breakdown.
@@ -77,7 +85,68 @@ func StatusDetailed(root string) ([]FileStatus, error) {
 		})
 	}
 
+	// The status command has the files; these two diffs bring the line counts the panel shows next to each one.
+	staged := lineStats(root, true)
+	unstaged := lineStats(root, false)
+	for i := range results {
+		f := &results[i]
+		if f.Staged {
+			if s, ok := staged[f.Path]; ok {
+				f.StagedAdditions, f.StagedDeletions = s[0], s[1]
+			}
+		}
+		if f.Unstaged {
+			if s, ok := unstaged[f.Path]; ok {
+				f.UnstagedAdditions, f.UnstagedDeletions = s[0], s[1]
+			}
+			// Untracked files are not in a diff; their size is the file's own line count.
+			if f.Status == "?" && f.UnstagedAdditions == 0 {
+				f.UnstagedAdditions = addedLines(filepath.Join(root, filepath.FromSlash(f.Path)))
+			}
+		}
+	}
+
 	return results, nil
+}
+
+// lineStats maps paths to added and deleted lines, staged (index against HEAD) or unstaged (worktree against index).
+func lineStats(root string, cached bool) map[string][2]int {
+	args := []string{"-c", "core.quotepath=false", "diff", "--numstat", "--no-renames", "--relative"}
+	if cached {
+		args = append(args, "--cached")
+	}
+	args = append(args, "--")
+	out, ok, _ := run(root, args...)
+	if !ok {
+		return nil
+	}
+	stats := make(map[string][2]int)
+	for _, line := range strings.Split(string(out), "\n") {
+		parts := strings.SplitN(line, "\t", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		added, errA := strconv.Atoi(parts[0])
+		deleted, errD := strconv.Atoi(parts[1])
+		if errA != nil || errD != nil {
+			continue // binary files report "-"
+		}
+		stats[filepath.ToSlash(parts[2])] = [2]int{added, deleted}
+	}
+	return stats
+}
+
+// addedLines counts a file's lines for an untracked file; binary files count as 0.
+func addedLines(path string) int {
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 || bytes.IndexByte(data, 0) >= 0 {
+		return 0
+	}
+	n := bytes.Count(data, []byte{'\n'})
+	if data[len(data)-1] != '\n' {
+		n++
+	}
+	return n
 }
 
 // StageFile stages path in the git index.

@@ -281,8 +281,8 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 		// them see-through, so the mode switches live. Clear until the first paint, which is bg-0 anyway.
 		BackgroundType:   application.BackgroundTypeTranslucent,
 		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
-		// Standard 30 px macOS titlebar (--bar) with native traffic lights.
-		Mac:            application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 30, Backdrop: application.MacBackdropTranslucent},
+		// The mockup's 40 px top band (--bar); the native traffic lights stay, centred in it.
+		Mac:            application.MacWindow{TitleBar: application.MacTitleBarHidden, InvisibleTitleBarHeight: 40, Backdrop: application.MacBackdropTranslucent},
 		URL:            url,
 		EnableFileDrop: true,
 	}

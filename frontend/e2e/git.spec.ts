@@ -32,7 +32,7 @@ test("git gutter, hunk keys, branch and a commit from outside", async ({ page })
   await expect(page.locator(".cm-git-preview")).toContainText("-three");
   await page.keyboard.type(" hr");
   await expect(page.locator(".cm-git-mod")).toHaveCount(0);
-  await expect(page.locator(".titlebar .dirty")).toHaveCount(0);
+  await expect(page.locator(".titlebar .dirty:visible")).toHaveCount(0);
 
   writeFileSync(join(e2eWorkspace, file), "one\ntwo\nthree\nfour\nfive\n"); // the clean buffer reloads
   await expect(page.locator(".cm-git-add")).toHaveCount(1);
@@ -148,9 +148,10 @@ test("merge conflict: colours, ]x, take theirs and ours", async ({ page }) => {
   await page.keyboard.press("Enter");
 });
 
-// The branch name in the Git panel opens a picker of branches; the remote icons sit on the header, not in a box.
-// Picking is covered in Go: switching here would change the branch other tests share.
-test("git panel: click the branch to list branches, remote icons have no box", async ({ page }) => {
+// The branch name in the Git panel opens the branch picker, the popup <Space>gb runs: it lists the branches and offers
+// a new one for a name no branch has. The remote icons sit on the header, not in a box. Picking is covered in Go:
+// switching here would change the branch other tests share.
+test("git panel: the branch opens the branch picker, remote icons have no box", async ({ page }) => {
   execFileSync("git", ["-C", e2eWorkspace, "branch", "-f", "e2e/other"]);
   await page.goto("/");
   await page.getByRole("button", { name: "Git", exact: true }).click();
@@ -160,10 +161,10 @@ test("git panel: click the branch to list branches, remote icons have no box", a
   expect(await toolbar.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
 
   await panel.getByRole("button", { name: "Switch branch" }).click();
-  await expect(page.getByText("Switch or create branch")).toBeVisible();
-  await page.keyboard.type("e2e/other");
-  await expect(page.getByText("e2e/other", { exact: true })).toBeVisible();
-  await page.keyboard.press("Control+a");
+  const picker = page.getByRole("dialog", { name: "Switch or create branch" });
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("option", { name: "e2e/other", exact: true })).toBeVisible();
+
   await page.keyboard.type("e2e/brand-new");
-  await expect(page.getByText("Create branch e2e/brand-new")).toBeVisible();
+  await expect(picker.getByRole("option", { name: "Create branch e2e/brand-new", exact: true })).toBeVisible();
 });
