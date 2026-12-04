@@ -2097,6 +2097,10 @@
   padding: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-width: none;
+}
+.picker-list::-webkit-scrollbar {
+  display: none;
 }
 .picker-item {
   width: 100%;
