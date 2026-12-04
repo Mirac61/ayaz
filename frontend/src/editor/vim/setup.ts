@@ -54,6 +54,7 @@ const EX: [name: string, prefix: string, command: string][] = [
   ["Gpull", "Gpul", "git.pull"],
   ["Gfetch", "Gf", "git.fetch"],
   ["Grebase", "Greb", "git.rebase"],
+  ["Gbranch", "Gbr", "git.branch"],
   ["help", "h", "app.docs"],
   ["docs", "docs", "app.docs"],
 ];

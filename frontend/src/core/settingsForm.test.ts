@@ -1,0 +1,54 @@
+import { expect, test } from "vitest";
+import { DEFAULTS, parseSettings } from "./settings";
+import { changedValues, fromSettings, toChanges } from "./settingsForm";
+
+test("only the keys that moved are written, a switch back to its old value is no edit", () => {
+  const saved = toChanges(fromSettings(DEFAULTS));
+  expect(changedValues(saved, saved)).toEqual({});
+
+  const f = fromSettings(DEFAULTS);
+  const moved = changedValues(toChanges({ ...f, wrap: true, inlayHints: true }), saved);
+  expect(moved).toEqual({ wrap: true, inlayHints: true });
+  expect(changedValues(toChanges({ ...f, wrap: true }), toChanges({ ...f, wrap: true }))).toEqual({});
+
+  // Back to the default: the key is written as undefined, which removes its line.
+  expect(changedValues(saved, toChanges({ ...f, wrap: true }))).toEqual({ wrap: undefined });
+});
+
+test("the defaults carry no settings.json lines at all", () => {
+  expect(Object.values(toChanges(fromSettings(DEFAULTS))).every((v) => v === undefined)).toBe(true);
+});
+
+test("a parsed file fills the form, its values go back to the same keys", () => {
+  const s = parseSettings('{"font": "Iosevka", "fontSize": 15, "terminalFontSize": 13, "wrap": true, "glass": true}');
+  const f = fromSettings(s);
+  expect(f.font).toBe("Iosevka");
+  expect(f.fontSize).toBe("15");
+  expect(f.terminalFontSize).toBe("13");
+  expect(f.glass).toBe(true);
+  expect(toChanges(f)).toMatchObject({
+    font: "Iosevka",
+    fontSize: 15,
+    terminalFontSize: 13,
+    wrap: true,
+    glass: true,
+    tabWidth: undefined,
+    vim: undefined,
+  });
+});
+
+test("clearing the font, the terminal size and glass drops their lines", () => {
+  const f = fromSettings(parseSettings('{"font": "Iosevka", "terminalFontSize": 15, "glass": true}'));
+  const changes = toChanges({ ...f, font: "", terminalFontSize: "", glass: false });
+  expect(changes.font).toBeUndefined();
+  expect(changes.terminalFontSize).toBeUndefined();
+  expect(changes.glass).toBeUndefined();
+});
+
+test("an empty number is never valid, so the save is refused with the setting's own message", () => {
+  const changes = toChanges({ ...fromSettings(DEFAULTS), fontSize: "" });
+  expect(Number.isNaN(changes.fontSize)).toBe(true);
+  const written = JSON.stringify(changes); // what writeSettings puts into the file
+  const text = `{ "fontSize": ${JSON.parse(written).fontSize} }`;
+  expect(() => parseSettings(text)).toThrow('"fontSize" must be a number from 6 to 48');
+});

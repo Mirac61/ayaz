@@ -28,6 +28,12 @@ export type {
 // A file in the config folder the app watches.
 export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json";
 
+export interface BranchInfo {
+  name: string;
+  remote: boolean;
+  merged: boolean;
+}
+
 export interface FsChange {
   paths: string[] | null;
   rescan: boolean;
@@ -148,6 +154,11 @@ export interface Files {
   gitPull(): Promise<void>;
   gitFetch(): Promise<void>;
   gitRebase(): Promise<void>;
+  gitBranches(): Promise<string[]>; // local branches, latest commit first, then remote-only ones as origin/x
+  gitBranchList?(): Promise<BranchInfo[]>; // branches with remote and merged flags for the picker filters
+  gitCheckout(branch: string): Promise<void>;
+  gitCreateBranch(name: string): Promise<void>; // at HEAD, and switches to it
+  gitDeleteBranch?(branch: string): Promise<void>; // safely deletes a merged local branch
   // Hot exit: unsaved text kept in the user cache, outside the project.
   swapWrite(path: string, text: string): Promise<void>;
   swapRemove(path: string): Promise<void>;
@@ -288,6 +299,11 @@ export const backend: Backend = {
     gitPull: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitPull", ws),
     gitFetch: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitFetch", ws),
     gitRebase: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitRebase", ws),
+    gitBranches: async () => (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBranches", ws)) ?? [],
+    gitBranchList: async () => (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBranchList", ws)) ?? [],
+    gitCreateBranch: (name) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitCreateBranch", ws, name),
+    gitDeleteBranch: (branch) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitDeleteBranch", ws, branch),
+    gitCheckout: (branch) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitCheckout", ws, branch),
     swapWrite: (path, text) => WorkspaceService.SwapWrite(ws, path, text),
     swapRemove: (path) => WorkspaceService.SwapRemove(ws, path),
     swaps: async () => (await WorkspaceService.Swaps(ws)) ?? [],

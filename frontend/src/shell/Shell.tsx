@@ -13,6 +13,8 @@ import { ago, sky } from "./startPage";
 import { availableThemes, setThemeOverride, themeName } from "../core/settings";
 
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
+// Only the settings window shows it, so the editor windows do not load it.
+const SettingsPage = lazy(() => import("./SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 const SKY = sky();
 const RECENT = 5; // listed on the start page and opened by 1-5; "r" lists all of them
@@ -127,7 +129,14 @@ export function Shell() {
     return null;
   }
   if (ws) {
-    return <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={settingsWindow ? "settings.json" : initial} />;
+    if (settingsWindow) {
+      return (
+        <Deferred onFail={() => void backend.closeWindow()}>
+          <SettingsPage ws={ws} />
+        </Deferred>
+      );
+    }
+    return <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={initial} />;
   }
 
   const folders = recentFolders();

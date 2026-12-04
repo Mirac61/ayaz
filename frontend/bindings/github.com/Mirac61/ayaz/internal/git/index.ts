@@ -3,6 +3,7 @@
 
 export type {
     Blame,
+    BranchInfo,
     FileStatus,
     Summary
 } from "./models.js";
