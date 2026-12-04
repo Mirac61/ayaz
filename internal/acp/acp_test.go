@@ -127,6 +127,15 @@ func TestEarlyExitGivesEOF(t *testing.T) {
 	}
 }
 
+// Close's Wait closes the stdout pipe; a Recv after it must still report the agent's end as io.EOF.
+func TestRecvAfterCloseGivesEOF(t *testing.T) {
+	a := start(t, "echo")
+	a.Close()
+	if _, err := a.Recv(); err != io.EOF {
+		t.Errorf("got %v, want io.EOF", err)
+	}
+}
+
 func TestStartMissingCommand(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell")
