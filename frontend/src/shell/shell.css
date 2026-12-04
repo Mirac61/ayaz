@@ -2321,10 +2321,7 @@ nav .start-row:not(.more) {
 .tabbar .tab-close::before {
   content: "";
   position: absolute;
-  left: -5px;
-  top: -6px;
-  right: -2px;
-  bottom: -6px;
+  inset: -6px -2px -6px -5px;
 }
 .tabbar .tab-close::after {
   content: "\ea76"; /* codicon close, like the other icon buttons */
