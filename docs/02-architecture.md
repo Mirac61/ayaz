@@ -53,37 +53,37 @@ ayaz/
 
 ### Go
 
-| Module | Does | Depends on |
-|---|---|---|
-| `workspace` | Registry `ID → Workspace`. Per workspace: root, `Resolve(rel)` (jail), listing, read text (with mtime), atomic write (temp + fsync + rename), tear-down of everything that belongs to it | stdlib |
-| `fsserve` | `GET/HEAD /fs/<ws>/<rel>` → `Resolve` → `http.ServeContent` | `workspace` |
-| `watch` | watch recursively, debounce, filter own writes, overflow → rescan | fswatcher |
-| `index` | file list (ignore rules), updated from `watch`, `Query(q, limit)` | `watch` |
-| `search` | literal/regex over index files, parallel, streamed, replace via `workspace` | `index`, `workspace` |
-| `pty` | start a shell session (from settings, default `$SHELL -l`, cwd = root), I/O, resize, batch output, report exit | `creack/pty` |
-| `lsp` | start/stop a server per (workspace, language), framing, restart with backoff, find servers via `PATH`/config | stdlib |
-| `dap` | start a debug adapter, framing, stream, output events | stdlib |
-| `git` | status, blame, diff against HEAD, stage/reset hunks, branch (runs `git`) | stdlib |
-| `proc` | find tools through the login shell's `PATH`, platform process flags | stdlib |
-| `app` | Wails services, stream handlers, event names, windows, settings/keymap/snippets files | Wails + all of the above |
+| Module      | Does                                                                                                                                                                                     | Depends on               |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `workspace` | Registry `ID → Workspace`. Per workspace: root, `Resolve(rel)` (jail), listing, read text (with mtime), atomic write (temp + fsync + rename), tear-down of everything that belongs to it | stdlib                   |
+| `fsserve`   | `GET/HEAD /fs/<ws>/<rel>` → `Resolve` → `http.ServeContent`                                                                                                                              | `workspace`              |
+| `watch`     | watch recursively, debounce, filter own writes, overflow → rescan                                                                                                                        | fswatcher                |
+| `index`     | file list (ignore rules), updated from `watch`, `Query(q, limit)`                                                                                                                        | `watch`                  |
+| `search`    | literal/regex over index files, parallel, streamed, replace via `workspace`                                                                                                              | `index`, `workspace`     |
+| `pty`       | start a shell session (from settings, default `$SHELL -l`, cwd = root), I/O, resize, batch output, report exit                                                                           | `creack/pty`             |
+| `lsp`       | start/stop a server per (workspace, language), framing, restart with backoff, find servers via `PATH`/config                                                                             | stdlib                   |
+| `dap`       | start a debug adapter, framing, stream, output events                                                                                                                                    | stdlib                   |
+| `git`       | status, blame, diff against HEAD, stage/reset hunks, branch (runs `git`)                                                                                                                 | stdlib                   |
+| `proc`      | find tools through the login shell's `PATH`, platform process flags                                                                                                                      | stdlib                   |
+| `app`       | Wails services, stream handlers, event names, windows, settings/keymap/snippets files                                                                                                    | Wails + all of the above |
 
 ### Frontend
 
-| Module | Does |
-|---|---|
-| `core/commands` | `register(id, handler, meta)`, `run(id, args)`, list for the palette |
-| `core/keymap` | key → command ID, per context (`editor`, `terminal`, `pdf`, `image`, `tree`, `picker`) |
-| `core/backend.ts` | the only import of bindings/runtime; knows its workspace ID and adds it to every call |
-| `core/viewers` | provider registry, picks a provider per file |
-| `core/buffers` | buffer store (EditorState, path, mtime, dirty) |
-| `core/quickfix` | one list for search hits, LSP references, later build errors; `:cn`/`:cp` |
+| Module                           | Does                                                                                                                                                             |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/commands`                  | `register(id, handler, meta)`, `run(id, args)`, list for the palette                                                                                             |
+| `core/keymap`                    | key → command ID, per context (`editor`, `terminal`, `pdf`, `image`, `tree`, `picker`)                                                                           |
+| `core/backend.ts`                | the only import of bindings/runtime; knows its workspace ID and adds it to every call                                                                            |
+| `core/viewers`                   | provider registry, picks a provider per file                                                                                                                     |
+| `core/buffers`                   | buffer store (EditorState, path, mtime, dirty)                                                                                                                   |
+| `core/quickfix`                  | one list for search hits, LSP references, later build errors; `:cn`/`:cp`                                                                                        |
 | `core/tests`, `core/testResults` | test adapters (command per scope, parser of the runner's text) and the last result per file; `shell/commands/tests.ts` runs them as tasks (`<Space>rn/rf/ra/rt`) |
-| `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette, status line |
-| `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |
-| `lang` | table extension/filename → language package (lazy) + LSP server ID |
-| `terminal` | xterm.js provider, renderer choice, terminal normal mode |
-| `viewers/*` | PDF, image, HTML, browser |
-| `debug` | DAP client and per-language adapters (Go, Python) |
+| `shell`                          | layout, splits, optional tab bar, virtualized tree, picker, palette, status line                                                                                 |
+| `editor`                         | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language                                                                       |
+| `lang`                           | table extension/filename → language package (lazy) + LSP server ID                                                                                               |
+| `terminal`                       | xterm.js provider, renderer choice, terminal normal mode                                                                                                         |
+| `viewers/*`                      | PDF, image, HTML, browser                                                                                                                                        |
+| `debug`                          | DAP client and per-language adapters (Go, Python)                                                                                                                |
 
 ## Provider interface
 
@@ -92,37 +92,42 @@ Goal: new pane content without touching the shell. Kept small on purpose.
 ```ts
 // core/viewers.ts – draft, not production code
 export interface FileRef {
-  path: string        // workspace-relative, with "/"
-  ext: string         // lowercase, no dot
-  size: number
+  path: string; // workspace-relative, with "/"
+  ext: string; // lowercase, no dot
+  size: number;
 }
 
 export interface ViewContext {
-  backend: Backend    // adapter with workspace ID, never the bindings directly
-  commands: Commands
-  fileUrl(path: string): string   // -> "/fs/<ws>/<encoded>"
+  backend: Backend; // adapter with workspace ID, never the bindings directly
+  commands: Commands;
+  fileUrl(path: string): string; // -> "/fs/<ws>/<encoded>"
 }
 
 export interface ViewHandle {
-  title(): string                  // for tab bar / buffer list
-  focus(): void
-  dispose(): void
-  onExternalChange?(): void        // watcher reported a change
-  isDirty?(): boolean
-  save?(): Promise<void>
-  getViewState?(): unknown         // scroll position / zoom / cursor
-  setViewState?(s: unknown): void
-  keymapContext: string            // "editor" | "terminal" | "pdf" | ...
+  title(): string; // for tab bar / buffer list
+  focus(): void;
+  dispose(): void;
+  onExternalChange?(): void; // watcher reported a change
+  isDirty?(): boolean;
+  save?(): Promise<void>;
+  getViewState?(): unknown; // scroll position / zoom / cursor
+  setViewState?(s: unknown): void;
+  keymapContext: string; // "editor" | "terminal" | "pdf" | ...
 }
 
 export interface ViewProvider {
-  id: string                       // "editor", "terminal", "pdf", "image", "md-preview"
-  canOpen(f: FileRef): number      // 0 = no, higher = preferred
-  mount(el: HTMLElement, f: FileRef | null, ctx: ViewContext): Promise<ViewHandle>
+  id: string; // "editor", "terminal", "pdf", "image", "md-preview"
+  canOpen(f: FileRef): number; // 0 = no, higher = preferred
+  mount(
+    el: HTMLElement,
+    f: FileRef | null,
+    ctx: ViewContext,
+  ): Promise<ViewHandle>;
 }
 ```
 
 Why it looks like this:
+
 - `canOpen` returns a priority, so Markdown opens in the editor (10) and `md-preview` can show the same file in a second pane (5).
 - `FileRef | null`: the terminal has no file but is still pane content.
 - `mount` takes a DOM element, so providers don't depend on React.
@@ -140,12 +145,12 @@ Why it looks like this:
 
 Four channels, each for one job:
 
-| Channel | Direction | Used for | Why |
-|---|---|---|---|
-| **Bindings** | FE → Go, request/response | open workspace, listing, read/write text, fuzzy query, config, start terminal/LSP | typed, generated TS |
-| **Events** | Go → FE | `fs:changed`, `fs:rescan`, `index:ready`, `pty:exit`, `lsp:status` | small notifications |
-| **Streams** | both ways, bytes | PTY I/O, LSP messages, search results | ordered, no port, built for streams |
-| **HTTP `/fs/`** | FE → Go, bytes | PDFs, images, images in Markdown | Range, browser cache, no Base64 |
+| Channel         | Direction                 | Used for                                                                          | Why                                 |
+| --------------- | ------------------------- | --------------------------------------------------------------------------------- | ----------------------------------- |
+| **Bindings**    | FE → Go, request/response | open workspace, listing, read/write text, fuzzy query, config, start terminal/LSP | typed, generated TS                 |
+| **Events**      | Go → FE                   | `fs:changed`, `fs:rescan`, `index:ready`, `pty:exit`, `lsp:status`                | small notifications                 |
+| **Streams**     | both ways, bytes          | PTY I/O, LSP messages, search results                                             | ordered, no port, built for streams |
+| **HTTP `/fs/`** | FE → Go, bytes            | PDFs, images, images in Markdown                                                  | Range, browser cache, no Base64     |
 
 ### Services (draft)
 
@@ -200,27 +205,27 @@ func (s *LspService) Ensure(ws, lang string) (streamName string, err error) // s
 
 Leader is `<Space>`. A selection of the defaults; the full list is in the command palette (`<Space>fk`) and `frontend/src/core/keymap.ts`. All of them can be changed in `keymap.json`.
 
-| Keys | Command |
-|---|---|
-| `;` | `:` (command line) |
-| `jk` (insert) | leave insert mode |
-| `Esc` (normal) | clear search highlight |
-| `Ctrl-h/j/k/l` | move between panes (also from terminal insert mode) |
-| `<Space>e` | file tree |
-| `<Space>ff` | find files |
-| `<Space>fw` | project search (grep) |
-| `<Space>fb` | buffers |
-| `<Space>fo` | recent files |
-| `<Space>fp` | switch project (recent folders, open folder) |
-| `<Space>fk` | list keymaps |
-| `<Space>fd` | diagnostics |
-| `<Space>t` | terminal in the bottom panel |
-| `<Space>tc` | terminal as a split on the right |
-| `<Space>gg` | lazygit in a terminal |
-| `gd` / `gr` | go to definition / references |
-| `<Space>ca` | code action |
-| `<Space>cr` | rename |
-| `<Space>fs` / `<Space>fS` | document / workspace symbols |
+| Keys                      | Command                                             |
+| ------------------------- | --------------------------------------------------- |
+| `;`                       | `:` (command line)                                  |
+| `jk` (insert)             | leave insert mode                                   |
+| `Esc` (normal)            | clear search highlight                              |
+| `Ctrl-h/j/k/l`            | move between panes (also from terminal insert mode) |
+| `<Space>e`                | file tree                                           |
+| `<Space>ff`               | find files                                          |
+| `<Space>fw`               | project search (grep)                               |
+| `<Space>fb`               | buffers                                             |
+| `<Space>fo`               | recent files                                        |
+| `<Space>fp`               | switch project (recent folders, open folder)        |
+| `<Space>fk`               | list keymaps                                        |
+| `<Space>fd`               | diagnostics                                         |
+| `<Space>t`                | terminal in the bottom panel                        |
+| `<Space>tc`               | terminal as a split on the right                    |
+| `<Space>gg`               | lazygit in a terminal                               |
+| `gd` / `gr`               | go to definition / references                       |
+| `<Space>ca`               | code action                                         |
+| `<Space>cr`               | rename                                              |
+| `<Space>fs` / `<Space>fS` | document / workspace symbols                        |
 
 Also in M2: `<C-w>s` / `<C-w>v` split, `<C-w>c` / `<C-w>q` close a pane, `<C-w>h/j/k/l` like `Ctrl-h/j/k/l`, `:sp`, `:vs`.
 Outside Vim: find files `Cmd+P` (macOS) / `Ctrl+Shift+P` (Linux), command palette `Cmd+Shift+P` (macOS) and `F1` (both). Linux has no `Ctrl+Shift+P` palette because that chord is the file finder there (Q22 rule).
@@ -263,6 +268,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `tabWidth` is the shown width of a tab and the indent; `tabs` indents with tabs instead.
 - `wrap` is the default until `<Space>uw` toggles it; `formatOnSave` runs the language server's formatter on `:w`.
 - Built in: `go` indents with tabs and formats on save, `md` wraps. A broken file keeps the defaults and says why in the status line.
+- The settings window (`Cmd+,`) shows these keys as a form with a category sidebar that drags and resets like the file tree's, with the same width (`shell/sidebarWidth.ts`); its **JSON file** page edits the same file raw in the editor, and its **Keymaps** page does the same for `keymap.json`. `Cmd+W` or the close button closes the window, after asking once about unsaved edits (the window is hooked, so it must answer `app:close-request`). Saving writes only the changed keys and keeps comments and order (`core/settingsJsonc.ts`), so a hand-written file stays readable.
 
 ## UI rules
 
@@ -278,13 +284,13 @@ Every overlay (picker, menus, the clone dialog) looks and behaves the same:
 
 ## Extension points
 
-| To add | Plugs into | Core changes |
-|---|---|---|
-| Another language | a row in `lang/registry.ts` + server in settings | none |
-| Another debug adapter | `debug/` adapter + `app/dap.go`, same pattern as `lsp` | none |
-| Project tasks | `tasks` in `settings.json` (`core/projectTasks.ts`, runs in a terminal) + quickfix parser | none |
-| New Vim motions | `editor/vim/` | none |
-| New file type | a new provider in `viewers/` | none |
+| To add                | Plugs into                                                                                | Core changes |
+| --------------------- | ----------------------------------------------------------------------------------------- | ------------ |
+| Another language      | a row in `lang/registry.ts` + server in settings                                          | none         |
+| Another debug adapter | `debug/` adapter + `app/dap.go`, same pattern as `lsp`                                    | none         |
+| Project tasks         | `tasks` in `settings.json` (`core/projectTasks.ts`, runs in a terminal) + quickfix parser | none         |
+| New Vim motions       | `editor/vim/`                                                                             | none         |
+| New file type         | a new provider in `viewers/`                                                              | none         |
 
 ## Security
 
@@ -301,21 +307,21 @@ Wails bindings can be called by any code in the WebView, including iframes. With
 
 ## Decisions (ADRs)
 
-| ADR | Title | Status |
-|---|---|---|
-| [0001](adr/0001-wails-v3.md) | Wails v3 instead of v2 or Tauri | **accepted** |
-| [0002](adr/0002-codemirror-vim.md) | CodeMirror 6 + @replit/codemirror-vim | accepted |
-| [0003](adr/0003-markdown-live-preview.md) | Live preview as our own CM6 extension on the Lezer tree | accepted |
-| [0004](adr/0004-pdfjs-viewer.md) | pdf.js with the PDFViewer component | accepted |
-| [0005](adr/0005-file-serving.md) | Files via asset middleware `/fs/` with a workspace jail | accepted |
-| [0006](adr/0006-file-watching.md) | File watching with sgtdi/fswatcher v2 behind our own interface | accepted |
-| [0007](adr/0007-fuzzy-in-backend.md) | File index and fuzzy matching in Go, written ourselves | accepted |
-| [0008](adr/0008-bun-vitest.md) | Bun as package manager, Vitest as test runner | accepted |
-| [0009](adr/0009-lsp-bridge.md) | LSP via @codemirror/lsp-client and Wails streams | accepted |
-| [0010](adr/0010-command-registry.md) | Command registry at the center | accepted |
-| [0011](adr/0011-viewer-provider.md) | Pane content as providers mounted into the DOM | accepted |
-| [0012](adr/0012-react-shell.md) | React only for the shell | **accepted** |
-| [0013](adr/0013-terminal.md) | Terminal with xterm.js, creack/pty and Wails streams | accepted |
-| [0014](adr/0014-multiple-windows.md) | Multiple windows in one process, one workspace per window | accepted |
-| [0015](adr/0015-languages.md) | Languages via Lezer packages + LSP servers from PATH | accepted |
-| [0016](adr/0016-project-search.md) | Project search in Go, written ourselves | accepted |
+| ADR                                       | Title                                                          | Status       |
+| ----------------------------------------- | -------------------------------------------------------------- | ------------ |
+| [0001](adr/0001-wails-v3.md)              | Wails v3 instead of v2 or Tauri                                | **accepted** |
+| [0002](adr/0002-codemirror-vim.md)        | CodeMirror 6 + @replit/codemirror-vim                          | accepted     |
+| [0003](adr/0003-markdown-live-preview.md) | Live preview as our own CM6 extension on the Lezer tree        | accepted     |
+| [0004](adr/0004-pdfjs-viewer.md)          | pdf.js with the PDFViewer component                            | accepted     |
+| [0005](adr/0005-file-serving.md)          | Files via asset middleware `/fs/` with a workspace jail        | accepted     |
+| [0006](adr/0006-file-watching.md)         | File watching with sgtdi/fswatcher v2 behind our own interface | accepted     |
+| [0007](adr/0007-fuzzy-in-backend.md)      | File index and fuzzy matching in Go, written ourselves         | accepted     |
+| [0008](adr/0008-bun-vitest.md)            | Bun as package manager, Vitest as test runner                  | accepted     |
+| [0009](adr/0009-lsp-bridge.md)            | LSP via @codemirror/lsp-client and Wails streams               | accepted     |
+| [0010](adr/0010-command-registry.md)      | Command registry at the center                                 | accepted     |
+| [0011](adr/0011-viewer-provider.md)       | Pane content as providers mounted into the DOM                 | accepted     |
+| [0012](adr/0012-react-shell.md)           | React only for the shell                                       | **accepted** |
+| [0013](adr/0013-terminal.md)              | Terminal with xterm.js, creack/pty and Wails streams           | accepted     |
+| [0014](adr/0014-multiple-windows.md)      | Multiple windows in one process, one workspace per window      | accepted     |
+| [0015](adr/0015-languages.md)             | Languages via Lezer packages + LSP servers from PATH           | accepted     |
+| [0016](adr/0016-project-search.md)        | Project search in Go, written ourselves                        | accepted     |
