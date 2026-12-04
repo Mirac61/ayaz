@@ -150,11 +150,13 @@
   box-shadow: none;
   font-weight: 500;
 }
+/* The underline stays inside the cell: it used to run 6 px into the gap and sat flush on both edges, so it read
+   wider than the tab it marks. */
 .titlebar-tabs .tabbar .tab.active::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: -6px;
+  left: 10px;
+  right: 10px;
   bottom: 0;
   height: 2px;
   background: var(--accent);
