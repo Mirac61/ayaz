@@ -2095,9 +2095,12 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .picker-item {
+  width: 100%;
+  box-sizing: border-box;
   height: var(--row-lg);
   flex: none;
   display: flex;

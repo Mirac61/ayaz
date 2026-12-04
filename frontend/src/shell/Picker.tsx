@@ -220,6 +220,8 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
                 onMouseDown={(e) => {
                   e.preventDefault();
                   setFilter(f.id);
+                  setCur(0);
+                  list.current?.scrollTo({ top: 0 });
                 }}
               >
                 {f.label}
