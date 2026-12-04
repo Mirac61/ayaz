@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
-import { defaultKeymap, keyName, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
+import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
 import { PREVIEW } from "../core/viewers";
 import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
@@ -61,6 +61,7 @@ const UpdateDialog = lazy(() => import("./UpdateDialog").then((m) => ({ default:
 const WhatsNewDialog = lazy(() => import("./WhatsNewDialog").then((m) => ({ default: m.WhatsNewDialog })));
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
 import { Handle, Hints, Pane } from "./parts";
+import { SIDEBAR_CLOSE, SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
 import { ContextMenu, IconButton, Seg, type MenuItem } from "../ui/ui";
 import "./shell.css";
 
@@ -68,10 +69,6 @@ const STEP = 0.05; // <C-w>+/-/</>: share of the parent split (or of the window 
 
 const clampPanel = (h: number) => Math.min(0.9, Math.max(0.1, h));
 const ERROR_MS = 12_000; // how long an error stays in the status line
-const SIDEBAR_W = 248; // px; the width the file tree starts with and returns to on a double click
-const SIDEBAR_KEY = "ayaz.sidebarWidth";
-const SIDEBAR_CLOSE = 100; // dragging the edge below this width closes the tree
-const clampSidebar = (w: number) => Math.round(Math.min(640, Math.max(160, w)));
 type Dock = "bottom" | "right" | "top";
 const DOCKS: Dock[] = ["bottom", "right", "top"]; // term.dock cycles them
 
@@ -250,20 +247,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   }, [peek]);
   const [side, setSide] = useState(() => settings().sidebar);
-  const [sidebarW, setSidebarW] = useState(() => {
-    try {
-      return clampSidebar(Number(localStorage.getItem(SIDEBAR_KEY)) || SIDEBAR_W);
-    } catch {
-      return SIDEBAR_W;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_KEY, String(sidebarW));
-    } catch {
-      /* a convenience */
-    }
-  }, [sidebarW]);
+  const [sidebarW, setSidebarW] = useSidebarWidth();
   const [zen, setZen] = useState(false);
   const sidebarOn = useRef(sidebar);
   sidebarOn.current = sidebar;
@@ -1566,9 +1550,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       },
     );
     const of = (...cs: string[]) => bindings.filter((b) => cs.includes(b.context));
-    const global = of("global"),
-      normal = of("global", "normal"),
-      terminal = of("global", "terminal");
+    const editorKeys = keysFor(bindings, "editor"),
+      editorKeysVim = keysFor(bindings, "editor", true),
+      normal = keysFor(bindings, "other"),
+      terminal = keysFor(bindings, "terminal");
     const onKey = (e: KeyboardEvent) => {
       const k = keyName(e);
       const t = e.target as Element | null;
@@ -1589,7 +1574,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         shadow.reset();
         return;
       }
-      const list = inEditor ? global : term?.getAttribute("data-mode") === "terminal" ? terminal : normal;
+      const list = inEditor
+        ? isVim()
+          ? editorKeysVim
+          : editorKeys
+        : term?.getAttribute("data-mode") === "terminal"
+          ? terminal
+          : normal;
       if (s.feed(k, list)) {
         e.preventDefault();
         e.stopPropagation();
@@ -1977,6 +1968,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onPush={() => run("git.push")}
             onPull={() => run("git.pull")}
             onFetch={() => run("git.fetch")}
+            onBranch={() => run("git.branch")}
             onRebase={() => run("git.rebase")}
             onStageFile={async (p) => {
               try {

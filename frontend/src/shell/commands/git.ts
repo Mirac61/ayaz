@@ -5,6 +5,7 @@ import { blameText, showBlame } from "../../editor/blame";
 import { moveConflict, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
 import { isDirty } from "../../core/buffers";
+import type { Item } from "../Picker";
 import { errText, onView, type Ctx } from "./context";
 
 export function gitCommands(c: Ctx): Command[] {
@@ -266,6 +267,107 @@ export function gitCommands(c: Ctx): Command[] {
         } catch (e) {
           c.fail(`Git fetch failed: ${errText(e)}`);
         }
+      },
+    },
+    {
+      id: "git.branch",
+      title: "Git switch branch",
+      run: async () => {
+        let branches: { name: string; remote: boolean; merged: boolean }[], current: string;
+        try {
+          const [rawList, branch] = await Promise.all([
+            c.files.gitBranchList
+              ? c.files.gitBranchList()
+              : c.files.gitBranches().then((ns) => (ns ?? []).map((name) => ({ name, remote: false, merged: false }))),
+            c.files.gitBranch(),
+          ]);
+          branches = rawList ?? [];
+          current = branch ?? "";
+        } catch (e) {
+          return c.fail(errText(e));
+        }
+        const names = () => branches.map((b) => b.name);
+        // Typing a name no branch has offers to create it.
+        const creates = new Map<string, string>();
+        c.setPicker({
+          title: "Switch or create branch",
+          start: Math.max(0, names().indexOf(current)), // the list opens on the branch you are on
+          filters: [
+            { id: "all", label: "All" },
+            { id: "local", label: "Local" },
+            { id: "open", label: "Open" },
+            { id: "merged", label: "Merged" },
+          ],
+          query: async (q, _update, filter = "all") => {
+            const t = q.trim();
+            const found: Item[] = branches
+              .filter((b) => {
+                if (filter === "local" && b.remote) {
+                  return false;
+                }
+                if (filter === "open" && b.merged) {
+                  return false;
+                }
+                if (filter === "merged" && !b.merged) {
+                  return false;
+                }
+                return b.name.toLowerCase().includes(t.toLowerCase());
+              })
+              .map((b) => {
+                const tags: string[] = [];
+                if (b.name === current) {
+                  tags.push("current");
+                }
+                if (b.remote) {
+                  tags.push("remote");
+                }
+                if (b.merged) {
+                  tags.push("merged");
+                }
+                const canDelete = !b.remote && b.merged && b.name !== current && !!c.files.gitDeleteBranch;
+                return {
+                  label: b.name,
+                  hint: tags.length ? tags.join(" · ") : undefined,
+                  action: canDelete
+                    ? {
+                        label: "Delete",
+                        title: `Delete merged branch ${b.name}`,
+                        run: async () => {
+                          try {
+                            await c.files.gitDeleteBranch!(b.name);
+                            branches = branches.filter((item) => item.name !== b.name);
+                            c.ed.gitChanged();
+                            c.say(`Deleted branch ${b.name}`);
+                          } catch (e) {
+                            c.fail(`Git delete branch failed: ${errText(e)}`);
+                          }
+                        },
+                      }
+                    : undefined,
+                };
+              });
+            creates.clear();
+            if (t && !names().includes(t)) {
+              creates.set(`Create branch ${t}`, t);
+              found.push({ label: `Create branch ${t}`, hint: "new" });
+            }
+            return found;
+          },
+          pick: async (it) => {
+            const name = creates.get(it.label);
+            try {
+              if (name) {
+                await c.files.gitCreateBranch(name);
+              } else {
+                await c.files.gitCheckout(it.label);
+              }
+              c.ed.gitChanged();
+              c.say(`Switched to ${name ?? it.label}`);
+            } catch (e) {
+              c.fail(`Git switch failed: ${errText(e)}`);
+            }
+          },
+        });
       },
     },
     {

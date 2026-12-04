@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
-import { fileIcon } from "../theme/icons";
 import { ContextMenu, type MenuItem } from "../ui/ui";
 import { Glyph } from "./Tree";
 
@@ -9,6 +8,8 @@ export interface GitItem {
   status: string; // "M" | "A" | "D" | "?" | "U" | "R"
   isStaged: boolean;
   key: string;
+  added: number; // lines added on this side (index or working tree)
+  removed: number; // lines removed on this side
 }
 
 interface Props {
@@ -29,6 +30,7 @@ interface Props {
   onPush?(): Promise<void> | void;
   onPull?(): Promise<void> | void;
   onFetch?(): Promise<void> | void;
+  onBranch?(): void; // the branch picker: lists the branches and offers a new one
   onRebase?(): Promise<void> | void;
 }
 
@@ -68,6 +70,7 @@ export const GitChanges: React.FC<Props> = ({
   onPush,
   onPull,
   onFetch,
+  onBranch,
   onRebase,
 }) => {
   const el = useRef<HTMLDivElement>(null);
@@ -87,10 +90,24 @@ export const GitChanges: React.FC<Props> = ({
     const sorted = [...detailedFiles].sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
     for (const f of sorted) {
       if (f.staged) {
-        stagedItems.push({ path: f.path, status: f.status, isStaged: true, key: `s:${f.path}` });
+        stagedItems.push({
+          path: f.path,
+          status: f.status,
+          isStaged: true,
+          key: `s:${f.path}`,
+          added: f.stagedAdditions ?? 0,
+          removed: f.stagedDeletions ?? 0,
+        });
       }
       if (f.unstaged) {
-        unstagedItems.push({ path: f.path, status: f.status, isStaged: false, key: `u:${f.path}` });
+        unstagedItems.push({
+          path: f.path,
+          status: f.status,
+          isStaged: false,
+          key: `u:${f.path}`,
+          added: f.unstagedAdditions ?? 0,
+          removed: f.unstagedDeletions ?? 0,
+        });
       }
     }
   } else {
@@ -103,11 +120,15 @@ export const GitChanges: React.FC<Props> = ({
         status: code,
         isStaged: false,
         key: `u:${path}`,
+        added: 0,
+        removed: 0,
       }));
   }
 
   const allItems: GitItem[] = [...stagedItems, ...unstagedItems];
   const cur = Math.max(0, Math.min(cursor, allItems.length - 1));
+  const stagedAdded = stagedItems.reduce((n, item) => n + item.added, 0);
+  const stagedRemoved = stagedItems.reduce((n, item) => n + item.removed, 0);
 
   useEffect(() => {
     el.current?.focus();
@@ -272,7 +293,8 @@ export const GitChanges: React.FC<Props> = ({
       <div className="git-changes-section" key={title}>
         <div className="git-section-header">
           <span className="git-section-title">
-            {title} ({items.length})
+            {title}
+            <span className="git-section-count">{items.length}</span>
           </span>
           <div className="git-section-actions">
             {isStagedSection ? (
@@ -321,11 +343,17 @@ export const GitChanges: React.FC<Props> = ({
               }}
               onContextMenu={(e) => onContextMenu(e, item, globalIdx)}
             >
-              <Glyph icon={fileIcon(item.path)} />
+              <span className={`git-status ${colorClass}`}>{badge}</span>
               <div className="git-change-path">
                 {dir && <span className="git-change-dir">{dir}</span>}
-                <span className={`git-change-name ${colorClass}`}>{name}</span>
+                <span className="git-change-name">{name}</span>
               </div>
+              {(item.added > 0 || item.removed > 0) && (
+                <span className="git-row-stats" aria-label={`${item.added} added, ${item.removed} removed`}>
+                  {item.added > 0 && <span className="git-add-count">+{item.added}</span>}
+                  {item.removed > 0 && <span className="git-del-count">−{item.removed}</span>}
+                </span>
+              )}
               <div className="git-row-actions">
                 {item.isStaged ? (
                   <button
@@ -366,7 +394,6 @@ export const GitChanges: React.FC<Props> = ({
                   </>
                 )}
               </div>
-              <span className={`tree-git-badge ${colorClass}`}>{badge}</span>
             </div>
           );
         })}
@@ -377,10 +404,21 @@ export const GitChanges: React.FC<Props> = ({
   return (
     <div ref={el} className="git-changes" tabIndex={0} role="region" aria-label="Git changes" onKeyDown={onKeyDown}>
       <div className="git-changes-header">
-        <div className="git-changes-branch">
+        <button
+          type="button"
+          className="git-changes-branch"
+          aria-label="Switch branch"
+          aria-haspopup="dialog"
+          title="Switch branch"
+          disabled={!branch || !onBranch}
+          onClick={() => onBranch?.()}
+        >
           <Glyph icon={["\ue725", "inherit"]} />
           <span className="branch-name">{branch || "no repository"}</span>
-        </div>
+          <span className="branch-caret" aria-hidden="true">
+            ▾
+          </span>
+        </button>
         <div className="git-remote-toolbar">
           {onPush && (
             <button
@@ -442,42 +480,6 @@ export const GitChanges: React.FC<Props> = ({
         </div>
       </div>
 
-      {onCommit && (
-        <div className="git-commit-box">
-          <textarea
-            ref={commitInputRef}
-            className="git-commit-input"
-            placeholder="Commit message"
-            value={commitMsg}
-            onChange={(e) => setCommitMsg(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                void handleCommit();
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                el.current?.focus();
-              }
-            }}
-            rows={2}
-          />
-          <div className="git-commit-actions">
-            <span className="git-commit-meta">
-              {stagedItems.length} {stagedItems.length === 1 ? "staged change" : "staged changes"}
-            </span>
-            <button
-              type="button"
-              className="git-commit-btn"
-              disabled={committing || !commitMsg.trim() || stagedItems.length === 0}
-              onClick={() => void handleCommit()}
-              title={stagedItems.length === 0 ? "Stage changes first to commit" : "Commit staged changes (Ctrl+Enter)"}
-            >
-              {committing ? "Committing..." : "Commit"}
-            </button>
-          </div>
-        </div>
-      )}
-
       {confirmDiscard && (
         <div className="git-confirm-discard">
           <div className="git-confirm-text">
@@ -511,8 +513,50 @@ export const GitChanges: React.FC<Props> = ({
         </div>
       ) : (
         <div className="git-changes-list">
-          {renderSection("Staged Changes", stagedItems, 0, true)}
+          {renderSection("Staged", stagedItems, 0, true)}
           {renderSection("Changes", unstagedItems, stagedItems.length, false)}
+        </div>
+      )}
+
+      {onCommit && (
+        <div className="git-commit-box">
+          <textarea
+            ref={commitInputRef}
+            className="git-commit-input"
+            placeholder="Commit message"
+            value={commitMsg}
+            onChange={(e) => setCommitMsg(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                void handleCommit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                el.current?.focus();
+              }
+            }}
+            rows={2}
+          />
+          <div className="git-commit-actions">
+            <span className="git-commit-meta">
+              {stagedItems.length} {stagedItems.length === 1 ? "staged change" : "staged changes"}
+              {(stagedAdded > 0 || stagedRemoved > 0) && (
+                <>
+                  {" · "}
+                  <span className="git-add-count">+{stagedAdded}</span> <span className="git-del-count">−{stagedRemoved}</span>
+                </>
+              )}
+            </span>
+            <button
+              type="button"
+              className="git-commit-btn"
+              disabled={committing || !commitMsg.trim() || stagedItems.length === 0}
+              onClick={() => void handleCommit()}
+              title={stagedItems.length === 0 ? "Stage changes first to commit" : "Commit staged changes (Ctrl+Enter)"}
+            >
+              {committing ? "Committing..." : "Commit"}
+            </button>
+          </div>
         </div>
       )}
 

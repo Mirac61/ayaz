@@ -1,9 +1,11 @@
 package git
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -13,6 +15,12 @@ type FileStatus struct {
 	Status   string `json:"status"`   // "M", "A", "D", "?", "U", "R"
 	Staged   bool   `json:"staged"`   // true if changes are staged in the index
 	Unstaged bool   `json:"unstaged"` // true if working tree has changes or is untracked
+
+	// Line counts for the sidebar: each side is against HEAD or the index, so a file staged and edited again has both.
+	StagedAdditions   int `json:"stagedAdditions"`
+	StagedDeletions   int `json:"stagedDeletions"`
+	UnstagedAdditions int `json:"unstagedAdditions"`
+	UnstagedDeletions int `json:"unstagedDeletions"`
 }
 
 // StatusDetailed returns each changed, untracked, or conflicted file with staged/unstaged breakdown.
@@ -76,7 +84,72 @@ func StatusDetailed(root string) ([]FileStatus, error) {
 		})
 	}
 
+	// The status command has the files; these two diffs bring the line counts the panel shows next to each one.
+	staged := lineStats(root, true)
+	unstaged := lineStats(root, false)
+	for i := range results {
+		f := &results[i]
+		if f.Staged {
+			if s, ok := staged[f.Path]; ok {
+				f.StagedAdditions, f.StagedDeletions = s[0], s[1]
+			}
+		}
+		if f.Unstaged {
+			if s, ok := unstaged[f.Path]; ok {
+				f.UnstagedAdditions, f.UnstagedDeletions = s[0], s[1]
+			}
+			// Untracked files are not in a diff; their size is the file's own line count.
+			if f.Status == "?" && f.UnstagedAdditions == 0 {
+				f.UnstagedAdditions = addedLines(filepath.Join(root, filepath.FromSlash(f.Path)))
+			}
+		}
+	}
+
 	return results, nil
+}
+
+// lineStats maps paths to added and deleted lines, staged (index against HEAD) or unstaged (worktree against index).
+func lineStats(root string, cached bool) map[string][2]int {
+	args := []string{"-c", "core.quotepath=false", "diff", "--numstat", "--no-renames", "--relative"}
+	if cached {
+		args = append(args, "--cached")
+	}
+	args = append(args, "--")
+	out, ok, _ := run(root, args...)
+	if !ok {
+		return nil
+	}
+	stats := make(map[string][2]int)
+	for _, line := range strings.Split(string(out), "\n") {
+		parts := strings.SplitN(line, "\t", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		added, errA := strconv.Atoi(parts[0])
+		deleted, errD := strconv.Atoi(parts[1])
+		if errA != nil || errD != nil {
+			continue // binary files report "-"
+		}
+		stats[filepath.ToSlash(parts[2])] = [2]int{added, deleted}
+	}
+	return stats
+}
+
+// addedLines counts a file's lines for an untracked file; binary, empty, or >1 MiB files count as 0.
+func addedLines(path string) int {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > 1<<20 {
+		return 0
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 || bytes.IndexByte(data, 0) >= 0 {
+		return 0
+	}
+	n := bytes.Count(data, []byte{'\n'})
+	if data[len(data)-1] != '\n' {
+		n++
+	}
+	return n
 }
 
 // StageFile stages path in the git index.
@@ -226,6 +299,172 @@ func Rebase(root string) error {
 	}
 	if !ok {
 		return fmt.Errorf("git pull --rebase failed: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// BranchInfo describes a local or remote-only branch for the branch picker.
+type BranchInfo struct {
+	Name   string `json:"name"`
+	Remote bool   `json:"remote"`
+	Merged bool   `json:"merged"`
+}
+
+// Branches lists the local branches, the most recently committed first, then remote branches that have no local one
+// (as "origin/x"; Checkout makes the local branch from them).
+func Branches(root string) ([]string, error) {
+	list, err := BranchList(root)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(list))
+	for i, b := range list {
+		names[i] = b.Name
+	}
+	return names, nil
+}
+
+// BranchList lists local branches (most recent commit first) then remote-only branches,
+// marking whether each branch is already merged into the repository's base branch.
+func BranchList(root string) ([]BranchInfo, error) {
+	out, ok, err := run(root, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", "refs/heads", "refs/remotes")
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("git for-each-ref failed: %s", strings.TrimSpace(string(out)))
+	}
+	baseRef := baseBranchRef(root)
+	baseShort := baseBranchShort(baseRef)
+	merged := mergedRefs(root, baseRef)
+
+	local := []BranchInfo{}
+	localNames := map[string]bool{}
+	var remote []BranchInfo
+	for _, ref := range strings.Fields(string(out)) {
+		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			localNames[name] = true
+			protected := name == "main" || name == "master" || name == baseShort
+			local = append(local, BranchInfo{
+				Name:   name,
+				Remote: false,
+				Merged: merged[ref] && !protected,
+			})
+		} else if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok && !strings.HasSuffix(name, "/HEAD") {
+			_, short, _ := strings.Cut(name, "/")
+			protected := short == "main" || short == "master" || short == baseShort
+			remote = append(remote, BranchInfo{
+				Name:   name,
+				Remote: true,
+				Merged: merged[ref] && !protected,
+			})
+		}
+	}
+	for _, r := range remote {
+		_, short, _ := strings.Cut(r.Name, "/")
+		if !localNames[short] {
+			local = append(local, r)
+		}
+	}
+	return local, nil
+}
+
+func baseBranchRef(root string) string {
+	if out, ok, err := run(root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil && ok {
+		if ref := strings.TrimSpace(string(out)); ref != "" {
+			return ref
+		}
+	}
+	for _, cand := range []string{"refs/heads/main", "refs/heads/master"} {
+		if _, ok, err := run(root, "show-ref", "--verify", "--quiet", cand); err == nil && ok {
+			return cand
+		}
+	}
+	return "HEAD"
+}
+
+func baseBranchShort(ref string) string {
+	if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+		return name
+	}
+	if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok {
+		_, short, _ := strings.Cut(name, "/")
+		return short
+	}
+	return ""
+}
+
+func mergedRefs(root, baseRef string) map[string]bool {
+	out, ok, err := run(root, "for-each-ref", "--merged="+baseRef, "--format=%(refname)", "refs/heads", "refs/remotes")
+	if err != nil || !ok {
+		return nil
+	}
+	m := make(map[string]bool)
+	for _, ref := range strings.Fields(string(out)) {
+		m[ref] = true
+	}
+	return m
+}
+
+// Checkout switches root to a branch from Branches; "origin/x" creates the local x tracking it.
+// Git refuses when local changes would be overwritten.
+func Checkout(root, branch string) error {
+	// Only a real branch goes to git, so a name can never act as an option.
+	args := []string{"switch", branch}
+	if _, ok, err := run(root, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+		return err
+	} else if !ok {
+		if _, ok, err := run(root, "show-ref", "--verify", "--quiet", "refs/remotes/"+branch); err != nil || !ok {
+			if err == nil {
+				err = fmt.Errorf("no branch %q", branch)
+			}
+			return err
+		}
+		_, short, _ := strings.Cut(branch, "/")
+		args = []string{"switch", "--track", "-c", short, branch}
+	}
+	out, ok, err := run(root, args...)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("git switch failed: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// CreateBranch makes a branch at HEAD and switches to it.
+func CreateBranch(root, name string) error {
+	// check-ref-format also refuses a leading "-", so the name can never act as an option.
+	if _, ok, err := run(root, "check-ref-format", "--branch", name); err != nil || !ok {
+		if err == nil {
+			err = fmt.Errorf("%q is not a valid branch name", name)
+		}
+		return err
+	}
+	out, ok, err := run(root, "switch", "-c", name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("git switch failed: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// DeleteBranch safely deletes a merged local branch (git branch -d).
+func DeleteBranch(root, name string) error {
+	if _, ok, err := run(root, "show-ref", "--verify", "--quiet", "refs/heads/"+name); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("no local branch %q", name)
+	}
+	out, ok, err := run(root, "branch", "-d", "--", name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("git branch -d failed: %s", strings.TrimSpace(string(out)))
 	}
 	return nil
 }

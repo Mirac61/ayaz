@@ -30,6 +30,89 @@ describe("GitChanges remote toolbar and commit field", () => {
   });
 });
 
+describe("GitChanges branch access and commit dock", () => {
+  test("renders the branch trigger, both section labels and the commit dock", () => {
+    const noop = async () => {};
+    const files: FileStatus[] = [
+      {
+        path: "src/staged.ts",
+        status: "M",
+        staged: true,
+        unstaged: false,
+        stagedAdditions: 2,
+        stagedDeletions: 1,
+        unstagedAdditions: 0,
+        unstagedDeletions: 0,
+      },
+      {
+        path: "src/worktree.ts",
+        status: "M",
+        staged: false,
+        unstaged: true,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: 4,
+        unstagedDeletions: 2,
+      },
+    ];
+    const html = renderToString(
+      createElement(GitChanges, {
+        status: {},
+        detailedFiles: files,
+        branch: "main",
+        onOpen: noop,
+        onDiff: noop,
+        onLeave: noop,
+        onLazygit: noop,
+        onCommit: noop,
+        onBranch: noop,
+      }),
+    );
+    expect(html).toContain('aria-label="Switch branch"');
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toContain("git-section-count");
+    expect(html).toContain("Staged");
+    expect(html).toContain("Changes");
+    expect(html).toContain("Commit message");
+  });
+});
+
+describe("GitChanges line statistics", () => {
+  test("shows +added −removed on the row and in the commit dock", () => {
+    const noop = async () => {};
+    const files: FileStatus[] = [
+      {
+        path: "src/view.ts",
+        status: "M",
+        staged: true,
+        unstaged: false,
+        stagedAdditions: 12,
+        stagedDeletions: 3,
+        unstagedAdditions: 0,
+        unstagedDeletions: 0,
+      },
+    ];
+    const html = renderToString(
+      createElement(GitChanges, {
+        status: {},
+        detailedFiles: files,
+        branch: "main",
+        onOpen: noop,
+        onDiff: noop,
+        onLeave: noop,
+        onLazygit: noop,
+        onCommit: noop,
+      }),
+    );
+    const text = html.replace(/<!--.*?-->/g, "");
+    expect(text).toContain("git-row-stats");
+    expect(text).toContain("12 added, 3 removed");
+    expect(text).toContain("+12");
+    expect(text).toContain("−3");
+    expect(text).toContain("1 staged change");
+  });
+});
+
 describe("GitChanges data handling", () => {
   test("filters out ignored files and maps git status codes to badges", () => {
     const rawStatus: Record<string, string> = {
@@ -64,11 +147,56 @@ describe("GitChanges data handling", () => {
 
   test("partitions detailedFiles into Staged and Unstaged changes correctly", () => {
     const files: FileStatus[] = [
-      { path: "src/staged.ts", status: "A", staged: true, unstaged: false },
-      { path: "src/both.ts", status: "M", staged: true, unstaged: true },
-      { path: "src/worktree.ts", status: "M", staged: false, unstaged: true },
-      { path: "deleted.txt", status: "D", staged: false, unstaged: true },
-      { path: "untracked.ts", status: "?", staged: false, unstaged: true },
+      {
+        path: "src/staged.ts",
+        status: "A",
+        staged: true,
+        unstaged: false,
+        stagedAdditions: 1,
+        stagedDeletions: 0,
+        unstagedAdditions: 0,
+        unstagedDeletions: 0,
+      },
+      {
+        path: "src/both.ts",
+        status: "M",
+        staged: true,
+        unstaged: true,
+        stagedAdditions: 1,
+        stagedDeletions: 0,
+        unstagedAdditions: 1,
+        unstagedDeletions: 0,
+      },
+      {
+        path: "src/worktree.ts",
+        status: "M",
+        staged: false,
+        unstaged: true,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: 1,
+        unstagedDeletions: 0,
+      },
+      {
+        path: "deleted.txt",
+        status: "D",
+        staged: false,
+        unstaged: true,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: 0,
+        unstagedDeletions: 1,
+      },
+      {
+        path: "untracked.ts",
+        status: "?",
+        staged: false,
+        unstaged: true,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: 1,
+        unstagedDeletions: 0,
+      },
     ];
 
     const staged = files.filter((f) => f.staged);
@@ -92,9 +220,36 @@ describe("GitChanges data handling", () => {
 
   test("correctly sorts files case-insensitively within stages", () => {
     const files: FileStatus[] = [
-      { path: "zebra.txt", status: "M", staged: true, unstaged: false },
-      { path: "Alpha.txt", status: "A", staged: true, unstaged: false },
-      { path: "beta.txt", status: "M", staged: true, unstaged: false },
+      {
+        path: "zebra.txt",
+        status: "M",
+        staged: true,
+        unstaged: false,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: 0,
+        unstagedDeletions: 0,
+      },
+      {
+        path: "Alpha.txt",
+        status: "A",
+        staged: true,
+        unstaged: false,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: 0,
+        unstagedDeletions: 0,
+      },
+      {
+        path: "beta.txt",
+        status: "M",
+        staged: true,
+        unstaged: false,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: 0,
+        unstagedDeletions: 0,
+      },
     ];
     const sorted = [...files].sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
     expect(sorted.map((f) => f.path)).toEqual(["Alpha.txt", "beta.txt", "zebra.txt"]);

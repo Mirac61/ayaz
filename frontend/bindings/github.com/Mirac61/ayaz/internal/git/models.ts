@@ -20,6 +20,15 @@ export interface Blame {
 }
 
 /**
+ * BranchInfo describes a local or remote-only branch for the branch picker.
+ */
+export interface BranchInfo {
+    "name": string;
+    "remote": boolean;
+    "merged": boolean;
+}
+
+/**
  * FileStatus describes the status of a single file in the repository.
  */
 export interface FileStatus {
@@ -42,6 +51,14 @@ export interface FileStatus {
      * true if working tree has changes or is untracked
      */
     "unstaged": boolean;
+
+    /**
+     * Line counts for the sidebar: each side is against HEAD or the index, so a file staged and edited again has both.
+     */
+    "stagedAdditions": number;
+    "stagedDeletions": number;
+    "unstagedAdditions": number;
+    "unstagedDeletions": number;
 }
 
 /**

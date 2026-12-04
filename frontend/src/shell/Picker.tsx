@@ -9,17 +9,19 @@ export interface Item {
   hint?: string; // right-aligned, e.g. the key binding or [+]
   dim?: number; // leading code points shown quiet, e.g. the folder of a path or the "file:line:" of a hit
   dir?: boolean; // dim is a folder: it gives way first when the row is too narrow, the name stays
+  action?: { label: string; title?: string; run: () => void | Promise<void> };
 }
 
 export interface PickerSource {
   title: string;
   // A streaming source (project search) resolves at once and calls update with the growing list.
-  query(q: string, update: (items: Item[]) => void): Promise<Item[]>;
+  query(q: string, update: (items: Item[]) => void, filter?: string): Promise<Item[]>;
   pick(item: Item, index: number, side?: boolean): void; // side: Cmd/Ctrl+Enter, "open it next to this"
   all?(): void; // <C-q>: everything to the quickfix list
   close?(): void; // the picker went away: stop work
   start?: number; // cursor at open, e.g. the current quickfix entry
   initial?: string; // the input's text at open, e.g. the old name when renaming
+  filters?: readonly { id: string; label: string }[]; // optional scope tabs (e.g. All / Local / Open / Merged)
   resumable?: boolean; // <Space>f. can reopen it with its text (searches, not prompts or confirmations)
   placeholder?: string; // what the empty input says
   footer?: string; // a line of key hints under the list
@@ -55,6 +57,8 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
     closeNow();
   };
   const [q, setQ] = useState(source.initial ?? "");
+  const [filter, setFilter] = useState(() => source.filters?.[0]?.id ?? "");
+  const [refresh, setRefresh] = useState(0);
   const [items, setItems] = useState<Item[]>([]);
   const [cur, setCur] = useState(0);
   // The latest full answer, set before React renders it: an Enter right after it must not count as early.
@@ -76,7 +80,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
       answer.current = { q, items: r, cur: -1 };
       setItems(r);
     };
-    source.query(q, stream).then(
+    source.query(q, stream, filter).then(
       (r) => {
         if (n !== seq.current) {
           return;
@@ -98,7 +102,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
         early.current = false;
       },
     );
-  }, [q, source]);
+  }, [q, filter, refresh, source]);
   useEffect(() => () => source.close?.(), [source]);
 
   // void: newer engines return a Promise from scrollIntoView, and an effect's return value is its cleanup.
@@ -149,6 +153,16 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
       move(PAGE);
     } else if (e.key === "PageUp") {
       move(-PAGE);
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && source.filters?.length && (!q || e.altKey)) {
+      const listFilters = source.filters;
+      const idx = Math.max(
+        0,
+        listFilters.findIndex((f) => f.id === filter),
+      );
+      const next = (idx + (e.key === "ArrowRight" ? 1 : -1) + listFilters.length) % listFilters.length;
+      setFilter(listFilters[next].id);
+      setCur(0);
+      list.current?.scrollTo({ top: 0 });
     }
     // Like Telescope: <C-d> and <C-u> scroll the preview by half a page.
     else if (ctrl && (e.key === "d" || e.key === "u") && code.current) {
@@ -206,6 +220,27 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
               : `${items.length}${source.limit && items.length >= source.limit ? "+" : ""} results`}
           </span>
         </div>
+        {source.filters && source.filters.length > 0 && (
+          <div className="picker-filters" role="tablist" aria-label="Branch filter">
+            {source.filters.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={filter === f.id}
+                className={filter === f.id ? "picker-filter active" : "picker-filter"}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setFilter(f.id);
+                  setCur(0);
+                  list.current?.scrollTo({ top: 0 });
+                }}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="picker-body">
           <ul className="picker-list" id="picker-list" role="listbox" ref={list}>
             {items.map((it, i) => (
@@ -224,6 +259,21 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
                 {it.icon && <Glyph icon={it.icon} />}
                 <span className={it.dir ? "picker-label split" : "picker-label"}>{highlight(it)}</span>
                 {it.hint && <span className="picker-hint">{it.hint}</span>}
+                {it.action && (
+                  <button
+                    type="button"
+                    className="picker-action"
+                    title={it.action.title ?? it.action.label}
+                    aria-label={`${it.action.label} ${it.label}`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void Promise.resolve(it.action!.run()).then(() => setRefresh((n) => n + 1));
+                    }}
+                  >
+                    {it.action.label}
+                  </button>
+                )}
               </li>
             ))}
             {!items.length && <li className="picker-empty">No matches</li>}

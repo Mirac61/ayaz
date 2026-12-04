@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -91,6 +92,10 @@ func (a *Agent) Recv() ([]byte, error) {
 		}
 		if err == bufio.ErrBufferFull {
 			continue
+		}
+		if errors.Is(err, os.ErrClosed) {
+			// Close's cmd.Wait closes the stdout pipe once the agent exited: that is the agent's end too
+			return nil, io.EOF
 		}
 		if err != nil {
 			return nil, err // a last line without its newline is dropped: it can't be a whole message
