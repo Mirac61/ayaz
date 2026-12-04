@@ -56,6 +56,7 @@ import { WhatsNewDialog } from "./WhatsNewDialog";
 import { DocsHub } from "./DocsHub";
 import { DOC_ITEMS, findDoc } from "../docs/docsData";
 import { Handle, Hints, Pane } from "./parts";
+import { SIDEBAR_CLOSE, SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
 import { ContextMenu, IconButton, Seg, type MenuItem } from "../ui/ui";
 import "./shell.css";
 
@@ -63,10 +64,6 @@ const STEP = 0.05; // <C-w>+/-/</>: share of the parent split (or of the window 
 
 const clampPanel = (h: number) => Math.min(0.9, Math.max(0.1, h));
 const ERROR_MS = 12_000; // how long an error stays in the status line
-const SIDEBAR_W = 248; // px; the width the file tree starts with and returns to on a double click
-const SIDEBAR_KEY = "ayaz.sidebarWidth";
-const SIDEBAR_CLOSE = 100; // dragging the edge below this width closes the tree
-const clampSidebar = (w: number) => Math.round(Math.min(640, Math.max(160, w)));
 type Dock = "bottom" | "right" | "top";
 const DOCKS: Dock[] = ["bottom", "right", "top"]; // term.dock cycles them
 
@@ -271,20 +268,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   });
   const [side, setSide] = useState(() => settings().sidebar);
-  const [sidebarW, setSidebarW] = useState(() => {
-    try {
-      return clampSidebar(Number(localStorage.getItem(SIDEBAR_KEY)) || SIDEBAR_W);
-    } catch {
-      return SIDEBAR_W;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_KEY, String(sidebarW));
-    } catch {
-      /* a convenience */
-    }
-  }, [sidebarW]);
+  const [sidebarW, setSidebarW] = useSidebarWidth();
   const [bar, setBar] = useState(() => settings().statusline);
   const [zen, setZen] = useState(false);
   const sidebarOn = useRef(sidebar);
@@ -1879,8 +1863,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               aria-label="Git"
               onClick={() => setSideTab("git")}
             >
-              Git
-              {changes > 0 && <span className="sidebar-tab-badge">{changes}</span>}
+              <span className="sidebar-tab-label">
+                Git
+                {changes > 0 && <span className="sidebar-tab-badge">{changes}</span>}
+              </span>
             </button>
           </div>
           <span className="sidebar-tools">
