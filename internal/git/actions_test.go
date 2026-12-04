@@ -290,4 +290,15 @@ func TestBranchListMergedAndRemote(t *testing.T) {
 	if byName["open-one"].Merged || byName["open-one"].Remote {
 		t.Errorf("open-one = %+v, want Merged=false Remote=false", byName["open-one"])
 	}
+
+	// DeleteBranch deletes a merged local branch, refuses an unmerged one or current branch.
+	if err := DeleteBranch(root, "merged-one"); err != nil {
+		t.Fatalf("DeleteBranch(merged-one) = %v", err)
+	}
+	if err := DeleteBranch(root, "open-one"); err == nil {
+		t.Error("DeleteBranch(open-one) should fail for unmerged branch")
+	}
+	if err := DeleteBranch(root, "main"); err == nil {
+		t.Error("DeleteBranch(main) should fail for current branch")
+	}
 }

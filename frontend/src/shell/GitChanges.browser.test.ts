@@ -149,3 +149,37 @@ test("the picker filter tabs switch between All, Local, Open, and Merged", async
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
   await vi.waitFor(() => expect(labels()).toEqual(["feat/done"]));
 });
+
+test("the picker action button runs without closing and refreshes the list", async () => {
+  let items = [
+    { name: "main", merged: false },
+    { name: "feat/done", merged: true },
+  ];
+  const onDelete = vi.fn(async (name: string) => {
+    items = items.filter((i) => i.name !== name);
+  });
+  const source: PickerSource = {
+    title: "Switch or create branch",
+    query: async () =>
+      items.map((b) => ({
+        label: b.name,
+        action: b.merged ? { label: "Delete", run: () => onDelete(b.name) } : undefined,
+      })),
+    pick: () => {},
+  };
+  const onClose = vi.fn();
+  const host = document.body.appendChild(document.createElement("div"));
+  hosts.push(host);
+  createRoot(host).render(createElement(Picker, { source, onClose }));
+
+  const btn = await vi.waitFor(() => {
+    const el = host.querySelector<HTMLButtonElement>(".picker-action");
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
+  await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith("feat/done"));
+  await vi.waitFor(() => expect(host.querySelectorAll(".picker-item")).toHaveLength(1));
+  expect(onClose).not.toHaveBeenCalled();
+});

@@ -5,6 +5,7 @@ import { blameText, showBlame } from "../../editor/blame";
 import { moveConflict, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
 import { isDirty } from "../../core/buffers";
+import type { Item } from "../Picker";
 import { errText, onView, type Ctx } from "./context";
 
 export function gitCommands(c: Ctx): Command[] {
@@ -285,12 +286,12 @@ export function gitCommands(c: Ctx): Command[] {
         } catch (e) {
           return c.fail(errText(e));
         }
-        const names = branches.map((b) => b.name);
+        const names = () => branches.map((b) => b.name);
         // Typing a name no branch has offers to create it.
         const creates = new Map<string, string>();
         c.setPicker({
           title: "Switch or create branch",
-          start: Math.max(0, names.indexOf(current)), // the list opens on the branch you are on
+          start: Math.max(0, names().indexOf(current)), // the list opens on the branch you are on
           filters: [
             { id: "all", label: "All" },
             { id: "local", label: "Local" },
@@ -299,7 +300,7 @@ export function gitCommands(c: Ctx): Command[] {
           ],
           query: async (q, _update, filter = "all") => {
             const t = q.trim();
-            const found = branches
+            const found: Item[] = branches
               .filter((b) => {
                 if (filter === "local" && b.remote) {
                   return false;
@@ -323,10 +324,30 @@ export function gitCommands(c: Ctx): Command[] {
                 if (b.merged) {
                   tags.push("merged");
                 }
-                return { label: b.name, hint: tags.length ? tags.join(" · ") : undefined };
+                const canDelete = !b.remote && b.merged && b.name !== current && !!c.files.gitDeleteBranch;
+                return {
+                  label: b.name,
+                  hint: tags.length ? tags.join(" · ") : undefined,
+                  action: canDelete
+                    ? {
+                        label: "Delete",
+                        title: `Delete merged branch ${b.name}`,
+                        run: async () => {
+                          try {
+                            await c.files.gitDeleteBranch!(b.name);
+                            branches = branches.filter((item) => item.name !== b.name);
+                            c.ed.gitChanged();
+                            c.say(`Deleted branch ${b.name}`);
+                          } catch (e) {
+                            c.fail(`Git delete branch failed: ${errText(e)}`);
+                          }
+                        },
+                      }
+                    : undefined,
+                };
               });
             creates.clear();
-            if (t && !names.includes(t)) {
+            if (t && !names().includes(t)) {
               creates.set(`Create branch ${t}`, t);
               found.push({ label: `Create branch ${t}`, hint: "new" });
             }

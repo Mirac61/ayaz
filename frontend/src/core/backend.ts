@@ -151,6 +151,7 @@ export interface Files {
   gitBranchList?(): Promise<BranchInfo[]>; // branches with remote and merged flags for the picker filters
   gitCheckout(branch: string): Promise<void>;
   gitCreateBranch(name: string): Promise<void>; // at HEAD, and switches to it
+  gitDeleteBranch?(branch: string): Promise<void>; // safely deletes a merged local branch
   // Hot exit: unsaved text kept in the user cache, outside the project.
   swapWrite(path: string, text: string): Promise<void>;
   swapRemove(path: string): Promise<void>;
@@ -290,6 +291,7 @@ export const backend: Backend = {
     gitBranches: async () => (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBranches", ws)) ?? [],
     gitBranchList: async () => (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBranchList", ws)) ?? [],
     gitCreateBranch: (name) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitCreateBranch", ws, name),
+    gitDeleteBranch: (branch) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitDeleteBranch", ws, branch),
     gitCheckout: (branch) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitCheckout", ws, branch),
     swapWrite: (path, text) => WorkspaceService.SwapWrite(ws, path, text),
     swapRemove: (path) => WorkspaceService.SwapRemove(ws, path),

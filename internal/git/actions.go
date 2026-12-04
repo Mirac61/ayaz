@@ -436,3 +436,20 @@ func CreateBranch(root, name string) error {
 	}
 	return nil
 }
+
+// DeleteBranch safely deletes a merged local branch (git branch -d).
+func DeleteBranch(root, name string) error {
+	if _, ok, err := run(root, "show-ref", "--verify", "--quiet", "refs/heads/"+name); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("no local branch %q", name)
+	}
+	out, ok, err := run(root, "branch", "-d", "--", name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("git branch -d failed: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
