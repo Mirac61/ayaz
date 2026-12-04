@@ -134,7 +134,8 @@ function skipBlanks(t: string, i: number): number {
 // One key: replace its value, insert it last, or drop its line (value undefined).
 function setOne(t: string, key: string, value: unknown): string {
   const { open, close, list } = readEntries(t);
-  const found = list.find((e) => e.key === key);
+  // A repeated key: JSON.parse keeps the last one, so that is the one that counts.
+  const found = list.filter((e) => e.key === key).pop();
   if (value === undefined) {
     if (!found) {
       return t;
@@ -198,7 +199,13 @@ export function writeSettings(text: string, changes: Record<string, unknown | un
   }
   let out = text;
   for (const key of Object.keys(changes)) {
-    out = setOne(out, key, changes[key]);
+    let next = setOne(out, key, changes[key]);
+    // Removing a repeated key takes every copy, or an older value would come back.
+    while (changes[key] === undefined && next !== out) {
+      out = next;
+      next = setOne(out, key, undefined);
+    }
+    out = next;
   }
   return out;
 }

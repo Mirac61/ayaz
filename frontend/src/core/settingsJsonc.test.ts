@@ -102,3 +102,11 @@ test("malformed settings text throws instead of silently wiping the file", () =>
   expect(() => writeSettings('{\n  // keep\n  "fontSize": 13\n  "wrap": true\n}', { vim: true })).toThrow();
   expect(() => writeSettings('{\n  "fontSize": 13', { vim: true })).toThrow();
 });
+
+test("a repeated key: the last copy is the one changed, a removal takes all of them", () => {
+  const text = '{\n  "fontSize": 12,\n  "vim": true,\n  "fontSize": 13\n}\n';
+  expect(JSON.parse(writeSettings(text, { fontSize: 15 })).fontSize).toBe(15);
+  const removed = writeSettings(text, { fontSize: undefined });
+  expect(removed).not.toContain("fontSize");
+  expect(parseSettings(removed).vim).toBe(true);
+});
