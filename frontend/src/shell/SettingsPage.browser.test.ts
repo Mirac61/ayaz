@@ -1,0 +1,249 @@
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Info } from "../core/backend";
+import "../theme/tokens.css";
+import "./shell.css";
+import { SettingsPage } from "./SettingsPage";
+
+// A settings.json file with a comment in it, so a save can be checked for keeping it.
+const FILE = `// keep me\n{\n  "fontSize": 13,\n  "wrap": false,\n  "vim": false\n}\n`;
+
+// The old keymap.json of a user who bound one key.
+const KEYMAP_FILE = `// mine\n[\n  { "keys": "<Space>w", "command": "file.save" }\n]\n`;
+
+const readText = vi.hoisted(() => vi.fn());
+const writeText = vi.hoisted(() => vi.fn());
+const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
+const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
+
+vi.mock("../core/backend", () => ({
+  backend: {
+    files: () => ({ readText, writeText }),
+    onConfigChanged: () => () => {},
+    onCloseRequest: (_ws: string, fn: () => void) => {
+      closeHook.ask = fn;
+      return () => {};
+    },
+    closeWindow,
+    setAppearance: async () => {},
+  },
+}));
+
+const ws: Info = { id: "settings", name: "ayaz", root: "/tmp/ayaz" };
+const hosts: HTMLElement[] = [];
+
+const mount = () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  hosts.push(host);
+  createRoot(host).render(createElement(SettingsPage, { ws }));
+  return host;
+};
+
+const find = <T extends Element>(host: HTMLElement, selector: string, what: string) =>
+  vi.waitFor(() => {
+    const el = host.querySelector<T>(selector);
+    expect(el, what).not.toBeNull();
+    return el!;
+  });
+
+const category = async (host: HTMLElement, name: string) => {
+  const nav = await find<HTMLElement>(host, '[role="tablist"]', "categories");
+  const button = Array.from(nav.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((b) => b.textContent === name);
+  expect(button, `category ${name}`).toBeTruthy();
+  return button!;
+};
+
+// The raw pages are CodeMirror: click the text, then type through the real keyboard.
+const type = async (host: HTMLElement, keys: string) => {
+  const content = await find<HTMLElement>(host, ".settings-editor .cm-content", "raw editor");
+  await userEvent.click(content);
+  await userEvent.keyboard(keys);
+};
+
+beforeEach(() => {
+  readText
+    .mockReset()
+    .mockImplementation(async (path: string) =>
+      path === "keymap.json" ? { path, content: KEYMAP_FILE, mtime: 1 } : { path, content: FILE, mtime: 1 },
+    );
+  writeText.mockReset().mockResolvedValue(2);
+  closeWindow.mockClear();
+  closeHook.ask = () => {};
+});
+
+afterEach(() => {
+  for (const host of hosts.splice(0)) {
+    host.remove();
+  }
+  localStorage.removeItem("ayaz.sidebarWidth");
+});
+
+test("the form shows the file's values and saves a toggle without losing its comments", async () => {
+  const host = mount();
+  const size = await find<HTMLInputElement>(host, 'input[aria-label="Font size"]', "font size");
+  expect(size.value).toBe("13");
+
+  const wrap = await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch");
+  expect(wrap.getAttribute("aria-checked")).toBe("false");
+  wrap.click();
+
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  const [path, content] = writeText.mock.calls[0] as [string, string, number];
+  expect(path).toBe("settings.json");
+  expect(content).toContain("// keep me");
+  expect(content).toContain('"wrap": true');
+});
+
+test("the sidebar shows one category at a time", async () => {
+  const host = mount();
+  await find(host, 'input[aria-label="Font size"]', "font size");
+  expect(host.querySelector('input[aria-label="Font"]'), "editor rows").not.toBeNull();
+  expect(host.querySelector('select[aria-label="Skin"]'), "markdown rows").toBeNull();
+
+  (await category(host, "Markdown")).click();
+
+  await find(host, 'select[aria-label="Skin"]', "skin");
+  expect(host.querySelector('input[aria-label="Font size"]'), "editor rows after the click").toBeNull();
+  expect((await category(host, "Markdown")).getAttribute("aria-selected")).toBe("true");
+  expect((await category(host, "Editor")).getAttribute("aria-selected")).toBe("false");
+});
+
+test("a close request closes a clean window", async () => {
+  const host = mount();
+  await find(host, 'input[aria-label="Font size"]', "font size");
+
+  closeHook.ask();
+
+  await vi.waitFor(() => expect(closeWindow).toHaveBeenCalledTimes(1));
+});
+
+test("unsaved changes ask once before the window closes", async () => {
+  const host = mount();
+  (await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch")).click();
+  await vi.waitFor(() => expect(host.querySelector(".dirty"), "dirty mark").not.toBeNull());
+
+  closeHook.ask();
+
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  expect(banner.textContent).toContain("Close again");
+  expect(closeWindow).not.toHaveBeenCalled();
+
+  closeHook.ask();
+  await vi.waitFor(() => expect(closeWindow).toHaveBeenCalledTimes(1));
+});
+
+test("the category sidebar takes the file tree's width and a double click resets it", async () => {
+  localStorage.setItem("ayaz.sidebarWidth", "400");
+  const host = mount();
+
+  const nav = await find<HTMLElement>(host, ".settings-nav", "categories");
+  await vi.waitFor(() => expect(nav.getBoundingClientRect().width).toBe(400));
+
+  await userEvent.dblClick(await find<HTMLElement>(host, ".settings-edge .resize", "edge"));
+
+  await vi.waitFor(() => expect(nav.getBoundingClientRect().width).toBe(248));
+  expect(localStorage.getItem("ayaz.sidebarWidth")).toBe("248");
+});
+
+test("opening the JSON page is not an edit: the file shows as it is and Save stays off", async () => {
+  const host = mount();
+  (await category(host, "JSON file")).click();
+
+  const content = await find<HTMLElement>(host, ".settings-editor .cm-content", "json editor");
+  expect(content.textContent).toContain("// keep me");
+  expect(content.textContent).toContain('"fontSize"');
+  const save = host.querySelector<HTMLButtonElement>(".settings-actions .save")!;
+  expect(save.disabled).toBe(true);
+  expect(host.querySelector(".dirty")).toBeNull();
+});
+
+test("the JSON page keeps a broken file out of settings.json", async () => {
+  const host = mount();
+  (await category(host, "JSON file")).click();
+
+  await type(host, "{ControlOrMeta}a{{ broken");
+
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  await vi.waitFor(() => expect(banner.textContent).toContain("settings.json"));
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+test("the keymap page shows keymap.json in the editor and saves its own file", async () => {
+  const host = mount();
+  (await category(host, "Keymaps")).click();
+
+  const content = await find<HTMLElement>(host, ".settings-editor .cm-content", "keymap editor");
+  expect(content.textContent).toContain("file.save");
+  expect((await find<HTMLElement>(host, ".titlebar-file .name", "band file")).textContent).toBe("keymap.json");
+  const save = host.querySelector<HTMLButtonElement>(".settings-actions .save")!;
+  expect(save.disabled).toBe(true);
+
+  // A typed space leaves the list valid, wherever the caret landed, and makes the page dirty.
+  await type(host, " ");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  const [path, body] = writeText.mock.calls[0] as [string, string, number];
+  expect(path).toBe("keymap.json");
+  expect(body).not.toBe(KEYMAP_FILE);
+  expect(body).toContain("file.save");
+});
+
+test("invalid keymap structure is rejected before writing keymap.json", async () => {
+  const host = mount();
+  (await category(host, "Keymaps")).click();
+  await find(host, ".settings-editor .cm-content", "keymap editor");
+
+  await type(host, "{ControlOrMeta}a123");
+
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  await vi.waitFor(() => expect(banner.textContent).toContain("keymap.json"));
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+test("unsaved JSON edits still guard window close after switching to a form category", async () => {
+  const host = mount();
+  (await category(host, "JSON file")).click();
+  await find(host, ".settings-editor .cm-content", "json editor");
+
+  await type(host, " ");
+  (await category(host, "Editor")).click();
+  await find(host, 'input[aria-label="Font size"]', "font size");
+
+  closeHook.ask();
+
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  expect(banner.textContent).toContain("Close again");
+  expect(closeWindow).not.toHaveBeenCalled();
+});
+
+test("Revert restores unsaved form changes from disk", async () => {
+  const host = mount();
+  const wrap = await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch");
+  expect(wrap.getAttribute("aria-checked")).toBe("false");
+  wrap.click();
+  await vi.waitFor(() => expect(wrap.getAttribute("aria-checked")).toBe("true"));
+
+  const revert = Array.from(host.querySelectorAll<HTMLButtonElement>(".settings-actions .settings-btn")).find(
+    (b) => b.textContent === "Revert",
+  )!;
+  revert.click();
+
+  await vi.waitFor(() => expect(wrap.getAttribute("aria-checked")).toBe("false"));
+  expect(host.querySelector(".dirty")).toBeNull();
+});

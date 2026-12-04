@@ -1,0 +1,344 @@
+/* The settings window: a category sidebar on the left, one page of settings on the right, the raw file for everything
+   the form leaves alone. The header is the workbench's band (shell.css .titlebar), the foot its thin status row.
+   Sizes and colours come from theme/tokens.css only. */
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-0);
+  color: var(--fg-1);
+}
+
+/* The left cell of the band: the logo and the window's name, where the workbench shows the project. */
+.settings-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  font: 600 12.5px var(--font-ui);
+  color: var(--fg-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The path cell: the folder gives way first, settings.json stays whole; the dot means unsaved edits. */
+.settings-bar .titlebar-file {
+  justify-content: flex-end;
+}
+
+/* The tools cell holds the two actions, as the workbench holds its icons. */
+.settings-actions {
+  gap: 6px;
+  padding-right: 10px;
+}
+.settings-btn {
+  height: var(--row-sm);
+  padding: 0 10px;
+  background: none;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.settings-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--edge-overlay);
+  color: var(--fg-1);
+}
+.settings-btn.save {
+  background: var(--fg-1);
+  border-color: var(--fg-1);
+  color: var(--bg-0);
+  font-weight: 600;
+}
+.settings-btn.save:hover:not(:disabled) {
+  background: var(--fg-2);
+  border-color: var(--fg-2);
+  color: var(--bg-0);
+}
+.settings-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* The sidebar and the page share the band's vertical hairline: the nav is exactly as wide as the band's left cell. */
+.settings-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+/* Only carries the double click that resets the width; the drag handle is parts.tsx's Handle. */
+.settings-edge {
+  display: contents;
+}
+.settings-nav {
+  flex: none;
+  width: var(--sidebar-w, 248px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 14px 8px;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--edge);
+  overflow-y: auto;
+  user-select: none;
+}
+.settings-nav button {
+  position: relative;
+  flex: none;
+  height: var(--row);
+  padding: 0 10px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--fg-3);
+  font: var(--text-md) var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.settings-nav button:hover {
+  background: var(--hover);
+  color: var(--fg-1);
+}
+/* The active category takes a full-box highlight and the ice line on the left, as the sidebar tabs take their colour. */
+.settings-nav button[aria-selected="true"] {
+  background: var(--hover);
+  color: var(--fg-1);
+  font-weight: 500;
+}
+.settings-nav button[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  background: var(--accent);
+}
+.settings-nav button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.settings-pane {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 26px 26px 40px;
+  box-sizing: border-box;
+}
+.settings-sheet {
+  width: min(680px, 100%);
+  margin: 0 auto;
+}
+
+.settings-head h1 {
+  margin: 0;
+  font: 500 15px var(--font-ui);
+  color: var(--fg-1);
+}
+.settings-head p {
+  margin: 3px 0 22px;
+  font: var(--text-sm) / 1.6 var(--font-ui);
+  color: var(--fg-4);
+}
+
+.settings-banner {
+  margin: 0 0 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-left: 2px solid var(--error);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font: var(--text-sm) / 1.6 var(--font-ui);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+/* Rows are label + control on hairlines: no cards, as everywhere in the chrome. */
+.settings-group {
+  margin: 0;
+}
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 9px 0;
+}
+.settings-group .set-row + .set-row {
+  border-top: 1px solid var(--edge);
+}
+.set-copy {
+  flex: 1;
+  min-width: 0;
+}
+.set-label {
+  font: var(--text-md) var(--font-ui);
+  color: var(--fg-1);
+}
+.set-hint {
+  margin-top: 2px;
+  font: var(--text-sm) / 1.5 var(--font-ui);
+  color: var(--fg-4);
+}
+.set-control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.set-control input[type="text"],
+.set-control input[type="number"],
+.set-control select {
+  height: var(--row-sm);
+  padding: 0 8px;
+  box-sizing: border-box;
+  background: var(--bg-2);
+  color: var(--fg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  font: var(--text-sm) var(--font-mono);
+  outline: none;
+  transition: border-color var(--t-fast) var(--ease);
+}
+.set-control input[type="text"],
+.set-control select {
+  width: 200px;
+}
+.set-control input[type="number"] {
+  width: 96px;
+}
+.set-control select {
+  font-family: var(--font-ui);
+}
+.set-control input:hover,
+.set-control select:hover {
+  border-color: var(--edge-overlay);
+}
+.set-control input:focus-visible,
+.set-control select:focus-visible {
+  border-color: var(--accent);
+}
+
+/* A switch stays rectangular like the rest of the chrome: a hairline track, a square knob. */
+.set-switch {
+  position: relative;
+  width: 32px;
+  height: 16px;
+  padding: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease);
+}
+.set-switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--fg-4);
+  transition:
+    transform var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.set-switch:hover {
+  border-color: var(--fg-4);
+}
+.set-switch[aria-checked="true"] {
+  background: color-mix(in srgb, var(--accent) 32%, var(--bg-2));
+  border-color: var(--accent);
+}
+.set-switch[aria-checked="true"] span {
+  transform: translateX(16px);
+  background: var(--fg-1);
+}
+.set-switch:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A raw page is the app's own editor: the sheet fills the pane, the title row sits above the code and CodeMirror
+   scrolls inside the rest. */
+.settings-pane.raw {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.settings-pane.raw .settings-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+.settings-pane.raw .settings-head {
+  flex: none;
+  padding: 22px 26px 16px;
+}
+.settings-pane.raw .settings-head p {
+  margin-bottom: 0;
+}
+.settings-pane.raw .settings-banner {
+  margin: 18px 26px 0;
+}
+.settings-editor {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--edge);
+}
+.settings-editor .cm-editor {
+  height: 100%;
+  outline: none;
+}
+.settings-editor .cm-scroller {
+  font-family: var(--font-mono);
+}
+
+/* The foot is the workbench's status row: one quiet line, the key on the right. */
+.settings-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--row);
+  padding: 0 14px;
+  border-top: 1px solid var(--edge);
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-4);
+  user-select: none;
+}
+.set-state {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set-state.bad {
+  color: var(--error);
+}
+.settings-foot kbd {
+  height: 18px;
+  box-sizing: border-box;
+  color: var(--fg-4);
+  background: none;
+  border-color: var(--edge);
+}

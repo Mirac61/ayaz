@@ -46,6 +46,13 @@ func TestActions(t *testing.T) {
 	if newStatus == nil || newStatus.Staged || !newStatus.Unstaged || newStatus.Status != "?" {
 		t.Errorf("unexpected new.txt status: %+v", newStatus)
 	}
+	// The sidebar's +/− counts: a.txt replaced one line with one, new.txt is one untracked line.
+	if aStatus.UnstagedAdditions != 1 || aStatus.UnstagedDeletions != 1 {
+		t.Errorf("a.txt lines = +%d −%d, want +1 −1", aStatus.UnstagedAdditions, aStatus.UnstagedDeletions)
+	}
+	if newStatus.UnstagedAdditions != 1 || newStatus.UnstagedDeletions != 0 {
+		t.Errorf("new.txt lines = +%d −%d, want +1 −0", newStatus.UnstagedAdditions, newStatus.UnstagedDeletions)
+	}
 
 	// 2. Stage a.txt
 	if err := StageFile(root, "a.txt"); err != nil {
@@ -59,6 +66,9 @@ func TestActions(t *testing.T) {
 	}
 	if !aStatus.Staged || aStatus.Unstaged {
 		t.Errorf("after stage, a.txt should be staged only: %+v", aStatus)
+	}
+	if aStatus.StagedAdditions != 1 || aStatus.StagedDeletions != 1 {
+		t.Errorf("staged a.txt lines = +%d −%d, want +1 −1", aStatus.StagedAdditions, aStatus.StagedDeletions)
 	}
 
 	// 3. Unstage a.txt
@@ -122,6 +132,9 @@ func TestActions(t *testing.T) {
 	if len(st) != 1 || st[0].Path != "a.txt" || st[0].Status != "D" {
 		t.Errorf("expected deleted a.txt with D status, got: %+v", st)
 	}
+	if st[0].UnstagedDeletions != 1 || st[0].UnstagedAdditions != 0 {
+		t.Errorf("deleted a.txt lines = +%d −%d, want +0 −1", st[0].UnstagedAdditions, st[0].UnstagedDeletions)
+	}
 
 	// Discard on deleted file restores it
 	if err := DiscardFile(root, "a.txt"); err != nil {
@@ -172,4 +185,123 @@ func TestActionsNameGitsReason(t *testing.T) {
 	// A remote that isn't there: pull and rebase would now fail on the fetch, so this comes last.
 	gitIn(t, root, "remote", "add", "origin", filepath.Join(t.TempDir(), "missing.git"))
 	want("Fetch", Fetch(root), "does not appear to be a git repository")
+}
+
+func TestBranchesAndCheckout(t *testing.T) {
+	root := repo(t)
+	gitIn(t, root, "branch", "feat/x")
+	bs, err := Branches(root)
+	if err != nil || len(bs) != 2 {
+		t.Fatalf("Branches = %v, %v; want main and feat/x", bs, err)
+	}
+	if err := Checkout(root, "feat/x"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := Branch(root); b != "feat/x" {
+		t.Errorf("Branch = %q after Checkout, want feat/x", b)
+	}
+	// a remote-only branch comes after the local ones and is checked out as a new local branch
+	gitIn(t, root, "branch", "rem")
+	gitIn(t, root, "remote", "add", "origin", root)
+	gitIn(t, root, "fetch", "-q", "origin")
+	gitIn(t, root, "branch", "-q", "-D", "rem")
+	bs, _ = Branches(root)
+	if len(bs) != 3 || bs[2] != "origin/rem" {
+		t.Fatalf("Branches = %v; want origin/rem last and no origin/main", bs)
+	}
+	if err := Checkout(root, "origin/rem"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := Branch(root); b != "rem" {
+		t.Errorf("Branch = %q, want rem", b)
+	}
+	if err := CreateBranch(root, "new/one"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := Branch(root); b != "new/one" {
+		t.Errorf("Branch = %q after CreateBranch, want new/one", b)
+	}
+	if err := CreateBranch(root, "-x"); err == nil {
+		t.Error("CreateBranch of an invalid name should fail")
+	}
+	if err := Checkout(root, "--detach"); err == nil {
+		t.Error("Checkout of a name that is no branch should fail")
+	}
+
+	// Unborn repo returns a non-nil empty slice; a non-git dir returns an error.
+	empty := t.TempDir()
+	gitIn(t, empty, "init")
+	bs, err = Branches(empty)
+	if err != nil || bs == nil || len(bs) != 0 {
+		t.Errorf("Branches(unborn) = %#v, %v; want non-nil empty slice", bs, err)
+	}
+	if _, err := Branches(t.TempDir()); err == nil {
+		t.Error("Branches(non-git) should fail")
+	}
+}
+
+func TestAddedLinesEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if got := addedLines(write("empty.txt", nil)); got != 0 {
+		t.Errorf("empty = %d, want 0", got)
+	}
+	if got := addedLines(write("bin.dat", []byte("a\nb\x00c\n"))); got != 0 {
+		t.Errorf("binary = %d, want 0", got)
+	}
+	if got := addedLines(write("notrail.txt", []byte("a\nb"))); got != 2 {
+		t.Errorf("no trailing newline = %d, want 2", got)
+	}
+	big := make([]byte, (1<<20)+1)
+	if got := addedLines(write("big.txt", big)); got != 0 {
+		t.Errorf(">1 MiB = %d, want 0", got)
+	}
+}
+
+func TestBranchListMergedAndRemote(t *testing.T) {
+	root := repo(t)
+	// Branch "merged-one" is at main (already merged), "open-one" has an unmerged commit.
+	gitIn(t, root, "branch", "merged-one")
+	gitIn(t, root, "checkout", "-q", "-b", "open-one")
+	if err := os.WriteFile(filepath.Join(root, "open.txt"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, root, "add", "open.txt")
+	gitIn(t, root, "commit", "-q", "-m", "open commit")
+	gitIn(t, root, "checkout", "-q", "main")
+
+	list, err := BranchList(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]BranchInfo{}
+	for _, b := range list {
+		byName[b.Name] = b
+	}
+	if !byName["merged-one"].Merged || byName["merged-one"].Remote {
+		t.Errorf("merged-one = %+v, want Merged=true Remote=false", byName["merged-one"])
+	}
+	if byName["open-one"].Merged || byName["open-one"].Remote {
+		t.Errorf("open-one = %+v, want Merged=false Remote=false", byName["open-one"])
+	}
+	if byName["main"].Merged {
+		t.Errorf("main should never be marked Merged: %+v", byName["main"])
+	}
+
+	// DeleteBranch deletes a merged local branch, refuses an unmerged one or current branch.
+	if err := DeleteBranch(root, "merged-one"); err != nil {
+		t.Fatalf("DeleteBranch(merged-one) = %v", err)
+	}
+	if err := DeleteBranch(root, "open-one"); err == nil {
+		t.Error("DeleteBranch(open-one) should fail for unmerged branch")
+	}
+	if err := DeleteBranch(root, "main"); err == nil {
+		t.Error("DeleteBranch(main) should fail for current branch")
+	}
 }

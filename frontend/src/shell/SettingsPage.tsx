@@ -1,0 +1,616 @@
+import { EditorView } from "@codemirror/view";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { backend, type Info } from "../core/backend";
+import { isMac, parseUserKeymap } from "../core/keymap";
+import { availableThemes, DEFAULTS, loadSettings, parseSettings, settings as currentSettings } from "../core/settings";
+import { changedValues, fromSettings, MARKDOWN_SKINS, toChanges, type FormValues } from "../core/settingsForm";
+import { writeSettings } from "../core/settingsJsonc";
+import { createState } from "../editor/editor";
+import { AyazLogo } from "./AyazLogo";
+import { errText } from "./commands/context";
+import { Handle } from "./parts";
+import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
+import "./shell.css"; // the band, its file cell and the tools cell
+import "./settingsPage.css";
+
+// The settings window (Cmd+,): one page per category in the sidebar, plus the raw files for everything the form leaves
+// alone. The form pages save settings.json; writeSettings rewrites only the edited values, so the comments stay.
+
+const FILE = "settings.json";
+const KEYMAP = "keymap.json";
+
+const SECTIONS = [
+  { id: "editor", title: "Editor", hint: "Text, indentation and what the editor does on save." },
+  { id: "server", title: "Language server", hint: "What the server shows while you type." },
+  { id: "window", title: "Window", hint: "Theme, layout and translucency." },
+  { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
+  { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
+  {
+    id: "keymaps",
+    title: "Keymaps",
+    hint: "keymap.json as it is on disk: your bindings on top of the built-in keys, one entry per keys and command.",
+  },
+  {
+    id: "json",
+    title: "JSON file",
+    hint: "settings.json as it is on disk. Comments and trailing commas are allowed; everything the form covers can be set here too.",
+  },
+] as const;
+type Panel = (typeof SECTIONS)[number]["id"];
+
+const shorten = (root: string) => root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="set-row">
+      <div className="set-copy">
+        <div className="set-label">{label}</div>
+        {hint && <div className="set-hint">{hint}</div>}
+      </div>
+      <div className="set-control">{children}</div>
+    </div>
+  );
+}
+
+function Switch({ label, on, onChange }: { label: string; on: boolean; onChange(on: boolean): void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} className="set-switch" onClick={() => onChange(!on)}>
+      <span />
+    </button>
+  );
+}
+
+function Text({
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChange(v: string): void;
+}) {
+  return (
+    <input
+      type="text"
+      aria-label={label}
+      value={value}
+      placeholder={placeholder}
+      spellCheck={false}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
+function Num({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  min: number;
+  max: number;
+  step?: number;
+  onChange(v: string): void;
+}) {
+  return (
+    <input
+      aria-label={label}
+      type="number"
+      value={value}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
+function Select<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly T[];
+  onChange(v: T): void;
+}) {
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+// A raw page is the app's own editor: same theme, same keys, JSON highlighting, like the file opened in a pane.
+function CodeEditor({ file, value, onChange }: { file: string; value: string; onChange(v: string): void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  const latestValue = useRef(value);
+  latestValue.current = value;
+  // The text the editor opens with. Reverting later arrives through the effect below, as an external change.
+  const start = useRef({ file, state: value });
+  if (start.current.file !== file) {
+    start.current = { file, state: value };
+  }
+
+  useEffect(() => {
+    let dead = false;
+    void createState(file, start.current.state).then((state) => {
+      if (dead || !host.current) {
+        return;
+      }
+      const v = new EditorView({
+        state,
+        parent: host.current,
+        dispatchTransactions: (trs, editor) => {
+          editor.update(trs);
+          if (trs.some((t) => t.docChanged)) {
+            latest.current(editor.state.doc.toString());
+          }
+        },
+      });
+      if (v.state.doc.toString() !== latestValue.current) {
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: latestValue.current } });
+      }
+      view.current = v;
+      v.focus();
+    });
+    return () => {
+      dead = true;
+      view.current?.destroy();
+      view.current = null;
+    };
+  }, [file]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (v && v.state.doc.toString() !== value) {
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
+    }
+  }, [value]);
+
+  return <div className="settings-editor" ref={host} />;
+}
+
+export function SettingsPage({ ws }: { ws: Info }) {
+  const files = useMemo(() => backend.files(ws.id), [ws.id]);
+  const [text, setText] = useState(""); // the file as it is on disk
+  const [mtime, setMtime] = useState(0);
+  const [form, setForm] = useState<FormValues>(() => fromSettings(DEFAULTS));
+  const [savedForm, setSavedForm] = useState<FormValues>(() => fromSettings(DEFAULTS));
+  const [json, setJson] = useState("");
+  const [keymapText, setKeymapText] = useState(""); // keymap.json as it is on disk
+  const [keymap, setKeymap] = useState("");
+  const [keymapMtime, setKeymapMtime] = useState(0);
+  const [keymapLoaded, setKeymapLoaded] = useState(false);
+  const [panel, setPanel] = useState<Panel>("editor");
+  const [note, setNote] = useState(""); // "Saved", briefly
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [sidebarW, setSidebarW] = useSidebarWidth(); // the same width as the file tree, dragged the same way
+
+  // Only the keys this session moved are written; a switch that is back where it was leaves its line alone.
+  const changes = useMemo(() => toChanges(form), [form]);
+  const edits = useMemo(() => changedValues(changes, toChanges(savedForm)), [changes, savedForm]);
+  // The page that shows a file raw edits that file; the form pages edit settings.json through the form.
+  const raw = panel === "json" ? FILE : panel === "keymaps" ? KEYMAP : "";
+  const settingsDirty = json !== text || Object.keys(edits).length > 0;
+  const dirty = raw === FILE ? json !== text : raw === KEYMAP ? keymap !== keymapText : Object.keys(edits).length > 0;
+  const dirtyRef = useRef(false);
+  dirtyRef.current = settingsDirty || keymap !== keymapText;
+  const settingsDirtyRef = useRef(false);
+  settingsDirtyRef.current = settingsDirty;
+
+  const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  // The file on disk is the truth: the form, the JSON page and this window's styles follow it.
+  const apply = useCallback((content: string, stamp: number) => {
+    setText(content);
+    setJson(content);
+    setMtime(stamp);
+    loadSettings(content);
+    try {
+      const values = fromSettings(parseSettings(content));
+      setForm(values);
+      setSavedForm(values);
+      setProblem("");
+    } catch (e) {
+      const fallback = fromSettings(currentSettings()); // keep the last good values; the JSON page fixes the file
+      setForm(fallback);
+      setSavedForm(fallback);
+      setProblem(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const f = await files.readText(FILE);
+      apply(f.content, f.mtime);
+    } catch (e) {
+      setProblem(`${FILE}: ${errText(e)}`);
+    } finally {
+      setLoaded(true);
+    }
+  }, [apply, files]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const loadKeymap = useCallback(async () => {
+    try {
+      const f = await files.readText(KEYMAP);
+      setKeymapText(f.content);
+      setKeymap(f.content);
+      setKeymapMtime(f.mtime);
+    } catch (e) {
+      setProblem(`${KEYMAP}: ${errText(e)}`);
+    } finally {
+      setKeymapLoaded(true);
+    }
+  }, [files]);
+
+  // keymap.json is read when its page opens, not with the window.
+  useEffect(() => {
+    if (panel === "keymaps" && !keymapLoaded) {
+      void loadKeymap();
+    }
+  }, [keymapLoaded, loadKeymap, panel]);
+
+  // A save from another window, or the file edited on disk: follow it, unless there are unsaved edits here.
+  useEffect(
+    () =>
+      backend.onConfigChanged((file) => {
+        if (file === FILE && !settingsDirtyRef.current) {
+          void load();
+        }
+      }),
+    [load],
+  );
+
+  const save = useCallback(async () => {
+    if (busy) {
+      return;
+    }
+    let next: string;
+    try {
+      next = raw === KEYMAP ? keymap : raw === FILE ? json : writeSettings(text, edits);
+      if (raw === KEYMAP) {
+        parseUserKeymap(next, () => true); // the app's keymap parser reads it after the save
+      } else {
+        parseSettings(next); // the form's ranges and the JSON page's syntax, before anything is written
+      }
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    setBusy(true);
+    setProblem("");
+    try {
+      const stamp = await files.writeText(raw || FILE, next, raw === KEYMAP ? keymapMtime : mtime);
+      if (raw === KEYMAP) {
+        setKeymapText(next);
+        setKeymap(next);
+        setKeymapMtime(stamp);
+      } else {
+        apply(next, stamp);
+      }
+      setNote("Saved");
+    } catch (e) {
+      setProblem(`${errText(e)}. Revert to load the file from disk.`);
+    } finally {
+      setBusy(false);
+    }
+  }, [apply, busy, edits, files, json, keymap, keymapMtime, mtime, raw, text]);
+
+  // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
+  // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
+  // one more try before they go, like the workbench's second close.
+  const lastClose = useRef(0);
+  const requestClose = useCallback(() => {
+    if (!dirtyRef.current) {
+      void backend.closeWindow();
+      return;
+    }
+    const now = Date.now();
+    if (now - lastClose.current < 4000) {
+      void backend.closeWindow();
+      return;
+    }
+    lastClose.current = now;
+    setProblem("Unsaved changes. Close again to discard them.");
+  }, []);
+  const closeRef = useRef(requestClose);
+  closeRef.current = requestClose;
+
+  useEffect(() => backend.onCloseRequest(ws.id, () => closeRef.current()), [ws.id]);
+
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey && !e.ctrlKey) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === "w") {
+        e.preventDefault();
+        closeRef.current();
+      } else if (key === "s") {
+        e.preventDefault();
+        void saveRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (note !== "Saved") {
+      return;
+    }
+    const t = setTimeout(() => setNote(""), 1500);
+    return () => clearTimeout(t);
+  }, [note]);
+
+  // Leaving the form for the raw file carries unsaved form edits over as JSON; a valid draft comes back into the form.
+  const openJson = () => {
+    try {
+      const draft = Object.keys(edits).length ? writeSettings(text, edits) : text;
+      parseSettings(draft);
+      setJson(draft);
+    } catch {
+      setJson(text); // a half-typed number stays in the form, not as null in the file
+    }
+  };
+
+  const select = (next: Panel) => {
+    if (next === panel) {
+      return;
+    }
+    if (next === "json") {
+      openJson();
+    } else if (panel === "json") {
+      try {
+        setForm(fromSettings(parseSettings(json)));
+      } catch {
+        /* a broken draft stays in the JSON page, the banner says why */
+      }
+    }
+    setPanel(next);
+  };
+
+  const revert = () => {
+    setNote("");
+    if (raw === KEYMAP) {
+      void loadKeymap();
+      return;
+    }
+    void load();
+  };
+
+  const themes = availableThemes();
+  const footer = busy ? "Saving…" : dirty ? (problem ? "Not saved" : "Unsaved changes") : note;
+  const shown = raw || FILE;
+  const at = `${shorten(ws.root)}/${shown}`;
+  const section = SECTIONS.find((s) => s.id === panel) ?? SECTIONS[0];
+
+  return (
+    <div className="settings-page" style={{ "--sidebar-w": `${sidebarW}px` } as CSSProperties}>
+      <header className="titlebar settings-bar">
+        <div className="titlebar-left">
+          <span className="settings-title">
+            <AyazLogo size={12} variant="frost" className="titlebar-project-logo" />
+            Settings
+          </span>
+        </div>
+        <span className="titlebar-file">
+          <span className="file" title={at}>
+            <span className="dir">{shorten(ws.root)}/</span>
+            <span className="name">{shown}</span>
+            {dirty && <span className="dirty" />}
+          </span>
+        </span>
+        <span className="titlebar-tools settings-actions">
+          <button type="button" className="settings-btn" onClick={revert} disabled={busy || !loaded}>
+            Revert
+          </button>
+          <button type="button" className="settings-btn save" onClick={() => void save()} disabled={busy || !dirty}>
+            Save
+          </button>
+        </span>
+      </header>
+
+      <div className="settings-main">
+        <nav className="settings-nav" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
+          {SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              id={`settings-tab-${s.id}`}
+              aria-selected={panel === s.id}
+              aria-controls="settings-panel"
+              tabIndex={panel === s.id ? 0 : -1}
+              onClick={() => select(s.id)}
+            >
+              {s.title}
+            </button>
+          ))}
+        </nav>
+
+        <div className="settings-edge" onDoubleClick={() => setSidebarW(SIDEBAR_W)}>
+          <Handle
+            dir="row"
+            style={{ left: "calc(var(--sidebar-w) - 3px)", top: 0, bottom: 0 }}
+            onDrag={(e) => {
+              const box = (e.currentTarget as HTMLElement).closest(".settings-main")!.getBoundingClientRect();
+              setSidebarW(clampSidebar(e.clientX - box.left));
+            }}
+          />
+        </div>
+
+        <section
+          className={raw ? "settings-pane raw" : "settings-pane"}
+          id="settings-panel"
+          role="tabpanel"
+          aria-labelledby={`settings-tab-${panel}`}
+        >
+          <div className="settings-sheet">
+            {problem && (
+              <div className="settings-banner" role="alert">
+                {problem}
+              </div>
+            )}
+
+            <header className="settings-head">
+              <h1>{section.title}</h1>
+              <p>{section.hint}</p>
+            </header>
+
+            {panel === "editor" && (
+              <div className="settings-group" aria-label="Editor">
+                <Row label="Font" hint="In front of the built-in monospace fonts; empty keeps them.">
+                  <Text label="Font" value={form.font} placeholder="System monospace" onChange={(v) => set("font", v)} />
+                </Row>
+                <Row label="Font size" hint="Editor and terminal, in px (6–48).">
+                  <Num label="Font size" value={form.fontSize} min={6} max={48} onChange={(v) => set("fontSize", v)} />
+                </Row>
+                <Row label="Terminal font size" hint="Empty uses the editor's size.">
+                  <Num
+                    label="Terminal font size"
+                    value={form.terminalFontSize}
+                    min={6}
+                    max={48}
+                    onChange={(v) => set("terminalFontSize", v)}
+                  />
+                </Row>
+                <Row label="Ligatures" hint="The editing font's own (!=, :=, >=).">
+                  <Switch label="Ligatures" on={form.ligatures} onChange={(v) => set("ligatures", v)} />
+                </Row>
+                <Row label="Tab width" hint="Width of a tab and, without tabs, the indent (1–16).">
+                  <Num label="Tab width" value={form.tabWidth} min={1} max={16} onChange={(v) => set("tabWidth", v)} />
+                </Row>
+                <Row label="Indent with tabs">
+                  <Switch label="Indent with tabs" on={form.tabs} onChange={(v) => set("tabs", v)} />
+                </Row>
+                <Row label="Wrap long lines" hint="<Space>uw toggles it for the open file.">
+                  <Switch label="Wrap long lines" on={form.wrap} onChange={(v) => set("wrap", v)} />
+                </Row>
+                <Row label="Format on save" hint="Through the language server.">
+                  <Switch label="Format on save" on={form.formatOnSave} onChange={(v) => set("formatOnSave", v)} />
+                </Row>
+                <Row label="Sticky scroll" hint="The enclosing function stays on top of the editor.">
+                  <Switch label="Sticky scroll" on={form.stickyScroll} onChange={(v) => set("stickyScroll", v)} />
+                </Row>
+              </div>
+            )}
+
+            {panel === "server" && (
+              <div className="settings-group" aria-label="Language server">
+                <Row label="Inlay hints" hint="Parameter names and types, inline.">
+                  <Switch label="Inlay hints" on={form.inlayHints} onChange={(v) => set("inlayHints", v)} />
+                </Row>
+                <Row label="Semantic tokens" hint="The server's token types colour the code over the syntax.">
+                  <Switch label="Semantic tokens" on={form.semanticTokens} onChange={(v) => set("semanticTokens", v)} />
+                </Row>
+              </div>
+            )}
+
+            {panel === "window" && (
+              <div className="settings-group" aria-label="Window">
+                <Row label="Theme" hint="Chrome, syntax and terminal together.">
+                  <Select label="Theme" value={form.theme} options={themes} onChange={(v) => set("theme", v)} />
+                </Row>
+                <Row label="File tree side">
+                  <Select
+                    label="File tree side"
+                    value={form.sidebar}
+                    options={["left", "right"] as const}
+                    onChange={(v) => set("sidebar", v)}
+                  />
+                </Row>
+                <Row label="Glass" hint="Translucent chrome and blur on overlays.">
+                  <Switch label="Glass" on={form.glass} onChange={(v) => set("glass", v)} />
+                </Row>
+                <Row label="Glass opacity" hint="0.3 very see-through, 1 as designed.">
+                  <Num
+                    label="Glass opacity"
+                    value={form.glassOpacity}
+                    min={0.3}
+                    max={1}
+                    step={0.05}
+                    onChange={(v) => set("glassOpacity", v)}
+                  />
+                </Row>
+              </div>
+            )}
+
+            {panel === "markdown" && (
+              <div className="settings-group" aria-label="Markdown">
+                <Row label="Skin" hint="The look of the rendered Markdown view.">
+                  <Select
+                    label="Skin"
+                    value={form.markdownSkin}
+                    options={MARKDOWN_SKINS}
+                    onChange={(v) => set("markdownSkin", v)}
+                  />
+                </Row>
+                <Row label="Reading mode" hint="smart opens older files read-only.">
+                  <Select
+                    label="Reading mode"
+                    value={form.markdownReadingMode}
+                    options={["smart", "always", "never"] as const}
+                    onChange={(v) => set("markdownReadingMode", v)}
+                  />
+                </Row>
+                <Row label="Reading timeout" hint="Seconds before smart mode reads instead of edits.">
+                  <Num
+                    label="Reading timeout"
+                    value={form.markdownReadingTimeout}
+                    min={0}
+                    max={86_400}
+                    onChange={(v) => set("markdownReadingTimeout", v)}
+                  />
+                </Row>
+              </div>
+            )}
+
+            {panel === "editing" && (
+              <div className="settings-group" aria-label="Editing">
+                <Row label="Vim mode" hint="Off gives modeless typing. <Space>uv switches for this session.">
+                  <Switch label="Vim mode" on={form.vim} onChange={(v) => set("vim", v)} />
+                </Row>
+              </div>
+            )}
+
+            {panel === "json" && <CodeEditor file={FILE} value={json} onChange={setJson} />}
+            {panel === "keymaps" && <CodeEditor file={KEYMAP} value={keymap} onChange={setKeymap} />}
+          </div>
+        </section>
+      </div>
+
+      <footer className="settings-foot">
+        <span className={dirty && problem ? "set-state bad" : "set-state"}>
+          {footer || (problem ? "" : "No unsaved changes")}
+        </span>
+        <kbd>{isMac ? "⌘S" : "Ctrl+S"}</kbd>
+      </footer>
+    </div>
+  );
+}

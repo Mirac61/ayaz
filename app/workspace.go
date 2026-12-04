@@ -581,6 +581,63 @@ func (s *WorkspaceService) GitFetch(ws string) error {
 	return nil
 }
 
+// GitBranches lists the local branches, the most recently committed first.
+func (s *WorkspaceService) GitBranches(ws string) ([]string, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.Branches(w.Root)
+}
+
+// GitBranchList lists local and remote-only branches with remote and merged status.
+func (s *WorkspaceService) GitBranchList(ws string) ([]git.BranchInfo, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.BranchList(w.Root)
+}
+
+// GitCheckout switches to a local branch.
+func (s *WorkspaceService) GitCheckout(ws, branch string) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	if err := git.Checkout(w.Root, branch); err != nil {
+		return err
+	}
+	s.emit("git:changed", GitChange{WS: ws})
+	return nil
+}
+
+// GitCreateBranch creates a branch at HEAD and switches to it.
+func (s *WorkspaceService) GitCreateBranch(ws, name string) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	if err := git.CreateBranch(w.Root, name); err != nil {
+		return err
+	}
+	s.emit("git:changed", GitChange{WS: ws})
+	return nil
+}
+
+// GitDeleteBranch safely deletes a merged local branch.
+func (s *WorkspaceService) GitDeleteBranch(ws, name string) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	if err := git.DeleteBranch(w.Root, name); err != nil {
+		return err
+	}
+	s.emit("git:changed", GitChange{WS: ws})
+	return nil
+}
+
 // GitRebase rebases the current branch on its upstream branch.
 func (s *WorkspaceService) GitRebase(ws string) error {
 	w, err := s.reg.Get(ws)

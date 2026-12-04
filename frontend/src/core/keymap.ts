@@ -102,6 +102,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
     n("<Space>gl", "git.pull"),
     n("<Space>gf", "git.fetch"),
     n("<Space>grb", "git.rebase"),
+    n("<Space>gw", "git.branch"),
     ...Object.entries(panes).flatMap(([k, cmd]) => [n(`<C-${k}>`, cmd), n(`<C-w>${k}`, cmd), t(`<C-${k}>`, cmd)]),
     t("<C-\\><C-n>", "term.normal"),
     n("<Space>mr", "md.reading"),
@@ -169,6 +170,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<C-S-_>", "nav.forward"),
         ] // Ctrl -, Ctrl Shift - like VS Code on macOS: brackets need Alt on German layouts
       : [
+          g("<C-w>", "tab.close"),
           g("<C-F4>", "tab.close"),
           g("<C-S-w>", "tab.close"),
           g("<C-S-t>", "tab.reopen"),
@@ -184,6 +186,19 @@ export function defaultKeymap(mac = isMac): Binding[] {
     ].map(([k, cmd]) => g(`<${mac ? "D" : "C"}-${k}>`, cmd)),
     g("<F1>", "app.docs"),
   ];
+}
+
+// Where a key press goes: the editor (only the global chords; Vim runs the normal ones itself), a terminal in
+// terminal mode, or the rest of the window. "<C-w>" closes a tab in the chrome, but stays Vim's window prefix and the
+// terminal's delete word, so those two do not get it.
+export function keysFor(all: Binding[], where: "editor" | "terminal" | "other", vim = false): Binding[] {
+  if (where === "editor") {
+    return all.filter((b) => b.context === "global" && !(vim && b.keys === "<C-w>"));
+  }
+  if (where === "terminal") {
+    return all.filter((b) => (b.context === "global" || b.context === "terminal") && b.keys !== "<C-w>");
+  }
+  return all.filter((b) => b.context === "global" || b.context === "normal");
 }
 
 // A user binding replaces the default with the same context and keys; command "" just removes it.

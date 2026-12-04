@@ -1,0 +1,99 @@
+// The values the settings page's form edits, and the settings.json keys they stand for.
+// Numbers are kept as text, so a half-typed value stays visible instead of snapping to 0.
+import { DEFAULTS, type Settings } from "./settings";
+
+// The skins settings.json accepts, in the order the picker shows them.
+export const MARKDOWN_SKINS: readonly Settings["markdownSkin"][] = ["github", "kairo"];
+
+export interface FormValues {
+  font: string;
+  fontSize: string;
+  terminalFontSize: string; // "" = the editor's size
+  ligatures: boolean;
+  tabWidth: string;
+  tabs: boolean;
+  wrap: boolean;
+  formatOnSave: boolean;
+  inlayHints: boolean;
+  semanticTokens: boolean;
+  stickyScroll: boolean;
+  theme: string;
+  sidebar: "left" | "right";
+  glass: boolean;
+  glassOpacity: string;
+  markdownSkin: Settings["markdownSkin"];
+  markdownReadingMode: Settings["markdownReadingMode"];
+  markdownReadingTimeout: string;
+  vim: boolean;
+}
+
+export function fromSettings(s: Settings): FormValues {
+  return {
+    font: s.font,
+    fontSize: String(s.fontSize),
+    terminalFontSize: s.terminalFontSize === undefined ? "" : String(s.terminalFontSize),
+    ligatures: s.ligatures,
+    tabWidth: String(s.tabWidth),
+    tabs: s.tabs,
+    wrap: s.wrap,
+    formatOnSave: s.formatOnSave,
+    inlayHints: s.inlayHints,
+    semanticTokens: s.semanticTokens,
+    stickyScroll: s.stickyScroll,
+    theme: s.theme,
+    sidebar: s.sidebar,
+    glass: !!s.glass,
+    glassOpacity: String(s.glassOpacity),
+    markdownSkin: s.markdownSkin,
+    markdownReadingMode: s.markdownReadingMode,
+    markdownReadingTimeout: String(s.markdownReadingTimeout),
+    vim: s.vim,
+  };
+}
+
+// "" is no number: it becomes NaN, which JSON.stringify turns into null and parseSettings rejects with its own message.
+const num = (v: string) => (v.trim() === "" ? Number.NaN : Number(v));
+
+// The keys whose value moved since the last load or save: only those are written, so an untouched line keeps whatever
+// the file says (a spelled-out default included). undefined is "back to the default", which drops the line.
+export function changedValues(
+  now: Record<string, unknown | undefined>,
+  before: Record<string, unknown | undefined>,
+): Record<string, unknown | undefined> {
+  const out: Record<string, unknown | undefined> = {};
+  for (const key of new Set([...Object.keys(now), ...Object.keys(before)])) {
+    if (JSON.stringify(now[key]) !== JSON.stringify(before[key])) {
+      out[key] = now[key];
+    }
+  }
+  return out;
+}
+
+// The top-level keys to write: undefined means "the default", which drops the line instead of spelling it out.
+export function toChanges(f: FormValues): Record<string, unknown | undefined> {
+  const fontSize = num(f.fontSize);
+  const tabWidth = num(f.tabWidth);
+  const timeout = num(f.markdownReadingTimeout);
+  const opacity = num(f.glassOpacity);
+  return {
+    font: f.font.trim() === "" ? undefined : f.font,
+    fontSize: fontSize === DEFAULTS.fontSize ? undefined : fontSize,
+    terminalFontSize: f.terminalFontSize.trim() === "" ? undefined : num(f.terminalFontSize),
+    ligatures: f.ligatures === DEFAULTS.ligatures ? undefined : f.ligatures,
+    tabWidth: tabWidth === DEFAULTS.tabWidth ? undefined : tabWidth,
+    tabs: f.tabs === DEFAULTS.tabs ? undefined : f.tabs,
+    wrap: f.wrap === DEFAULTS.wrap ? undefined : f.wrap,
+    formatOnSave: f.formatOnSave === DEFAULTS.formatOnSave ? undefined : f.formatOnSave,
+    inlayHints: f.inlayHints === DEFAULTS.inlayHints ? undefined : f.inlayHints,
+    semanticTokens: f.semanticTokens === DEFAULTS.semanticTokens ? undefined : f.semanticTokens,
+    stickyScroll: f.stickyScroll === DEFAULTS.stickyScroll ? undefined : f.stickyScroll,
+    theme: f.theme === DEFAULTS.theme ? undefined : f.theme,
+    sidebar: f.sidebar === DEFAULTS.sidebar ? undefined : f.sidebar,
+    glass: f.glass ? true : undefined, // off is the default, and the default is no line
+    glassOpacity: opacity === DEFAULTS.glassOpacity ? undefined : opacity,
+    markdownSkin: f.markdownSkin === DEFAULTS.markdownSkin ? undefined : f.markdownSkin,
+    markdownReadingMode: f.markdownReadingMode === DEFAULTS.markdownReadingMode ? undefined : f.markdownReadingMode,
+    markdownReadingTimeout: timeout === DEFAULTS.markdownReadingTimeout ? undefined : timeout,
+    vim: f.vim === DEFAULTS.vim ? undefined : f.vim,
+  };
+}

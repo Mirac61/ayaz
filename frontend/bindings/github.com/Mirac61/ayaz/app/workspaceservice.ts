@@ -50,6 +50,10 @@ export function CloseWindow(): $CancellablePromise<void> {
     return $Call.ByID(2829396127);
 }
 
+export function Copy(ws: string, $from: string, to: string): $CancellablePromise<void> {
+    return $Call.ByID(327107288, ws, $from, to);
+}
+
 /**
  * Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;
  * ignored=true searches files Git ignores too (Q26). File changes drop it, see changed.
@@ -92,10 +96,52 @@ export function GitBranch(ws: string): $CancellablePromise<string> {
 }
 
 /**
+ * GitBranchList lists local and remote-only branches with remote and merged status.
+ */
+export function GitBranchList(ws: string): $CancellablePromise<git$0.BranchInfo[] | null> {
+    return $Call.ByID(1393344823, ws);
+}
+
+/**
+ * GitBranches lists the local branches, the most recently committed first.
+ */
+export function GitBranches(ws: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(2440908055, ws);
+}
+
+/**
+ * GitBrowseURL is the web address of a file line on origin (the current branch, or the commit with permalink).
+ */
+export function GitBrowseURL(ws: string, path: string, line: number, permalink: boolean): $CancellablePromise<string> {
+    return $Call.ByID(3176677966, ws, path, line, permalink);
+}
+
+/**
+ * GitCheckout switches to a local branch.
+ */
+export function GitCheckout(ws: string, branch: string): $CancellablePromise<void> {
+    return $Call.ByID(2853270891, ws, branch);
+}
+
+/**
  * GitCommit creates a new git commit with message from staged changes.
  */
 export function GitCommit(ws: string, msg: string): $CancellablePromise<void> {
     return $Call.ByID(1858349014, ws, msg);
+}
+
+/**
+ * GitCreateBranch creates a branch at HEAD and switches to it.
+ */
+export function GitCreateBranch(ws: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(1070921751, ws, name);
+}
+
+/**
+ * GitDeleteBranch safely deletes a merged local branch.
+ */
+export function GitDeleteBranch(ws: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(2585219332, ws, name);
 }
 
 /**
@@ -184,6 +230,15 @@ export function GitUnstageAll(ws: string): $CancellablePromise<void> {
  */
 export function GitUnstageFile(ws: string, path: string): $CancellablePromise<void> {
     return $Call.ByID(3579542696, ws, path);
+}
+
+/**
+ * HandleACP serves one agent per "acp" stream connection: the configured command runs in the workspace's root and
+ * bare JSON-RPC messages travel in both directions (Go adds and strips the newline framing). The agent ends with the
+ * stream, the workspace or the app.
+ */
+export function HandleACP(c: application$0.StreamConn | null): $CancellablePromise<void> {
+    return $Call.ByID(3790876305, c);
 }
 
 /**
