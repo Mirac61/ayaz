@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 export const SIDEBAR_W = 248; // px; the width both sidebars start with and return to on a double click
 export const SIDEBAR_KEY = "ayaz.sidebarWidth";
 export const SIDEBAR_CLOSE = 100; // dragging the file tree's edge below this width closes the tree
-export const clampSidebar = (w: number) => Math.round(Math.min(640, Math.max(160, w)));
+export const clampSidebar = (w: number) => (Number.isFinite(w) ? Math.round(Math.min(640, Math.max(160, w))) : SIDEBAR_W);
 
 // The width, kept in localStorage. A window reads it at start; each drag is remembered for the next one.
 export function useSidebarWidth(): [number, (w: number) => void] {

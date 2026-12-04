@@ -66,17 +66,14 @@ function valueEnd(t: string, i: number): number {
     return t.length;
   }
   let j = i;
-  while (j < t.length && !",}]".includes(t[j]) && !(t[j] === "/" && (t[j + 1] === "/" || t[j + 1] === "*"))) {
+  while (j < t.length && !",}]".includes(t[j]) && !/\s/.test(t[j]) && !(t[j] === "/" && (t[j + 1] === "/" || t[j + 1] === "*"))) {
     j++;
-  }
-  while (j > i && /\s/.test(t[j - 1])) {
-    j--;
   }
   return j;
 }
 
 // The top-level entries of the object in t; throws when t is not one.
-function readEntries(t: string): { open: number; list: Entry[] } {
+function readEntries(t: string): { open: number; close: number; list: Entry[] } {
   const open = skip(t, 0);
   if (t[open] !== "{") {
     throw new Error("settings.json: expected an object");
@@ -85,14 +82,20 @@ function readEntries(t: string): { open: number; list: Entry[] } {
   let i = open + 1;
   for (;;) {
     i = skip(t, i);
-    if (i >= t.length || t[i] === "}") {
-      return { open, list };
+    if (i >= t.length) {
+      throw new Error("settings.json: unclosed object");
+    }
+    if (t[i] === "}") {
+      return { open, close: i, list };
     }
     if (t[i] !== '"') {
       throw new Error("settings.json: malformed entry");
     }
     const keyStart = i;
     const keyEnd = stringEnd(t, i);
+    if (keyEnd >= t.length && t[t.length - 1] !== '"') {
+      throw new Error("settings.json: unclosed string");
+    }
     i = skip(t, keyEnd);
     if (t[i] !== ":") {
       throw new Error("settings.json: malformed entry");
@@ -103,6 +106,8 @@ function readEntries(t: string): { open: number; list: Entry[] } {
     i = skip(t, end);
     if (t[i] === ",") {
       i++;
+    } else if (i < t.length && t[i] !== "}") {
+      throw new Error("settings.json: malformed entry");
     }
   }
 }
@@ -128,15 +133,35 @@ function skipBlanks(t: string, i: number): number {
 
 // One key: replace its value, insert it last, or drop its line (value undefined).
 function setOne(t: string, key: string, value: unknown): string {
-  const { open, list } = readEntries(t);
+  const { open, close, list } = readEntries(t);
   const found = list.find((e) => e.key === key);
   if (value === undefined) {
     if (!found) {
       return t;
     }
     const comma = skipBlanks(t, found.end);
-    const end = t[comma] === "," ? comma + 1 : found.end;
-    return t.slice(0, lineStart(t, found.keyStart)) + t.slice(lineEnd(t, end));
+    const hasComma = t[comma] === ",";
+    const afterVal = hasComma ? comma + 1 : found.end;
+    const start = lineStart(t, found.keyStart);
+    const endOfLine = lineEnd(t, afterVal);
+    const restOfLine = t.slice(afterVal, endOfLine);
+    // Drop the whole line only when nothing else (like `}` or another key) shares it.
+    if (start < found.keyStart && /^\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/\s*)?\r?\n?$/.test(restOfLine)) {
+      return t.slice(0, start) + t.slice(endOfLine);
+    }
+    if (hasComma) {
+      return t.slice(0, found.keyStart) + t.slice(skipBlanks(t, comma + 1));
+    }
+    // Last entry on a shared line without trailing comma: also drop the preceding comma if any.
+    let from = found.keyStart;
+    const idx = list.indexOf(found);
+    if (idx > 0) {
+      const prevComma = skipBlanks(t, list[idx - 1].end);
+      if (t[prevComma] === ",") {
+        from = prevComma;
+      }
+    }
+    return t.slice(0, from) + t.slice(found.end);
   }
   const json = JSON.stringify(value);
   if (found) {
@@ -144,32 +169,36 @@ function setOne(t: string, key: string, value: unknown): string {
   }
   const entry = `  ${JSON.stringify(key)}: ${json}`;
   if (!list.length) {
-    return t.slice(0, open + 1) + `\n${entry}` + t.slice(open + 1);
+    if (t.slice(open + 1, close).includes("\n")) {
+      return t.slice(0, open + 1) + `\n${entry}` + t.slice(open + 1);
+    }
+    return t.slice(0, open + 1) + `\n${entry}\n` + t.slice(close);
   }
   const last = list[list.length - 1];
   const comma = skipBlanks(t, last.end);
-  const withComma = t[comma] === "," ? t : t.slice(0, last.end) + "," + t.slice(last.end);
+  const needsComma = t[comma] !== ",";
+  const withComma = needsComma ? t.slice(0, last.end) + "," + t.slice(last.end) : t;
+  const closePos = needsComma ? close + 1 : close;
   const at = lineEnd(withComma, last.end);
-  return withComma.slice(0, at) + `${entry}\n` + withComma.slice(at);
+  if (at <= closePos) {
+    return withComma.slice(0, at) + `${entry}\n` + withComma.slice(at);
+  }
+  return withComma.slice(0, closePos) + `\n${entry}\n` + withComma.slice(closePos);
 }
 
 // settings.json's text with the given top-level keys changed; undefined removes a key.
-// Comments and everything outside those values stay as they were. Text without an object gets a fresh one.
+// Comments and everything outside those values stay as they were. An empty file gets a fresh object.
 export function writeSettings(text: string, changes: Record<string, unknown | undefined>): string {
-  try {
-    if (!text.trim()) {
-      throw new Error("empty");
-    }
-    let out = text;
-    for (const key of Object.keys(changes)) {
-      out = setOne(out, key, changes[key]);
-    }
-    return out;
-  } catch {
+  if (!text.trim()) {
     const keys = Object.keys(changes).filter((k) => changes[k] !== undefined);
     if (!keys.length) {
       return "{}\n";
     }
     return `{\n${keys.map((k) => `  ${JSON.stringify(k)}: ${JSON.stringify(changes[k])}`).join(",\n")}\n}\n`;
   }
+  let out = text;
+  for (const key of Object.keys(changes)) {
+    out = setOne(out, key, changes[key]);
+  }
+  return out;
 }

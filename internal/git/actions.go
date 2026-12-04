@@ -136,8 +136,12 @@ func lineStats(root string, cached bool) map[string][2]int {
 	return stats
 }
 
-// addedLines counts a file's lines for an untracked file; binary files count as 0.
+// addedLines counts a file's lines for an untracked file; binary, empty, or >1 MiB files count as 0.
 func addedLines(path string) int {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > 1<<20 {
+		return 0
+	}
 	data, err := os.ReadFile(path)
 	if err != nil || len(data) == 0 || bytes.IndexByte(data, 0) >= 0 {
 		return 0
@@ -304,10 +308,14 @@ func Rebase(root string) error {
 // (as "origin/x"; Checkout makes the local branch from them).
 func Branches(root string) ([]string, error) {
 	out, ok, err := run(root, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", "refs/heads", "refs/remotes")
-	if err != nil || !ok {
+	if err != nil {
 		return nil, err
 	}
-	var local, remote []string
+	if !ok {
+		return nil, fmt.Errorf("git for-each-ref failed: %s", strings.TrimSpace(string(out)))
+	}
+	local := []string{}
+	var remote []string
 	for _, ref := range strings.Fields(string(out)) {
 		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
 			local = append(local, name)
