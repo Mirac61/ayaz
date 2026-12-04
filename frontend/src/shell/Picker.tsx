@@ -14,12 +14,13 @@ export interface Item {
 export interface PickerSource {
   title: string;
   // A streaming source (project search) resolves at once and calls update with the growing list.
-  query(q: string, update: (items: Item[]) => void): Promise<Item[]>;
+  query(q: string, update: (items: Item[]) => void, filter?: string): Promise<Item[]>;
   pick(item: Item, index: number, side?: boolean): void; // side: Cmd/Ctrl+Enter, "open it next to this"
   all?(): void; // <C-q>: everything to the quickfix list
   close?(): void; // the picker went away: stop work
   start?: number; // cursor at open, e.g. the current quickfix entry
   initial?: string; // the input's text at open, e.g. the old name when renaming
+  filters?: readonly { id: string; label: string }[]; // optional scope tabs (e.g. All / Local / Open / Merged)
   resumable?: boolean; // <Space>f. can reopen it with its text (searches, not prompts or confirmations)
   placeholder?: string; // what the empty input says
   footer?: string; // a line of key hints under the list
@@ -55,6 +56,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
     closeNow();
   };
   const [q, setQ] = useState(source.initial ?? "");
+  const [filter, setFilter] = useState(() => source.filters?.[0]?.id ?? "");
   const [items, setItems] = useState<Item[]>([]);
   const [cur, setCur] = useState(0);
   // The latest full answer, set before React renders it: an Enter right after it must not count as early.
@@ -76,7 +78,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
       answer.current = { q, items: r, cur: -1 };
       setItems(r);
     };
-    source.query(q, stream).then(
+    source.query(q, stream, filter).then(
       (r) => {
         if (n !== seq.current) {
           return;
@@ -98,7 +100,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
         early.current = false;
       },
     );
-  }, [q, source]);
+  }, [q, filter, source]);
   useEffect(() => () => source.close?.(), [source]);
 
   // void: newer engines return a Promise from scrollIntoView, and an effect's return value is its cleanup.
@@ -206,6 +208,25 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
               : `${items.length}${source.limit && items.length >= source.limit ? "+" : ""} results`}
           </span>
         </div>
+        {source.filters && source.filters.length > 0 && (
+          <div className="picker-filters" role="tablist" aria-label="Branch filter">
+            {source.filters.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={filter === f.id}
+                className={filter === f.id ? "picker-filter active" : "picker-filter"}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setFilter(f.id);
+                }}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="picker-body">
           <ul className="picker-list" id="picker-list" role="listbox" ref={list}>
             {items.map((it, i) => (

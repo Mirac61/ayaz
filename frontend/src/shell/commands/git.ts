@@ -272,24 +272,59 @@ export function gitCommands(c: Ctx): Command[] {
       id: "git.branch",
       title: "Git switch branch",
       run: async () => {
-        let names: string[], current: string;
+        let branches: { name: string; remote: boolean; merged: boolean }[], current: string;
         try {
-          const [rawNames, branch] = await Promise.all([c.files.gitBranches(), c.files.gitBranch()]);
-          names = rawNames ?? [];
+          const [rawList, branch] = await Promise.all([
+            c.files.gitBranchList
+              ? c.files.gitBranchList()
+              : c.files.gitBranches().then((ns) => (ns ?? []).map((name) => ({ name, remote: false, merged: false }))),
+            c.files.gitBranch(),
+          ]);
+          branches = rawList ?? [];
           current = branch ?? "";
         } catch (e) {
           return c.fail(errText(e));
         }
+        const names = branches.map((b) => b.name);
         // Typing a name no branch has offers to create it.
         const creates = new Map<string, string>();
         c.setPicker({
           title: "Switch or create branch",
           start: Math.max(0, names.indexOf(current)), // the list opens on the branch you are on
-          query: async (q) => {
-            const t = q.trim(),
-              found = names
-                .filter((n) => n.toLowerCase().includes(t.toLowerCase()))
-                .map((n) => ({ label: n, hint: n === current ? "current" : undefined }));
+          filters: [
+            { id: "all", label: "All" },
+            { id: "local", label: "Local" },
+            { id: "open", label: "Open" },
+            { id: "merged", label: "Merged" },
+          ],
+          query: async (q, _update, filter = "all") => {
+            const t = q.trim();
+            const found = branches
+              .filter((b) => {
+                if (filter === "local" && b.remote) {
+                  return false;
+                }
+                if (filter === "open" && b.merged) {
+                  return false;
+                }
+                if (filter === "merged" && !b.merged) {
+                  return false;
+                }
+                return b.name.toLowerCase().includes(t.toLowerCase());
+              })
+              .map((b) => {
+                const tags: string[] = [];
+                if (b.name === current) {
+                  tags.push("current");
+                }
+                if (b.remote) {
+                  tags.push("remote");
+                }
+                if (b.merged) {
+                  tags.push("merged");
+                }
+                return { label: b.name, hint: tags.length ? tags.join(" · ") : undefined };
+              });
             creates.clear();
             if (t && !names.includes(t)) {
               creates.set(`Create branch ${t}`, t);

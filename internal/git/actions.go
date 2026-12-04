@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -304,9 +303,30 @@ func Rebase(root string) error {
 	return nil
 }
 
+// BranchInfo describes a local or remote-only branch for the branch picker.
+type BranchInfo struct {
+	Name   string `json:"name"`
+	Remote bool   `json:"remote"`
+	Merged bool   `json:"merged"`
+}
+
 // Branches lists the local branches, the most recently committed first, then remote branches that have no local one
 // (as "origin/x"; Checkout makes the local branch from them).
 func Branches(root string) ([]string, error) {
+	list, err := BranchList(root)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(list))
+	for i, b := range list {
+		names[i] = b.Name
+	}
+	return names, nil
+}
+
+// BranchList lists local branches (most recent commit first) then remote-only branches,
+// marking whether each branch is already merged into the repository's base branch.
+func BranchList(root string) ([]BranchInfo, error) {
 	out, ok, err := run(root, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", "refs/heads", "refs/remotes")
 	if err != nil {
 		return nil, err
@@ -314,22 +334,61 @@ func Branches(root string) ([]string, error) {
 	if !ok {
 		return nil, fmt.Errorf("git for-each-ref failed: %s", strings.TrimSpace(string(out)))
 	}
-	local := []string{}
-	var remote []string
+	baseRef := baseBranchRef(root)
+	merged := mergedRefs(root, baseRef)
+
+	local := []BranchInfo{}
+	localNames := map[string]bool{}
+	var remote []BranchInfo
 	for _, ref := range strings.Fields(string(out)) {
 		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
-			local = append(local, name)
+			localNames[name] = true
+			local = append(local, BranchInfo{
+				Name:   name,
+				Remote: false,
+				Merged: merged[ref] && ref != baseRef,
+			})
 		} else if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok && !strings.HasSuffix(name, "/HEAD") {
-			remote = append(remote, name)
+			remote = append(remote, BranchInfo{
+				Name:   name,
+				Remote: true,
+				Merged: merged[ref] && ref != baseRef,
+			})
 		}
 	}
 	for _, r := range remote {
-		_, short, _ := strings.Cut(r, "/")
-		if !slices.Contains(local, short) {
+		_, short, _ := strings.Cut(r.Name, "/")
+		if !localNames[short] {
 			local = append(local, r)
 		}
 	}
 	return local, nil
+}
+
+func baseBranchRef(root string) string {
+	if out, ok, err := run(root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil && ok {
+		if ref := strings.TrimSpace(string(out)); ref != "" {
+			return ref
+		}
+	}
+	for _, cand := range []string{"refs/heads/main", "refs/heads/master"} {
+		if _, ok, err := run(root, "show-ref", "--verify", "--quiet", cand); err == nil && ok {
+			return cand
+		}
+	}
+	return "HEAD"
+}
+
+func mergedRefs(root, baseRef string) map[string]bool {
+	out, ok, err := run(root, "for-each-ref", "--merged="+baseRef, "--format=%(refname)", "refs/heads", "refs/remotes")
+	if err != nil || !ok {
+		return nil
+	}
+	m := make(map[string]bool)
+	for _, ref := range strings.Fields(string(out)) {
+		m[ref] = true
+	}
+	return m
 }
 
 // Checkout switches root to a branch from Branches; "origin/x" creates the local x tracking it.

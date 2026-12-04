@@ -563,6 +563,15 @@ func (s *WorkspaceService) GitBranches(ws string) ([]string, error) {
 	return git.Branches(w.Root)
 }
 
+// GitBranchList lists local and remote-only branches with remote and merged status.
+func (s *WorkspaceService) GitBranchList(ws string) ([]git.BranchInfo, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.BranchList(w.Root)
+}
+
 // GitCheckout switches to a local branch.
 func (s *WorkspaceService) GitCheckout(ws, branch string) error {
 	w, err := s.reg.Get(ws)
