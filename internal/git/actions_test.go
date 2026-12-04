@@ -227,4 +227,39 @@ func TestBranchesAndCheckout(t *testing.T) {
 	if err := Checkout(root, "--detach"); err == nil {
 		t.Error("Checkout of a name that is no branch should fail")
 	}
+
+	// Unborn repo returns a non-nil empty slice; a non-git dir returns an error.
+	empty := t.TempDir()
+	gitIn(t, empty, "init")
+	bs, err = Branches(empty)
+	if err != nil || bs == nil || len(bs) != 0 {
+		t.Errorf("Branches(unborn) = %#v, %v; want non-nil empty slice", bs, err)
+	}
+	if _, err := Branches(t.TempDir()); err == nil {
+		t.Error("Branches(non-git) should fail")
+	}
+}
+
+func TestAddedLinesEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if got := addedLines(write("empty.txt", nil)); got != 0 {
+		t.Errorf("empty = %d, want 0", got)
+	}
+	if got := addedLines(write("bin.dat", []byte("a\nb\x00c\n"))); got != 0 {
+		t.Errorf("binary = %d, want 0", got)
+	}
+	if got := addedLines(write("notrail.txt", []byte("a\nb"))); got != 2 {
+		t.Errorf("no trailing newline = %d, want 2", got)
+	}
+	big := make([]byte, (1<<20)+1)
+	if got := addedLines(write("big.txt", big)); got != 0 {
+		t.Errorf(">1 MiB = %d, want 0", got)
+	}
 }

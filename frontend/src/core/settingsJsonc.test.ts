@@ -78,3 +78,27 @@ test("writing the same value twice changes nothing the second time", () => {
   const once = writeSettings(template, { fontSize: 15 });
   expect(writeSettings(once, { fontSize: 15 })).toBe(once);
 });
+
+test("single-line objects and repeated inserts after {} produce valid JSON", () => {
+  const first = writeSettings("{}", { vim: false });
+  const second = writeSettings(first, { wrap: true });
+  expect(parseSettings(second).vim).toBe(false);
+  expect(parseSettings(second).wrap).toBe(true);
+
+  const added = writeSettings('{"font": "a"}', { wrap: true });
+  expect(parseSettings(added).font).toBe("a");
+  expect(parseSettings(added).wrap).toBe(true);
+
+  const dropFirst = writeSettings('{"font": "a", "fontSize": 15}', { font: undefined });
+  expect(parseSettings(dropFirst).fontSize).toBe(15);
+  expect(dropFirst).not.toContain('"font"');
+
+  const dropLast = writeSettings('{"font": "a", "fontSize": 15}', { fontSize: undefined });
+  expect(parseSettings(dropLast).font).toBe("a");
+  expect(dropLast).not.toContain('"fontSize"');
+});
+
+test("malformed settings text throws instead of silently wiping the file", () => {
+  expect(() => writeSettings('{\n  // keep\n  "fontSize": 13\n  "wrap": true\n}', { vim: true })).toThrow();
+  expect(() => writeSettings('{\n  "fontSize": 13', { vim: true })).toThrow();
+});

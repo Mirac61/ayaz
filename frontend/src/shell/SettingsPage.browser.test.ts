@@ -199,3 +199,51 @@ test("the keymap page shows keymap.json in the editor and saves its own file", a
   expect(body).not.toBe(KEYMAP_FILE);
   expect(body).toContain("file.save");
 });
+
+test("invalid keymap structure is rejected before writing keymap.json", async () => {
+  const host = mount();
+  (await category(host, "Keymaps")).click();
+  await find(host, ".settings-editor .cm-content", "keymap editor");
+
+  await type(host, "{ControlOrMeta}a123");
+
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  await vi.waitFor(() => expect(banner.textContent).toContain("keymap.json"));
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+test("unsaved JSON edits still guard window close after switching to a form category", async () => {
+  const host = mount();
+  (await category(host, "JSON file")).click();
+  await find(host, ".settings-editor .cm-content", "json editor");
+
+  await type(host, " ");
+  (await category(host, "Editor")).click();
+  await find(host, 'input[aria-label="Font size"]', "font size");
+
+  closeHook.ask();
+
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  expect(banner.textContent).toContain("Close again");
+  expect(closeWindow).not.toHaveBeenCalled();
+});
+
+test("Revert restores unsaved form changes from disk", async () => {
+  const host = mount();
+  const wrap = await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch");
+  expect(wrap.getAttribute("aria-checked")).toBe("false");
+  wrap.click();
+  await vi.waitFor(() => expect(wrap.getAttribute("aria-checked")).toBe("true"));
+
+  const revert = Array.from(host.querySelectorAll<HTMLButtonElement>(".settings-actions .settings-btn")).find(
+    (b) => b.textContent === "Revert",
+  )!;
+  revert.click();
+
+  await vi.waitFor(() => expect(wrap.getAttribute("aria-checked")).toBe("false"));
+  expect(host.querySelector(".dirty")).toBeNull();
+});

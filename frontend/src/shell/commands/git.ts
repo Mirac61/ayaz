@@ -274,7 +274,9 @@ export function gitCommands(c: Ctx): Command[] {
       run: async () => {
         let names: string[], current: string;
         try {
-          [names, current] = await Promise.all([c.files.gitBranches(), c.files.gitBranch()]);
+          const [rawNames, branch] = await Promise.all([c.files.gitBranches(), c.files.gitBranch()]);
+          names = rawNames ?? [];
+          current = branch ?? "";
         } catch (e) {
           return c.fail(errText(e));
         }

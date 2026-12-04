@@ -1,15 +1,8 @@
 import { EditorView } from "@codemirror/view";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { backend, type Info } from "../core/backend";
-import { isMac } from "../core/keymap";
-import {
-  availableThemes,
-  DEFAULTS,
-  loadSettings,
-  parseSettings,
-  settings as currentSettings,
-  stripJsonc,
-} from "../core/settings";
+import { isMac, parseUserKeymap } from "../core/keymap";
+import { availableThemes, DEFAULTS, loadSettings, parseSettings, settings as currentSettings } from "../core/settings";
 import { changedValues, fromSettings, MARKDOWN_SKINS, toChanges, type FormValues } from "../core/settingsForm";
 import { writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
@@ -146,6 +139,8 @@ function CodeEditor({ file, value, onChange }: { file: string; value: string; on
   const view = useRef<EditorView | null>(null);
   const latest = useRef(onChange);
   latest.current = onChange;
+  const latestValue = useRef(value);
+  latestValue.current = value;
   // The text the editor opens with. Reverting later arrives through the effect below, as an external change.
   const start = useRef({ file, state: value });
   if (start.current.file !== file) {
@@ -158,17 +153,21 @@ function CodeEditor({ file, value, onChange }: { file: string; value: string; on
       if (dead || !host.current) {
         return;
       }
-      view.current = new EditorView({
+      const v = new EditorView({
         state,
         parent: host.current,
-        dispatchTransactions: (trs, v) => {
-          v.update(trs);
+        dispatchTransactions: (trs, editor) => {
+          editor.update(trs);
           if (trs.some((t) => t.docChanged)) {
-            latest.current(v.state.doc.toString());
+            latest.current(editor.state.doc.toString());
           }
         },
       });
-      view.current.focus();
+      if (v.state.doc.toString() !== latestValue.current) {
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: latestValue.current } });
+      }
+      view.current = v;
+      v.focus();
     });
     return () => {
       dead = true;
@@ -210,9 +209,12 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const edits = useMemo(() => changedValues(changes, toChanges(savedForm)), [changes, savedForm]);
   // The page that shows a file raw edits that file; the form pages edit settings.json through the form.
   const raw = panel === "json" ? FILE : panel === "keymaps" ? KEYMAP : "";
+  const settingsDirty = json !== text || Object.keys(edits).length > 0;
   const dirty = raw === FILE ? json !== text : raw === KEYMAP ? keymap !== keymapText : Object.keys(edits).length > 0;
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
+  const dirtyRef = useRef(false);
+  dirtyRef.current = settingsDirty || keymap !== keymapText;
+  const settingsDirtyRef = useRef(false);
+  settingsDirtyRef.current = settingsDirty;
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -228,7 +230,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
       setSavedForm(values);
       setProblem("");
     } catch (e) {
-      setForm(fromSettings(currentSettings())); // keep the last good values; the JSON page fixes the file
+      const fallback = fromSettings(currentSettings()); // keep the last good values; the JSON page fixes the file
+      setForm(fallback);
+      setSavedForm(fallback);
       setProblem(e instanceof Error ? e.message : String(e));
     }
   }, []);
@@ -272,7 +276,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   useEffect(
     () =>
       backend.onConfigChanged((file) => {
-        if (file === FILE && !dirtyRef.current) {
+        if (file === FILE && !settingsDirtyRef.current) {
           void load();
         }
       }),
@@ -283,10 +287,11 @@ export function SettingsPage({ ws }: { ws: Info }) {
     if (busy) {
       return;
     }
-    const next = raw === KEYMAP ? keymap : raw === FILE ? json : writeSettings(text, edits);
+    let next: string;
     try {
+      next = raw === KEYMAP ? keymap : raw === FILE ? json : writeSettings(text, edits);
       if (raw === KEYMAP) {
-        JSON.parse(stripJsonc(next)); // the app's keymap parser reads it after the save
+        parseUserKeymap(next, () => true); // the app's keymap parser reads it after the save
       } else {
         parseSettings(next); // the form's ranges and the JSON page's syntax, before anything is written
       }
@@ -365,8 +370,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
 
   // Leaving the form for the raw file carries unsaved form edits over as JSON; a valid draft comes back into the form.
   const openJson = () => {
-    const draft = Object.keys(edits).length ? writeSettings(text, edits) : text;
     try {
+      const draft = Object.keys(edits).length ? writeSettings(text, edits) : text;
       parseSettings(draft);
       setJson(draft);
     } catch {
