@@ -2472,19 +2472,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Close box: shown on the active tab and on hover; the name (plain text node) still shrinks via the tab's max-width */
+/* Close box: shown on the active tab and on hover; the name (plain text node) still shrinks via the tab's max-width.
+   It keeps its space while hidden: as a display:none box it widened the tab on hover, so the strip jumped and the
+   box slid away from the pointer. */
 .tabbar .tab-close {
   margin-left: auto;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   flex: none;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
   line-height: 1;
   color: var(--fg-3);
-  opacity: 0.5;
+  opacity: 0;
+  visibility: hidden;
   transition:
     opacity var(--t-fast),
     background-color var(--t-fast),
@@ -2492,7 +2495,8 @@
 }
 .tabbar .tab.active .tab-close,
 .tabbar .tab:hover .tab-close {
-  display: flex;
+  visibility: visible;
+  opacity: 0.5;
 }
 .tabbar .tab-close::after {
   content: "\ea76"; /* codicon close, like the other icon buttons */
