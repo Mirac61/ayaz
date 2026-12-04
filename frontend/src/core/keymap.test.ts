@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import template from "../../../app/keymap.default.json?raw";
-import { defaultKeymap, keyName, mergeKeymap, parseKeys, parseUserKeymap, Sequencer, type Binding } from "./keymap";
+import { defaultKeymap, keyName, keysFor, mergeKeymap, parseKeys, parseUserKeymap, Sequencer, type Binding } from "./keymap";
 
 const ev = (key: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}, code = "") => ({
   key,
@@ -62,6 +62,25 @@ test("parseUserKeymap rejects bad entries with a readable message", () => {
   expect(() => parseUserKeymap('{"a":1}', known)).toThrow("list of bindings");
   expect(() => parseUserKeymap('[{"keys":"x","command":"nope"}]', known)).toThrow('unknown command "nope"');
   expect(() => parseUserKeymap('[{"keys":"x","command":"","context":"insert"}]', known)).toThrow("context");
+});
+
+test("Ctrl+W closes a tab on Windows and Linux, Cmd+W on macOS", () => {
+  expect(defaultKeymap(false).find((b) => b.context === "global" && b.keys === "<C-w>")?.command).toBe("tab.close");
+  expect(defaultKeymap(true).some((b) => b.keys === "<C-w>")).toBe(false);
+});
+
+test("keysFor leaves <C-w> to Vim and to a terminal", () => {
+  const all: Binding[] = [
+    { keys: "<C-w>", command: "tab.close", context: "global" },
+    { keys: "<C-b>", command: "view.sidebar", context: "global" },
+    { keys: "<Space>ff", command: "find.files", context: "normal" },
+    { keys: "<C-\\><C-n>", command: "term.normal", context: "terminal" },
+  ];
+  const ids = (where: "editor" | "terminal" | "other", vim = false) => keysFor(all, where, vim).map((b) => b.command);
+  expect(ids("editor")).toEqual(["tab.close", "view.sidebar"]);
+  expect(ids("editor", true)).toEqual(["view.sidebar"]);
+  expect(ids("terminal")).toEqual(["view.sidebar", "term.normal"]);
+  expect(ids("other")).toEqual(["tab.close", "view.sidebar", "find.files"]);
 });
 
 test("defaults have no duplicate keys per context", () => {

@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
-import { defaultKeymap, keyName, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
+import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
 import { PREVIEW } from "../core/viewers";
 import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
@@ -1555,9 +1555,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       },
     );
     const of = (...cs: string[]) => bindings.filter((b) => cs.includes(b.context));
-    const global = of("global"),
-      normal = of("global", "normal"),
-      terminal = of("global", "terminal");
+    const editorKeys = keysFor(bindings, "editor"),
+      editorKeysVim = keysFor(bindings, "editor", true),
+      normal = keysFor(bindings, "other"),
+      terminal = keysFor(bindings, "terminal");
     const onKey = (e: KeyboardEvent) => {
       const k = keyName(e);
       const t = e.target as Element | null;
@@ -1578,7 +1579,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         shadow.reset();
         return;
       }
-      const list = inEditor ? global : term?.getAttribute("data-mode") === "terminal" ? terminal : normal;
+      const list = inEditor
+        ? isVim()
+          ? editorKeysVim
+          : editorKeys
+        : term?.getAttribute("data-mode") === "terminal"
+          ? terminal
+          : normal;
       if (s.feed(k, list)) {
         e.preventDefault();
         e.stopPropagation();
