@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/Mirac61/ayaz/compare/v0.14.0...v0.15.0) (2026-12-04)
+
+
+### Features
+
+* **git:** Branch-Switcher, Picker-Filter und Settings-Fenster ([#122](https://github.com/Mirac61/ayaz/issues/122)) ([999aaa3](https://github.com/Mirac61/ayaz/commit/999aaa3361823fb48a8808013062ce103fbaeebe))
+
+
+### Bug Fixes
+
+* **acp:** Recv meldet io.EOF statt "file already closed" nach Close ([#123](https://github.com/Mirac61/ayaz/issues/123)) ([4c543e2](https://github.com/Mirac61/ayaz/commit/4c543e2b0ce64256ecd031d2d1fb24f79748f2f0))
+
 ## [0.14.0](https://github.com/Mirac61/ayaz/compare/v0.13.0...v0.14.0) (2026-12-02)
 
 
