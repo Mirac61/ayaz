@@ -290,6 +290,9 @@ func TestBranchListMergedAndRemote(t *testing.T) {
 	if byName["open-one"].Merged || byName["open-one"].Remote {
 		t.Errorf("open-one = %+v, want Merged=false Remote=false", byName["open-one"])
 	}
+	if byName["main"].Merged {
+		t.Errorf("main should never be marked Merged: %+v", byName["main"])
+	}
 
 	// DeleteBranch deletes a merged local branch, refuses an unmerged one or current branch.
 	if err := DeleteBranch(root, "merged-one"); err != nil {
