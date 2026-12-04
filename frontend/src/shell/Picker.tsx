@@ -9,6 +9,7 @@ export interface Item {
   hint?: string; // right-aligned, e.g. the key binding or [+]
   dim?: number; // leading code points shown quiet, e.g. the folder of a path or the "file:line:" of a hit
   dir?: boolean; // dim is a folder: it gives way first when the row is too narrow, the name stays
+  action?: { label: string; title?: string; run: () => void | Promise<void> };
 }
 
 export interface PickerSource {
@@ -57,6 +58,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
   };
   const [q, setQ] = useState(source.initial ?? "");
   const [filter, setFilter] = useState(() => source.filters?.[0]?.id ?? "");
+  const [refresh, setRefresh] = useState(0);
   const [items, setItems] = useState<Item[]>([]);
   const [cur, setCur] = useState(0);
   // The latest full answer, set before React renders it: an Enter right after it must not count as early.
@@ -100,7 +102,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
         early.current = false;
       },
     );
-  }, [q, filter, source]);
+  }, [q, filter, refresh, source]);
   useEffect(() => () => source.close?.(), [source]);
 
   // void: newer engines return a Promise from scrollIntoView, and an effect's return value is its cleanup.
@@ -257,6 +259,21 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
                 {it.icon && <Glyph icon={it.icon} />}
                 <span className={it.dir ? "picker-label split" : "picker-label"}>{highlight(it)}</span>
                 {it.hint && <span className="picker-hint">{it.hint}</span>}
+                {it.action && (
+                  <button
+                    type="button"
+                    className="picker-action"
+                    title={it.action.title ?? it.action.label}
+                    aria-label={`${it.action.label} ${it.label}`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void Promise.resolve(it.action!.run()).then(() => setRefresh((n) => n + 1));
+                    }}
+                  >
+                    {it.action.label}
+                  </button>
+                )}
               </li>
             ))}
             {!items.length && <li className="picker-empty">No matches</li>}

@@ -138,6 +138,13 @@ export function GitCreateBranch(ws: string, name: string): $CancellablePromise<v
 }
 
 /**
+ * GitDeleteBranch safely deletes a merged local branch.
+ */
+export function GitDeleteBranch(ws: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(2585219332, ws, name);
+}
+
+/**
  * GitDetailedStatus returns detailed info for each changed file.
  */
 export function GitDetailedStatus(ws: string): $CancellablePromise<git$0.FileStatus[] | null> {

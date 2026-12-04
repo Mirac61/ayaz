@@ -598,6 +598,19 @@ func (s *WorkspaceService) GitCreateBranch(ws, name string) error {
 	return nil
 }
 
+// GitDeleteBranch safely deletes a merged local branch.
+func (s *WorkspaceService) GitDeleteBranch(ws, name string) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	if err := git.DeleteBranch(w.Root, name); err != nil {
+		return err
+	}
+	s.emit("git:changed", GitChange{WS: ws})
+	return nil
+}
+
 // GitRebase rebases the current branch on its upstream branch.
 func (s *WorkspaceService) GitRebase(ws string) error {
 	w, err := s.reg.Get(ws)
