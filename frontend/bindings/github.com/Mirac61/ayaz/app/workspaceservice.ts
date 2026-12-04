@@ -96,6 +96,13 @@ export function GitBranch(ws: string): $CancellablePromise<string> {
 }
 
 /**
+ * GitBranchList lists local and remote-only branches with remote and merged status.
+ */
+export function GitBranchList(ws: string): $CancellablePromise<git$0.BranchInfo[] | null> {
+    return $Call.ByID(1393344823, ws);
+}
+
+/**
  * GitBranches lists the local branches, the most recently committed first.
  */
 export function GitBranches(ws: string): $CancellablePromise<string[] | null> {

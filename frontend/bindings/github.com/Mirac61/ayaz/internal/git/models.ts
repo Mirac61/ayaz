@@ -20,6 +20,15 @@ export interface Blame {
 }
 
 /**
+ * BranchInfo describes a local or remote-only branch for the branch picker.
+ */
+export interface BranchInfo {
+    "name": string;
+    "remote": boolean;
+    "merged": boolean;
+}
+
+/**
  * FileStatus describes the status of a single file in the repository.
  */
 export interface FileStatus {
