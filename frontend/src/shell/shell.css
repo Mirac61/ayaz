@@ -2058,6 +2058,32 @@
   color: var(--fg-4);
   opacity: 0.55;
 }
+.picker-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--edge-overlay);
+}
+.picker-filter {
+  appearance: none;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--fg-3);
+  font: var(--text-xs) var(--font-sans);
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.picker-filter:hover {
+  color: var(--fg-1);
+  background: var(--bg-2);
+}
+.picker-filter.active {
+  color: var(--fg-1);
+  background: var(--bg-2);
+  border-color: var(--edge-overlay);
+}
 .picker-body {
   flex: 1 1 auto;
   min-height: 0;

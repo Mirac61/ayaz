@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import "../theme/tokens.css";
 import { GitChanges } from "./GitChanges";
+import { Picker, type PickerSource } from "./Picker";
 import "./shell.css";
 
 const hosts: HTMLElement[] = [];
@@ -85,4 +86,57 @@ test("the commit dock stays disabled until there is a message and a staged chang
 
   button.click();
   await vi.waitFor(() => expect(onCommit).toHaveBeenCalledWith("Polish the git view"));
+});
+
+test("the picker filter tabs switch between All, Local, Open, and Merged", async () => {
+  const branches = [
+    { name: "main", remote: false, merged: false },
+    { name: "feat/open", remote: false, merged: false },
+    { name: "feat/done", remote: false, merged: true },
+    { name: "origin/feat/remote-open", remote: true, merged: false },
+  ];
+  const source: PickerSource = {
+    title: "Switch or create branch",
+    filters: [
+      { id: "all", label: "All" },
+      { id: "local", label: "Local" },
+      { id: "open", label: "Open" },
+      { id: "merged", label: "Merged" },
+    ],
+    query: async (_q, _u, filter = "all") =>
+      branches
+        .filter((b) => {
+          if (filter === "local") {
+            return !b.remote;
+          }
+          if (filter === "open") {
+            return !b.merged;
+          }
+          if (filter === "merged") {
+            return b.merged;
+          }
+          return true;
+        })
+        .map((b) => ({ label: b.name })),
+    pick: () => {},
+  };
+  const host = document.body.appendChild(document.createElement("div"));
+  hosts.push(host);
+  createRoot(host).render(createElement(Picker, { source, onClose: () => {} }));
+
+  const labels = () => Array.from(host.querySelectorAll<HTMLElement>(".picker-item .picker-label")).map((el) => el.textContent);
+  await vi.waitFor(() => expect(labels()).toHaveLength(4));
+
+  const tab = (name: string) =>
+    Array.from(host.querySelectorAll<HTMLButtonElement>(".picker-filter")).find((b) => b.textContent === name)!;
+  const clickTab = (name: string) => tab(name).dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
+  clickTab("Local");
+  await vi.waitFor(() => expect(labels()).toEqual(["main", "feat/open", "feat/done"]));
+
+  clickTab("Open");
+  await vi.waitFor(() => expect(labels()).toEqual(["main", "feat/open", "origin/feat/remote-open"]));
+
+  clickTab("Merged");
+  await vi.waitFor(() => expect(labels()).toEqual(["feat/done"]));
 });

@@ -263,3 +263,31 @@ func TestAddedLinesEdgeCases(t *testing.T) {
 		t.Errorf(">1 MiB = %d, want 0", got)
 	}
 }
+
+func TestBranchListMergedAndRemote(t *testing.T) {
+	root := repo(t)
+	// Branch "merged-one" is at main (already merged), "open-one" has an unmerged commit.
+	gitIn(t, root, "branch", "merged-one")
+	gitIn(t, root, "checkout", "-q", "-b", "open-one")
+	if err := os.WriteFile(filepath.Join(root, "open.txt"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, root, "add", "open.txt")
+	gitIn(t, root, "commit", "-q", "-m", "open commit")
+	gitIn(t, root, "checkout", "-q", "main")
+
+	list, err := BranchList(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]BranchInfo{}
+	for _, b := range list {
+		byName[b.Name] = b
+	}
+	if !byName["merged-one"].Merged || byName["merged-one"].Remote {
+		t.Errorf("merged-one = %+v, want Merged=true Remote=false", byName["merged-one"])
+	}
+	if byName["open-one"].Merged || byName["open-one"].Remote {
+		t.Errorf("open-one = %+v, want Merged=false Remote=false", byName["open-one"])
+	}
+}
