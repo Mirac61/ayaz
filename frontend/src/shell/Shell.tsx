@@ -7,6 +7,7 @@ import { rememberFolder, recentFolders } from "./folders";
 import { Picker, type PickerSource } from "./Picker";
 import { setZoom, zoomLevel } from "./zoom";
 import { Workbench } from "./Workbench";
+import { SettingsPage } from "./SettingsPage";
 import { CHART, MAX_STARS, stars } from "./constellation";
 import { ago, branchText, changedNames, changesText, clip, sky } from "./startPage";
 import { DocsHub } from "./DocsHub";
@@ -199,7 +200,10 @@ export function Shell() {
     return null;
   }
   if (ws) {
-    return <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={settingsWindow ? "settings.json" : initial} />;
+    if (settingsWindow) {
+      return <SettingsPage ws={ws} />;
+    }
+    return <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={initial} />;
   }
 
   const recent = recentFolders().slice(0, MAX_STARS); // the chart shows nine; search and Enter use the same list
