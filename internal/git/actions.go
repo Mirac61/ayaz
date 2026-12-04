@@ -335,6 +335,7 @@ func BranchList(root string) ([]BranchInfo, error) {
 		return nil, fmt.Errorf("git for-each-ref failed: %s", strings.TrimSpace(string(out)))
 	}
 	baseRef := baseBranchRef(root)
+	baseShort := baseBranchShort(baseRef)
 	merged := mergedRefs(root, baseRef)
 
 	local := []BranchInfo{}
@@ -343,16 +344,19 @@ func BranchList(root string) ([]BranchInfo, error) {
 	for _, ref := range strings.Fields(string(out)) {
 		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
 			localNames[name] = true
+			protected := name == "main" || name == "master" || name == baseShort
 			local = append(local, BranchInfo{
 				Name:   name,
 				Remote: false,
-				Merged: merged[ref] && ref != baseRef,
+				Merged: merged[ref] && !protected,
 			})
 		} else if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok && !strings.HasSuffix(name, "/HEAD") {
+			_, short, _ := strings.Cut(name, "/")
+			protected := short == "main" || short == "master" || short == baseShort
 			remote = append(remote, BranchInfo{
 				Name:   name,
 				Remote: true,
-				Merged: merged[ref] && ref != baseRef,
+				Merged: merged[ref] && !protected,
 			})
 		}
 	}
@@ -377,6 +381,17 @@ func baseBranchRef(root string) string {
 		}
 	}
 	return "HEAD"
+}
+
+func baseBranchShort(ref string) string {
+	if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+		return name
+	}
+	if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok {
+		_, short, _ := strings.Cut(name, "/")
+		return short
+	}
+	return ""
 }
 
 func mergedRefs(root, baseRef string) map[string]bool {
