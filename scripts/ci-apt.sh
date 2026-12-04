@@ -33,5 +33,8 @@ if [ "$#" -gt 0 ]; then
 fi
 # CI logs this to show what the cache of the next run can restore.
 if [ -n "${APT_ARCHIVES:-}" ]; then
+  # apt leaves lock and partial/ readable only by root/_apt, which makes the
+  # cache step's tar fail and nothing gets saved; the .deb files are enough.
+  sudo rm -rf "$APT_ARCHIVES/lock" "$APT_ARCHIVES/partial"
   echo "apt: $(ls "$APT_ARCHIVES"/*.deb 2>/dev/null | wc -l) .deb files in $APT_ARCHIVES"
 fi
