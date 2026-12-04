@@ -139,4 +139,13 @@ test("the picker filter tabs switch between All, Local, Open, and Merged", async
 
   clickTab("Merged");
   await vi.waitFor(() => expect(labels()).toEqual(["feat/done"]));
+
+  // ArrowLeft / ArrowRight on empty search switches filters too.
+  const input = host.querySelector<HTMLInputElement>(".picker-input")!;
+  input.focus();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  await vi.waitFor(() => expect(labels()).toEqual(["main", "feat/open", "feat/done", "origin/feat/remote-open"]));
+
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  await vi.waitFor(() => expect(labels()).toEqual(["feat/done"]));
 });

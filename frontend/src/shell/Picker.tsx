@@ -151,6 +151,16 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
       move(PAGE);
     } else if (e.key === "PageUp") {
       move(-PAGE);
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && source.filters?.length && (!q || e.altKey)) {
+      const listFilters = source.filters;
+      const idx = Math.max(
+        0,
+        listFilters.findIndex((f) => f.id === filter),
+      );
+      const next = (idx + (e.key === "ArrowRight" ? 1 : -1) + listFilters.length) % listFilters.length;
+      setFilter(listFilters[next].id);
+      setCur(0);
+      list.current?.scrollTo({ top: 0 });
     }
     // Like Telescope: <C-d> and <C-u> scroll the preview by half a page.
     else if (ctrl && (e.key === "d" || e.key === "u") && code.current) {
