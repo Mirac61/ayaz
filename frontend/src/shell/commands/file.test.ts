@@ -4,6 +4,7 @@ import type { Buffer } from "../../core/buffers";
 import type { Files } from "../../core/backend";
 import type { PickerSource } from "../Picker";
 import type { Ctx } from "./context";
+import { dropInTree } from "../dnd";
 import { fileCommands } from "./file";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -179,4 +180,33 @@ test("file.rename never offers to replace the source itself, a folder holding it
     expect(r.picker()).toBeNull();
     expect(r.log).toEqual([`fail ${to} already exists`]);
   }
+});
+
+test("tree drop moves a file into the target directory and refuses dirty buffers", async () => {
+  const log: string[] = [];
+  let dirty: { path: string }[] = [];
+  fileCommands({
+    files: {
+      rename: async (from: string, to: string) => log.push(`rename ${from} -> ${to}`),
+      trash: async () => {},
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => dirty },
+      moved: async (from: string, to: string | null) => log.push(`moved ${from} -> ${to}`),
+    },
+    tree: { current: { reveal: async (p: string) => log.push(`reveal ${p}`), focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {},
+  } as unknown as Ctx);
+
+  dropInTree("a.ts", "sub");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(["rename a.ts -> sub/a.ts", "moved a.ts -> sub/a.ts", "reveal sub/a.ts", 'say Moved to "sub/a.ts"']);
+
+  log.length = 0;
+  dirty = [{ path: "sub/a.ts" }];
+  dropInTree("sub/a.ts", "");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(['fail "sub/a.ts" has unsaved changes: save first (:w)']);
 });

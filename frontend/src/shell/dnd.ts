@@ -2,6 +2,7 @@
 // Plain mouse events, not HTML5 drag and drop: the webview's file-drop handling (EnableFileDrop) would swallow those.
 export type Zone = "center" | "left" | "right" | "top" | "bottom";
 type Drop = (path: string, pane: number, zone: Zone, fromPane: number) => void;
+type TreeDrop = (from: string, toDir: string) => void;
 
 const EDGE = 0.15; // share of the pane's width or height that counts as its edge (15% split threshold)
 const THRESHOLD = 6; // px the pointer moves before a press becomes a drag, so plain clicks still click
@@ -10,6 +11,22 @@ let onDrop: Drop = () => {};
 export const setDropHandler = (f: Drop) => {
   onDrop = f;
 };
+let onTreeDrop: TreeDrop = () => {};
+export const setTreeDropHandler = (f: TreeDrop) => {
+  onTreeDrop = f;
+};
+export const dropInTree: TreeDrop = (from, toDir) => onTreeDrop(from, toDir);
+
+export function canDropInDir(src: string, isDir: boolean, dir: string): boolean {
+  const parent = src.includes("/") ? src.slice(0, src.lastIndexOf("/")) : "";
+  return (
+    !!src &&
+    !src.includes("://") &&
+    !src.startsWith("/") &&
+    dir !== parent &&
+    (!isDir || (dir !== src && !dir.startsWith(src + "/")))
+  );
+}
 
 export function zoneAt(
   r: { left: number; top: number; width: number; height: number },
@@ -49,17 +66,28 @@ export function startDrag(
   path: string,
   fromPane = -1,
   termTitle?: string,
+  isDir = false,
 ) {
   if (down.button !== 0) {
     return;
   }
   let ghost: HTMLElement | null = null,
-    mark: HTMLElement | null = null;
+    mark: HTMLElement | null = null,
+    dropEl: HTMLElement | null = null;
   let hit: { pane: number; zone: Zone } | null = null;
+  // Same [data-file-drop-target] + .file-drop-target-active contract Wails uses for macOS Finder drops.
+  const setDropEl = (el: HTMLElement | null) => {
+    if (el !== dropEl) {
+      dropEl?.classList.remove("file-drop-target-active");
+      el?.classList.add("file-drop-target-active");
+      dropEl = el;
+    }
+  };
   const end = () => {
     window.removeEventListener("mousemove", move, true);
     window.removeEventListener("mouseup", up, true);
     window.removeEventListener("keydown", key, true);
+    setDropEl(null);
     ghost?.remove();
     mark?.remove();
     document.body.classList.remove("dragging");
@@ -80,13 +108,16 @@ export function startDrag(
       mark = Object.assign(document.createElement("div"), { className: "drop-zone" });
       document.body.append(ghost, mark);
       document.body.classList.add("dragging");
+      window.getSelection()?.removeAllRanges();
     }
     ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 12}px)`;
 
-    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-pane]");
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const el = isDir ? null : under?.closest<HTMLElement>("[data-pane]");
     if (el) {
+      setDropEl(null);
       const paneId = Number(el.dataset.pane);
-      const isTabbar = !!document.elementFromPoint(e.clientX, e.clientY)?.closest(".tabbar, .panel-head, .pane-name");
+      const isTabbar = !!under?.closest(".tabbar, .panel-head, .pane-name");
       const r = el.getBoundingClientRect();
       const effectiveRect = { left: r.left, top: r.top, width: r.width, height: r.height };
 
@@ -120,11 +151,14 @@ export function startDrag(
     } else {
       hit = null;
       mark!.hidden = true;
+      const t = fromPane === -1 ? (under?.closest<HTMLElement>("[data-file-drop-target]") ?? null) : null;
+      setDropEl(t?.dataset.dropDir !== undefined && canDropInDir(path, isDir, t.dataset.dropDir) ? t : null);
     }
   };
   const up = () => {
     const was = ghost !== null,
-      h = hit;
+      h = hit,
+      dir = dropEl?.dataset.dropDir;
     end();
     if (!was) {
       return;
@@ -138,11 +172,14 @@ export function startDrag(
     setTimeout(() => window.removeEventListener("click", swallow, true), 0);
     if (h) {
       onDrop(path, h.pane, h.zone, fromPane);
+    } else if (dir !== undefined) {
+      dropInTree(path, dir);
     }
   };
   const key = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       hit = null;
+      setDropEl(null);
       end();
     }
   };
