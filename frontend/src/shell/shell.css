@@ -465,15 +465,24 @@
 .pane-empty-file {
   width: 280px;
   display: flex;
-  padding: 0;
+  padding: 2px 6px;
+  margin-left: -6px;
   font: var(--text-md) var(--font-ui);
   color: var(--fg-2);
   text-align: left;
   white-space: nowrap;
   background: none;
   border: 0;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   pointer-events: auto;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.pane-empty-file:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .pane-empty-file.first {
   margin-top: 14px;
@@ -584,8 +593,12 @@
   opacity: 1;
 }
 /* The editors' scroll bars wait for the pointer, so nothing lies across the corners at rest */
-.pane .cm-editor:not(:hover) .cm-scroller::-webkit-scrollbar-thumb {
-  background: transparent;
+.pane .cm-scroller {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+.pane .cm-editor:not(:hover) .cm-scroller {
+  --scrollbar-thumb: transparent;
 }
 /* The previewed file stands in italics beside the open ones, whose underline waits */
 .titlebar.peeking .tab.active::after,
@@ -1097,19 +1110,20 @@
   transition: background-color var(--t-fast) var(--ease);
 }
 /* The scrollbar shows only while the pointer is over the tree, so it doesn't sit next to the panel's border as a second line. */
-.tree::-webkit-scrollbar-thumb {
-  background: transparent;
+.tree {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
-.tree:hover::-webkit-scrollbar-thumb {
-  background: var(--bg-3);
+.tree:not(:hover) {
+  --scrollbar-thumb: transparent;
 }
 .tree-row.cursor .tree-name {
   color: var(--fg-1);
 }
 .tree-row {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 4px;
+  right: 6px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1189,6 +1203,9 @@
 .tree-action-btn:hover {
   background: var(--hover);
   color: var(--accent);
+}
+.tree-action-btn + .tree-git-badge {
+  margin-left: 2px;
 }
 .tree-git-badge {
   flex: none;
@@ -2272,20 +2289,41 @@ nav .start-row:not(.more) {
   font-weight: 600;
 }
 
-/* Slim scrollbars: invisible track, quiet thumb */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Slim scrollbars: standard scrollbar-color/width with legacy WebKit fallback */
+.docs-main,
+.docs-sidebar,
+.docs-toc,
+.git-list,
+.picker-preview,
+.settings-main {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--bg-3);
-  border-radius: var(--radius);
-  border: 2px solid transparent;
-  background-clip: content-box;
+@supports not (scrollbar-color: auto) {
+  .pane .cm-scroller,
+  .tree,
+  .docs-main,
+  .docs-sidebar,
+  .docs-toc,
+  .git-list,
+  .picker-preview,
+  .settings-main {
+    scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
 }
 
 .tabbar .tab-name {
@@ -2316,6 +2354,12 @@ nav .start-row:not(.more) {
 }
 .tabbar .tab:hover .tab-close {
   display: flex;
+}
+/* Bridge the 3px gap between .tab and .tab-close so moving onto × keeps :hover active. */
+.tabbar .tab-close::before {
+  content: "";
+  position: absolute;
+  inset: -6px -2px -6px -5px;
 }
 .tabbar .tab-close::after {
   content: "\ea76"; /* codicon close, like the other icon buttons */
