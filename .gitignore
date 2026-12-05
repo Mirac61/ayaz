@@ -16,3 +16,6 @@ frontend/test-results/
 
 QUESTIONS.md
 .reviews/
+.impeccable/
+docs/mockups/
+frontend/.vitest-attachments/
