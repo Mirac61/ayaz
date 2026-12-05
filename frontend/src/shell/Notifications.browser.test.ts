@@ -125,4 +125,20 @@ describe("Toast hover × focus pause/resume matrix", () => {
     close2.click();
     await vi.waitFor(() => expect(document.activeElement).toBe(sink));
   });
+  test("clicking × with the pointer leaves keyboard focus where it was", async () => {
+    const { host, sink } = mountNotifications();
+    await userEvent.hover(sink);
+    sink.focus();
+    const id1 = notify.info("First toast", 0);
+    const id2 = notify.warn("Second toast", 0);
+    await vi.waitFor(() => expect(host.querySelectorAll(".notification-toast").length).toBe(2));
+    const close1 = host.querySelector<HTMLButtonElement>(`[data-toast-id="${id1}"] .toast-close`)!;
+    const close2 = host.querySelector<HTMLButtonElement>(`[data-toast-id="${id2}"] .toast-close`)!;
+
+    // click() does not focus the button, like a mouse click in WebKit
+    close1.click();
+    await new Promise((r) => setTimeout(r, TOAST_FADE_MS + 60));
+    expect(document.activeElement).toBe(sink);
+    expect(document.activeElement).not.toBe(close2);
+  });
 });

@@ -24,25 +24,13 @@ export function Notifications() {
   const [items, setItems] = useState<RenderedToast[]>(() => notify.toasts.map((t) => ({ ...t })));
   const containerRef = useRef<HTMLDivElement>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
-  const announcedRef = useRef<Set<string>>(new Set());
   const exitTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
     const timers = exitTimers.current;
     const unsub = notify.subscribe(() => {
       const active = notify.toasts;
-      const activeIds = new Set(active.map((t) => t.id));
       const fadeMs = reducedMotion() ? 0 : TOAST_FADE_MS;
-
-      for (const t of active) {
-        if (!announcedRef.current.has(t.id)) {
-          announcedRef.current.add(t.id);
-          const doc = document as Document & { ariaNotify?: (msg: string) => void };
-          if (typeof doc.ariaNotify === "function") {
-            doc.ariaNotify(t.action ? `${t.text}. Actions available` : t.text);
-          }
-        }
-      }
 
       if (fadeMs === 0) {
         for (const tm of timers.values()) {
@@ -69,7 +57,6 @@ export function Notifications() {
                 id,
                 setTimeout(() => {
                   timers.delete(id);
-                  announcedRef.current.delete(id);
                   setItems((cur) => cur.filter((x) => x.id !== id));
                 }, fadeMs),
               );
@@ -77,7 +64,7 @@ export function Notifications() {
           }
         }
         for (const a of active) {
-          if (!seen.has(a.id) && !activeIds.has("")) {
+          if (!seen.has(a.id)) {
             next.push({ ...a, closing: false });
           }
         }
@@ -109,14 +96,16 @@ export function Notifications() {
           return;
         }
       }
-      if (priorFocusRef.current && priorFocusRef.current.isConnected) {
-        priorFocusRef.current.focus();
+      const prior = priorFocusRef.current;
+      priorFocusRef.current = null; // a stale target must not steal focus from a later mouse click
+      if (prior?.isConnected) {
+        prior.focus();
       }
     });
   };
 
   return (
-    <div ref={containerRef} className="notifications-container" aria-live="polite" role="region" aria-label="Notifications">
+    <div ref={containerRef} className="notifications-container" role="region" aria-label="Notifications">
       {items.map((t) => (
         <div
           key={t.id}
@@ -172,7 +161,7 @@ export function Notifications() {
             onClick={(e) => {
               e.stopPropagation();
               if (!t.closing) {
-                dismissToast(t.id, true);
+                dismissToast(t.id, e.currentTarget.contains(document.activeElement));
               }
             }}
             aria-label="Dismiss notification"
