@@ -29,11 +29,40 @@ test("tab-close stays hovered across the gap and can be clicked", async () => {
   await userEvent.hover(tab);
   expect(getComputedStyle(close).display).toBe("flex");
 
-  // Midpoint of the 3px gap between .tab's right edge and .tab-close's 14px box must hit .tab-close.
+  // Midpoint of the 3px gap between .tab's right edge and .tab-close's 14px box must hit .tab-close,
+  // while inside .tab itself still hits .tab (not .tab-close).
   const tabRect = tab.getBoundingClientRect();
   const midY = tabRect.top + tabRect.height / 2;
+  expect(document.elementFromPoint(tabRect.right - 1, midY)).toBe(name);
   expect(document.elementFromPoint(tabRect.right + 1.5, midY)).toBe(close);
 
   await userEvent.click(close);
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("tab-close neither overlaps .tab-plus nor gets clipped in .titlebar.peeking", async () => {
+  const titlebar = Object.assign(document.createElement("header"), { className: "titlebar" });
+  const tabsWrap = Object.assign(document.createElement("div"), { className: "titlebar-tabs" });
+  const bar = Object.assign(document.createElement("div"), { className: "tabbar" });
+  const tab = Object.assign(document.createElement("button"), { type: "button", className: "tab active" });
+  const name = Object.assign(document.createElement("span"), { className: "tab-name", textContent: "main.go" });
+  const close = Object.assign(document.createElement("span"), { className: "tab-close" });
+  const plus = Object.assign(document.createElement("button"), { type: "button", className: "tab-plus", textContent: "+" });
+  tab.append(name, close);
+  bar.append(tab, plus);
+  tabsWrap.append(bar);
+  titlebar.append(tabsWrap);
+  document.body.append(titlebar);
+
+  await userEvent.hover(tab);
+  const closeRect = close.getBoundingClientRect();
+  const plusRect = plus.getBoundingClientRect();
+  expect(closeRect.right).toBeLessThanOrEqual(plusRect.left);
+  expect(document.elementFromPoint(plusRect.left + 1, plusRect.top + plusRect.height / 2)).toBe(plus);
+
+  // When .titlebar.peeking hides .tab-plus and shrinks .titlebar-tabs, .tab-close must still fit inside .tabbar.
+  titlebar.classList.add("peeking");
+  await userEvent.hover(tab);
+  const barRect = bar.getBoundingClientRect();
+  expect(close.getBoundingClientRect().right).toBeLessThanOrEqual(barRect.right);
 });
