@@ -487,9 +487,6 @@
 .pane-empty-file.first {
   margin-top: 14px;
 }
-.pane-empty-file:hover {
-  color: var(--fg-1);
-}
 .pane-empty-file .dir {
   min-width: 0;
   overflow: hidden;
@@ -1110,10 +1107,6 @@
   transition: background-color var(--t-fast) var(--ease);
 }
 /* The scrollbar shows only while the pointer is over the tree, so it doesn't sit next to the panel's border as a second line. */
-.tree {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-}
 .tree:not(:hover) {
   --scrollbar-thumb: transparent;
 }
@@ -2289,25 +2282,14 @@ nav .start-row:not(.more) {
   font-weight: 600;
 }
 
-/* Slim scrollbars: standard scrollbar-color/width with legacy WebKit fallback */
-.docs-main,
-.docs-sidebar,
-.docs-toc,
-.git-list,
-.picker-preview,
-.settings-main {
+/* Slim scrollbars: standard scrollbar-color/width across all scrollable surfaces, with legacy WebKit fallback */
+* {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
+
 @supports not (scrollbar-color: auto) {
-  .pane .cm-scroller,
-  .tree,
-  .docs-main,
-  .docs-sidebar,
-  .docs-toc,
-  .git-list,
-  .picker-preview,
-  .settings-main {
+  * {
     scrollbar-width: auto;
   }
   ::-webkit-scrollbar {
@@ -2354,12 +2336,6 @@ nav .start-row:not(.more) {
 }
 .tabbar .tab:hover .tab-close {
   display: flex;
-}
-/* Bridge the 3px gap between .tab and .tab-close so moving onto × keeps :hover active. */
-.tabbar .tab-close::before {
-  content: "";
-  position: absolute;
-  inset: -6px -2px -6px -5px;
 }
 .tabbar .tab-close::after {
   content: "\ea76"; /* codicon close, like the other icon buttons */

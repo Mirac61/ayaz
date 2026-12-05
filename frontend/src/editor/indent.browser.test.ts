@@ -152,6 +152,17 @@ describe("E10 scrollbar, spacing, and hover matrix", () => {
 
     await userEvent.hover(tree);
     expect(getComputedStyle(tree).getPropertyValue("--scrollbar-thumb").trim()).not.toBe("transparent");
+
+    // Non-enumerated scrollable surfaces (.picker-list, <pre>) must also inherit slim scrollbars.
+    const other = document.body.appendChild(Object.assign(document.createElement("div"), { className: "pdf-viewer" }));
+    const pre = document.body.appendChild(document.createElement("pre"));
+    cleanup.push(() => {
+      other.remove();
+      pre.remove();
+    });
+    const expectedWidth = CSS.supports("scrollbar-color: auto") ? "thin" : "auto";
+    expect(getComputedStyle(other).scrollbarWidth).toBe(expectedWidth);
+    expect(getComputedStyle(pre).scrollbarWidth).toBe(expectedWidth);
   });
 
   test("tree-row inset spacing, action+git badge gap, and empty-pane recent file hover", async () => {
