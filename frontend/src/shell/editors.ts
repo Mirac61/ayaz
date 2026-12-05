@@ -8,7 +8,7 @@ import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
 import { Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
-import { setLspHost, formatBeforeSave, fileOps, toChanges, type WorkspaceEdit } from "../editor/lsp";
+import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
   createState,
@@ -1235,10 +1235,18 @@ export class Editors {
     return this.panes.get(await this.open(path))?.view ?? null;
   }
 
-  // Runs the language server's formatter on the active editor, if it has one.
-  format() {
+  // Runs the language server's or configured external formatter on the active editor.
+  format(force = false): Promise<FormatResult> {
     const v = this.panes.get(this.active)?.view;
-    return v ? formatBeforeSave(v) : Promise.resolve();
+    const b = this.current();
+    if (!v) {
+      return Promise.resolve("none");
+    }
+    const path = b && !isVirtual(b.path) ? b.path : undefined;
+    const runExternal = this.files.format
+      ? (filePath: string, command: string, content: string) => this.files.format!(filePath, command, content)
+      : undefined;
+    return formatDocument(v, { path, force, runExternal });
   }
 
   // Trims line ends and the file's end before :w, as one undoable change. Not for read-only (library) files.

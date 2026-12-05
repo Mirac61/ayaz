@@ -538,43 +538,115 @@ export async function workspaceSymbols(view: EditorView, root: string, query: st
   return flatSymbols(res, root, "");
 }
 
-// Formats the document through the server and waits for it; gives up after 2 s so a hung server can't block saving.
-export async function formatBeforeSave(view: EditorView): Promise<void> {
-  const plugin = LSPPlugin.get(view);
-  // Q25: per language in settings.json, on for Go only by default.
-  if (!plugin?.client.connected || view.state.readOnly || !fileSettings(plugin.uri).formatOnSave) {
-    return;
+export type ExternalFormatter = (path: string, command: string, content: string) => Promise<string>;
+export type FormatResult = "lsp" | "external" | "none";
+
+export interface FormatOptions {
+  path?: string;
+  force?: boolean;
+  runExternal?: ExternalFormatter;
+}
+
+// Minimal single-range replacement from `before` to `after` so cursor and scroll stay put on external formatting.
+function minimalChange(before: string, after: string): { from: number; to: number; insert: string } | null {
+  if (before === after) {
+    return null;
   }
-  const { client, uri } = plugin;
-  client.sync();
-  const job = client.withMapping(async (mapping) => {
-    const edits = await client.request<any, { range: { start: any; end: any }; newText: string }[] | null>(
-      "textDocument/formatting",
-      {
-        textDocument: { uri },
-        options: { tabSize: getIndentUnit(view.state), insertSpaces: !view.state.facet(indentUnit).includes("\t") },
-      },
-    );
-    if (!edits?.length) {
-      return;
-    }
-    const changed = mapping.getMapping(uri);
-    const changes: { from: number; to: number; insert: string }[] = [];
-    for (const e of edits) {
-      let from = mapping.mapPosition(uri, e.range.start),
-        to = mapping.mapPosition(uri, e.range.end);
-      if (changed) {
-        if (changed.touchesRange(from, to)) {
-          return;
-        } // edited meanwhile: skip rather than clobber
-        from = changed.mapPos(from, 1);
-        to = changed.mapPos(to, -1);
+  let from = 0;
+  const maxPrefix = Math.min(before.length, after.length);
+  while (from < maxPrefix && before.charCodeAt(from) === after.charCodeAt(from)) {
+    from++;
+  }
+  let beforeEnd = before.length;
+  let afterEnd = after.length;
+  while (beforeEnd > from && afterEnd > from && before.charCodeAt(beforeEnd - 1) === after.charCodeAt(afterEnd - 1)) {
+    beforeEnd--;
+    afterEnd--;
+  }
+  return { from, to: beforeEnd, insert: after.slice(from, afterEnd) };
+}
+
+// Formats the document through the language server (if connected and capable), falling back to a configured
+// external formatter (e.g. clang-format). Gives up after 2 s on save so a hung tool can't block saving.
+export async function formatDocument(view: EditorView, opts: FormatOptions = {}): Promise<FormatResult> {
+  if (view.state.readOnly) {
+    return "none";
+  }
+  const plugin = LSPPlugin.get(view);
+  const filePath = opts.path ?? plugin?.uri ?? null;
+  const fs = fileSettings(filePath);
+  if (!opts.force && !fs.formatOnSave) {
+    return "none";
+  }
+  const timeoutMs = opts.force ? 3500 : 2000;
+
+  if (plugin?.client.connected && plugin.client.serverCapabilities?.documentFormattingProvider) {
+    const { client, uri } = plugin;
+    client.sync();
+    const job = client.withMapping(async (mapping) => {
+      const edits = await client.request<any, { range: { start: any; end: any }; newText: string }[] | null>(
+        "textDocument/formatting",
+        {
+          textDocument: { uri },
+          options: { tabSize: getIndentUnit(view.state), insertSpaces: !view.state.facet(indentUnit).includes("\t") },
+        },
+      );
+      if (!edits?.length) {
+        return true;
       }
-      changes.push({ from, to, insert: e.newText });
+      const changed = mapping.getMapping(uri);
+      const changes: { from: number; to: number; insert: string }[] = [];
+      for (const e of edits) {
+        let from = mapping.mapPosition(uri, e.range.start),
+          to = mapping.mapPosition(uri, e.range.end);
+        if (changed) {
+          if (changed.touchesRange(from, to)) {
+            return true;
+          } // edited meanwhile: skip rather than clobber
+          from = changed.mapPos(from, 1);
+          to = changed.mapPos(to, -1);
+        }
+        changes.push({ from, to, insert: e.newText });
+      }
+      view.dispatch({ changes, userEvent: "format" });
+      return true;
+    });
+    const ok = await Promise.race([job.catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), timeoutMs))]);
+    if (ok) {
+      return "lsp";
     }
-    view.dispatch({ changes, userEvent: "format" });
-  });
-  await Promise.race([job.catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
+  }
+
+  const command = fs.formatter?.trim();
+  if (!command || !opts.runExternal || !opts.path) {
+    return "none";
+  }
+  const before = view.state.doc.toString();
+  const formatted = await Promise.race([
+    opts.runExternal(opts.path, command, before).catch((e) => {
+      if (opts.force) {
+        throw e;
+      }
+      return null;
+    }),
+    new Promise<null>((r) => setTimeout(() => r(null), timeoutMs)),
+  ]);
+  if (formatted === null) {
+    return "none";
+  }
+  if (view.state.doc.toString() !== before) {
+    return "external"; // edited meanwhile: skip rather than clobber
+  }
+  const change = minimalChange(before, formatted);
+  if (change) {
+    view.dispatch({ changes: change, userEvent: "format" });
+  }
+  return "external";
+}
+
+// Formats the document before saving; gives up after 2 s so a hung server or formatter can't block saving.
+export async function formatBeforeSave(view: EditorView, opts: Omit<FormatOptions, "force"> = {}): Promise<void> {
+  await formatDocument(view, { ...opts, force: false });
 }
 
 const missing = new Set<string>(); // "ws:server" whose server isn't installed or whose workspace closed: don't retry

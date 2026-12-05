@@ -10,6 +10,7 @@ import {
   diagnosticHandlers,
   documentSymbols,
   formatBeforeSave,
+  formatDocument,
   resolveAction,
   workspaceSymbols,
 } from "./lsp";
@@ -145,6 +146,89 @@ test("formatBeforeSave applies the server's edits", async () => {
   });
   await formatBeforeSave(view);
   expect(view.state.doc.toString()).toBe("Xbc");
+});
+
+test("formatDocument falls back to external formatter for C++ when no LSP is attached", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "int main(){return 0;}\n" }),
+  });
+  const calls: { path: string; command: string; content: string }[] = [];
+  const used = await formatDocument(view, {
+    path: "src/main.cpp",
+    runExternal: async (path, command, content) => {
+      calls.push({ path, command, content });
+      return "int main() {\n  return 0;\n}\n";
+    },
+  });
+  expect(used).toBe("external");
+  expect(calls).toEqual([
+    { path: "src/main.cpp", command: "clang-format --assume-filename=${file}", content: "int main(){return 0;}\n" },
+  ]);
+  expect(view.state.doc.toString()).toBe("int main() {\n  return 0;\n}\n");
+});
+
+test("formatDocument skips external result if the document changed while formatting", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "int x=1;\n" }),
+  });
+  const used = await formatDocument(view, {
+    path: "a.c",
+    runExternal: async () => {
+      view!.dispatch({ changes: { from: 0, to: 0, insert: "// edited\n" } });
+      return "int x = 1;\n";
+    },
+  });
+  expect(used).toBe("external");
+  expect(view.state.doc.toString()).toBe("// edited\nint x=1;\n");
+});
+
+test("formatDocument prefers connected LSP over external formatter, and propagates errors when forced", async () => {
+  const { t } = recordingServer();
+  const client = new LSPClient({ rootUri: "file:///r", workspace: (c) => new Files(c, "w", "/r") }).connect(t);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "abc", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }),
+  });
+  let extCalled = false;
+  const used = await formatDocument(view, {
+    path: "a.cpp",
+    runExternal: async () => {
+      extCalled = true;
+      return "external";
+    },
+  });
+  expect(used).toBe("lsp");
+  expect(extCalled).toBe(false);
+  expect(view.state.doc.toString()).toBe("Xbc");
+
+  // Without LSP, save swallows errors while forced format propagates them.
+  view.destroy();
+  view = new EditorView({ parent: el, state: EditorState.create({ doc: "int a=1;" }) });
+  const onSave = await formatDocument(view, {
+    path: "a.cpp",
+    runExternal: async () => {
+      throw new Error("formatter not found: clang-format");
+    },
+  });
+  expect(onSave).toBe("none");
+  await expect(
+    formatDocument(view, {
+      path: "a.cpp",
+      force: true,
+      runExternal: async () => {
+        throw new Error("formatter not found: clang-format");
+      },
+    }),
+  ).rejects.toThrow("formatter not found: clang-format");
 });
 
 test("document symbols flatten with their container, workspace symbols map URIs to paths", async () => {
