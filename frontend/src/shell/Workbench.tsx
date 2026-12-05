@@ -332,7 +332,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           ed.focus(id);
           if (path.endsWith(".svg")) {
             ed.showViewer(id, path);
-          } else if (path.endsWith(".html") || path.endsWith(".htm")) {
+          } else if (/\.html?$/i.test(path)) {
             ed.showViewer(id, PREVIEW + path);
           } else if (b && !ed.isReading(id)) {
             ed.toggleReading();
@@ -2146,7 +2146,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 const fromPath = from !== undefined ? ed.pathOf(from) : undefined;
                 if (fromPath?.endsWith(".svg")) {
                   ed.showViewer(id, fromPath);
-                } else if (fromPath?.endsWith(".html") || fromPath?.endsWith(".htm")) {
+                } else if (fromPath && /\.html?$/i.test(fromPath)) {
                   ed.showViewer(id, PREVIEW + fromPath);
                 } else {
                   ed.toggleReading(); // the new pane is active; keep typing in the source

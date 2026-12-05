@@ -132,7 +132,7 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
             lastBrowse = url.slice(url.indexOf("//") + 2);
             return ed.open(`${BROWSER}${lastBrowse}`).catch((e) => fail(e instanceof Error ? e.message : String(e)));
           }
-          if (/\.(html|htm)$/i.test(text)) {
+          if (!text.includes("://") && /\.(html|htm)$/i.test(text)) {
             return ed.open(PREVIEW + text.replace(/^\.\//, "")).catch((e) => fail(e instanceof Error ? e.message : String(e)));
           }
           return fail("Only local addresses (localhost:3000) or .html files");
@@ -142,7 +142,7 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
         if (cur?.startsWith(BROWSER) || cur?.startsWith(PREVIEW)) {
           return ed.open(cur).catch((e) => fail(e instanceof Error ? e.message : String(e)));
         }
-        if (cur && /\.(html|htm)$/i.test(cur)) {
+        if (cur && !cur.includes("://") && /\.(html|htm)$/i.test(cur)) {
           return ed.open(PREVIEW + cur).catch((e) => fail(e instanceof Error ? e.message : String(e)));
         }
 

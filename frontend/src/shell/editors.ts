@@ -442,9 +442,10 @@ export class Editors {
   // The button at the top right of a Markdown or SVG pane: rendered view and source.
   private renderToggle(id: number, p: Pane) {
     const path = this.currentTab(id) ?? "";
-    const clean = path.startsWith(PREVIEW) ? path.slice(PREVIEW.length) : path;
+    const isPrev = path.startsWith(PREVIEW);
+    const clean = isPrev ? path.slice(PREVIEW.length) : path;
     let btn = p.el.querySelector<HTMLElement>(":scope > .render-toggle");
-    if (!/\.(md|svg|html|htm)$/.test(clean) && !diagramKind(clean)) {
+    if ((!isPrev && path.includes("://")) || (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))) {
       return void btn?.remove();
     }
     if (btn) {
@@ -513,7 +514,8 @@ export class Editors {
       textContent: cur ? this.tabLabel(cur) : "[No Name]",
       title: cur ?? "",
     });
-    const b = cur === undefined ? undefined : this.buffers.get(cur);
+    const bufPath = cur?.startsWith(PREVIEW) ? cur.slice(PREVIEW.length) : cur;
+    const b = bufPath === undefined ? undefined : this.buffers.get(bufPath);
     if (b && isDirty(b)) {
       label.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
     }
@@ -638,7 +640,7 @@ export class Editors {
           t.classList.add("term");
         }
         t.append(name);
-        const b = this.buffers.get(path);
+        const b = isHead ? undefined : this.buffers.get(real);
         if (b && isDirty(b)) {
           t.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
         }
@@ -849,7 +851,7 @@ export class Editors {
       void this.open(path.slice(PREVIEW.length), this.active, true);
       return true;
     }
-    if (/\.html?$/i.test(path)) {
+    if (!path.includes("://") && /\.html?$/i.test(path)) {
       // same check as :browse, so INDEX.HTML toggles too
       if (p?.viewer) {
         void this.open(path, this.active, true);

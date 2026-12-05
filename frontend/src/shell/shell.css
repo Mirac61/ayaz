@@ -399,6 +399,13 @@
 .workbench:not(.single-pane) .render-toggle {
   top: 42px;
 }
+.pane:has(.html-preview) > .render-toggle {
+  top: 4px;
+  right: 8px;
+}
+.workbench:not(.single-pane) .pane:has(.html-preview) > .render-toggle {
+  top: 34px;
+}
 /* An SVG mask, not a font glyph: glyphs carry side bearing and sit off center. */
 .render-toggle::before {
   content: "";
