@@ -1515,6 +1515,12 @@ export class Editors {
         continue;
       }
       const next = map(shown);
+      const v = this.panes.get(id)?.view;
+      if (next && v) {
+        // the pane reopens the file under its new name: keep where the cursor was and the breakpoints it had
+        this.cursors[next] = v.state.selection.main.head;
+        this.bps[next] = breakpointsOf(v.state);
+      }
       this.navigating = true; // the same file under a new name, no jump
       try {
         if (next) {
@@ -1530,6 +1536,28 @@ export class Editors {
     for (const b of this.buffers.list()) {
       if (map(b.path) !== b.path) {
         this.buffers.drop(b.path);
+      }
+    }
+    // The session's per-path state follows the new name; for a pane still showing the file, its live state below wins.
+    for (const [p, at] of Object.entries(this.cursors)) {
+      const np = map(p);
+      delete this.cursors[p];
+      if (np) {
+        this.cursors[np] = at;
+      }
+    }
+    for (const [p, list] of Object.entries(this.bps)) {
+      const np = map(p);
+      delete this.bps[p];
+      if (np) {
+        this.bps[np] = list;
+      }
+    }
+    for (const [p, t] of this.lastEdits) {
+      const np = map(p);
+      this.lastEdits.delete(p);
+      if (np) {
+        this.lastEdits.set(np, t);
       }
     }
     for (const p of this.sourceOpened) {

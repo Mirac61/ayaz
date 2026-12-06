@@ -115,3 +115,27 @@ test("Editors.open shows only the newest file when two opens for one pane overla
   await Promise.all([ed.open("a.ts", 1), ed.open("b.ts", 1)]);
   expect(shown.map((b) => b.path)).toEqual(["b.ts"]);
 });
+
+test("Editors.moved carries the pane's cursor to the file's new path", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const state = EditorState.create({ doc: "one\ntwo\nthree\n", selection: { anchor: 8 } });
+  const b = { path: "a.ts", state };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    tabs: new Map([[1, ["a.ts"]]]),
+    mru: ["a.ts"],
+    recentKey: "k",
+    panes: new Map([[1, { buf: b, view: { state }, mode: "normal" }]]),
+    cursors: {},
+    bps: {},
+    lastEdits: new Map(),
+    sourceOpened: new Set(["a.ts"]),
+    open: async () => 1,
+    renderTabs: () => {},
+    emit: () => {},
+    buffers: { list: () => [b], drop: () => {} },
+    replace: () => {},
+  });
+  await ed.moved("a.ts", "src/a.ts");
+  expect(ed.cursors["src/a.ts"]).toBe(8);
+  expect(ed.cursors["a.ts"]).toBeUndefined();
+});
