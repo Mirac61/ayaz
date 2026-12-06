@@ -676,7 +676,10 @@ const theme = EditorView.baseTheme({
   ".cm-md-copy[data-label=Copied]::before": { mask: `${checkIcon} center / contain no-repeat` },
   ".cm-md-copy::after": { content: "attr(data-label)" },
   ".cm-md-copy:hover": { color: "var(--fg-1)" },
-  "&.cm-reading .cm-activeLine": { backgroundColor: "transparent" },
+  "&.cm-reading .cm-activeLine, &.cm-reading.cm-focused .cm-activeLine": {
+    backgroundColor: "transparent",
+    boxShadow: "none",
+  },
 });
 
 // Hidden markers are atomic, so the mouse and CM's own motions step over them.
