@@ -72,6 +72,13 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
       if (isDir || !/already exists/.test(errText(e)) || f === t || f.startsWith(t + "/") || t.startsWith(f + "/")) {
         throw e;
       }
+      const slash = to.lastIndexOf("/");
+      const dir = slash === -1 ? "" : to.slice(0, slash);
+      const base = (slash === -1 ? to : to.slice(slash + 1)).toLowerCase();
+      const entries = await files.list?.(dir).catch(() => null);
+      if (entries?.some((x) => x.dir && x.name.toLowerCase() === base)) {
+        throw e;
+      }
     }
     const d = unsavedUnder(to);
     if (d) {

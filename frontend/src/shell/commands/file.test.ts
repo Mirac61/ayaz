@@ -242,3 +242,36 @@ test("folder drop onto a destination that already has a folder of that name refu
   expect(prompted).toBe(false);
   expect(log).toEqual(["fail archive/docs already exists"]);
 });
+
+test("file drop onto a destination that already has a folder of that name refuses without trashing", async () => {
+  const log: string[] = [];
+  let trashed = false;
+  let prompted = false;
+  fileCommands({
+    files: {
+      list: async () => [{ name: "docs", dir: true }],
+      rename: async () => {
+        throw new Error("archive/docs already exists");
+      },
+      trash: async () => {
+        trashed = true;
+      },
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => [] },
+      moved: async () => {},
+    },
+    tree: { current: { reveal: async () => {}, focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {
+      prompted = true;
+    },
+  } as unknown as Ctx);
+
+  dropInTree("docs", "archive", false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(trashed).toBe(false);
+  expect(prompted).toBe(false);
+  expect(log).toEqual(["fail archive/docs already exists"]);
+});
