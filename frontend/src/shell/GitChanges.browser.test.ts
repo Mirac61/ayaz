@@ -215,3 +215,39 @@ test("the picker action button runs without closing and refreshes the list", asy
   await vi.waitFor(() => expect(host.querySelectorAll(".picker-item")).toHaveLength(1));
   expect(onClose).not.toHaveBeenCalled();
 });
+
+test("typing in the commit box cannot confirm an open discard prompt", async () => {
+  const onDiscardFile = vi.fn();
+  const changed: FileStatus[] = [
+    {
+      path: "src/a.ts",
+      status: "M",
+      staged: false,
+      unstaged: true,
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+      unstagedAdditions: 2,
+      unstagedDeletions: 1,
+    },
+  ];
+  const host = mount({ detailedFiles: changed, onDiscardFile, onCommit: vi.fn() });
+  const panel = await vi.waitFor(() => {
+    const el = host.querySelector<HTMLElement>(".git-changes");
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  panel.focus();
+  panel.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+  // The prompt takes the focus, so its own keys still work while the commit box keeps its text.
+  expect(document.activeElement?.textContent).toContain("Discard");
+
+  const input = host.querySelector<HTMLTextAreaElement>(".git-commit-input")!;
+  input.focus();
+  for (const key of ["f", "i", "x", " ", "t", "y", "p", "o", "Enter"]) {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  expect(onDiscardFile).not.toHaveBeenCalled();
+  expect(host.querySelector(".git-confirm-discard")).not.toBeNull();
+});

@@ -147,6 +147,7 @@ func TestCloseDoesNotHangOnAServerThatIgnoresTerm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(s.Close) // the test's own Close already ran if all went well; this reaps the shell on an early failure
 	ready := filepath.Join(dir, "ready")
 	for deadline := time.Now().Add(3 * time.Second); ; {
 		if _, err := os.Stat(ready); err == nil {

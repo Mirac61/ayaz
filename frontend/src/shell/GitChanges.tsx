@@ -176,6 +176,12 @@ export const GitChanges: React.FC<Props> = ({
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // Keys typed into the commit box belong to the box, not to the panel shortcuts (x/y would discard a file).
+    // The discard prompt below takes the focus when it opens, so its Enter/Esc still reach this handler.
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) {
+      return;
+    }
     if (confirmDiscard) {
       if (e.key === "Enter" || e.key === "y" || e.key === "d") {
         e.preventDefault();
@@ -186,12 +192,6 @@ export const GitChanges: React.FC<Props> = ({
         e.preventDefault();
         setConfirmDiscard(null);
       }
-      return;
-    }
-
-    // Keys typed into the commit box belong to the box, not to the panel shortcuts (x/y would discard a file).
-    const t = e.target as HTMLElement | null;
-    if (t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) {
       return;
     }
 
@@ -495,6 +495,7 @@ export const GitChanges: React.FC<Props> = ({
           <div className="git-confirm-actions">
             <button
               type="button"
+              autoFocus // the prompt takes the focus, so typing in the commit box can never confirm it
               className="git-confirm-btn danger"
               onClick={() => {
                 const p = confirmDiscard;

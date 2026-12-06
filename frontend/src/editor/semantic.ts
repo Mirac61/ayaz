@@ -40,6 +40,7 @@ const fetcher = ViewPlugin.fromClass(
     resultId = "";
     data: number[] = [];
     failures = 0;
+    wasConnected = false;
     constructor(readonly view: EditorView) {
       this.schedule();
     }
@@ -68,10 +69,15 @@ const fetcher = ViewPlugin.fromClass(
       }
       const { client } = plugin;
       if (!client.connected) {
+        this.wasConnected = false; // a fresh connection is a fresh reason to ask at the base delay
         return void client.initializing.then(
           () => this.schedule(),
           () => {},
         );
+      }
+      if (!this.wasConnected) {
+        this.wasConnected = true;
+        this.failures = 0;
       }
       const provider = client.serverCapabilities?.semanticTokensProvider as Provider | undefined;
       const doc = view.state.doc;
@@ -98,6 +104,9 @@ const fetcher = ViewPlugin.fromClass(
       }
       if (failed) {
         // a timeout or a dropped connection is not "no tokens": retry with backoff, so a reconnect heals by itself
+        if (delta) {
+          this.resultId = ""; // a delta that failed may stay broken: the next try asks for a full answer
+        }
         this.failures++;
         return this.schedule(Math.min(30_000, DELAY * 2 ** (this.failures - 1)));
       }
