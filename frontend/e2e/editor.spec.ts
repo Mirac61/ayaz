@@ -29,10 +29,10 @@ test("open, edit, save, and conflict on external change", async ({ page }) => {
   await page.keyboard.type("x"); // dirty, so the watcher must not reload over it
   await expect(page.locator(".titlebar .dirty")).toBeVisible();
   writeFileSync(readme, "theirs\n");
-  await expect(page.locator(".statusline .msg.error")).toContainText("changed on disk");
+  await expect(page.locator(".notification-toast.toast-error")).toContainText("changed on disk");
   await page.keyboard.type(":w");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".statusline .msg.error")).toContainText("changed on disk");
+  await expect(page.locator(".notification-toast.toast-error")).toContainText("changed on disk");
   expect(readFileSync(readme, "utf8")).toBe("theirs\n");
   writeFileSync(readme, "# E2E workspace\n\nUsed by frontend/e2e.\n");
 });

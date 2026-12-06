@@ -67,7 +67,6 @@ import "./shell.css";
 const STEP = 0.05; // <C-w>+/-/</>: share of the parent split (or of the window for the panel)
 
 const clampPanel = (h: number) => Math.min(0.9, Math.max(0.1, h));
-const ERROR_MS = 12_000; // how long an error stays in the status line
 type Dock = "bottom" | "right" | "top";
 const DOCKS: Dock[] = ["bottom", "right", "top"]; // term.dock cycles them
 
@@ -184,7 +183,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   };
   const [layout, setLayout] = useState<Layout>(session?.layout ?? { pane: 1 });
-  const [msg, setMsg] = useState<{ text: string; error?: boolean; warning?: boolean } | null>(null);
   const [branch, setBranch] = useState("");
   const [diag, setDiag] = useState({ errors: 0, warnings: 0 });
   const [changes, setChanges] = useState(0); // paths git reports as changed, untracked or conflicted
@@ -379,27 +377,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   };
   const commands = useMemo(() => new Commands(), []);
   const qf = useMemo(() => new Quickfix(), []);
-  const msgTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const setTransientMsg = (m: { text: string; error?: boolean; warning?: boolean } | null) => {
-    clearTimeout(msgTimer.current);
-    setMsg(m);
-    if (m && !m.error && !m.warning) {
-      msgTimer.current = setTimeout(() => setMsg(null), 3000);
-    }
-  };
-  // An error fades, so a later one is not read as an old one; sticky ones (a broken config, unsaved text that is not backed
-  // up) stay until another message replaces them.
+  // Messages are toasts (core/notifications); a sticky error (a broken config, unsaved text that is not backed up) stays
+  // until it is closed.
   const fail = (text: string, sticky = false) => {
-    clearTimeout(msgTimer.current);
-    setMsg({ text, error: true });
     notify.fail(text, sticky ? 0 : 5500);
-    if (!sticky) {
-      msgTimer.current = setTimeout(() => setMsg(null), ERROR_MS);
-    }
   };
   const say = (text: string) => {
     notify.say(text);
-    setTransientMsg({ text });
   };
   // The debugger (M48): one session per window, its stops shown in the editors, its state in the status line.
   const [debug, setDebug] = useState<DebugStatus>("idle");
@@ -422,7 +406,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
     ed.onTestClick = () => void run("test.nearest");
     return () => {
-      clearTimeout(msgTimer.current);
       dbg.dispose();
     };
   }, [ed, dbg]);
@@ -430,7 +413,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     () =>
       setLspMessages(ws.id, (text, level) => {
         if (level === "error" || level === "warning") {
-          setMsg({ text, error: level === "error", warning: level === "warning" });
           if (level === "error") {
             notify.fail(text);
           } else {
@@ -1514,6 +1496,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     [ed],
   );
 
+  const cdbToldRef = useRef(false);
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
@@ -1522,15 +1505,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           const text = `${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`;
           // marksman and harper are extras on top of Markdown/prose editing: opening a file is no error without them
           if (s.lang === "marksman" || s.lang === "harper") {
-            setMsg({ text });
+            notify.warn(text);
           } else {
             fail(text);
           }
         }
-        if (s.state === "nocdb") {
-          setMsg({
-            text: "clangd: no compile_commands.json, flags are guessed (cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON, or bear -- make)",
-          });
+        // clangd guesses the flags without a compilation database: say it once, not on every file
+        if (s.state === "nocdb" && !cdbToldRef.current) {
+          cdbToldRef.current = true;
+          notify.info("clangd: no compile_commands.json, flags are guessed", 8000);
         }
       }),
     [ws.id],
@@ -1735,9 +1718,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     <div className="corners" style={{ marginLeft: `${corner.x * 100}%`, width: `${corner.w * 100}%` }}>
       {mode}
       {branchEl}
-      <span role="status" className={msg?.error ? "msg error" : msg?.warning ? "msg warning" : "msg"}>
-        {msg?.text}
-      </span>
       <span className="meta">
         {debug !== "idle" && (
           <span className="debug" title="Debugger: <Space>dq stops it">

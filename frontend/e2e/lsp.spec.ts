@@ -171,7 +171,7 @@ test("a code action can create a file", async ({ page }) => {
   const made = join(e2eWorkspace, "src", "spare.1.go"); // gopls' name for it
   await expect.poll(() => existsSync(made) && readFileSync(made, "utf8"), { timeout: 10_000 }).toContain("func spare");
   expect(readFileSync(join(e2eWorkspace, "src", "spare.go"), "utf8")).not.toContain("func spare");
-  await expect(page.locator(".statusline .msg.error")).toHaveCount(0);
+  await expect(page.locator(".notification-toast.toast-error")).toHaveCount(0);
 });
 
 // M54: gopls' semantic tokens colour names by what they are: `fmt` a package, `Println` a function.

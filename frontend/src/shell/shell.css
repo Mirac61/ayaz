@@ -1449,19 +1449,6 @@
   border-radius: 50%;
   background: var(--status-terminal);
 }
-.statusline .msg {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--fg-2);
-}
-.statusline .msg.error {
-  color: var(--status-error);
-}
-.statusline .msg.warning {
-  color: var(--status-warning);
-}
 .statusline .meta {
   flex: none;
   margin-left: auto;

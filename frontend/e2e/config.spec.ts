@@ -19,7 +19,7 @@ test("settings.json and keymap.json apply when saved", async ({ page }) => {
   await expect.poll(tabSize).toBe("3");
 
   writeFileSync(join(e2eConfig, "settings.json"), "{ broken");
-  await expect(page.locator(".statusline .msg.error")).toContainText("settings.json");
+  await expect(page.locator(".notification-toast.toast-error")).toContainText("settings.json");
   expect(await tabSize()).toBe("3");
 
   // A new binding works in Vim right away (the palette from <Space>zp).
@@ -75,7 +75,7 @@ test("theme and themes in settings.json recolor the chrome, the code and the ter
   expect(await root.evaluate((el) => getComputedStyle(el).getPropertyValue("--bg-1").trim())).toBe("#282828");
 
   writeFileSync(join(e2eConfig, "settings.json"), JSON.stringify({ theme: "nope" }));
-  await expect(page.locator(".statusline .msg.error")).toContainText('unknown theme "nope"');
+  await expect(page.locator(".notification-toast.toast-error")).toContainText('unknown theme "nope"');
   expect(await bg()).toBe("#101014"); // the last good theme stays
 
   rmSync(join(e2eConfig, "settings.json"));
@@ -116,7 +116,7 @@ test("the corner's mode takes its colors from statusColors", async ({ page }) =>
   await expect(mode).toHaveText("normal", { ignoreCase: true });
   writeFileSync(join(e2eConfig, "settings.json"), JSON.stringify({ statusline: "bottom", statusColors: { normal: "#ff0000" } }));
   await expect(mode).toHaveCSS("color", "rgb(255, 0, 0)");
-  await expect(page.locator(".statusline .msg.error")).toHaveCount(0);
+  await expect(page.locator(".notification-toast.toast-error")).toHaveCount(0);
   rmSync(join(e2eConfig, "settings.json"));
   // back to the default
   await expect(mode).toHaveCSS("color", "rgb(125, 135, 154)");
