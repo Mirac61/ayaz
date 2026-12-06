@@ -81,12 +81,19 @@ export function Notifications() {
   }, []);
 
   const dismissToast = (id: string, wasFocused: boolean) => {
+    const activeBefore = document.activeElement;
     notify.dismiss(id);
     if (!wasFocused) {
       return;
     }
     const remaining = notify.toasts;
     requestAnimationFrame(() => {
+      // Do not steal focus if a toast action already moved it to another element outside the container.
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== activeBefore && !containerRef.current?.contains(active)) {
+        priorFocusRef.current = null;
+        return;
+      }
       if (remaining.length > 0) {
         const nextBtn = containerRef.current?.querySelector<HTMLButtonElement>(
           ".notification-toast:not(.toast-closing) .toast-close",

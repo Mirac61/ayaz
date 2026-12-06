@@ -141,4 +141,25 @@ describe("Toast hover × focus pause/resume matrix", () => {
     expect(document.activeElement).toBe(sink);
     expect(document.activeElement).not.toBe(close2);
   });
+
+  test("focused toast action that moves focus elsewhere is not overridden by dismiss focus restore", async () => {
+    const { host, sink } = mountNotifications();
+    const target = document.createElement("button");
+    target.textContent = "dialog target";
+    document.body.append(target);
+    sink.focus();
+
+    const id = notify.info("Update ready", 0, {
+      label: "Open",
+      run: () => target.focus(),
+    });
+    await vi.waitFor(() => expect(host.querySelector(`[data-toast-id="${id}"]`)).not.toBeNull());
+
+    const actionBtn = host.querySelector<HTMLButtonElement>(`[data-toast-id="${id}"] .toast-action`)!;
+    actionBtn.focus();
+    actionBtn.click();
+
+    await new Promise((r) => setTimeout(r, TOAST_FADE_MS + 60));
+    expect(document.activeElement).toBe(target);
+  });
 });
