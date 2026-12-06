@@ -566,6 +566,31 @@ function minimalChange(before: string, after: string): { from: number; to: numbe
   return { from, to: beforeEnd, insert: after.slice(from, afterEnd) };
 }
 
+async function withFormatTimeout<T>(p: Promise<T>, ms: number, force: boolean, fallback: T): Promise<T> {
+  if (ms <= 0) {
+    if (force) {
+      throw new Error("formatter timed out");
+    }
+    return fallback;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p.catch((e) => {
+        if (force) {
+          throw e;
+        }
+        return fallback;
+      }),
+      new Promise<T>((r, rej) => {
+        timer = setTimeout(() => (force ? rej(new Error("formatter timed out")) : r(fallback)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Formats the document through the language server (if connected and capable), falling back to a configured
 // external formatter (e.g. clang-format). Gives up after 2 s on save so a hung tool can't block saving.
 export async function formatDocument(view: EditorView, opts: FormatOptions = {}): Promise<FormatResult> {
@@ -578,7 +603,7 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
   if (!opts.force && !fs.formatOnSave) {
     return "none";
   }
-  const timeoutMs = opts.force ? 3500 : 2000;
+  const deadline = Date.now() + (opts.force ? 3500 : 2000);
 
   if (plugin?.client.connected && plugin.client.serverCapabilities?.documentFormattingProvider) {
     const { client, uri } = plugin;
@@ -611,37 +636,20 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
       view.dispatch({ changes, userEvent: "format" });
       return true;
     });
-    const ok = await Promise.race([
-      job.catch((e) => {
-        if (opts.force) {
-          throw e;
-        }
-        return false;
-      }),
-      new Promise<boolean>((r, rej) =>
-        setTimeout(() => (opts.force ? rej(new Error("formatter timed out")) : r(false)), timeoutMs),
-      ),
-    ]);
+    const ok = await withFormatTimeout(job, deadline - Date.now(), !!opts.force, false);
     if (ok) {
       return "lsp";
     }
   }
 
   const command = fs.formatter?.trim();
-  if (!command || !opts.runExternal || !opts.path) {
+  const remaining = deadline - Date.now();
+  if (!command || !opts.runExternal || !opts.path || (!opts.force && remaining <= 0)) {
     return "none";
   }
   const beforeDoc = view.state.doc;
   const before = beforeDoc.toString();
-  const formatted = await Promise.race([
-    opts.runExternal(opts.path, before).catch((e) => {
-      if (opts.force) {
-        throw e;
-      }
-      return null;
-    }),
-    new Promise<null>((r, rej) => setTimeout(() => (opts.force ? rej(new Error("formatter timed out")) : r(null)), timeoutMs)),
-  ]);
+  const formatted = await withFormatTimeout<string | null>(opts.runExternal(opts.path, before), remaining, !!opts.force, null);
   if (formatted === null) {
     return "none";
   }

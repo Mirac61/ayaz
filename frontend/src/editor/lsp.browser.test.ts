@@ -241,6 +241,40 @@ test("formatDocument prefers connected LSP over external formatter, and propagat
   ).rejects.toThrow("formatter not found: clang-format");
 });
 
+test("formatDocument does not start external formatter when LSP already spent the save timeout budget", async () => {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  const t: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        reply({ id: m.id, result: { capabilities: { textDocumentSync: 1, documentFormattingProvider: true } } });
+      }
+      // Intentionally never reply to textDocument/formatting so it times out.
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+  const client = new LSPClient({ rootUri: "file:///r", workspace: (c) => new Files(c, "w", "/r") }).connect(t);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "int a=1;", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }),
+  });
+  let extCalled = false;
+  const used = await formatDocument(view, {
+    path: "a.cpp",
+    runExternal: async () => {
+      extCalled = true;
+      return "int a = 1;";
+    },
+  });
+  expect(used).toBe("none");
+  expect(extCalled).toBe(false);
+});
+
 test("document symbols flatten with their container, workspace symbols map URIs to paths", async () => {
   const handlers = new Set<(m: string) => void>();
   const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
