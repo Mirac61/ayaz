@@ -22,6 +22,9 @@ import (
 // listening matches Delve's first line: "DAP server listening at: 127.0.0.1:50432" ([::1]:… for IPv6).
 var listening = regexp.MustCompile(`listening at:\s*(\S+)`)
 
+// closeGrace is how long an adapter gets to end after SIGTERM, and again after SIGKILL, before Close gives up on it.
+var closeGrace = 3 * time.Second
+
 // startTimeout is how long the adapter gets to announce its address.
 const startTimeout = 15 * time.Second
 
@@ -181,7 +184,6 @@ func (a *Adapter) Close() {
 		if a.r != nil && a.r != a.w {
 			a.r.Close()
 		}
-		proc.Terminate(a.cmd)
-		a.cmd.Wait()
+		proc.End(a.cmd, closeGrace)
 	})
 }
