@@ -85,6 +85,22 @@ func TestList(t *testing.T) {
 	}
 }
 
+func TestWriteTextLongFileName(t *testing.T) {
+	w := newTestWS(t)
+	// 249 bytes: a legal file name, but longer than NAME_MAX once the temp file appended a suffix to it.
+	name := strings.Repeat("a", 245) + ".txt"
+	if err := w.Create(name, false); err != nil {
+		t.Fatal(err)
+	}
+	f, err := w.ReadText(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.WriteText(name, "line\n", f.Mtime); err != nil {
+		t.Fatalf("WriteText(%d-byte name) = %v", len(name), err)
+	}
+}
+
 func TestWriteText(t *testing.T) {
 	w := newTestWS(t)
 	must(t, os.Chmod(filepath.Join(w.Root, "a.txt"), 0o600))

@@ -309,3 +309,36 @@ test("file.save captures paneId and buffer before formatting so tab switches do 
     "emit",
   ]);
 });
+
+test(":wq closes the pane it saved, not the one active when the save finishes", async () => {
+  const closed: [boolean, number | undefined][] = [];
+  let active = 1;
+  const b = { path: "a.ts" };
+  const c = {
+    files: {} as unknown as Files,
+    ed: {
+      get active() {
+        return active;
+      },
+      current: () => b,
+      format: async () => {
+        active = 2; // the user clicks the other split while the formatter runs
+        return "none";
+      },
+      cleanup: () => {},
+      buffers: { save: async () => {}, dirty: () => [] },
+      emit: () => {},
+    },
+    tree: { current: { reveal: async () => {}, focus: () => {} } },
+    say: () => {},
+    fail: (m: string) => {
+      throw new Error(m);
+    },
+    setPicker: () => {},
+    closePane: async (force: boolean, id = active) => void closed.push([force, id]),
+  } as unknown as Ctx;
+  await fileCommands(c)
+    .find((x) => x.id === "file.saveClose")!
+    .run(undefined);
+  expect(closed).toEqual([[false, 1]]);
+});

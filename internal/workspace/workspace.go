@@ -189,7 +189,7 @@ func (w *Workspace) WriteText(rel, content string, expectedMtime int64) (int64, 
 		return 0, err
 	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".ayaz-*")
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".ayaz-*") // short: the file's own name may be near NAME_MAX
 	if err != nil {
 		return 0, err
 	}
