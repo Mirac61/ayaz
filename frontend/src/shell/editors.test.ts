@@ -249,3 +249,46 @@ test("Editors.moved snapshots lastEdits so unrelated entries do not loop forever
     ["src/a.ts", 200],
   ]);
 });
+
+test("open returns null if superseded while awaiting HEAD for a markdown file", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const oldMd = { path: "old.md", mtime: 1, state: EditorState.create({ doc: "hello\n" }) };
+  const other = { path: "b.ts", mtime: 1, state: EditorState.create({ doc: "world\n" }) };
+  let releaseHead!: () => void;
+  const panes = new Map<number, Record<string, unknown>>([
+    [1, { buf: null, view: { state: oldMd.state, dispatch: () => {} }, mode: "normal" }],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes,
+    tabs: new Map(),
+    sourceOpened: new Set<string>(),
+    opens: new Map(),
+    jumps: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: {},
+    lastEdits: new Map(),
+    navigating: false,
+    spot: () => null,
+    show: (id: number, b: { path: string; state: EditorState }) => {
+      const p = panes.get(id)!;
+      p.buf = b;
+      p.view = { state: b.state, dispatch: () => {} };
+    },
+    loadHead: (p: string) => (p === "old.md" ? new Promise<void>((r) => (releaseHead = r)) : Promise.resolve()),
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: {
+      get: () => undefined,
+      open: async (p: string) => (p === "old.md" ? oldMd : other),
+    },
+  });
+  const pendingOld = ed.open("old.md", 1);
+  await new Promise((r) => setTimeout(r, 0));
+  const second = await ed.open("b.ts", 1);
+  releaseHead();
+  expect(second).toBe(1);
+  expect(await pendingOld).toBeNull();
+});

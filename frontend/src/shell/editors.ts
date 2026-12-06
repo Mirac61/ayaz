@@ -998,6 +998,9 @@ export class Editors {
           // of what the caller does next (the Git panel's diff).
           const doc = v.state.doc;
           await head;
+          if (!this.panes.has(id) || !current()) {
+            return null;
+          }
           const untouched = this.panes.get(id)?.buf === b && v.state.doc === doc && !isDiffing(v.state);
           if (untouched && !isReading(v.state) && !differsFromHead(v.state)) {
             toggleReading(v);
