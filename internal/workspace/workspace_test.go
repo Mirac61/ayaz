@@ -156,6 +156,18 @@ func TestRegistry(t *testing.T) {
 	}
 }
 
+func TestRenameCaseOnly(t *testing.T) {
+	w := newTestWS(t)
+	must(t, w.Rename("a.txt", "A.txt"))
+	if _, err := os.Stat(filepath.Join(w.Root, "A.txt")); err != nil {
+		t.Fatal(err)
+	}
+	// The destination is the source itself on a case-insensitive file system; only another file may block it.
+	if err := w.Rename("A.txt", "A.txt"); err != nil {
+		t.Errorf("Rename to the same path = %v, want nil", err)
+	}
+}
+
 func TestCreateRename(t *testing.T) {
 	w := newTestWS(t)
 	must(t, w.Create("new/deep/c.txt", false))

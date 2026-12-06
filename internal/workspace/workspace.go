@@ -302,8 +302,11 @@ func (w *Workspace) Rename(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(dst); err == nil {
-		return fmt.Errorf("%s already exists", to)
+	if dstInfo, err := os.Lstat(dst); err == nil {
+		// A case-only rename (macOS, Windows) sees the source itself at the destination; it must go through.
+		if srcInfo, serr := os.Lstat(src); serr != nil || !os.SameFile(srcInfo, dstInfo) {
+			return fmt.Errorf("%s already exists", to)
+		}
 	}
 	return os.Rename(src, dst)
 }
