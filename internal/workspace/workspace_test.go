@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -175,12 +176,29 @@ func TestRegistry(t *testing.T) {
 func TestRenameCaseOnly(t *testing.T) {
 	w := newTestWS(t)
 	must(t, w.Rename("a.txt", "A.txt"))
-	if _, err := os.Stat(filepath.Join(w.Root, "A.txt")); err != nil {
-		t.Fatal(err)
+	entries, err := os.ReadDir(w.Root)
+	must(t, err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if !slices.Contains(names, "A.txt") || slices.Contains(names, "a.txt") {
+		t.Fatalf("entries = %v, want A.txt and not a.txt", names)
 	}
 	// The destination is the source itself on a case-insensitive file system; only another file may block it.
 	if err := w.Rename("A.txt", "A.txt"); err != nil {
 		t.Errorf("Rename to the same path = %v, want nil", err)
+	}
+}
+
+func TestRenameHardLinkRejected(t *testing.T) {
+	w := newTestWS(t)
+	must(t, os.Link(filepath.Join(w.Root, "a.txt"), filepath.Join(w.Root, "link.txt")))
+	if err := w.Rename("a.txt", "link.txt"); err == nil {
+		t.Fatal("Rename over a hard-linked destination = nil, want already exists error")
+	}
+	if _, err := os.Stat(filepath.Join(w.Root, "a.txt")); err != nil {
+		t.Fatalf("source disappeared after rejected rename: %v", err)
 	}
 }
 

@@ -187,10 +187,12 @@ export const GitChanges: React.FC<Props> = ({
         e.preventDefault();
         const p = confirmDiscard;
         setConfirmDiscard(null);
+        el.current?.focus();
         void onDiscardFile?.(p);
       } else if (e.key === "Escape" || e.key === "n") {
         e.preventDefault();
         setConfirmDiscard(null);
+        el.current?.focus();
       }
       return;
     }
@@ -500,12 +502,20 @@ export const GitChanges: React.FC<Props> = ({
               onClick={() => {
                 const p = confirmDiscard;
                 setConfirmDiscard(null);
+                el.current?.focus();
                 void onDiscardFile?.(p);
               }}
             >
               Discard (Enter)
             </button>
-            <button type="button" className="git-confirm-btn" onClick={() => setConfirmDiscard(null)}>
+            <button
+              type="button"
+              className="git-confirm-btn"
+              onClick={() => {
+                setConfirmDiscard(null);
+                el.current?.focus();
+              }}
+            >
               Cancel (Esc)
             </button>
           </div>

@@ -122,6 +122,7 @@ func TestLoopFlushesThePendingBatchWhenTheWatcherCloses(t *testing.T) {
 	dropped := make(chan fswatcher.WatchEvent)
 	events <- fswatcher.WatchEvent{Path: filepath.Join(root, "a.txt")}
 	close(events)
+	close(dropped)
 	got := make(chan Batch, 1)
 	done := make(chan struct{})
 	go func() {
@@ -135,6 +136,31 @@ func TestLoopFlushesThePendingBatchWhenTheWatcherCloses(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the pending batch was dropped when the watcher closed")
+	}
+	<-done
+}
+
+// Closing dropped first must not skip queued events still sitting on the events channel.
+func TestLoopDrainsEventsWhenDroppedClosesFirst(t *testing.T) {
+	root := t.TempDir()
+	events := make(chan fswatcher.WatchEvent, 1)
+	dropped := make(chan fswatcher.WatchEvent)
+	close(dropped)
+	events <- fswatcher.WatchEvent{Path: filepath.Join(root, "a.txt")}
+	close(events)
+	got := make(chan Batch, 1)
+	done := make(chan struct{})
+	go func() {
+		loop(context.Background(), root, events, dropped, func(b Batch) { got <- b })
+		close(done)
+	}()
+	select {
+	case b := <-got:
+		if len(b.Paths) != 1 || b.Paths[0] != "a.txt" {
+			t.Fatalf("batch = %+v, want a.txt", b)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("queued event was lost when dropped closed first")
 	}
 	<-done
 }

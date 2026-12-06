@@ -117,6 +117,9 @@ const fetcher = ViewPlugin.fromClass(
           this.resultId = "";
           return this.schedule();
         }
+        if (view.state.doc !== doc) {
+          return;
+        }
         // a full request without tokens (the server has none): do not poll it every 250 ms
         return this.show(Decoration.none);
       }

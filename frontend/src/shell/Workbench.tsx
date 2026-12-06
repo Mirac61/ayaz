@@ -543,7 +543,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       ed.focus(id);
       ed.open(path, id).then(
-        () => ed.focus(id),
+        (opened) => opened !== null && ed.focus(id),
         (e) => fail(errText(e)),
       );
     });
@@ -1438,7 +1438,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             pick: (_it, i) =>
               void (
                 i === 0
-                  ? ed.open(s.path).then(async () => {
+                  ? ed.open(s.path).then(async (opened) => {
+                      if (opened === null) {
+                        return;
+                      }
                       const b = await ed.edit(s.path, [diff(ed.buffers.get(s.path)!.state.doc.toString(), s.text)]);
                       ed.buffers.adoptSwap(b);
                     })
@@ -2165,7 +2168,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               openNext.current.delete(id);
               if (side) {
                 void ed.open(side, id).then(
-                  () => {
+                  (opened) => {
+                    if (opened === null) {
+                      return;
+                    }
                     ed.focus(id);
                     ed.syncScroll(id);
                   },

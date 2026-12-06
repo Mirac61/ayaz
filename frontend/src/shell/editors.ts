@@ -361,7 +361,11 @@ export class Editors {
     }
     this.navigating = true;
     try {
-      const v = this.panes.get(await this.open(to.path, id))?.view;
+      const opened = await this.open(to.path, id);
+      if (opened === null) {
+        return false;
+      }
+      const v = this.panes.get(opened)?.view;
       const pos = Math.min(to.pos, v?.state.doc.length ?? 0);
       v?.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
     } finally {
@@ -898,7 +902,7 @@ export class Editors {
   }
 
   // From a terminal pane, the file opens in the editor pane used last. Images and the like open in a viewer.
-  async open(path: string, id = this.active, source = false): Promise<number> {
+  async open(path: string, id = this.active, source = false): Promise<number | null> {
     if (path.startsWith("term://")) {
       return this.unhide(path.slice("term://".length), id);
     }
@@ -930,7 +934,7 @@ export class Editors {
           await this.buffers.open(clean).catch(() => {});
         }
         if (!current() || !this.panes.has(id)) {
-          return id;
+          return null;
         }
       }
       this.showViewer(id, path);
@@ -940,13 +944,13 @@ export class Editors {
       const { docText } = await import("../docs/docsData");
       await this.buffers.virtual(path, docText(path));
       if (!current() || !this.panes.has(id)) {
-        return id;
+        return null;
       }
     }
     const b = await this.buffers.open(path);
     // the pane may have been closed, or opened another file, while the file (or the docs chunk) was loading
     if (!this.panes.has(id) || !current()) {
-      return id; // the newer open for this pane does the first-display work (HEAD, breakpoints, cursor)
+      return null; // the newer open for this pane does the first-display work (HEAD, breakpoints, cursor)
     }
     // Only now: a superseded open must not have consumed "first display", which would rob the winner of its state.
     const firstDisplay = !this.sourceOpened.has(path);
@@ -1030,7 +1034,11 @@ export class Editors {
 
   // Opens path with the cursor at line (1-based) and col (UTF-16 units), centered: quickfix jumps.
   async openAt(path: string, line: number, col: number) {
-    const v = this.panes.get(await this.open(path))?.view;
+    const opened = await this.open(path);
+    if (opened === null) {
+      return;
+    }
+    const v = this.panes.get(opened)?.view;
     if (!v) {
       return;
     }
@@ -1248,7 +1256,8 @@ export class Editors {
 
   // Shows path in an editor pane and returns its view (for LSP jumps across files).
   async display(path: string) {
-    return this.panes.get(await this.open(path))?.view ?? null;
+    const opened = await this.open(path);
+    return opened === null ? null : (this.panes.get(opened)?.view ?? null);
   }
 
   // Runs the language server's or configured external formatter on the active (or given) pane/buffer.
@@ -1518,7 +1527,7 @@ export class Editors {
         this.bps[np] = list;
       }
     }
-    for (const [p, t] of this.lastEdits) {
+    for (const [p, t] of [...this.lastEdits]) {
       const np = map(p);
       this.lastEdits.delete(p);
       if (np) {

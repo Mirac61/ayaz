@@ -147,7 +147,18 @@ func TestCloseDoesNotHangOnAServerThatIgnoresTerm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(s.Close) // the test's own Close already ran if all went well; this reaps the shell on an early failure
+	t.Cleanup(func() {
+		// Bound cleanup so a hung Close does not stall the whole test until go test times out.
+		done := make(chan struct{})
+		go func() {
+			s.Close()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+		}
+	})
 	ready := filepath.Join(dir, "ready")
 	for deadline := time.Now().Add(3 * time.Second); ; {
 		if _, err := os.Stat(ready); err == nil {

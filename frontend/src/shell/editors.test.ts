@@ -176,3 +176,76 @@ test("a file opened twice for one pane keeps the first-display work (here: the s
   await Promise.all([ed.open("a.ts", 1), ed.open("a.ts", 1)]);
   expect(dispatched.some((tr) => tr.selection?.anchor === 3)).toBe(true);
 });
+
+test("superseded open returns null so openAt does not move the newer file's cursor", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const slow = { path: "a.ts", state: EditorState.create({ doc: "a".repeat(200) }) };
+  const fast = { path: "b.ts", state: EditorState.create({ doc: "b".repeat(200) }) };
+  const bDispatched: { selection?: { anchor: number } }[] = [];
+  const panes = new Map<number, Record<string, unknown>>([
+    [
+      1,
+      {
+        buf: null,
+        view: { state: fast.state, dispatch: (tr: { selection?: { anchor: number } }) => void bDispatched.push(tr) },
+        mode: "normal",
+      },
+    ],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes,
+    tabs: new Map(),
+    sourceOpened: new Set<string>(),
+    opens: new Map(),
+    jumps: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: {},
+    navigating: false,
+    spot: () => null,
+    show: (id: number, b: { path: string; state: EditorState }) => {
+      const p = panes.get(id)!;
+      p.buf = b;
+    },
+    loadHead: async () => {},
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: {
+      get: () => undefined,
+      open: (p: string) => (p === "a.ts" ? new Promise((r) => setTimeout(() => r(slow), 20)) : Promise.resolve(fast)),
+    },
+  });
+  await Promise.all([ed.openAt("a.ts", 1, 50), ed.openAt("b.ts", 1, 2)]);
+  expect((panes.get(1)!.buf as { path: string }).path).toBe("b.ts");
+  expect(bDispatched.map((tr) => tr.selection?.anchor)).toEqual([2]);
+});
+
+test("Editors.moved snapshots lastEdits so unrelated entries do not loop forever", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const lastEdits = new Map<string, number>([
+    ["other.ts", 100],
+    ["a.ts", 200],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    tabs: new Map(),
+    mru: [],
+    recentKey: "k",
+    panes: new Map(),
+    cursors: {},
+    bps: {},
+    lastEdits,
+    sourceOpened: new Set<string>(),
+    open: async () => 1,
+    renderTabs: () => {},
+    emit: () => {},
+    buffers: { list: () => [], drop: () => {} },
+    replace: () => {},
+  });
+  await ed.moved("a.ts", "src/a.ts");
+  expect([...lastEdits.entries()]).toEqual([
+    ["other.ts", 100],
+    ["src/a.ts", 200],
+  ]);
+});

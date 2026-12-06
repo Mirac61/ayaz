@@ -33,14 +33,15 @@ func (s *Session) Output() <-chan []byte {
 	ch := make(chan []byte, 64)
 	go func() {
 		defer close(ch)
+		draining := false
 		for {
 			b := make([]byte, 32<<10)
 			n, err := s.cpty.Read(b)
-			if n > 0 {
+			if n > 0 && !draining {
 				select {
 				case ch <- b[:n]:
-				case <-s.done: // nobody reads any more (the stream closed): do not block here forever
-					return
+				case <-s.done: // nobody reads any more: stop forwarding, keep draining the ConPTY pipe for Close
+					draining = true
 				}
 			}
 			if err != nil {

@@ -801,3 +801,55 @@ test("a server without call hierarchy says so", async () => {
   });
   await expect(callHierarchy(view, "/r", "incoming")).rejects.toThrow("no call hierarchy");
 });
+
+test("a stale semanticTokens/full null response does not clear tokens of a newer document", async () => {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  let firstReqId: number | null = null;
+  let reqCount = 0;
+  const transport: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        reply({
+          id: m.id,
+          result: {
+            capabilities: {
+              textDocumentSync: 1,
+              semanticTokensProvider: {
+                legend: { tokenTypes: ["function"], tokenModifiers: [] },
+                full: true,
+              },
+            },
+          },
+        });
+      } else if (m.method === "textDocument/semanticTokens/full") {
+        reqCount++;
+        if (reqCount === 1) {
+          firstReqId = m.id; // hold the first request until after the second succeeds
+        } else {
+          reply({ id: m.id, result: { data: [0, 0, 3, 0, 0] } });
+        }
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+  const client = new LSPClient({ rootUri: "file:///r", extensions: [{ clientCapabilities: CAPABILITIES }] }).connect(transport);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "foo()",
+      extensions: [editorExtensions(), client.plugin("file:///r/a.go", "go"), semanticTokens],
+    }),
+  });
+  await expect.poll(() => reqCount).toBe(1);
+  view.dispatch({ changes: { from: 0, to: 3, insert: "bar" } });
+  await expect.poll(() => el.querySelectorAll(".cm-sem-function").length).toBe(1);
+  reply({ id: firstReqId, result: null });
+  await new Promise((r) => setTimeout(r, 80));
+  expect(el.querySelectorAll(".cm-sem-function").length).toBe(1);
+});

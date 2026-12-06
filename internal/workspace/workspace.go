@@ -303,12 +303,35 @@ func (w *Workspace) Rename(from, to string) error {
 		return err
 	}
 	if dstInfo, err := os.Lstat(dst); err == nil {
-		// A case-only rename (macOS, Windows) sees the source itself at the destination; it must go through.
-		if srcInfo, serr := os.Lstat(src); serr != nil || !os.SameFile(srcInfo, dstInfo) {
+		// A case-only rename (macOS, Windows) sees the source itself at the destination; a distinct hard link must not.
+		if srcInfo, serr := os.Lstat(src); serr != nil || !os.SameFile(srcInfo, dstInfo) || !sameEntryCase(src, dst) {
 			return fmt.Errorf("%s already exists", to)
 		}
 	}
 	return os.Rename(src, dst)
+}
+
+func sameEntryCase(src, dst string) bool {
+	if !strings.EqualFold(filepath.Clean(src), filepath.Clean(dst)) {
+		return false
+	}
+	srcBase, dstBase := filepath.Base(src), filepath.Base(dst)
+	if srcBase == dstBase {
+		return true
+	}
+	entries, err := os.ReadDir(filepath.Dir(dst))
+	if err != nil {
+		return false
+	}
+	var hasSrc, hasDst bool
+	for _, e := range entries {
+		if e.Name() == srcBase {
+			hasSrc = true
+		} else if e.Name() == dstBase {
+			hasDst = true
+		}
+	}
+	return !hasSrc || !hasDst
 }
 
 // Copy duplicates a file inside the workspace, with its permissions and missing parent folders of the target. It never
