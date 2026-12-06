@@ -273,10 +273,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     setPeek(false);
     try {
       localStorage.setItem(sidebarKey, on ? "on" : "off");
-    sayRef.current(on ? "Sidebar pinned" : "Sidebar unpinned");
     } catch {
       /* a convenience */
     }
+    sayRef.current(on ? "Sidebar pinned" : "Sidebar unpinned");
   };
   // flushSync: the tree must be shown before it can take the focus.
   const showDrawer = () => {
