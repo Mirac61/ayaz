@@ -325,6 +325,18 @@ test("formatDocument with force falls back to external formatter when LSP reject
   expect(await p).toBe("skipped");
   expect(extCalled).toBe(false);
   expect(view.state.doc.toString()).toBe("int b=2;");
+
+  // Forced format also falls back to external formatter when LSP times out.
+  rejectNext = false;
+  view.setState(EditorState.create({ doc: "int c=3;", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }));
+  const afterTimeout = await formatDocument(view, {
+    path: "a.cpp",
+    force: true,
+    timeoutMs: 30,
+    runExternal: async () => "int c = 3;",
+  });
+  expect(afterTimeout).toBe("external");
+  expect(view.state.doc.toString()).toBe("int c = 3;");
 });
 
 test("document symbols flatten with their container, workspace symbols map URIs to paths", async () => {

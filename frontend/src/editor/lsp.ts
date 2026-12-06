@@ -545,6 +545,7 @@ export interface FormatOptions {
   path?: string;
   force?: boolean;
   runExternal?: ExternalFormatter;
+  timeoutMs?: number;
 }
 
 // Minimal single-range replacement from `before` to `after` so cursor and scroll stay put on external formatting.
@@ -604,7 +605,8 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
     return "none";
   }
   const initialDoc = view.state.doc;
-  const deadline = Date.now() + (opts.force ? 3500 : 2000);
+  const budgetMs = opts.timeoutMs ?? (opts.force ? 3500 : 2000);
+  const deadline = Date.now() + budgetMs;
   let lspError: unknown;
 
   if (plugin?.client.connected && plugin.client.serverCapabilities?.documentFormattingProvider) {
@@ -658,8 +660,8 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
     return "skipped"; // edited or switched while LSP was running: do not format another buffer
   }
   const command = fs.formatter?.trim();
-  const remaining = deadline - Date.now();
-  if (!command || !opts.runExternal || !opts.path || (!opts.force && remaining <= 0)) {
+  const remaining = opts.force ? budgetMs : deadline - Date.now();
+  if (!command || !opts.runExternal || !opts.path || remaining <= 0) {
     if (lspError !== undefined) {
       throw lspError;
     }
