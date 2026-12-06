@@ -704,11 +704,11 @@
 .sidebar-tab:hover,
 .sidebar-tools .ui-icon:hover {
   color: var(--fg-1);
-  background: none;
+  background: var(--hover);
 }
 /* The tab you are on takes a colour; the others stay grey. */
 .sidebar-tab.active {
-  background: var(--hover);
+  background: none;
 }
 .sidebar-tab.files.active {
   color: var(--warning);
