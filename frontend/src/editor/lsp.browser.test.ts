@@ -515,6 +515,59 @@ function tokenServer(sent: any[]): Transport {
   };
 }
 
+// A server that answers every semantic-tokens request with null (it has none, or failed to compute them).
+function noTokensServer(sent: any[]): Transport {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  return {
+    send(raw) {
+      const m = JSON.parse(raw);
+      sent.push(m);
+      if (m.method === "initialize") {
+        reply({
+          id: m.id,
+          result: {
+            capabilities: {
+              textDocumentSync: 1,
+              semanticTokensProvider: {
+                legend: { tokenTypes: ["namespace", "type", "function"], tokenModifiers: [] },
+                full: { delta: true },
+              },
+            },
+          },
+        });
+      } else if (m.method.startsWith("textDocument/semanticTokens/")) {
+        reply({ id: m.id, result: null });
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+}
+
+test("a server that answers semantic tokens with null is asked once, not every 250 ms", async () => {
+  const sent: any[] = [];
+  const client = new LSPClient({
+    rootUri: "file:///r",
+    extensions: [...languageServerExtensions(), { clientCapabilities: CAPABILITIES }],
+  }).connect(noTokensServer(sent));
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "fmt.Println",
+      extensions: [editorExtensions(), go(), client.plugin("file:///r/a.go", "go"), semanticTokens],
+    }),
+  });
+  const asks = () => sent.filter((m) => m.method.startsWith("textDocument/semanticTokens/")).length;
+  await expect.poll(() => asks()).toBeGreaterThan(0);
+  const first = asks();
+  await new Promise((r) => setTimeout(r, 1000)); // four retry windows
+  expect(asks()).toBe(first);
+});
+
 test("semantic tokens colour the code over the syntax highlighting, and later changes ask for a delta", async () => {
   const sent: any[] = [];
   const client = new LSPClient({

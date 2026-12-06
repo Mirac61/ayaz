@@ -91,9 +91,13 @@ const fetcher = ViewPlugin.fromClass(
         return;
       }
       if (!answer) {
-        // the server moved on (content modified) or has no delta for that ID: start over with a full answer
-        this.resultId = "";
-        return this.schedule();
+        if (delta) {
+          // the server has no delta for that result id: start over once with a full answer
+          this.resultId = "";
+          return this.schedule();
+        }
+        // a full request without tokens (the server has none, or the request failed): do not poll it every 250 ms
+        return this.show(Decoration.none);
       }
       this.data = answer.edits ? applyEdits(this.data, answer.edits) : (answer.data ?? []);
       this.resultId = answer.resultId ?? "";
