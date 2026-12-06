@@ -88,6 +88,38 @@ test("the commit dock stays disabled until there is a message and a staged chang
   await vi.waitFor(() => expect(onCommit).toHaveBeenCalledWith("Polish the git view"));
 });
 
+test("typing in the commit box never triggers panel shortcuts", async () => {
+  const onDiscardFile = vi.fn();
+  const onStageFile = vi.fn();
+  const changed: FileStatus[] = [
+    {
+      path: "src/a.ts",
+      status: "M",
+      staged: false,
+      unstaged: true,
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+      unstagedAdditions: 2,
+      unstagedDeletions: 1,
+    },
+  ];
+  const host = mount({ detailedFiles: changed, onDiscardFile, onStageFile, onCommit: vi.fn() });
+  const input = await vi.waitFor(() => {
+    const area = host.querySelector<HTMLTextAreaElement>(".git-commit-input");
+    expect(area).not.toBeNull();
+    return area!;
+  });
+  input.focus();
+  // "fix typo" contains x and y: the panel used to open the discard prompt and then discard the cursor file.
+  for (const key of ["f", "i", "x", " ", "t", "y", "p", "o", "s", "a"]) {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  expect(onDiscardFile).not.toHaveBeenCalled();
+  expect(onStageFile).not.toHaveBeenCalled();
+  expect(host.querySelector(".git-confirm-discard")).toBeNull();
+});
+
 test("the picker filter tabs switch between All, Local, Open, and Merged", async () => {
   const branches = [
     { name: "main", remote: false, merged: false },
