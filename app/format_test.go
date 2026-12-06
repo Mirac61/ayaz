@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -9,6 +11,14 @@ import (
 	"testing"
 	"time"
 )
+
+func TestMain(m *testing.M) {
+	if os.Getenv("AYAZ_CAPTURE_ARGS") == "1" {
+		fmt.Print(strings.Join(os.Args[1:], "\n"))
+		return
+	}
+	os.Exit(m.Run())
+}
 
 func TestExpandFormatCommand(t *testing.T) {
 	envRef := "$AYAZ_FILE"
@@ -170,6 +180,23 @@ func TestRunFormatterTimeout(t *testing.T) {
 	_, err := runFormatter(dir, filepath.Join(dir, "a.cpp"), "sleep 5", "x", 100*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("expected timeout error, got %v", err)
+	}
+}
+
+func TestRunFormatterCapturesFileArg(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CAPTURE_ARGS", "1")
+	exe := `"` + os.Args[0] + `"`
+	for _, rel := range []string{"plain.cpp", filepath.Join("dir with spaces", "my file.cpp")} {
+		file := filepath.Join(dir, rel)
+		out, err := runFormatter(dir, file, exe+` --assume-filename=${file}`, "", 5*time.Second)
+		if err != nil {
+			t.Fatalf("runFormatter(%q): %v", rel, err)
+		}
+		want := "--assume-filename=" + file
+		if out != want {
+			t.Fatalf("for %q: got %q, want %q", rel, out, want)
+		}
 	}
 }
 

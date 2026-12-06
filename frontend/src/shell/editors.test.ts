@@ -292,3 +292,39 @@ test("open returns null if superseded while awaiting HEAD for a markdown file", 
   expect(second).toBe(1);
   expect(await pendingOld).toBeNull();
 });
+
+test("format skips stale result when pane.view is replaced while keeping the same buffer", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const buf = { path: "main.cpp", mtime: 1, state: EditorState.create({ doc: "int main(){}" }) };
+  const staleDispatches: unknown[] = [];
+  const newDispatches: unknown[] = [];
+  const staleView = {
+    state: buf.state,
+    plugin: () => null,
+    dispatch: (tr: unknown) => void staleDispatches.push(tr),
+  };
+  const newView = {
+    state: EditorState.create({ doc: "int main(){return 1;}" }),
+    plugin: () => null,
+    dispatch: (tr: unknown) => void newDispatches.push(tr),
+  };
+  const panes = new Map<number, Record<string, unknown>>([[1, { buf, view: staleView, mode: "normal" }]]);
+  let releaseFormat!: (formatted: string) => void;
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes,
+    files: {
+      format: () => new Promise<string>((r) => (releaseFormat = r)),
+    },
+  });
+
+  const pending = ed.format(true, 1);
+  await new Promise((r) => setTimeout(r, 0));
+  // Simulate preview -> source mount: same buffer, new EditorView.
+  panes.get(1)!.view = newView;
+  releaseFormat("int main() {}\n");
+
+  expect(await pending).toBe("skipped");
+  expect(staleDispatches).toEqual([]);
+  expect(newDispatches).toEqual([]);
+});

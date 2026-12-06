@@ -120,6 +120,41 @@ test("typing in the commit box never triggers panel shortcuts", async () => {
   expect(host.querySelector(".git-confirm-discard")).toBeNull();
 });
 
+test("Escape from commit textarea cancels pending discard prompt before panel d views diff", async () => {
+  const onDiscardFile = vi.fn();
+  const onDiff = vi.fn();
+  const changed: FileStatus[] = [
+    {
+      path: "src/a.ts",
+      status: "M",
+      staged: false,
+      unstaged: true,
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+      unstagedAdditions: 2,
+      unstagedDeletions: 1,
+    },
+  ];
+  const host = mount({ detailedFiles: changed, onDiscardFile, onDiff, onCommit: vi.fn() });
+  const panel = await vi.waitFor(() => {
+    const el = host.querySelector<HTMLElement>(".git-changes");
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  panel.focus();
+  panel.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+
+  const input = host.querySelector<HTMLTextAreaElement>(".git-commit-input")!;
+  input.focus();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).toBeNull());
+
+  panel.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+  await vi.waitFor(() => expect(onDiff).toHaveBeenCalledWith("src/a.ts"));
+  expect(onDiscardFile).not.toHaveBeenCalled();
+});
+
 test("the picker filter tabs switch between All, Local, Open, and Merged", async () => {
   const branches = [
     { name: "main", remote: false, merged: false },

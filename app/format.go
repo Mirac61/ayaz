@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -78,15 +79,30 @@ func resolveFormatter(relPath, settingsText string) string {
 }
 
 func runFormatter(dir, filePath, command, content string, timeout time.Duration) (string, error) {
+	return runFormatterWithShell(dir, filePath, proc.Shell(), command, content, timeout)
+}
+
+func runFormatterWithShell(dir, filePath, shell, command, content string, timeout time.Duration) (string, error) {
 	command = strings.TrimSpace(command)
 	if command == "" {
 		return "", errors.New("formatter command is empty")
 	}
+	deadline := time.Now().Add(timeout)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+
 	expanded, envVar := expandFormatCommand(command)
-	shell := proc.Shell()
 	checkCmd := stripLeadingEnv(expanded)
-	if !proc.Available(dir, shell, checkCmd) {
+	found, err := proc.AvailableContext(ctx, dir, shell, checkCmd)
+	if err != nil {
+		return "", errors.New("formatter timed out")
+	}
+	if !found {
 		return "", errors.New("formatter not found: " + proc.ProgramOf(checkCmd))
+	}
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		return "", errors.New("formatter timed out")
 	}
 	cmd := proc.ShellCommand(shell, expanded)
 	cmd.Dir = dir
@@ -99,8 +115,8 @@ func runFormatter(dir, filePath, command, content string, timeout time.Duration)
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
-	timer := time.AfterFunc(timeout, func() { _ = proc.Kill(cmd) })
-	err := cmd.Wait()
+	timer := time.AfterFunc(remaining, func() { _ = proc.Kill(cmd) })
+	err = cmd.Wait()
 	if !timer.Stop() {
 		return "", errors.New("formatter timed out")
 	}

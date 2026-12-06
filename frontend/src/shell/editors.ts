@@ -1272,7 +1272,10 @@ export class Editors {
     }
     const b = targetBuf ?? p.buf;
     const path = b && !isVirtual(b.path) ? b.path : undefined;
-    const isCurrent = () => this.panes.get(paneId)?.buf === b;
+    const isCurrent = () => {
+      const pane = this.panes.get(paneId);
+      return pane?.view === v && pane?.buf === b;
+    };
     const runExternal = this.files.format
       ? (filePath: string, content: string) => this.files.format!(filePath, content)
       : undefined;

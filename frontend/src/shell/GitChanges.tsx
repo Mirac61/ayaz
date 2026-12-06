@@ -549,6 +549,7 @@ export const GitChanges: React.FC<Props> = ({
                 void handleCommit();
               } else if (e.key === "Escape") {
                 e.preventDefault();
+                setConfirmDiscard(null);
                 el.current?.focus();
               }
             }}

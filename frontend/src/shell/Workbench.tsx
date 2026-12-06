@@ -77,6 +77,13 @@ const GIT_GAP = 300; // ms between two `git status` runs while files keep changi
 // One workspace: tree on the left, editor panes in splits, status line. Every action is a command (ADR-0010).
 // onSwitch opens another folder in this window: a root from the recent list, or null for the folder dialog.
 // initial: a file to open in pane 1 after the session is back (settings.json in the settings window).
+export async function restoreSwap(ed: Editors, path: string, text: string) {
+  await ed.open(path);
+  const buf = ed.buffers.get(path) ?? (await ed.buffers.open(path));
+  const b = await ed.edit(path, [diff(buf.state.doc.toString(), text)]);
+  ed.buffers.adoptSwap(b);
+}
+
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   const [status, setStatus] = useState<Status>({ pane: 1, path: null, dirty: false, mode: "normal", line: 1, col: 1, lines: 1 });
@@ -1436,17 +1443,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title: `"${s.path}" has unsaved changes from last time`,
             query: async () => [{ label: "Restore", hint: "as unsaved changes" }, { label: "Discard" }],
             pick: (_it, i) =>
-              void (
-                i === 0
-                  ? ed.open(s.path).then(async (opened) => {
-                      if (opened === null) {
-                        return;
-                      }
-                      const b = await ed.edit(s.path, [diff(ed.buffers.get(s.path)!.state.doc.toString(), s.text)]);
-                      ed.buffers.adoptSwap(b);
-                    })
-                  : files.swapRemove(s.path)
-              ).catch((e) => fail(errText(e))),
+              void (i === 0 ? restoreSwap(ed, s.path, s.text) : files.swapRemove(s.path)).catch((e) => fail(errText(e))),
             close: () => setTimeout(next), // after the picker that just closed is gone
           });
         };
