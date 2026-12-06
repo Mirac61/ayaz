@@ -139,3 +139,40 @@ test("Editors.moved carries the pane's cursor to the file's new path", async () 
   expect(ed.cursors["src/a.ts"]).toBe(8);
   expect(ed.cursors["a.ts"]).toBeUndefined();
 });
+
+test("a file opened twice for one pane keeps the first-display work (here: the session cursor)", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const dispatched: { selection?: { anchor: number } }[] = [];
+  const state = EditorState.create({ doc: "aaaa\nbbbb\n" });
+  const b = { path: "a.ts", state };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes: new Map([
+      [
+        1,
+        {
+          buf: b,
+          view: { state, dispatch: (tr: { selection?: { anchor: number } }) => void dispatched.push(tr) },
+          mode: "normal",
+        },
+      ],
+    ]),
+    tabs: new Map(),
+    sourceOpened: new Set<string>(),
+    opens: new Map(),
+    jumps: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: { "a.ts": 3 },
+    navigating: false,
+    spot: () => null,
+    show: () => {},
+    loadHead: async () => {},
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: { get: () => undefined, open: async () => b },
+  });
+  await Promise.all([ed.open("a.ts", 1), ed.open("a.ts", 1)]);
+  expect(dispatched.some((tr) => tr.selection?.anchor === 3)).toBe(true);
+});

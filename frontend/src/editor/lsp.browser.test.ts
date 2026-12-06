@@ -545,6 +545,61 @@ function noTokensServer(sent: any[]): Transport {
   };
 }
 
+// A server that rejects every semantic-tokens request (timeout, dropped connection, broken server).
+function failingTokensServer(sent: any[]): Transport {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  return {
+    send(raw) {
+      const m = JSON.parse(raw);
+      sent.push(m);
+      if (m.method === "initialize") {
+        reply({
+          id: m.id,
+          result: {
+            capabilities: {
+              textDocumentSync: 1,
+              semanticTokensProvider: {
+                legend: { tokenTypes: ["namespace"], tokenModifiers: [] },
+                full: { delta: true },
+              },
+            },
+          },
+        });
+      } else if (m.method.startsWith("textDocument/semanticTokens/")) {
+        reply({ id: m.id, error: { code: -32603, message: "boom" } });
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+}
+
+test("a failed semantic-tokens request is retried with backoff instead of every 250 ms", async () => {
+  const sent: any[] = [];
+  const client = new LSPClient({
+    rootUri: "file:///r",
+    extensions: [...languageServerExtensions(), { clientCapabilities: CAPABILITIES }],
+  }).connect(failingTokensServer(sent));
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "fmt.Println",
+      extensions: [editorExtensions(), go(), client.plugin("file:///r/a.go", "go"), semanticTokens],
+    }),
+  });
+  const asks = () => sent.filter((m) => m.method.startsWith("textDocument/semanticTokens/")).length;
+  await expect.poll(() => asks()).toBeGreaterThan(0);
+  const first = asks();
+  await new Promise((r) => setTimeout(r, 1200));
+  // Retried (a reconnect heals), but with growing pauses: 250 ms, 500 ms, 1 s, not 250 ms each.
+  expect(asks()).toBeGreaterThan(first);
+  expect(asks()).toBeLessThanOrEqual(first + 3);
+});
+
 test("a server that answers semantic tokens with null is asked once, not every 250 ms", async () => {
   const sent: any[] = [];
   const client = new LSPClient({

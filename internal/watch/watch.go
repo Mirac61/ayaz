@@ -54,7 +54,10 @@ func loop(ctx context.Context, root string, events, dropped <-chan fswatcher.Wat
 			return
 		case e, ok := <-events:
 			if !ok {
-				return // fswatcher closed its channels (Watch returned); don't spin on zero values
+				if b.Rescan || len(b.Paths) > 0 {
+					fn(b) // the watcher ended: the change it just saw is still real
+				}
+				return
 			}
 			if slices.Contains(e.Types, fswatcher.EventOverflow) {
 				b.Rescan = true
@@ -64,6 +67,9 @@ func loop(ctx context.Context, root string, events, dropped <-chan fswatcher.Wat
 			}
 		case _, ok := <-dropped:
 			if !ok {
+				if b.Rescan || len(b.Paths) > 0 {
+					fn(b)
+				}
 				return
 			}
 			b.Rescan = true

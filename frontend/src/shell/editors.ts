@@ -943,21 +943,14 @@ export class Editors {
         return id;
       }
     }
-    const firstDisplay = !this.sourceOpened.has(path);
-    this.sourceOpened.add(path);
-    const b = await this.buffers.open(path).catch((e) => {
-      if (firstDisplay) {
-        this.sourceOpened.delete(path);
-      } // a retry is still the first display
-      throw e;
-    });
+    const b = await this.buffers.open(path);
     // the pane may have been closed, or opened another file, while the file (or the docs chunk) was loading
     if (!this.panes.has(id) || !current()) {
-      if (firstDisplay) {
-        this.sourceOpened.delete(path);
-      } // never shown, so the next open is still the first display
-      return id;
+      return id; // the newer open for this pane does the first-display work (HEAD, breakpoints, cursor)
     }
+    // Only now: a superseded open must not have consumed "first display", which would rob the winner of its state.
+    const firstDisplay = !this.sourceOpened.has(path);
+    this.sourceOpened.add(path);
     // not awaited here: HEAD doesn't hold up the file showing
     const head = firstDisplay ? this.loadHead(path) : undefined;
     if (firstDisplay) {
@@ -1510,6 +1503,28 @@ export class Editors {
     } catch {
       /* recent files are a convenience */
     }
+    // The session's per-path state follows the new name first, so the live pane state below wins over a stale entry.
+    for (const [p, at] of Object.entries(this.cursors)) {
+      const np = map(p);
+      delete this.cursors[p];
+      if (np) {
+        this.cursors[np] = at;
+      }
+    }
+    for (const [p, list] of Object.entries(this.bps)) {
+      const np = map(p);
+      delete this.bps[p];
+      if (np) {
+        this.bps[np] = list;
+      }
+    }
+    for (const [p, t] of this.lastEdits) {
+      const np = map(p);
+      this.lastEdits.delete(p);
+      if (np) {
+        this.lastEdits.set(np, t);
+      }
+    }
     for (const [id, p] of this.panes) {
       const shown = p.buf?.path ?? (p.viewer ? p.title : undefined);
       if (shown === undefined || map(shown) === shown) {
@@ -1537,28 +1552,6 @@ export class Editors {
     for (const b of this.buffers.list()) {
       if (map(b.path) !== b.path) {
         this.buffers.drop(b.path);
-      }
-    }
-    // The session's per-path state follows the new name; for a pane still showing the file, its live state below wins.
-    for (const [p, at] of Object.entries(this.cursors)) {
-      const np = map(p);
-      delete this.cursors[p];
-      if (np) {
-        this.cursors[np] = at;
-      }
-    }
-    for (const [p, list] of Object.entries(this.bps)) {
-      const np = map(p);
-      delete this.bps[p];
-      if (np) {
-        this.bps[np] = list;
-      }
-    }
-    for (const [p, t] of this.lastEdits) {
-      const np = map(p);
-      this.lastEdits.delete(p);
-      if (np) {
-        this.lastEdits.set(np, t);
       }
     }
     for (const p of this.sourceOpened) {

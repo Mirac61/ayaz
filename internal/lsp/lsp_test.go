@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -140,11 +141,22 @@ func TestCloseDoesNotHangOnAServerThatIgnoresTerm(t *testing.T) {
 	old := closeGrace
 	closeGrace = 100 * time.Millisecond
 	t.Cleanup(func() { closeGrace = old })
-	s, err := Start(t.TempDir(), "/bin/sh", `sh -c 'trap "" TERM; while :; do sleep 1; done'`)
+	dir := t.TempDir()
+	// The marker file says the trap is installed: without it, a signal before the trap would just kill the shell.
+	s, err := Start(dir, "/bin/sh", `sh -c 'trap "" TERM; : > ready; while :; do sleep 1; done'`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond) // let the shell install the trap before the first signal
+	ready := filepath.Join(dir, "ready")
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the shell did not install its TERM trap")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	done := make(chan struct{})
 	start := time.Now()
 	go func() {
