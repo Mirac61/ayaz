@@ -10,6 +10,7 @@ import {
   diagnosticHandlers,
   documentSymbols,
   formatBeforeSave,
+  formatDocument,
   resolveAction,
   workspaceSymbols,
 } from "./lsp";
@@ -145,6 +146,241 @@ test("formatBeforeSave applies the server's edits", async () => {
   });
   await formatBeforeSave(view);
   expect(view.state.doc.toString()).toBe("Xbc");
+});
+
+test("formatDocument falls back to external formatter for C++ when no LSP is attached", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "int main(){return 0;}\n" }),
+  });
+  const calls: { path: string; content: string }[] = [];
+  const used = await formatDocument(view, {
+    path: "src/main.cpp",
+    runExternal: async (path, content) => {
+      calls.push({ path, content });
+      return "int main() {\n  return 0;\n}\n";
+    },
+  });
+  expect(used).toBe("external");
+  expect(calls).toEqual([{ path: "src/main.cpp", content: "int main(){return 0;}\n" }]);
+  expect(view.state.doc.toString()).toBe("int main() {\n  return 0;\n}\n");
+});
+
+test("formatDocument skips external result if the document changed or tab switched while formatting", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "int x=1;\n" }),
+  });
+  const used = await formatDocument(view, {
+    path: "a.c",
+    runExternal: async () => {
+      view!.dispatch({ changes: { from: 0, to: 0, insert: "// edited\n" } });
+      return "int x = 1;\n";
+    },
+  });
+  expect(used).toBe("skipped");
+  expect(view.state.doc.toString()).toBe("// edited\nint x=1;\n");
+
+  // Switching to another state with identical text must also not be clobbered.
+  view.setState(EditorState.create({ doc: "int x=1;\n" }));
+  const switched = await formatDocument(view, {
+    path: "a.c",
+    runExternal: async () => {
+      view!.setState(EditorState.create({ doc: "int x=1;\n" }));
+      return "int x = 1;\n";
+    },
+  });
+  expect(switched).toBe("skipped");
+  expect(view.state.doc.toString()).toBe("int x=1;\n");
+});
+
+test("formatDocument prefers connected LSP over external formatter, and propagates errors when forced", async () => {
+  const { t } = recordingServer();
+  const client = new LSPClient({ rootUri: "file:///r", workspace: (c) => new Files(c, "w", "/r") }).connect(t);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "abc", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }),
+  });
+  let extCalled = false;
+  const used = await formatDocument(view, {
+    path: "a.cpp",
+    runExternal: async () => {
+      extCalled = true;
+      return "external";
+    },
+  });
+  expect(used).toBe("lsp");
+  expect(extCalled).toBe(false);
+  expect(view.state.doc.toString()).toBe("Xbc");
+
+  // Without LSP, save swallows errors while forced format propagates them.
+  view.destroy();
+  view = new EditorView({ parent: el, state: EditorState.create({ doc: "int a=1;" }) });
+  const onSave = await formatDocument(view, {
+    path: "a.cpp",
+    runExternal: async () => {
+      throw new Error("formatter not found: clang-format");
+    },
+  });
+  expect(onSave).toBe("none");
+  await expect(
+    formatDocument(view, {
+      path: "a.cpp",
+      force: true,
+      runExternal: async () => {
+        throw new Error("formatter not found: clang-format");
+      },
+    }),
+  ).rejects.toThrow("formatter not found: clang-format");
+});
+
+test("formatDocument does not start external formatter when LSP already spent the save timeout budget", async () => {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  const t: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        reply({ id: m.id, result: { capabilities: { textDocumentSync: 1, documentFormattingProvider: true } } });
+      }
+      // Intentionally never reply to textDocument/formatting so it times out.
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+  const client = new LSPClient({ rootUri: "file:///r", workspace: (c) => new Files(c, "w", "/r") }).connect(t);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "int a=1;", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }),
+  });
+  let extCalled = false;
+  const used = await formatDocument(view, {
+    path: "a.cpp",
+    runExternal: async () => {
+      extCalled = true;
+      return "int a = 1;";
+    },
+  });
+  expect(used).toBe("none");
+  expect(extCalled).toBe(false);
+});
+
+test("formatDocument with force falls back to external formatter when LSP rejects, and skips if buffer switched during LSP wait", async () => {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  let rejectNext = true;
+  const t: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        reply({ id: m.id, result: { capabilities: { textDocumentSync: 1, documentFormattingProvider: true } } });
+      } else if (m.method === "textDocument/formatting") {
+        if (rejectNext) {
+          reply({ id: m.id, error: { code: -32603, message: "clangd failed" } });
+        }
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+  const client = new LSPClient({ rootUri: "file:///r", workspace: (c) => new Files(c, "w", "/r") }).connect(t);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "int a=1;", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }),
+  });
+
+  const used = await formatDocument(view, {
+    path: "a.cpp",
+    force: true,
+    runExternal: async () => "int a = 1;",
+  });
+  expect(used).toBe("external");
+  expect(view.state.doc.toString()).toBe("int a = 1;");
+
+  // Switching buffer while LSP is in flight must skip external fallback rather than formatting the new buffer.
+  let extCalled = false;
+  rejectNext = true;
+  const p = formatDocument(view, {
+    path: "a.cpp",
+    force: true,
+    runExternal: async () => {
+      extCalled = true;
+      return "wrong";
+    },
+  });
+  view.setState(EditorState.create({ doc: "int b=2;" }));
+  expect(await p).toBe("skipped");
+  expect(extCalled).toBe(false);
+  expect(view.state.doc.toString()).toBe("int b=2;");
+
+  // Forced format also falls back to external formatter when LSP times out, and ignores late LSP edits.
+  let lateReply: (() => void) | null = null;
+  const origSend = t.send;
+  t.send = (raw) => {
+    const m = JSON.parse(raw);
+    if (m.method === "textDocument/formatting" && !rejectNext) {
+      lateReply = () =>
+        reply({
+          id: m.id,
+          result: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: "LATE" }],
+        });
+      return;
+    }
+    origSend(raw);
+  };
+  rejectNext = false;
+  view.setState(EditorState.create({ doc: "int c=3;", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }));
+  const afterTimeout = await formatDocument(view, {
+    path: "a.cpp",
+    force: true,
+    timeoutMs: 30,
+    runExternal: async () => "int c = 3;",
+  });
+  expect(afterTimeout).toBe("external");
+  expect(view.state.doc.toString()).toBe("int c = 3;");
+  (lateReply as (() => void) | null)?.();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(view.state.doc.toString()).toBe("int c = 3;");
+
+  // Switching to another buffer (even with identical/empty Text) during LSP wait skips both LSP and external fallback.
+  let current = true;
+  let extAfterSwitch = false;
+  t.send = (raw) => {
+    const m = JSON.parse(raw);
+    if (m.method === "textDocument/formatting") {
+      current = false;
+      reply({
+        id: m.id,
+        result: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: "WRONG" }],
+      });
+    }
+  };
+  view.setState(EditorState.create({ doc: "", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }));
+  const switchedLsp = await formatDocument(view, {
+    path: "a.cpp",
+    force: true,
+    isCurrent: () => current,
+    runExternal: async () => {
+      extAfterSwitch = true;
+      return "wrong";
+    },
+  });
+  expect(switchedLsp).toBe("skipped");
+  expect(extAfterSwitch).toBe(false);
+  expect(view.state.doc.toString()).toBe("");
 });
 
 test("document symbols flatten with their container, workspace symbols map URIs to paths", async () => {

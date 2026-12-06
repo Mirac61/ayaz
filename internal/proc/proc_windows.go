@@ -45,6 +45,11 @@ func Command(_, command string) *exec.Cmd {
 	return cmd
 }
 
+// ShellCommand runs command through cmd.exe, which already supports compound commands.
+func ShellCommand(shell, command string) *exec.Cmd {
+	return Command(shell, command)
+}
+
 // Available reports whether the program of command is on PATH, or at its relative path below dir.
 func Available(dir, _, command string) bool {
 	bin := ProgramOf(command)

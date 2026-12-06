@@ -29,13 +29,14 @@ const tail = (p: string) => (p.length > 40 ? "…" + p.slice(-39) : p);
 
 export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt, closePane }: Ctx): Command[] {
   const save = async (force: boolean) => {
+    const paneId = ed.active;
     const b = ed.current();
     if (!b) {
       return (fail("No file name"), false);
     }
     try {
-      await ed.format(); // no-op without a language server (Q25: on for Go)
-      ed.cleanup();
+      await ed.format(false, paneId, b); // no-op without a language server (Q25: on for Go)
+      ed.cleanup(paneId, b);
       await ed.buffers.save(b, force);
       say(`"${b.path}" written`);
       ed.emit();

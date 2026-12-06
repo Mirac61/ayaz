@@ -234,6 +234,24 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
       },
     },
     {
+      id: "lsp.format",
+      title: "Format document",
+      async run() {
+        try {
+          const used = await ed.format(true);
+          if (used === "none") {
+            return fail("No formatter available for this file");
+          }
+          if (used === "skipped") {
+            return say("Skipped formatting (document changed)");
+          }
+          say("Formatted");
+        } catch (e) {
+          fail(errText(e));
+        }
+      },
+    },
+    {
       id: "lsp.nextDiagnostic",
       title: "Next diagnostic (]d)",
       run: () => onView(c, toDiagnostic(nextDiagnostic), "No diagnostics in this file"),

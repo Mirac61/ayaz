@@ -165,6 +165,8 @@ export interface Files {
   swaps(): Promise<Swap[]>; // what a previous run of this folder left unsaved
   history(path: string): Promise<Version[]>; // texts earlier saves replaced, newest first
   historyText(path: string, time: number): Promise<string>;
+  // Runs the configured external formatter (stdin -> stdout) in the workspace root; resolved from settings.json on Go side.
+  format?(path: string, content: string): Promise<string>;
 }
 
 export const backend: Backend = {
@@ -309,6 +311,7 @@ export const backend: Backend = {
     swaps: async () => (await WorkspaceService.Swaps(ws)) ?? [],
     history: async (path) => (await WorkspaceService.History(ws, path)) ?? [],
     historyText: (path, time) => WorkspaceService.HistoryText(ws, path, time),
+    format: (path, content) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Format", ws, path, content),
     grep(query, opts, onHits) {
       const sock = Stream("search") as WebSocket;
       sock.binaryType = "arraybuffer";
