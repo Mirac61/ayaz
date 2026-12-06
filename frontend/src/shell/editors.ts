@@ -141,6 +141,7 @@ export class Editors {
   private terms = 0; // numbers the terminals: "shell 1", "lazygit 2"
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
+  private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
   onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes (the panel passes its own onExit)
   onPlus: (at: DOMRect, id: number) => void = () => {}; // the + in pane id's tab bar, at the button
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
@@ -897,8 +898,7 @@ export class Editors {
   }
 
   // From a terminal pane, the file opens in the editor pane used last. Images and the like open in a viewer.
-  async open(path: string, id = this.active, source = false): Promise<number> {
-    if (path.startsWith("term://")) {
+  async open(path: string, id = this.active, source = false): Promise<number> {    if (path.startsWith("term://")) {
       return this.unhide(path.slice("term://".length), id);
     }
     const usable = (p?: Pane) => !!(p?.view || p?.viewer);
@@ -918,11 +918,18 @@ export class Editors {
       }
       this.jumps.get(id)!.push(from);
     }
+    // Whatever resolves last must not win: the newest open for this pane is the one to show.
+    const gen = (this.opens.get(id) ?? 0) + 1;
+    this.opens.set(id, gen);
+    const current = () => this.opens.get(id) === gen;
     if (!source && viewerFor(path)) {
       if (path.startsWith(PREVIEW)) {
         const clean = path.slice(PREVIEW.length);
         if (!this.buffers.get(clean)) {
           await this.buffers.open(clean).catch(() => {});
+        }
+        if (!current() || !this.panes.has(id)) {
+          return id;
         }
       }
       this.showViewer(id, path);
@@ -931,6 +938,9 @@ export class Editors {
     if (path.startsWith(DOCS)) {
       const { docText } = await import("../docs/docsData");
       await this.buffers.virtual(path, docText(path));
+      if (!current() || !this.panes.has(id)) {
+        return id;
+      }
     }
     const firstDisplay = !this.sourceOpened.has(path);
     this.sourceOpened.add(path);
@@ -940,8 +950,8 @@ export class Editors {
       } // a retry is still the first display
       throw e;
     });
-    // the pane may have been closed while the file (or the docs chunk) was loading
-    if (!this.panes.has(id)) {
+    // the pane may have been closed, or opened another file, while the file (or the docs chunk) was loading
+    if (!this.panes.has(id) || !current()) {
       if (firstDisplay) {
         this.sourceOpened.delete(path);
       } // never shown, so the next open is still the first display

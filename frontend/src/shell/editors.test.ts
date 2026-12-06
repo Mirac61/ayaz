@@ -84,3 +84,34 @@ test("Editors.isPreview is true for a viewer pane, false for the editor pane tha
   expect(ed.isPreview(2)).toBe(false);
   expect(ed.isPreview(9)).toBe(false);
 });
+
+test("Editors.open shows only the newest file when two opens for one pane overlap", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const shown: { path: string }[] = [];
+  const slow = { path: "a.ts" };
+  const fast = { path: "b.ts" };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes: new Map([[1, { buf: null, view: {}, mode: "normal" }]]),
+    tabs: new Map(),
+    sourceOpened: new Set<string>(),
+    opens: new Map(),
+    jumps: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: {},
+    navigating: false,
+    spot: () => null,
+    show: (_id: number, b: { path: string }) => void shown.push(b),
+    loadHead: async () => {},
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: {
+      get: () => undefined,
+      open: (p: string) => (p === "a.ts" ? new Promise((r) => setTimeout(() => r(slow), 20)) : Promise.resolve(fast)),
+    },
+  });
+  await Promise.all([ed.open("a.ts", 1), ed.open("b.ts", 1)]);
+  expect(shown.map((b) => b.path)).toEqual(["b.ts"]);
+});
