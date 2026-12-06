@@ -41,8 +41,20 @@ func ShellArgs(cmd string) []string {
 // Command runs command in its own process group through the login shell, which finds tools in the user's PATH
 // (~/go/bin, Homebrew, Mason, mise, nvm, .zshrc).
 func Command(shell, command string) *exec.Cmd {
+	return unixCommand(shell, command, true)
+}
+
+// ShellCommand runs command in a login shell without `exec` so compound commands (e.g. `a && b`) execute in full.
+func ShellCommand(shell, command string) *exec.Cmd {
+	return unixCommand(shell, command, false)
+}
+
+func unixCommand(shell, command string, useExec bool) *exec.Cmd {
 	curPath := os.Getenv("PATH")
-	cmdStr := "exec " + command
+	cmdStr := command
+	if useExec {
+		cmdStr = "exec " + command
+	}
 	if curPath != "" {
 		cmdStr = "export PATH=" + quoteShell(curPath) + "; " + cmdStr
 	}

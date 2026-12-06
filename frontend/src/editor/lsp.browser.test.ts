@@ -182,7 +182,7 @@ test("formatDocument skips external result if the document changed or tab switch
       return "int x = 1;\n";
     },
   });
-  expect(used).toBe("external");
+  expect(used).toBe("skipped");
   expect(view.state.doc.toString()).toBe("// edited\nint x=1;\n");
 
   // Switching to another state with identical text must also not be clobbered.
@@ -194,7 +194,7 @@ test("formatDocument skips external result if the document changed or tab switch
       return "int x = 1;\n";
     },
   });
-  expect(switched).toBe("external");
+  expect(switched).toBe("skipped");
   expect(view.state.doc.toString()).toBe("int x=1;\n");
 });
 
@@ -273,6 +273,58 @@ test("formatDocument does not start external formatter when LSP already spent th
   });
   expect(used).toBe("none");
   expect(extCalled).toBe(false);
+});
+
+test("formatDocument with force falls back to external formatter when LSP rejects, and skips if buffer switched during LSP wait", async () => {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  let rejectNext = true;
+  const t: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        reply({ id: m.id, result: { capabilities: { textDocumentSync: 1, documentFormattingProvider: true } } });
+      } else if (m.method === "textDocument/formatting") {
+        if (rejectNext) {
+          reply({ id: m.id, error: { code: -32603, message: "clangd failed" } });
+        }
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+  const client = new LSPClient({ rootUri: "file:///r", workspace: (c) => new Files(c, "w", "/r") }).connect(t);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: "int a=1;", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }),
+  });
+
+  const used = await formatDocument(view, {
+    path: "a.cpp",
+    force: true,
+    runExternal: async () => "int a = 1;",
+  });
+  expect(used).toBe("external");
+  expect(view.state.doc.toString()).toBe("int a = 1;");
+
+  // Switching buffer while LSP is in flight must skip external fallback rather than formatting the new buffer.
+  let extCalled = false;
+  rejectNext = true;
+  const p = formatDocument(view, {
+    path: "a.cpp",
+    force: true,
+    runExternal: async () => {
+      extCalled = true;
+      return "wrong";
+    },
+  });
+  view.setState(EditorState.create({ doc: "int b=2;" }));
+  expect(await p).toBe("skipped");
+  expect(extCalled).toBe(false);
+  expect(view.state.doc.toString()).toBe("int b=2;");
 });
 
 test("document symbols flatten with their container, workspace symbols map URIs to paths", async () => {

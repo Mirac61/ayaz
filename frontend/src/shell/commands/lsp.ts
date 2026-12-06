@@ -242,6 +242,9 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
           if (used === "none") {
             return fail("No formatter available for this file");
           }
+          if (used === "skipped") {
+            return say("Skipped formatting (document changed)");
+          }
           say("Formatted");
         } catch (e) {
           fail(errText(e));

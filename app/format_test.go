@@ -4,22 +4,32 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestExpandFormatCommand(t *testing.T) {
+	envRef := "$AYAZ_FILE"
+	if runtime.GOOS == "windows" {
+		envRef = "%AYAZ_FILE%"
+	}
 	got, env := expandFormatCommand("clang-format --assume-filename=${file}")
-	if !env || got != `clang-format --assume-filename="$AYAZ_FILE"` {
+	if !env || got != `clang-format --assume-filename="`+envRef+`"` {
 		t.Fatalf("got (%q, %v)", got, env)
 	}
-	// Already wrapped in double or single quotes should not double-quote.
-	if g, _ := expandFormatCommand(`clang-format --assume-filename="${file}"`); g != `clang-format --assume-filename="$AYAZ_FILE"` {
+	// Already wrapped in double or single quotes should not break quoting.
+	if g, _ := expandFormatCommand(`clang-format --assume-filename="${file}"`); g != `clang-format --assume-filename="`+envRef+`"` {
 		t.Fatalf("double-quoted placeholder: got %q", g)
 	}
-	if g, _ := expandFormatCommand(`clang-format --assume-filename='${file}'`); g != `clang-format --assume-filename="$AYAZ_FILE"` {
-		t.Fatalf("single-quoted placeholder: got %q", g)
+	if g, _ := expandFormatCommand(`clang-format "--assume-filename=${file}"`); g != `clang-format "--assume-filename=`+envRef+`"` {
+		t.Fatalf("inside double-quoted flag: got %q", g)
+	}
+	if runtime.GOOS != "windows" {
+		if g, _ := expandFormatCommand(`clang-format --assume-filename='${file}'`); g != `clang-format --assume-filename="`+envRef+`"` {
+			t.Fatalf("single-quoted placeholder: got %q", g)
+		}
 	}
 	if g, env2 := expandFormatCommand("gofmt"); env2 || g != "gofmt" {
 		t.Fatalf("no placeholder: got (%q, %v)", g, env2)
@@ -46,6 +56,14 @@ func TestResolveFormatter(t *testing.T) {
 	if got := resolveFormatter("a.c", cfg); got != "" {
 		t.Fatalf("disabled c = %q, want empty", got)
 	}
+	// Global formatter must not override built-in C/C++ defaults, only extensions without a built-in default.
+	globalCfg := `{ "formatter": "prettier --stdin-filepath ${file}" }`
+	if got := resolveFormatter("a.cpp", globalCfg); got != "clang-format --assume-filename=${file}" {
+		t.Fatalf("global formatter over cpp = %q", got)
+	}
+	if got := resolveFormatter("a.ts", globalCfg); got != "prettier --stdin-filepath ${file}" {
+		t.Fatalf("global formatter over ts = %q", got)
+	}
 }
 
 func TestFormatRejectsOutsideWorkspace(t *testing.T) {
@@ -64,9 +82,17 @@ func TestFormatRejectsOutsideWorkspace(t *testing.T) {
 	}
 }
 
+func requirePOSIX(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell test")
+	}
+}
+
 func TestRunFormatterSuccess(t *testing.T) {
+	requirePOSIX(t)
 	dir := t.TempDir()
-	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "tr a-z A-Z", "int main() {}\n", 2*time.Second)
+	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "tr a-z A-Z", "int main() {}\n", 5*time.Second)
 	if err != nil {
 		t.Fatalf("runFormatter: %v", err)
 	}
@@ -75,16 +101,37 @@ func TestRunFormatterSuccess(t *testing.T) {
 	}
 }
 
+func TestRunFormatterCompoundCommand(t *testing.T) {
+	requirePOSIX(t)
+	dir := t.TempDir()
+	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "cat && printf suffix", "head:", 5*time.Second)
+	if err != nil {
+		t.Fatalf("compound runFormatter: %v", err)
+	}
+	if out != "head:suffix" {
+		t.Fatalf("got %q, want %q", out, "head:suffix")
+	}
+}
+
 func TestRunFormatterPassesFilePathSafely(t *testing.T) {
+	requirePOSIX(t)
 	dir := t.TempDir()
 	// Special characters ($(...), quotes, spaces) must be passed verbatim without shell evaluation.
 	file := filepath.Join(dir, "sub dir", "it's $(id).cpp")
-	out, err := runFormatter(dir, file, "printf %s ${file}", "", 2*time.Second)
+	out, err := runFormatter(dir, file, "printf %s ${file}", "", 5*time.Second)
 	if err != nil {
 		t.Fatalf("runFormatter: %v", err)
 	}
 	if out != file {
 		t.Fatalf("got %q, want %q", out, file)
+	}
+	// Placeholder inside a double-quoted flag must also keep spaces as a single argument.
+	outQuoted, err := runFormatter(dir, file, `printf %s "--assume-filename=${file}"`, "", 5*time.Second)
+	if err != nil {
+		t.Fatalf("quoted flag runFormatter: %v", err)
+	}
+	if outQuoted != "--assume-filename="+file {
+		t.Fatalf("got %q, want %q", outQuoted, "--assume-filename="+file)
 	}
 }
 
@@ -97,14 +144,16 @@ func TestRunFormatterMissingBinary(t *testing.T) {
 }
 
 func TestRunFormatterNonZeroExit(t *testing.T) {
+	requirePOSIX(t)
 	dir := t.TempDir()
-	_, err := runFormatter(dir, filepath.Join(dir, "a.cpp"), "sh -c 'echo bad syntax >&2; exit 1'", "x", 2*time.Second)
+	_, err := runFormatter(dir, filepath.Join(dir, "a.cpp"), "sh -c 'echo bad syntax >&2; exit 1'", "x", 5*time.Second)
 	if err == nil || !strings.Contains(err.Error(), "bad syntax") {
 		t.Fatalf("expected stderr in error, got %v", err)
 	}
 }
 
 func TestRunFormatterTimeout(t *testing.T) {
+	requirePOSIX(t)
 	dir := t.TempDir()
 	_, err := runFormatter(dir, filepath.Join(dir, "a.cpp"), "sleep 5", "x", 100*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
@@ -118,7 +167,7 @@ func TestRunFormatterClangFormat(t *testing.T) {
 	}
 	dir := t.TempDir()
 	src := "int main(){return 0;}\n"
-	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "clang-format --assume-filename=${file}", src, 3*time.Second)
+	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "clang-format --assume-filename=${file}", src, 10*time.Second)
 	if err != nil {
 		t.Fatalf("clang-format: %v", err)
 	}

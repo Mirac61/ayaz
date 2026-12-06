@@ -539,7 +539,7 @@ export async function workspaceSymbols(view: EditorView, root: string, query: st
 }
 
 export type ExternalFormatter = (path: string, content: string) => Promise<string>;
-export type FormatResult = "lsp" | "external" | "none";
+export type FormatResult = "lsp" | "external" | "skipped" | "none";
 
 export interface FormatOptions {
   path?: string;
@@ -603,12 +603,14 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
   if (!opts.force && !fs.formatOnSave) {
     return "none";
   }
+  const initialDoc = view.state.doc;
   const deadline = Date.now() + (opts.force ? 3500 : 2000);
+  let lspError: unknown;
 
   if (plugin?.client.connected && plugin.client.serverCapabilities?.documentFormattingProvider) {
     const { client, uri } = plugin;
     client.sync();
-    const job = client.withMapping(async (mapping) => {
+    const job = client.withMapping(async (mapping): Promise<FormatResult> => {
       const edits = await client.request<any, { range: { start: any; end: any }; newText: string }[] | null>(
         "textDocument/formatting",
         {
@@ -616,8 +618,11 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
           options: { tabSize: getIndentUnit(view.state), insertSpaces: !view.state.facet(indentUnit).includes("\t") },
         },
       );
+      if (view.state.doc !== initialDoc) {
+        return "skipped";
+      }
       if (!edits?.length) {
-        return true;
+        return "lsp";
       }
       const changed = mapping.getMapping(uri);
       const changes: { from: number; to: number; insert: string }[] = [];
@@ -626,7 +631,7 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
           to = mapping.mapPosition(uri, e.range.end);
         if (changed) {
           if (changed.touchesRange(from, to)) {
-            return true;
+            return "skipped";
           } // edited meanwhile: skip rather than clobber
           from = changed.mapPos(from, 1);
           to = changed.mapPos(to, -1);
@@ -634,28 +639,40 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
         changes.push({ from, to, insert: e.newText });
       }
       view.dispatch({ changes, userEvent: "format" });
-      return true;
-    });
-    const ok = await withFormatTimeout(job, deadline - Date.now(), !!opts.force, false);
-    if (ok) {
       return "lsp";
+    });
+    try {
+      const res = await withFormatTimeout<FormatResult>(job, deadline - Date.now(), !!opts.force, "none");
+      if (res !== "none") {
+        return res;
+      }
+    } catch (e) {
+      if (!opts.force) {
+        throw e;
+      }
+      lspError = e;
     }
   }
 
+  if (view.state.doc !== initialDoc) {
+    return "skipped"; // edited or switched while LSP was running: do not format another buffer
+  }
   const command = fs.formatter?.trim();
   const remaining = deadline - Date.now();
   if (!command || !opts.runExternal || !opts.path || (!opts.force && remaining <= 0)) {
+    if (lspError !== undefined) {
+      throw lspError;
+    }
     return "none";
   }
-  const beforeDoc = view.state.doc;
-  const before = beforeDoc.toString();
+  const before = initialDoc.toString();
   const formatted = await withFormatTimeout<string | null>(opts.runExternal(opts.path, before), remaining, !!opts.force, null);
   if (formatted === null) {
     return "none";
   }
   // Compare Text object identity so switching tabs (view.setState) to an identical-text file does not clobber it.
-  if (view.state.doc !== beforeDoc) {
-    return "external"; // edited or switched meanwhile: skip rather than clobber
+  if (view.state.doc !== initialDoc) {
+    return "skipped"; // edited or switched meanwhile: skip rather than clobber
   }
   const change = minimalChange(before, formatted);
   if (change) {

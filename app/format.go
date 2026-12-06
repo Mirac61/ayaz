@@ -65,7 +65,9 @@ func resolveFormatter(relPath, settingsText string) string {
 		return cmd
 	}
 	if cfg.Formatter != nil {
-		cmd = *cfg.Formatter
+		if _, builtin := defaultFormatters[ext]; !builtin {
+			cmd = *cfg.Formatter
+		}
 	}
 	for k, lang := range cfg.Languages {
 		if strings.ToLower(k) == ext && lang.Formatter != nil {
@@ -85,7 +87,7 @@ func runFormatter(dir, filePath, command, content string, timeout time.Duration)
 	if !proc.Available(dir, shell, expanded) {
 		return "", errors.New("formatter not found: " + proc.ProgramOf(expanded))
 	}
-	cmd := proc.Command(shell, expanded)
+	cmd := proc.ShellCommand(shell, expanded)
 	cmd.Dir = dir
 	if envVar {
 		cmd.Env = append(os.Environ(), "AYAZ_FILE="+filePath)
@@ -117,11 +119,54 @@ func expandFormatCommand(command string) (string, bool) {
 	if !strings.Contains(command, "${file}") {
 		return command, false
 	}
-	ref := `"$AYAZ_FILE"`
+	const placeholder = "${file}"
+	envName := "$AYAZ_FILE"
 	if runtime.GOOS == "windows" {
-		ref = `"%AYAZ_FILE%"`
+		envName = "%AYAZ_FILE%"
 	}
-	s := strings.ReplaceAll(command, `"${file}"`, ref)
-	s = strings.ReplaceAll(s, `'${file}'`, ref)
-	return strings.ReplaceAll(s, `${file}`, ref), true
+	var out strings.Builder
+	out.Grow(len(command) + 8)
+	var quote byte
+	for i := 0; i < len(command); {
+		c := command[i]
+		if c == '\\' && quote != '\'' && i+1 < len(command) {
+			out.WriteString(command[i : i+2])
+			i += 2
+			continue
+		}
+		if (c == '"' || c == '\'') && (quote == 0 || quote == c) {
+			if quote == 0 && c == '\'' && strings.HasPrefix(command[i:], "'"+placeholder+"'") && runtime.GOOS != "windows" {
+				out.WriteString(`"` + envName + `"`)
+				i += len(placeholder) + 2
+				continue
+			}
+			if quote == 0 {
+				quote = c
+			} else {
+				quote = 0
+			}
+			out.WriteByte(c)
+			i++
+			continue
+		}
+		if strings.HasPrefix(command[i:], placeholder) {
+			switch quote {
+			case '"':
+				out.WriteString(envName)
+			case '\'':
+				if runtime.GOOS == "windows" {
+					out.WriteString(`"` + envName + `"`)
+				} else {
+					out.WriteString(`'"` + envName + `"'`)
+				}
+			default:
+				out.WriteString(`"` + envName + `"`)
+			}
+			i += len(placeholder)
+			continue
+		}
+		out.WriteByte(c)
+		i++
+	}
+	return out.String(), true
 }
