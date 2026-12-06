@@ -77,6 +77,16 @@ const GIT_GAP = 300; // ms between two `git status` runs while files keep changi
 // One workspace: tree on the left, editor panes in splits, status line. Every action is a command (ADR-0010).
 // onSwitch opens another folder in this window: a root from the recent list, or null for the folder dialog.
 // initial: a file to open in pane 1 after the session is back (settings.json in the settings window).
+export function previewKindForPath(fromPath: string | undefined): "svg" | "html" | "markdown" {
+  if (fromPath && /\.svg$/i.test(fromPath)) {
+    return "svg";
+  }
+  if (fromPath && /\.html?$/i.test(fromPath)) {
+    return "html";
+  }
+  return "markdown";
+}
+
 export async function restoreSwap(ed: Editors, path: string, text: string) {
   await ed.open(path);
   const buf = ed.buffers.get(path) ?? (await ed.buffers.open(path));
@@ -2148,9 +2158,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               termFor.current.delete(id);
               if (previewNext.current.delete(id)) {
                 const fromPath = from !== undefined ? ed.pathOf(from) : undefined;
-                if (fromPath?.endsWith(".svg")) {
+                const kind = previewKindForPath(fromPath);
+                if (kind === "svg" && fromPath) {
                   ed.showViewer(id, fromPath);
-                } else if (fromPath && /\.html?$/i.test(fromPath)) {
+                } else if (kind === "html" && fromPath) {
                   ed.showViewer(id, PREVIEW + fromPath);
                 } else {
                   ed.toggleReading(); // the new pane is active; keep typing in the source

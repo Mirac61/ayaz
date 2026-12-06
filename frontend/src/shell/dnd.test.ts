@@ -57,10 +57,10 @@ describe("tree drag-and-drop validation (canDropInDir)", () => {
     expect(canDropInDir("", false, "sub")).toBe(false);
   });
 
-  it("never treats panel-terminal drags as file-tree drags", () => {
-    expect(isTreeFileDrag(-1, "__panel_term__", "zsh")).toBe(false);
-    expect(isTreeFileDrag(-1, "__panel_term__", undefined)).toBe(false);
-    expect(isTreeFileDrag(-1, "src/a.ts", undefined)).toBe(true);
-    expect(isTreeFileDrag(1, "src/a.ts", undefined)).toBe(false);
+  it("never treats panel-terminal drags as file-tree drags, even when a file is named __panel_term__", () => {
+    expect(isTreeFileDrag(-1, false)).toBe(false);
+    expect(isTreeFileDrag(1, true)).toBe(false);
+    expect(isTreeFileDrag(-1, true)).toBe(true);
+    expect(canDropInDir("__panel_term__", false, "sub")).toBe(true);
   });
 });

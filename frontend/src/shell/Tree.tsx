@@ -482,7 +482,9 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
                 style={{ top: i * ROW, height: ROW, paddingLeft: 8 + r.depth * 16, ...{ "--depth": r.depth } }}
                 data-file-drop-target=""
                 data-drop-dir={r.dir ? r.path : parent(r.path)}
-                onMouseDown={(e) => !(e.target as HTMLElement).closest("button") && startDrag(e, r.path, -1, undefined, r.dir)}
+                onMouseDown={(e) =>
+                  !(e.target as HTMLElement).closest("button") && startDrag(e, r.path, -1, undefined, r.dir, true)
+                }
                 onClick={() => {
                   setCursor(i);
                   activate(i, true);

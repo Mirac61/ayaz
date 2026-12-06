@@ -1607,9 +1607,23 @@ export class Editors {
     this.watchMode(id); // setState recreates the vim plugin
   }
 
-  // Loaded buffers, most recently shown first.
+  // Loaded buffers, most recently shown first (followed by any loaded hidden/restored buffers not yet in MRU).
   bufferList(): Buffer[] {
-    return this.mru.map((p) => this.buffers.get(p)).filter((b): b is Buffer => !!b);
+    const seen = new Set<string>();
+    const list: Buffer[] = [];
+    for (const p of this.mru) {
+      const b = this.buffers.get(p);
+      if (b) {
+        seen.add(b.path);
+        list.push(b);
+      }
+    }
+    for (const b of this.buffers.list()) {
+      if (!seen.has(b.path)) {
+        list.push(b);
+      }
+    }
+    return list;
   }
 
   // Files opened in this folder, also in earlier sessions, most recent first.

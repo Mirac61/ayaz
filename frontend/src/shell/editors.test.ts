@@ -328,3 +328,21 @@ test("format skips stale result when pane.view is replaced while keeping the sam
   expect(staleDispatches).toEqual([]);
   expect(newDispatches).toEqual([]);
 });
+
+test("bufferList includes loaded hidden/restored buffers absent from mru without duplicating mru entries", () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const bufA = { path: "a.ts", mtime: 1, state: EditorState.create({ doc: "restored" }) };
+  const bufB = { path: "b.ts", mtime: 1, state: EditorState.create({ doc: "shown" }) };
+  const map = new Map([
+    ["a.ts", bufA],
+    ["b.ts", bufB],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    mru: ["b.ts"],
+    buffers: {
+      get: (p: string) => map.get(p),
+      list: () => [bufA, bufB],
+    },
+  });
+  expect(ed.bufferList().map((b) => b.path)).toEqual(["b.ts", "a.ts"]);
+});

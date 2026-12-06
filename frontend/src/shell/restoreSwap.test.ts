@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
 import type { Editors } from "./editors";
-import { restoreSwap } from "./Workbench";
+import { previewKindForPath, restoreSwap } from "./Workbench";
 
 function makeFakeEditors(slowPath: string, docs: Record<string, string>) {
   const buffersMap = new Map<string, { path: string; state: EditorState }>();
@@ -85,4 +85,12 @@ test("restoreSwap still restores and adopts the swap when opening another file s
   expect(fake.buffersMap.get("a.ts")?.state.doc.toString()).toBe("swap a");
   expect(fake.adopted).toEqual(["a.ts"]);
   expect(fake.shown()).toBe("other.ts");
+});
+
+test("previewKindForPath treats .svg and .html extensions case-insensitively", () => {
+  expect(previewKindForPath("drawing.svg")).toBe("svg");
+  expect(previewKindForPath("drawing.SVG")).toBe("svg");
+  expect(previewKindForPath("index.HTML")).toBe("html");
+  expect(previewKindForPath("notes.md")).toBe("markdown");
+  expect(previewKindForPath(undefined)).toBe("markdown");
 });
