@@ -70,3 +70,17 @@ test("Editors.format skips when switching between two empty buffers sharing Text
 
   expect(await ed.format(true, 1, bufA as any)).toBe("skipped");
 });
+
+test("Editors.isPreview is true for a viewer pane, false for the editor pane that replaced it", () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes: new Map([
+      [1, { buf: null, view: null, mode: "view" }],
+      [2, { buf: { path: "a.md" }, view: null, mode: "normal" }],
+    ]),
+  });
+  expect(ed.isPreview(1)).toBe(true);
+  expect(ed.isPreview(2)).toBe(false);
+  expect(ed.isPreview(9)).toBe(false);
+});

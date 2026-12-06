@@ -868,9 +868,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             return fail("The preview is for Markdown, Typst, LaTeX, SVG and HTML files");
           }
 
-          const open = [...previews.current].find((id) => ed.pathOf(id) === b.path);
+          // Only a pane that still shows the preview may be closed, and never by force: the same pane id can hold an
+          // editor again after <Space>mr, and force-closing the last pane would quit (discarding unsaved buffers).
+          const open = [...previews.current].find((id) => ed.pathOf(id) === b.path && ed.isPreview(id));
           if (open !== undefined) {
-            return closePane(true, open);
+            return closePane(false, open);
           }
 
           const from = ed.active;

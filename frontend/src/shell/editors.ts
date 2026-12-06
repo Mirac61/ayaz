@@ -843,6 +843,13 @@ export class Editors {
     return !!v && isReading(v.state);
   }
 
+  // A pane that shows a file without its editor: the reading view or a mounted viewer (SVG, HTML, image). Such a pane
+  // can be closed without a dirty check; an editor pane that merely sits where a preview once was cannot.
+  isPreview(id = this.active): boolean {
+    const p = this.panes.get(id);
+    return !!p && (p.mode === "view" || (!!p.view && isReading(p.view.state)));
+  }
+
   // Rendered view and source: Markdown's reading view, SVG and diagram image viewer/text, or HTML browser preview/source. False for other files.
   toggleRendered(): boolean {
     const p = this.panes.get(this.active),
