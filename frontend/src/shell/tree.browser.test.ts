@@ -164,6 +164,29 @@ test("dragging a file onto a folder or root highlights the target and calls setT
   window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
   expect(moves.length).toBe(2);
 
+  // 4. Window blur cancels an active drag cleanly (no stuck ghost or drop highlight)
+  dragBetween(aRow, guideRow);
+  await vi.waitFor(() => expect(tree.hasAttribute("data-drop-active")).toBe(true));
+  expect(document.body.classList.contains("dragging")).toBe(true);
+  window.dispatchEvent(new Event("blur"));
+  await vi.waitFor(() => expect(tree.hasAttribute("data-drop-active")).toBe(false));
+  expect(document.body.classList.contains("dragging")).toBe(false);
+  expect(document.querySelector(".drag-ghost")).toBeNull();
+  window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  expect(moves.length).toBe(2);
+
+  // 5. mouseup re-evaluates element under pointer (covers scroll without intermediate mousemove)
+  dragBetween(aRow, aRow);
+  const gr = guideRow.getBoundingClientRect();
+  window.dispatchEvent(
+    new MouseEvent("mouseup", { bubbles: true, clientX: gr.left + gr.width / 2, clientY: gr.top + gr.height / 2 }),
+  );
+  expect(moves).toEqual([
+    ["a.ts", "docs"],
+    ["docs/guide.md", ""],
+    ["a.ts", "docs"],
+  ]);
+
   setTreeDropHandler(() => {});
   root.unmount();
   host.remove();

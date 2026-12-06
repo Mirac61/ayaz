@@ -2,7 +2,7 @@
 // Plain mouse events, not HTML5 drag and drop: the webview's file-drop handling (EnableFileDrop) would swallow those.
 export type Zone = "center" | "left" | "right" | "top" | "bottom";
 type Drop = (path: string, pane: number, zone: Zone, fromPane: number) => void;
-type TreeDrop = (from: string, toDir: string) => void;
+type TreeDrop = (from: string, toDir: string, isDir?: boolean) => void;
 
 const EDGE = 0.15; // share of the pane's width or height that counts as its edge (15% split threshold)
 const THRESHOLD = 6; // px the pointer moves before a press becomes a drag, so plain clicks still click
@@ -15,7 +15,7 @@ let onTreeDrop: TreeDrop = () => {};
 export const setTreeDropHandler = (f: TreeDrop) => {
   onTreeDrop = f;
 };
-export const dropInTree: TreeDrop = (from, toDir) => onTreeDrop(from, toDir);
+export const dropInTree: TreeDrop = (from, toDir, isDir) => onTreeDrop(from, toDir, isDir);
 
 export function canDropInDir(src: string, isDir: boolean, dir: string): boolean {
   const parent = src.includes("/") ? src.slice(0, src.lastIndexOf("/")) : "";
@@ -75,6 +75,8 @@ export function startDrag(
     mark: HTMLElement | null = null,
     dropEl: HTMLElement | null = null;
   let hit: { pane: number; zone: Zone } | null = null;
+  let lastX = down.clientX,
+    lastY = down.clientY;
   // Same [data-file-drop-target] + .file-drop-target-active contract Wails uses for macOS Finder drops.
   const setDropEl = (el: HTMLElement | null) => {
     if (el !== dropEl) {
@@ -87,32 +89,18 @@ export function startDrag(
     window.removeEventListener("mousemove", move, true);
     window.removeEventListener("mouseup", up, true);
     window.removeEventListener("keydown", key, true);
+    window.removeEventListener("blur", cancel, true);
+    window.removeEventListener("scroll", onScroll, true);
     setDropEl(null);
     ghost?.remove();
     mark?.remove();
     document.body.classList.remove("dragging");
   };
-  const move = (e: MouseEvent) => {
+  const updateTarget = (x: number, y: number) => {
     if (!ghost) {
-      if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < THRESHOLD) {
-        return;
-      }
-      const title = termTitle
-        ? termTitle
-        : path.startsWith("term://")
-          ? path.slice(7)
-          : path === "__panel_term__"
-            ? "terminal"
-            : path.slice(path.lastIndexOf("/") + 1);
-      ghost = Object.assign(document.createElement("div"), { className: "drag-ghost", textContent: title });
-      mark = Object.assign(document.createElement("div"), { className: "drop-zone" });
-      document.body.append(ghost, mark);
-      document.body.classList.add("dragging");
-      window.getSelection()?.removeAllRanges();
+      return;
     }
-    ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 12}px)`;
-
-    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const under = document.elementFromPoint(x, y);
     const el = isDir ? null : under?.closest<HTMLElement>("[data-pane]");
     if (el) {
       setDropEl(null);
@@ -138,7 +126,7 @@ export function startDrag(
         }
       }
 
-      const zone = zoneAt(effectiveRect, e.clientX, e.clientY, isTabbar);
+      const zone = zoneAt(effectiveRect, x, y, isTabbar);
       hit = { pane: paneId, zone };
       mark!.hidden = false;
       const zr = zoneRect(effectiveRect, zone);
@@ -155,35 +143,70 @@ export function startDrag(
       setDropEl(t?.dataset.dropDir !== undefined && canDropInDir(path, isDir, t.dataset.dropDir) ? t : null);
     }
   };
-  const up = () => {
-    const was = ghost !== null,
-      h = hit,
+  const onScroll = () => {
+    // Virtualized trees unmount rows under the pointer during scroll; re-hit-test so the drop target stays accurate.
+    updateTarget(lastX, lastY);
+  };
+  const move = (e: MouseEvent) => {
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (!ghost) {
+      if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < THRESHOLD) {
+        return;
+      }
+      const title = termTitle
+        ? termTitle
+        : path.startsWith("term://")
+          ? path.slice(7)
+          : path === "__panel_term__"
+            ? "terminal"
+            : path.slice(path.lastIndexOf("/") + 1);
+      ghost = Object.assign(document.createElement("div"), { className: "drag-ghost", textContent: title });
+      mark = Object.assign(document.createElement("div"), { className: "drop-zone" });
+      document.body.append(ghost, mark);
+      document.body.classList.add("dragging");
+      window.getSelection()?.removeAllRanges();
+    }
+    ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 12}px)`;
+    updateTarget(e.clientX, e.clientY);
+  };
+  const up = (e: MouseEvent) => {
+    const was = ghost !== null;
+    if (was) {
+      updateTarget(e.clientX || lastX, e.clientY || lastY);
+    }
+    const h = hit,
       dir = dropEl?.dataset.dropDir;
     end();
     if (!was) {
       return;
     }
     // The mouseup of a drag would click the row it started on and open the file there.
-    const swallow = (e: MouseEvent) => {
-      e.stopPropagation();
-      e.preventDefault();
+    const swallow = (ev: MouseEvent) => {
+      ev.stopPropagation();
+      ev.preventDefault();
     };
     window.addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => window.removeEventListener("click", swallow, true), 0);
     if (h) {
       onDrop(path, h.pane, h.zone, fromPane);
     } else if (dir !== undefined) {
-      dropInTree(path, dir);
+      dropInTree(path, dir, isDir);
     }
+  };
+  const cancel = () => {
+    hit = null;
+    setDropEl(null);
+    end();
   };
   const key = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
-      hit = null;
-      setDropEl(null);
-      end();
+      cancel();
     }
   };
   window.addEventListener("mousemove", move, true);
   window.addEventListener("mouseup", up, true);
   window.addEventListener("keydown", key, true);
+  window.addEventListener("blur", cancel, true);
+  window.addEventListener("scroll", onScroll, true);
 }
