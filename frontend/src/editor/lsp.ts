@@ -546,6 +546,7 @@ export interface FormatOptions {
   force?: boolean;
   runExternal?: ExternalFormatter;
   timeoutMs?: number;
+  isCurrent?: () => boolean;
 }
 
 // Minimal single-range replacement from `before` to `after` so cursor and scroll stay put on external formatting.
@@ -605,6 +606,7 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
     return "none";
   }
   const initialDoc = view.state.doc;
+  const isAlive = () => view.state.doc === initialDoc && (!opts.isCurrent || opts.isCurrent());
   const budgetMs = opts.timeoutMs ?? (opts.force ? 3500 : 2000);
   const deadline = Date.now() + budgetMs;
   let lspError: unknown;
@@ -612,6 +614,7 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
   if (plugin?.client.connected && plugin.client.serverCapabilities?.documentFormattingProvider) {
     const { client, uri } = plugin;
     client.sync();
+    let lspCancelled = false;
     const job = client.withMapping(async (mapping): Promise<FormatResult> => {
       const edits = await client.request<any, { range: { start: any; end: any }; newText: string }[] | null>(
         "textDocument/formatting",
@@ -620,7 +623,7 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
           options: { tabSize: getIndentUnit(view.state), insertSpaces: !view.state.facet(indentUnit).includes("\t") },
         },
       );
-      if (view.state.doc !== initialDoc) {
+      if (lspCancelled || !isAlive()) {
         return "skipped";
       }
       if (!edits?.length) {
@@ -653,10 +656,12 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
         throw e;
       }
       lspError = e;
+    } finally {
+      lspCancelled = true;
     }
   }
 
-  if (view.state.doc !== initialDoc) {
+  if (!isAlive()) {
     return "skipped"; // edited or switched while LSP was running: do not format another buffer
   }
   const command = fs.formatter?.trim();
@@ -672,8 +677,8 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
   if (formatted === null) {
     return "none";
   }
-  // Compare Text object identity so switching tabs (view.setState) to an identical-text file does not clobber it.
-  if (view.state.doc !== initialDoc) {
+  // Compare Text object identity and buffer ownership so switching tabs (even between empty buffers) does not clobber.
+  if (!isAlive()) {
     return "skipped"; // edited or switched meanwhile: skip rather than clobber
   }
   const change = minimalChange(before, formatted);

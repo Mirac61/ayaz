@@ -84,8 +84,9 @@ func runFormatter(dir, filePath, command, content string, timeout time.Duration)
 	}
 	expanded, envVar := expandFormatCommand(command)
 	shell := proc.Shell()
-	if !proc.Available(dir, shell, expanded) {
-		return "", errors.New("formatter not found: " + proc.ProgramOf(expanded))
+	checkCmd := stripLeadingEnv(expanded)
+	if !proc.Available(dir, shell, checkCmd) {
+		return "", errors.New("formatter not found: " + proc.ProgramOf(checkCmd))
 	}
 	cmd := proc.ShellCommand(shell, expanded)
 	cmd.Dir = dir
@@ -111,6 +112,55 @@ func runFormatter(dir, filePath, command, content string, timeout time.Duration)
 		return "", errors.New("formatter failed: " + msg)
 	}
 	return out.String(), nil
+}
+
+// stripLeadingEnv skips leading shell VAR=value assignments so proc.Available checks the actual command binary.
+func stripLeadingEnv(command string) string {
+	s := strings.TrimSpace(command)
+	for len(s) > 0 {
+		i := 0
+		var quote byte
+		eq := -1
+		for i < len(s) {
+			c := s[i]
+			if c == '\\' && quote != '\'' && i+1 < len(s) {
+				i += 2
+				continue
+			}
+			if (c == '"' || c == '\'') && (quote == 0 || quote == c) {
+				if quote == 0 {
+					quote = c
+				} else {
+					quote = 0
+				}
+				i++
+				continue
+			}
+			if quote == 0 && (c == ' ' || c == '\t') {
+				break
+			}
+			if quote == 0 && eq == -1 && c == '=' {
+				eq = i
+			}
+			i++
+		}
+		if eq <= 0 || !isShellVarName(s[:eq]) {
+			return s
+		}
+		s = strings.TrimSpace(s[i:])
+	}
+	return s
+}
+
+func isShellVarName(name string) bool {
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		valid := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (i > 0 && c >= '0' && c <= '9')
+		if !valid {
+			return false
+		}
+	}
+	return len(name) > 0
 }
 
 // expandFormatCommand replaces ${file} with a shell env reference ($AYAZ_FILE / %AYAZ_FILE%)

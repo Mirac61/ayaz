@@ -44,3 +44,29 @@ test("Editors.format and Editors.cleanup skip when targetBuf no longer matches t
   ed.cleanup(1, bufB as any);
   expect(getDoc()).toBe("int b=2;\n");
 });
+
+test("Editors.format skips when switching between two empty buffers sharing Text.empty", async () => {
+  const bufA = { path: "a.cpp" };
+  const bufB = { path: "b.cpp" };
+  const ed = Object.create(Editors.prototype) as Editors;
+  const state = EditorState.create({ doc: "" });
+  let currentBuf = bufA;
+  const pane = {
+    get buf() {
+      return currentBuf;
+    },
+    view: { state, dispatch: () => {}, plugin: () => null },
+  };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    files: {
+      format: async () => {
+        currentBuf = bufB; // switch to another empty buffer sharing the same Text.empty
+        return "formatted";
+      },
+    },
+    panes: new Map([[1, pane]]),
+  });
+
+  expect(await ed.format(true, 1, bufA as any)).toBe("skipped");
+});

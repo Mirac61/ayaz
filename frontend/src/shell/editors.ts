@@ -1244,10 +1244,11 @@ export class Editors {
     }
     const b = targetBuf ?? p.buf;
     const path = b && !isVirtual(b.path) ? b.path : undefined;
+    const isCurrent = () => this.panes.get(paneId)?.buf === b;
     const runExternal = this.files.format
       ? (filePath: string, content: string) => this.files.format!(filePath, content)
       : undefined;
-    return formatDocument(v, { path, force, runExternal });
+    return formatDocument(v, { path, force, runExternal, isCurrent });
   }
 
   // Trims line ends and the file's end before :w, as one undoable change. Not for read-only (library) files.

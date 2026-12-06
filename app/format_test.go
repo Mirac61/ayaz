@@ -113,6 +113,18 @@ func TestRunFormatterCompoundCommand(t *testing.T) {
 	}
 }
 
+func TestRunFormatterLeadingEnvVar(t *testing.T) {
+	requirePOSIX(t)
+	dir := t.TempDir()
+	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), `FOO=bar sh -c 'cat && printf :$FOO'`, "head", 5*time.Second)
+	if err != nil {
+		t.Fatalf("leading env runFormatter: %v", err)
+	}
+	if out != "head:bar" {
+		t.Fatalf("got %q, want %q", out, "head:bar")
+	}
+}
+
 func TestRunFormatterPassesFilePathSafely(t *testing.T) {
 	requirePOSIX(t)
 	dir := t.TempDir()

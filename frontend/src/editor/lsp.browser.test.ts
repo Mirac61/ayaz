@@ -326,7 +326,21 @@ test("formatDocument with force falls back to external formatter when LSP reject
   expect(extCalled).toBe(false);
   expect(view.state.doc.toString()).toBe("int b=2;");
 
-  // Forced format also falls back to external formatter when LSP times out.
+  // Forced format also falls back to external formatter when LSP times out, and ignores late LSP edits.
+  let lateReply: (() => void) | null = null;
+  const origSend = t.send;
+  t.send = (raw) => {
+    const m = JSON.parse(raw);
+    if (m.method === "textDocument/formatting" && !rejectNext) {
+      lateReply = () =>
+        reply({
+          id: m.id,
+          result: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: "LATE" }],
+        });
+      return;
+    }
+    origSend(raw);
+  };
   rejectNext = false;
   view.setState(EditorState.create({ doc: "int c=3;", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }));
   const afterTimeout = await formatDocument(view, {
@@ -337,6 +351,36 @@ test("formatDocument with force falls back to external formatter when LSP reject
   });
   expect(afterTimeout).toBe("external");
   expect(view.state.doc.toString()).toBe("int c = 3;");
+  (lateReply as (() => void) | null)?.();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(view.state.doc.toString()).toBe("int c = 3;");
+
+  // Switching to another buffer (even with identical/empty Text) during LSP wait skips both LSP and external fallback.
+  let current = true;
+  let extAfterSwitch = false;
+  t.send = (raw) => {
+    const m = JSON.parse(raw);
+    if (m.method === "textDocument/formatting") {
+      current = false;
+      reply({
+        id: m.id,
+        result: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: "WRONG" }],
+      });
+    }
+  };
+  view.setState(EditorState.create({ doc: "", extensions: [client.plugin("file:///r/a.cpp", "cpp")] }));
+  const switchedLsp = await formatDocument(view, {
+    path: "a.cpp",
+    force: true,
+    isCurrent: () => current,
+    runExternal: async () => {
+      extAfterSwitch = true;
+      return "wrong";
+    },
+  });
+  expect(switchedLsp).toBe("skipped");
+  expect(extAfterSwitch).toBe(false);
+  expect(view.state.doc.toString()).toBe("");
 });
 
 test("document symbols flatten with their container, workspace symbols map URIs to paths", async () => {
