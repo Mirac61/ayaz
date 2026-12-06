@@ -21,7 +21,6 @@ const theme = EditorView.theme(
       lineHeight: "calc(var(--editor-font-size, 13px) + 11px)",
       paddingTop: "4px",
     },
-    "&:not(.cm-focused) .cm-content": { opacity: 0.72 },
     ".cm-content": { caretColor: c.cursor },
     ".cm-gutters": { backgroundColor: "transparent", color: "var(--fg-4, #938aa9)", border: "none", paddingLeft: "16px" },
     ".cm-lineNumbers .cm-gutterElement": {

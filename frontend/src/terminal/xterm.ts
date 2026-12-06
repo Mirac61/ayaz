@@ -109,6 +109,7 @@ export function trackCwd(term: Terminal) {
 export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
   const term = new Terminal({
     theme: terminalTheme(),
+    allowTransparency: true,
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"),
     fontSize: termFontSize(),
     // A shell's 10 000 lines cost ~15 MB of WebView RAM per terminal at full size; a task's output is read back at exit, so it keeps them.

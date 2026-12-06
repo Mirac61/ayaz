@@ -425,9 +425,6 @@
   padding: 2px 0 0 16px;
   background: var(--term-bg, var(--bg-1));
 }
-.pane:not(:focus-within) .pane-term .xterm-screen {
-  opacity: 0.72;
-}
 .pane-term > .xterm {
   height: 100%;
 }

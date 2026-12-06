@@ -105,7 +105,9 @@ test("applyTheme sets the variables; with glass the surfaces are the theme's own
     `color-mix(in srgb, ${BUILTIN_THEMES.kanagawa.ui.bg0} calc(82% * var(--glass, 1)), transparent)`,
   );
   expect(set.get("--fg-1")).toBe(BUILTIN_THEMES.kanagawa.ui.fg1);
-  expect(terminalTheme().background).toBe("#16171d");
+  // glass: the terminal cells are see-through, the translucent pane shows
+  expect(terminalTheme().background).toBe("#00000000");
+  expect(set.get("--term-bg")).toBe("transparent");
   applyTheme(BUILTIN_THEMES.graphite, true, root);
   expect(set.get("--tab")).toBe("transparent"); // an inactive tab stays see-through, not a solid box
 });

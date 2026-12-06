@@ -1114,7 +1114,8 @@ export function applyTheme(theme: Theme, glass = false, root = document.document
   for (const k of SYNTAX_KEYS) {
     root.setProperty(synVar(k), theme.syntax[k]);
   }
-  terminal = { ...theme.terminal, background: theme.terminal.background ?? theme.ui.bg1 };
+  // With glass the cells and the pane around them are see-through: the pane under the terminal already carries the translucent colour, a second layer would darken it.
+  terminal = { ...theme.terminal, background: glass ? "#00000000" : (theme.terminal.background ?? theme.ui.bg1) };
   root.setProperty("color-scheme", isLight(theme.ui.bg1) ? "light" : "dark"); // scrollbars and native controls
-  root.setProperty("--term-bg", terminal.background!); // the pane around xterm's cells, so no strip of another color shows
+  root.setProperty("--term-bg", glass ? "transparent" : terminal.background!); // the pane around xterm's cells, so no strip of another color shows
 }
