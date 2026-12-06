@@ -44,7 +44,7 @@ func StatusDetailed(root string) ([]FileStatus, error) {
 			continue
 		}
 		x, y, path := f[0], f[1], f[3:]
-		if x == 'R' || x == 'C' {
+		if strings.ContainsAny(f[:2], "RC") { // either column: ` R` is a worktree rename (git add -N)
 			i++ // next field is the old path
 		}
 		rel, inside := strings.CutPrefix(strings.TrimSuffix(path, "/"), prefix)

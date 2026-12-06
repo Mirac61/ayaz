@@ -61,6 +61,7 @@ export function diff(a: string, b: string) {
 export class Buffers {
   private m = new Map<string, Buffer>();
   private swapped = new Map<string, Text>(); // path → the doc its swap holds (hot exit)
+  private pending = new Map<string, Promise<Buffer>>(); // path → its running open: two panes must share one buffer
 
   constructor(
     private files: Files,
@@ -95,11 +96,28 @@ export class Buffers {
   }
 
   // Returns the loaded buffer, or reads the file. A missing file gives an empty new buffer (like `:e new.txt`).
+  // Concurrent opens of one path share the running read: otherwise the pane and the map could end up with two
+  // different buffers, and the dirty check before quitting would not see the edits in the one on screen.
   async open(path: string): Promise<Buffer> {
     const have = this.m.get(path);
     if (have) {
       return have;
     }
+    const running = this.pending.get(path);
+    if (running) {
+      return running;
+    }
+    const job = this.loadFresh(path);
+    const tracked: Promise<Buffer> = job.finally(() => {
+      if (this.pending.get(path) === tracked) {
+        this.pending.delete(path);
+      }
+    });
+    this.pending.set(path, tracked);
+    return tracked;
+  }
+
+  private async loadFresh(path: string): Promise<Buffer> {
     if (path.startsWith("head://")) {
       const real = path.slice("head://".length);
       const head = await this.files.gitHead(real);

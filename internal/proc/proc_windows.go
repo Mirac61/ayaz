@@ -39,10 +39,17 @@ func ShellArgs(cmd string) []string {
 
 // Command runs command through cmd.exe; the shell argument is unused. shortcut: no process group, Terminate kills
 // the tree with taskkill; upgrade to a job object if that proves flaky.
+// CmdLine bypasses Go's EscapeArg so cmd.exe receives inner double quotes verbatim instead of backslash-escaped \".
 func Command(_, command string) *exec.Cmd {
-	cmd := exec.Command("cmd.exe", "/C", command)
+	cmd := exec.Command("cmd.exe", "/S", "/C", command)
 	SetHideWindow(cmd)
+	cmd.SysProcAttr.CmdLine = `cmd.exe /S /C "` + command + `"`
 	return cmd
+}
+
+// ShellCommand runs command through cmd.exe, which already supports compound commands.
+func ShellCommand(shell, command string) *exec.Cmd {
+	return Command(shell, command)
 }
 
 // Available reports whether the program of command is on PATH, or at its relative path below dir.
@@ -56,6 +63,14 @@ func Available(dir, _, command string) bool {
 	}
 	_, err := exec.LookPath(bin)
 	return err == nil
+}
+
+// AvailableContext is like Available; Windows lookup does not spawn a shell probe.
+func AvailableContext(ctx context.Context, dir, shell, command string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	return Available(dir, shell, command), nil
 }
 
 // taskkillTimeout bounds taskkill, so a hanging taskkill cannot block a shutdown.

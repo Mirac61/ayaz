@@ -20,6 +20,33 @@ const listeners = new Set<Listener>();
 let toasts: Toast[] = [];
 let nextId = 1;
 
+interface TimerState {
+  handle: ReturnType<typeof setTimeout> | null;
+  remaining: number;
+  startedAt: number;
+}
+const timers = new Map<string, TimerState>();
+
+function clearTimer(id: string) {
+  const s = timers.get(id);
+  if (s?.handle !== null && s?.handle !== undefined) {
+    clearTimeout(s.handle);
+  }
+  timers.delete(id);
+}
+
+function scheduleTimer(id: string, ms: number) {
+  const prev = timers.get(id);
+  if (prev?.handle !== null && prev?.handle !== undefined) {
+    clearTimeout(prev.handle);
+  }
+  const handle = setTimeout(() => {
+    timers.delete(id);
+    notify.dismiss(id);
+  }, ms);
+  timers.set(id, { handle, remaining: ms, startedAt: Date.now() });
+}
+
 export const notify = {
   say(text: string, duration = 3200, action?: ToastAction) {
     return this.add({ text, kind: "success", duration, action });
@@ -43,17 +70,36 @@ export const notify = {
       timestamp: Date.now(),
       action: t.action,
     };
-    // Keep at most 5 toasts stacked
+    // Evict oldest if over cap of 5
+    for (const dropped of toasts.slice(0, Math.max(0, toasts.length - 4))) {
+      clearTimer(dropped.id);
+    }
     toasts = [...toasts.slice(-4), toast];
     emit();
     if (toast.duration > 0) {
-      setTimeout(() => {
-        notify.dismiss(id);
-      }, toast.duration);
+      scheduleTimer(id, toast.duration);
     }
     return id;
   },
+  pause(id: string) {
+    const s = timers.get(id);
+    if (!s || s.handle === null) {
+      return;
+    }
+    clearTimeout(s.handle);
+    const elapsed = Math.max(0, Date.now() - s.startedAt);
+    s.handle = null;
+    s.remaining = Math.max(400, s.remaining - elapsed);
+  },
+  resume(id: string) {
+    const s = timers.get(id);
+    if (!s || s.handle !== null) {
+      return;
+    }
+    scheduleTimer(id, s.remaining);
+  },
   dismiss(id: string) {
+    clearTimer(id);
     const before = toasts.length;
     toasts = toasts.filter((t) => t.id !== id);
     if (toasts.length !== before) {
@@ -61,6 +107,9 @@ export const notify = {
     }
   },
   clear() {
+    for (const id of timers.keys()) {
+      clearTimer(id);
+    }
     toasts = [];
     emit();
   },

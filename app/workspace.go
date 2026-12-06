@@ -813,9 +813,18 @@ func (s *WorkspaceService) Reveal(ws, path string) error {
 	case "windows":
 		cmd := exec.Command("explorer.exe", "/select,"+p)
 		proc.SetHideWindow(cmd)
-		return cmd.Start()
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		go func() { _ = cmd.Wait() }() // reap it: Start alone leaves a zombie
+		return nil
 	default:
-		return exec.Command("xdg-open", filepath.Dir(p)).Start()
+		cmd := exec.Command("xdg-open", filepath.Dir(p))
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		go func() { _ = cmd.Wait() }()
+		return nil
 	}
 }
 

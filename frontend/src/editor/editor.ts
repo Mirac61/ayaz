@@ -71,6 +71,10 @@ export const lineNumbersCompartment = new Compartment();
 export const vimExtensions = (on = isVim()): Extension => (on ? [vim(), EditorState.allowMultipleSelections.of(true)] : []);
 export const lineNumbersExtension = (on = isVim()): Extension => (on ? hybridLineNumbers : lineNumbers());
 
+// Theme-derived indent guides so light themes (paper, dawn) do not paint dark lines.
+export const INDENT_COLOR = "color-mix(in srgb, var(--fg-4, #7d879a) 22%, transparent)";
+export const INDENT_ACTIVE_COLOR = "color-mix(in srgb, var(--fg-3, #939db0) 55%, transparent)";
+
 // vim() goes first so its keymap wins over the defaults when enabled.
 export const editorExtensions = (): Extension[] => [
   vimCompartment.of(vimExtensions()),
@@ -87,7 +91,12 @@ export const editorExtensions = (): Extension[] => [
   // Like snacks.indent: a thin line per level, the block around the cursor a bit brighter.
   indentationMarkers({
     markerType: "codeOnly",
-    colors: { dark: "#2c2c2e", light: "#2c2c2e", activeDark: "#6e6e73", activeLight: "#6e6e73" },
+    colors: {
+      dark: INDENT_COLOR,
+      light: INDENT_COLOR,
+      activeDark: INDENT_ACTIVE_COLOR,
+      activeLight: INDENT_ACTIVE_COLOR,
+    },
   }),
   indentOnInput(),
   closeBrackets(),

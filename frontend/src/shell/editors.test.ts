@@ -1,0 +1,348 @@
+import { EditorState } from "@codemirror/state";
+import { expect, test } from "vitest";
+import { Editors } from "./editors";
+
+function fakeEditors(
+  paneId: number,
+  buf: { path: string },
+  docText: string,
+  formatImpl?: (p: string, c: string) => Promise<string>,
+) {
+  const ed = Object.create(Editors.prototype) as Editors;
+  let state = EditorState.create({ doc: docText });
+  const view = {
+    get state() {
+      return state;
+    },
+    dispatch(tr: { changes?: { from: number; to: number; insert: string } | { from: number; to: number; insert: string }[] }) {
+      state = state.update({ changes: tr.changes }).state;
+    },
+  };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: paneId,
+    files: formatImpl ? { format: formatImpl } : {},
+    panes: new Map([[paneId, { buf, view }]]),
+  });
+  return { ed, getDoc: () => state.doc.toString() };
+}
+
+test("Editors.format and Editors.cleanup skip when targetBuf no longer matches the pane buffer", async () => {
+  const bufA = { path: "a.cpp" };
+  const bufB = { path: "b.cpp" };
+  let called = false;
+  const { ed, getDoc } = fakeEditors(1, bufB, "int b=2;   \n", async () => {
+    called = true;
+    return "formatted";
+  });
+
+  expect(await ed.format(true, 1, bufA as any)).toBe("none");
+  expect(called).toBe(false);
+
+  ed.cleanup(1, bufA as any);
+  expect(getDoc()).toBe("int b=2;   \n");
+
+  ed.cleanup(1, bufB as any);
+  expect(getDoc()).toBe("int b=2;\n");
+});
+
+test("Editors.format skips when switching between two empty buffers sharing Text.empty", async () => {
+  const bufA = { path: "a.cpp" };
+  const bufB = { path: "b.cpp" };
+  const ed = Object.create(Editors.prototype) as Editors;
+  const state = EditorState.create({ doc: "" });
+  let currentBuf = bufA;
+  const pane = {
+    get buf() {
+      return currentBuf;
+    },
+    view: { state, dispatch: () => {}, plugin: () => null },
+  };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    files: {
+      format: async () => {
+        currentBuf = bufB; // switch to another empty buffer sharing the same Text.empty
+        return "formatted";
+      },
+    },
+    panes: new Map([[1, pane]]),
+  });
+
+  expect(await ed.format(true, 1, bufA as any)).toBe("skipped");
+});
+
+test("Editors.isPreview is true for a viewer pane, false for the editor pane that replaced it", () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes: new Map([
+      [1, { buf: null, view: null, mode: "view" }],
+      [2, { buf: { path: "a.md" }, view: null, mode: "normal" }],
+    ]),
+  });
+  expect(ed.isPreview(1)).toBe(true);
+  expect(ed.isPreview(2)).toBe(false);
+  expect(ed.isPreview(9)).toBe(false);
+});
+
+test("Editors.open shows only the newest file when two opens for one pane overlap", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const shown: { path: string }[] = [];
+  const slow = { path: "a.ts" };
+  const fast = { path: "b.ts" };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes: new Map([[1, { buf: null, view: {}, mode: "normal" }]]),
+    tabs: new Map(),
+    sourceOpened: new Set<string>(),
+    opens: new Map(),
+    jumps: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: {},
+    navigating: false,
+    spot: () => null,
+    show: (_id: number, b: { path: string }) => void shown.push(b),
+    loadHead: async () => {},
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: {
+      get: () => undefined,
+      open: (p: string) => (p === "a.ts" ? new Promise((r) => setTimeout(() => r(slow), 20)) : Promise.resolve(fast)),
+    },
+  });
+  await Promise.all([ed.open("a.ts", 1), ed.open("b.ts", 1)]);
+  expect(shown.map((b) => b.path)).toEqual(["b.ts"]);
+});
+
+test("Editors.moved carries the pane's cursor to the file's new path", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const state = EditorState.create({ doc: "one\ntwo\nthree\n", selection: { anchor: 8 } });
+  const b = { path: "a.ts", state };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    tabs: new Map([[1, ["a.ts"]]]),
+    mru: ["a.ts"],
+    recentKey: "k",
+    panes: new Map([[1, { buf: b, view: { state }, mode: "normal" }]]),
+    cursors: {},
+    bps: {},
+    lastEdits: new Map(),
+    sourceOpened: new Set(["a.ts"]),
+    open: async () => 1,
+    renderTabs: () => {},
+    emit: () => {},
+    buffers: { list: () => [b], drop: () => {} },
+    replace: () => {},
+  });
+  await ed.moved("a.ts", "src/a.ts");
+  expect(ed.cursors["src/a.ts"]).toBe(8);
+  expect(ed.cursors["a.ts"]).toBeUndefined();
+});
+
+test("a file opened twice for one pane keeps the first-display work (here: the session cursor)", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const dispatched: { selection?: { anchor: number } }[] = [];
+  const state = EditorState.create({ doc: "aaaa\nbbbb\n" });
+  const b = { path: "a.ts", state };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes: new Map([
+      [
+        1,
+        {
+          buf: b,
+          view: { state, dispatch: (tr: { selection?: { anchor: number } }) => void dispatched.push(tr) },
+          mode: "normal",
+        },
+      ],
+    ]),
+    tabs: new Map(),
+    sourceOpened: new Set<string>(),
+    opens: new Map(),
+    jumps: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: { "a.ts": 3 },
+    navigating: false,
+    spot: () => null,
+    show: () => {},
+    loadHead: async () => {},
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: { get: () => undefined, open: async () => b },
+  });
+  await Promise.all([ed.open("a.ts", 1), ed.open("a.ts", 1)]);
+  expect(dispatched.some((tr) => tr.selection?.anchor === 3)).toBe(true);
+});
+
+test("superseded open returns null so openAt does not move the newer file's cursor", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const slow = { path: "a.ts", state: EditorState.create({ doc: "a".repeat(200) }) };
+  const fast = { path: "b.ts", state: EditorState.create({ doc: "b".repeat(200) }) };
+  const bDispatched: { selection?: { anchor: number } }[] = [];
+  const panes = new Map<number, Record<string, unknown>>([
+    [
+      1,
+      {
+        buf: null,
+        view: { state: fast.state, dispatch: (tr: { selection?: { anchor: number } }) => void bDispatched.push(tr) },
+        mode: "normal",
+      },
+    ],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes,
+    tabs: new Map(),
+    sourceOpened: new Set<string>(),
+    opens: new Map(),
+    jumps: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: {},
+    navigating: false,
+    spot: () => null,
+    show: (id: number, b: { path: string; state: EditorState }) => {
+      const p = panes.get(id)!;
+      p.buf = b;
+    },
+    loadHead: async () => {},
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: {
+      get: () => undefined,
+      open: (p: string) => (p === "a.ts" ? new Promise((r) => setTimeout(() => r(slow), 20)) : Promise.resolve(fast)),
+    },
+  });
+  await Promise.all([ed.openAt("a.ts", 1, 50), ed.openAt("b.ts", 1, 2)]);
+  expect((panes.get(1)!.buf as { path: string }).path).toBe("b.ts");
+  expect(bDispatched.map((tr) => tr.selection?.anchor)).toEqual([2]);
+});
+
+test("Editors.moved snapshots lastEdits so unrelated entries do not loop forever", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const lastEdits = new Map<string, number>([
+    ["other.ts", 100],
+    ["a.ts", 200],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    tabs: new Map(),
+    mru: [],
+    recentKey: "k",
+    panes: new Map(),
+    cursors: {},
+    bps: {},
+    lastEdits,
+    sourceOpened: new Set<string>(),
+    open: async () => 1,
+    renderTabs: () => {},
+    emit: () => {},
+    buffers: { list: () => [], drop: () => {} },
+    replace: () => {},
+  });
+  await ed.moved("a.ts", "src/a.ts");
+  expect([...lastEdits.entries()]).toEqual([
+    ["other.ts", 100],
+    ["src/a.ts", 200],
+  ]);
+});
+
+test("open returns null if superseded while awaiting HEAD for a markdown file", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const oldMd = { path: "old.md", mtime: 1, state: EditorState.create({ doc: "hello\n" }) };
+  const other = { path: "b.ts", mtime: 1, state: EditorState.create({ doc: "world\n" }) };
+  let releaseHead!: () => void;
+  const panes = new Map<number, Record<string, unknown>>([
+    [1, { buf: null, view: { state: oldMd.state, dispatch: () => {} }, mode: "normal" }],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes,
+    tabs: new Map(),
+    sourceOpened: new Set<string>(),
+    opens: new Map(),
+    jumps: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: {},
+    lastEdits: new Map(),
+    navigating: false,
+    spot: () => null,
+    show: (id: number, b: { path: string; state: EditorState }) => {
+      const p = panes.get(id)!;
+      p.buf = b;
+      p.view = { state: b.state, dispatch: () => {} };
+    },
+    loadHead: (p: string) => (p === "old.md" ? new Promise<void>((r) => (releaseHead = r)) : Promise.resolve()),
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: {
+      get: () => undefined,
+      open: async (p: string) => (p === "old.md" ? oldMd : other),
+    },
+  });
+  const pendingOld = ed.open("old.md", 1);
+  await new Promise((r) => setTimeout(r, 0));
+  const second = await ed.open("b.ts", 1);
+  releaseHead();
+  expect(second).toBe(1);
+  expect(await pendingOld).toBeNull();
+});
+
+test("format skips stale result when pane.view is replaced while keeping the same buffer", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const buf = { path: "main.cpp", mtime: 1, state: EditorState.create({ doc: "int main(){}" }) };
+  const staleDispatches: unknown[] = [];
+  const newDispatches: unknown[] = [];
+  const staleView = {
+    state: buf.state,
+    plugin: () => null,
+    dispatch: (tr: unknown) => void staleDispatches.push(tr),
+  };
+  const newView = {
+    state: EditorState.create({ doc: "int main(){return 1;}" }),
+    plugin: () => null,
+    dispatch: (tr: unknown) => void newDispatches.push(tr),
+  };
+  const panes = new Map<number, Record<string, unknown>>([[1, { buf, view: staleView, mode: "normal" }]]);
+  let releaseFormat!: (formatted: string) => void;
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes,
+    files: {
+      format: () => new Promise<string>((r) => (releaseFormat = r)),
+    },
+  });
+
+  const pending = ed.format(true, 1);
+  await new Promise((r) => setTimeout(r, 0));
+  // Simulate preview -> source mount: same buffer, new EditorView.
+  panes.get(1)!.view = newView;
+  releaseFormat("int main() {}\n");
+
+  expect(await pending).toBe("skipped");
+  expect(staleDispatches).toEqual([]);
+  expect(newDispatches).toEqual([]);
+});
+
+test("bufferList includes loaded hidden/restored buffers absent from mru without duplicating mru entries", () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const bufA = { path: "a.ts", mtime: 1, state: EditorState.create({ doc: "restored" }) };
+  const bufB = { path: "b.ts", mtime: 1, state: EditorState.create({ doc: "shown" }) };
+  const map = new Map([
+    ["a.ts", bufA],
+    ["b.ts", bufB],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    mru: ["b.ts"],
+    buffers: {
+      get: (p: string) => map.get(p),
+      list: () => [bufA, bufB],
+    },
+  });
+  expect(ed.bufferList().map((b) => b.path)).toEqual(["b.ts", "a.ts"]);
+});

@@ -176,15 +176,23 @@ export const GitChanges: React.FC<Props> = ({
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // Keys typed into the commit box belong to the box, not to the panel shortcuts (x/y would discard a file).
+    // The discard prompt below takes the focus when it opens, so its Enter/Esc still reach this handler.
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) {
+      return;
+    }
     if (confirmDiscard) {
       if (e.key === "Enter" || e.key === "y" || e.key === "d") {
         e.preventDefault();
         const p = confirmDiscard;
         setConfirmDiscard(null);
+        el.current?.focus();
         void onDiscardFile?.(p);
       } else if (e.key === "Escape" || e.key === "n") {
         e.preventDefault();
         setConfirmDiscard(null);
+        el.current?.focus();
       }
       return;
     }
@@ -489,16 +497,25 @@ export const GitChanges: React.FC<Props> = ({
           <div className="git-confirm-actions">
             <button
               type="button"
+              autoFocus // the prompt takes the focus, so typing in the commit box can never confirm it
               className="git-confirm-btn danger"
               onClick={() => {
                 const p = confirmDiscard;
                 setConfirmDiscard(null);
+                el.current?.focus();
                 void onDiscardFile?.(p);
               }}
             >
               Discard (Enter)
             </button>
-            <button type="button" className="git-confirm-btn" onClick={() => setConfirmDiscard(null)}>
+            <button
+              type="button"
+              className="git-confirm-btn"
+              onClick={() => {
+                setConfirmDiscard(null);
+                el.current?.focus();
+              }}
+            >
               Cancel (Esc)
             </button>
           </div>
@@ -532,6 +549,7 @@ export const GitChanges: React.FC<Props> = ({
                 void handleCommit();
               } else if (e.key === "Escape") {
                 e.preventDefault();
+                setConfirmDiscard(null);
                 el.current?.focus();
               }
             }}

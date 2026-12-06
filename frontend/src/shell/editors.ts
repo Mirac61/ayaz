@@ -8,7 +8,7 @@ import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
 import { Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
-import { setLspHost, formatBeforeSave, fileOps, toChanges, type WorkspaceEdit } from "../editor/lsp";
+import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
   createState,
@@ -141,6 +141,7 @@ export class Editors {
   private terms = 0; // numbers the terminals: "shell 1", "lazygit 2"
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
+  private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
   onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes (the panel passes its own onExit)
   onPlus: (at: DOMRect, id: number) => void = () => {}; // the + in pane id's tab bar, at the button
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
@@ -360,7 +361,11 @@ export class Editors {
     }
     this.navigating = true;
     try {
-      const v = this.panes.get(await this.open(to.path, id))?.view;
+      const opened = await this.open(to.path, id);
+      if (opened === null) {
+        return false;
+      }
+      const v = this.panes.get(opened)?.view;
       const pos = Math.min(to.pos, v?.state.doc.length ?? 0);
       v?.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
     } finally {
@@ -442,9 +447,13 @@ export class Editors {
   // The button at the top right of a Markdown or SVG pane: rendered view and source.
   private renderToggle(id: number, p: Pane) {
     const path = this.currentTab(id) ?? "";
-    const clean = path.startsWith(PREVIEW) ? path.slice(PREVIEW.length) : path;
+    const isPrev = path.startsWith(PREVIEW);
+    const clean = isPrev ? path.slice(PREVIEW.length) : path;
     let btn = p.el.querySelector<HTMLElement>(":scope > .render-toggle");
-    if (!/\.(md|svg|html|htm)$/.test(clean) && !diagramKind(clean)) {
+    if (
+      (!isPrev && (path.includes("://") || path.startsWith("/"))) ||
+      (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))
+    ) {
       return void btn?.remove();
     }
     if (btn) {
@@ -513,7 +522,8 @@ export class Editors {
       textContent: cur ? this.tabLabel(cur) : "[No Name]",
       title: cur ?? "",
     });
-    const b = cur === undefined ? undefined : this.buffers.get(cur);
+    const bufPath = cur?.startsWith(PREVIEW) ? cur.slice(PREVIEW.length) : cur;
+    const b = bufPath === undefined ? undefined : this.buffers.get(bufPath);
     if (b && isDirty(b)) {
       label.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
     }
@@ -638,7 +648,7 @@ export class Editors {
           t.classList.add("term");
         }
         t.append(name);
-        const b = this.buffers.get(path);
+        const b = isHead ? undefined : this.buffers.get(real);
         if (b && isDirty(b)) {
           t.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
         }
@@ -838,6 +848,13 @@ export class Editors {
     return !!v && isReading(v.state);
   }
 
+  // A pane that shows a file without its editor: the reading view or a mounted viewer (SVG, HTML, image). Such a pane
+  // can be closed without a dirty check; an editor pane that merely sits where a preview once was cannot.
+  isPreview(id = this.active): boolean {
+    const p = this.panes.get(id);
+    return !!p && (p.mode === "view" || (!!p.view && isReading(p.view.state)));
+  }
+
   // Rendered view and source: Markdown's reading view, SVG and diagram image viewer/text, or HTML browser preview/source. False for other files.
   toggleRendered(): boolean {
     const p = this.panes.get(this.active),
@@ -849,7 +866,7 @@ export class Editors {
       void this.open(path.slice(PREVIEW.length), this.active, true);
       return true;
     }
-    if (/\.html?$/i.test(path)) {
+    if (!path.includes("://") && !path.startsWith("/") && /\.html?$/i.test(path)) {
       // same check as :browse, so INDEX.HTML toggles too
       if (p?.viewer) {
         void this.open(path, this.active, true);
@@ -885,7 +902,7 @@ export class Editors {
   }
 
   // From a terminal pane, the file opens in the editor pane used last. Images and the like open in a viewer.
-  async open(path: string, id = this.active, source = false): Promise<number> {
+  async open(path: string, id = this.active, source = false): Promise<number | null> {
     if (path.startsWith("term://")) {
       return this.unhide(path.slice("term://".length), id);
     }
@@ -906,11 +923,18 @@ export class Editors {
       }
       this.jumps.get(id)!.push(from);
     }
+    // Whatever resolves last must not win: the newest open for this pane is the one to show.
+    const gen = (this.opens.get(id) ?? 0) + 1;
+    this.opens.set(id, gen);
+    const current = () => this.opens.get(id) === gen;
     if (!source && viewerFor(path)) {
       if (path.startsWith(PREVIEW)) {
         const clean = path.slice(PREVIEW.length);
         if (!this.buffers.get(clean)) {
           await this.buffers.open(clean).catch(() => {});
+        }
+        if (!current() || !this.panes.has(id)) {
+          return null;
         }
       }
       this.showViewer(id, path);
@@ -919,22 +943,18 @@ export class Editors {
     if (path.startsWith(DOCS)) {
       const { docText } = await import("../docs/docsData");
       await this.buffers.virtual(path, docText(path));
+      if (!current() || !this.panes.has(id)) {
+        return null;
+      }
     }
+    const b = await this.buffers.open(path);
+    // the pane may have been closed, or opened another file, while the file (or the docs chunk) was loading
+    if (!this.panes.has(id) || !current()) {
+      return null; // the newer open for this pane does the first-display work (HEAD, breakpoints, cursor)
+    }
+    // Only now: a superseded open must not have consumed "first display", which would rob the winner of its state.
     const firstDisplay = !this.sourceOpened.has(path);
     this.sourceOpened.add(path);
-    const b = await this.buffers.open(path).catch((e) => {
-      if (firstDisplay) {
-        this.sourceOpened.delete(path);
-      } // a retry is still the first display
-      throw e;
-    });
-    // the pane may have been closed while the file (or the docs chunk) was loading
-    if (!this.panes.has(id)) {
-      if (firstDisplay) {
-        this.sourceOpened.delete(path);
-      } // never shown, so the next open is still the first display
-      return id;
-    }
     // not awaited here: HEAD doesn't hold up the file showing
     const head = firstDisplay ? this.loadHead(path) : undefined;
     if (firstDisplay) {
@@ -978,6 +998,9 @@ export class Editors {
           // of what the caller does next (the Git panel's diff).
           const doc = v.state.doc;
           await head;
+          if (!this.panes.has(id) || !current()) {
+            return null;
+          }
           const untouched = this.panes.get(id)?.buf === b && v.state.doc === doc && !isDiffing(v.state);
           if (untouched && !isReading(v.state) && !differsFromHead(v.state)) {
             toggleReading(v);
@@ -1014,7 +1037,11 @@ export class Editors {
 
   // Opens path with the cursor at line (1-based) and col (UTF-16 units), centered: quickfix jumps.
   async openAt(path: string, line: number, col: number) {
-    const v = this.panes.get(await this.open(path))?.view;
+    const opened = await this.open(path);
+    if (opened === null) {
+      return;
+    }
+    const v = this.panes.get(opened)?.view;
     if (!v) {
       return;
     }
@@ -1232,20 +1259,35 @@ export class Editors {
 
   // Shows path in an editor pane and returns its view (for LSP jumps across files).
   async display(path: string) {
-    return this.panes.get(await this.open(path))?.view ?? null;
+    const opened = await this.open(path);
+    return opened === null ? null : (this.panes.get(opened)?.view ?? null);
   }
 
-  // Runs the language server's formatter on the active editor, if it has one.
-  format() {
-    const v = this.panes.get(this.active)?.view;
-    return v ? formatBeforeSave(v) : Promise.resolve();
+  // Runs the language server's or configured external formatter on the active (or given) pane/buffer.
+  format(force = false, paneId = this.active, targetBuf = this.panes.get(paneId)?.buf ?? null): Promise<FormatResult> {
+    const p = this.panes.get(paneId);
+    const v = p?.view;
+    if (!v || (targetBuf && p.buf !== targetBuf)) {
+      return Promise.resolve("none");
+    }
+    const b = targetBuf ?? p.buf;
+    const path = b && !isVirtual(b.path) ? b.path : undefined;
+    const isCurrent = () => {
+      const pane = this.panes.get(paneId);
+      return pane?.view === v && pane?.buf === b;
+    };
+    const runExternal = this.files.format
+      ? (filePath: string, content: string) => this.files.format!(filePath, content)
+      : undefined;
+    return formatDocument(v, { path, force, runExternal, isCurrent });
   }
 
   // Trims line ends and the file's end before :w, as one undoable change. Not for read-only (library) files.
-  cleanup() {
-    const v = this.panes.get(this.active)?.view,
-      b = this.current();
-    if (!v || !b || v.state.readOnly) {
+  cleanup(paneId = this.active, targetBuf = this.panes.get(paneId)?.buf ?? null) {
+    const p = this.panes.get(paneId);
+    const v = p?.view,
+      b = p?.buf;
+    if (!v || !b || v.state.readOnly || (targetBuf && b !== targetBuf)) {
       return;
     }
     const changes = cleanupChanges(v.state.doc, b.path.endsWith(".md"));
@@ -1476,12 +1518,40 @@ export class Editors {
     } catch {
       /* recent files are a convenience */
     }
+    // The session's per-path state follows the new name first, so the live pane state below wins over a stale entry.
+    for (const [p, at] of Object.entries(this.cursors)) {
+      const np = map(p);
+      delete this.cursors[p];
+      if (np) {
+        this.cursors[np] = at;
+      }
+    }
+    for (const [p, list] of Object.entries(this.bps)) {
+      const np = map(p);
+      delete this.bps[p];
+      if (np) {
+        this.bps[np] = list;
+      }
+    }
+    for (const [p, t] of [...this.lastEdits]) {
+      const np = map(p);
+      this.lastEdits.delete(p);
+      if (np) {
+        this.lastEdits.set(np, t);
+      }
+    }
     for (const [id, p] of this.panes) {
       const shown = p.buf?.path ?? (p.viewer ? p.title : undefined);
       if (shown === undefined || map(shown) === shown) {
         continue;
       }
       const next = map(shown);
+      const v = this.panes.get(id)?.view;
+      if (next && v) {
+        // the pane reopens the file under its new name: keep where the cursor was and the breakpoints it had
+        this.cursors[next] = v.state.selection.main.head;
+        this.bps[next] = breakpointsOf(v.state);
+      }
       this.navigating = true; // the same file under a new name, no jump
       try {
         if (next) {
@@ -1537,9 +1607,23 @@ export class Editors {
     this.watchMode(id); // setState recreates the vim plugin
   }
 
-  // Loaded buffers, most recently shown first.
+  // Loaded buffers, most recently shown first (followed by any loaded hidden/restored buffers not yet in MRU).
   bufferList(): Buffer[] {
-    return this.mru.map((p) => this.buffers.get(p)).filter((b): b is Buffer => !!b);
+    const seen = new Set<string>();
+    const list: Buffer[] = [];
+    for (const p of this.mru) {
+      const b = this.buffers.get(p);
+      if (b) {
+        seen.add(b.path);
+        list.push(b);
+      }
+    }
+    for (const b of this.buffers.list()) {
+      if (!seen.has(b.path)) {
+        list.push(b);
+      }
+    }
+    return list;
   }
 
   // Files opened in this folder, also in earlier sessions, most recent first.

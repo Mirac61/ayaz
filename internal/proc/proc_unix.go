@@ -4,6 +4,7 @@
 package proc
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,8 +42,20 @@ func ShellArgs(cmd string) []string {
 // Command runs command in its own process group through the login shell, which finds tools in the user's PATH
 // (~/go/bin, Homebrew, Mason, mise, nvm, .zshrc).
 func Command(shell, command string) *exec.Cmd {
+	return unixCommand(shell, command, true)
+}
+
+// ShellCommand runs command in a login shell without `exec` so compound commands (e.g. `a && b`) execute in full.
+func ShellCommand(shell, command string) *exec.Cmd {
+	return unixCommand(shell, command, false)
+}
+
+func unixCommand(shell, command string, useExec bool) *exec.Cmd {
 	curPath := os.Getenv("PATH")
-	cmdStr := "exec " + command
+	cmdStr := command
+	if useExec {
+		cmdStr = "exec " + command
+	}
 	if curPath != "" {
 		cmdStr = "export PATH=" + quoteShell(curPath) + "; " + cmdStr
 	}
@@ -54,15 +67,24 @@ func Command(shell, command string) *exec.Cmd {
 // Available reports whether command's program is found on PATH or by the login shell. A relative path
 // (./agent) is looked up in dir, the folder the command will run in; "" means the app's own.
 func Available(dir, shell, command string) bool {
+	found, _ := AvailableContext(context.Background(), dir, shell, command)
+	return found
+}
+
+// AvailableContext is like Available, but bounds the login-shell probe by ctx and kills the probe's process group if ctx expires.
+func AvailableContext(ctx context.Context, dir, shell, command string) (bool, error) {
 	bin := ProgramOf(command)
 	if bin == "" {
-		return false
+		return false, nil
 	}
 	if strings.Contains(bin, "/") && !filepath.IsAbs(bin) {
 		bin = filepath.Join(dir, bin)
 	}
 	if _, err := exec.LookPath(bin); err == nil {
-		return true
+		return true, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
 	}
 	curPath := os.Getenv("PATH")
 	cmdStr := "command -v " + quoteShell(bin)
@@ -71,7 +93,22 @@ func Available(dir, shell, command string) bool {
 	}
 	probe := exec.Command(shell, "-l", "-c", cmdStr)
 	probe.Dir = dir
-	return probe.Run() == nil
+	probe.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := probe.Start(); err != nil {
+		return false, nil
+	}
+	done := make(chan bool, 1)
+	go func() {
+		done <- probe.Wait() == nil
+	}()
+	select {
+	case ok := <-done:
+		return ok, nil
+	case <-ctx.Done():
+		_ = Kill(probe)
+		<-done
+		return false, ctx.Err()
+	}
 }
 
 // Terminate asks the command's process group to end (SIGTERM; the program it started goes with it).

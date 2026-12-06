@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -85,6 +86,22 @@ func TestList(t *testing.T) {
 	}
 }
 
+func TestWriteTextLongFileName(t *testing.T) {
+	w := newTestWS(t)
+	// 249 bytes: a legal file name, but longer than NAME_MAX once the temp file appended a suffix to it.
+	name := strings.Repeat("a", 245) + ".txt"
+	if err := w.Create(name, false); err != nil {
+		t.Fatal(err)
+	}
+	f, err := w.ReadText(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.WriteText(name, "line\n", f.Mtime); err != nil {
+		t.Fatalf("WriteText(%d-byte name) = %v", len(name), err)
+	}
+}
+
 func TestWriteText(t *testing.T) {
 	w := newTestWS(t)
 	must(t, os.Chmod(filepath.Join(w.Root, "a.txt"), 0o600))
@@ -153,6 +170,35 @@ func TestRegistry(t *testing.T) {
 	}
 	if _, err := r.Open(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("Open(missing) succeeded")
+	}
+}
+
+func TestRenameCaseOnly(t *testing.T) {
+	w := newTestWS(t)
+	must(t, w.Rename("a.txt", "A.txt"))
+	entries, err := os.ReadDir(w.Root)
+	must(t, err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if !slices.Contains(names, "A.txt") || slices.Contains(names, "a.txt") {
+		t.Fatalf("entries = %v, want A.txt and not a.txt", names)
+	}
+	// The destination is the source itself on a case-insensitive file system; only another file may block it.
+	if err := w.Rename("A.txt", "A.txt"); err != nil {
+		t.Errorf("Rename to the same path = %v, want nil", err)
+	}
+}
+
+func TestRenameHardLinkRejected(t *testing.T) {
+	w := newTestWS(t)
+	must(t, os.Link(filepath.Join(w.Root, "a.txt"), filepath.Join(w.Root, "link.txt")))
+	if err := w.Rename("a.txt", "link.txt"); err == nil {
+		t.Fatal("Rename over a hard-linked destination = nil, want already exists error")
+	}
+	if _, err := os.Stat(filepath.Join(w.Root, "a.txt")); err != nil {
+		t.Fatalf("source disappeared after rejected rename: %v", err)
 	}
 }
 

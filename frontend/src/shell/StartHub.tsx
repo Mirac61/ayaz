@@ -14,6 +14,7 @@ interface Props {
   branch: string;
   changes: number;
   files: string[]; // recently opened files, newest first
+  covered?: boolean;
   keys(command: string): string | undefined;
   run(command: string, arg?: string): void;
   switchTo(root: string): void;
@@ -21,7 +22,7 @@ interface Props {
 
 // What an empty window shows: where you are (folder, branch, changes), the first things to do, the folders and files
 // you were in last. Mouse shortcuts to the same commands the keys run; the keys are printed next to each.
-export function StartHub({ name, root, branch, changes, files, keys, run, switchTo }: Props) {
+export function StartHub({ name, root, branch, changes, files, covered, keys, run, switchTo }: Props) {
   // Branch and age of the other recent folders, one `git status` each; a folder that is gone just has no detail.
   const others = recentFolders()
     .filter((f) => f.root !== root)
@@ -56,7 +57,7 @@ export function StartHub({ name, root, branch, changes, files, keys, run, switch
   );
 
   return (
-    <div className="pane-empty">
+    <div className={covered ? "pane-empty covered" : "pane-empty"} aria-hidden={covered || undefined}>
       <div className="hub">
         <header className="hub-head">
           <AyazLogo size={40} className="pane-empty-logo" />

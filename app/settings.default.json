@@ -115,16 +115,26 @@
   // Enable Vim modal editing. Set to false for standard modeless editing (VS Code / Zed style).
   "vim": true,
 
-  // Format through the language server when saving.
+  // Format through the language server or configured external formatter when saving.
   "formatOnSave": false,
 
-  // Per language, keyed by file extension. Overrides tabWidth, tabs, wrap and formatOnSave for those files.
+  // Per language, keyed by file extension. Overrides tabWidth, tabs, wrap, formatOnSave and formatter for those files.
+  // "formatter" is a shell command reading stdin and writing stdout; ${file} expands to the shell-quoted file path.
   "languages": {
     "go": { "tabs": true, "formatOnSave": true },
+    "c": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
+    "h": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
+    "cc": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
+    "cpp": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
+    "cxx": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
+    "hh": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
+    "hpp": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
+    "hxx": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
     "md": { "wrap": true },
     "typ": { "wrap": true, "formatOnSave": true },
     "tex": { "wrap": true },
     "txt": { "wrap": true },
     // "ts": { "tabWidth": 2 },
+    // "py": { "formatOnSave": true, "formatter": "ruff format --stdin-filename ${file} -" },
   },
 }

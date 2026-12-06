@@ -15,7 +15,8 @@ export interface FileSettings {
   tabWidth: number; // shown width of a tab, and the indent unless tabs is on
   tabs: boolean; // indent with tabs
   wrap: boolean; // line wrap until <Space>uw toggles it
-  formatOnSave: boolean; // through the language server
+  formatOnSave: boolean; // through the language server or external formatter
+  formatter?: string; // external formatter command (stdin -> stdout), ${file} expands to the file path
 }
 
 export interface Settings extends FileSettings {
@@ -84,6 +85,14 @@ export const DEFAULTS: Settings = {
   formatOnSave: false,
   languages: {
     go: { tabs: true, formatOnSave: true },
+    c: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    h: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    cc: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    cpp: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    cxx: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    hh: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    hpp: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    hxx: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
     md: { wrap: true },
     typ: { wrap: true, formatOnSave: true },
     tex: { wrap: true },
@@ -96,6 +105,7 @@ const TYPES: Record<keyof FileSettings, string> = {
   tabs: "boolean",
   wrap: "boolean",
   formatOnSave: "boolean",
+  formatter: "string",
 };
 
 function checkFile(o: Record<string, unknown>, where: string) {
@@ -436,7 +446,14 @@ export function setThemeOverride(name: string): boolean {
 // The settings for one file: its language's values over the global ones.
 export function fileSettings(path: string | null, s = current): FileSettings {
   const l = path ? s.languages[extOf(path)] : undefined;
-  return { tabWidth: s.tabWidth, tabs: s.tabs, wrap: s.wrap, formatOnSave: s.formatOnSave, ...l };
+  return {
+    tabWidth: s.tabWidth,
+    tabs: s.tabs,
+    wrap: s.wrap,
+    formatOnSave: s.formatOnSave,
+    ...(s.formatter !== undefined && { formatter: s.formatter }),
+    ...l,
+  };
 }
 
 // Takes settings.json's text ("" for none); a broken file keeps what was there (the defaults at start) and settingsError says why.

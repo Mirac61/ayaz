@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -129,5 +130,57 @@ func TestGopls(t *testing.T) {
 func TestAvailable(t *testing.T) {
 	if !Available("/bin/sh", "cat") || Available("/bin/sh", "no-such-server-xyz") {
 		t.Fatal("Available misreports")
+	}
+}
+
+// A server that ignores SIGTERM must not hang app quit: Close escalates to SIGKILL and gives up after the grace.
+func TestCloseDoesNotHangOnAServerThatIgnoresTerm(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell")
+	}
+	old := closeGrace
+	closeGrace = 100 * time.Millisecond
+	t.Cleanup(func() { closeGrace = old })
+	dir := t.TempDir()
+	// The marker file says the trap is installed: without it, a signal before the trap would just kill the shell.
+	s, err := Start(dir, "/bin/sh", `sh -c 'trap "" TERM; : > ready; while :; do sleep 1; done'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// Bound cleanup so a hung Close does not stall the whole test until go test times out.
+		done := make(chan struct{})
+		go func() {
+			s.Close()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+		}
+	})
+	ready := filepath.Join(dir, "ready")
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the shell did not install its TERM trap")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	done := make(chan struct{})
+	start := time.Now()
+	go func() {
+		s.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Close waits for a server that ignores SIGTERM")
+	}
+	if elapsed := time.Since(start); elapsed < closeGrace {
+		t.Fatalf("Close took %v, so SIGTERM ended the server: the test does not exercise the escalation", elapsed)
 	}
 }

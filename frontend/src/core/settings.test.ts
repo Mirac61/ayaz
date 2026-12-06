@@ -10,6 +10,31 @@ test("defaults: Go indents with tabs and formats on save, Markdown wraps", () =>
   expect(fileSettings(null, DEFAULTS).tabWidth).toBe(4);
 });
 
+test("defaults: C and C++ enable formatOnSave with clang-format, overridable per language", () => {
+  for (const f of ["main.c", "a.h", "b.cc", "c.cpp", "d.cxx", "e.hh", "f.hpp", "g.hxx"]) {
+    expect(fileSettings(f, DEFAULTS)).toEqual({
+      tabWidth: 4,
+      tabs: false,
+      wrap: false,
+      formatOnSave: true,
+      formatter: "clang-format --assume-filename=${file}",
+    });
+  }
+  const custom = parseSettings(
+    JSON.stringify({
+      languages: {
+        cpp: { formatter: "clang-format --style=Google --assume-filename=${file}" },
+        c: { formatter: "", formatOnSave: false },
+        py: { formatOnSave: true, formatter: "ruff format --stdin-filename ${file} -" },
+      },
+    }),
+  );
+  expect(fileSettings("main.cpp", custom).formatter).toBe("clang-format --style=Google --assume-filename=${file}");
+  expect(fileSettings("main.c", custom)).toEqual({ tabWidth: 4, tabs: false, wrap: false, formatOnSave: false, formatter: "" });
+  expect(fileSettings("app.py", custom).formatter).toBe("ruff format --stdin-filename ${file} -");
+  expect(() => parseSettings('{"languages": {"cpp": {"formatter": 123}}}')).toThrow('"formatter" must be a string');
+});
+
 test("global values, then the language's on top; the built-in languages keep what isn't overridden", () => {
   const s = parseSettings(
     JSON.stringify({

@@ -84,7 +84,7 @@ const GIT_CLASS: Record<string, string> = {
   D: " git-del",
 };
 export const GIT_BADGE: Record<string, string> = { M: "M", A: "A", D: "D", R: "R", "?": "U", U: "C" };
-export const isHtmlPath = (p: string) => !p.endsWith("/") && (p.endsWith(".html") || p.endsWith(".htm"));
+export const isHtmlPath = (p: string) => !p.endsWith("/") && /\.html?$/i.test(p);
 
 const KEYS: Record<string, string> = {
   a: "file.new",
@@ -266,6 +266,30 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
       box.scrollTop = (cur + 1) * ROW - box.clientHeight;
     }
   }, [cur]);
+
+  // Wails (Finder drop) and dnd.ts mark the single element under the pointer with .file-drop-target-active; expand that
+  // like VS Code / Zed: a closed folder marks its row, an open folder marks the folder and its entries, and root marks .tree.
+  useEffect(() => {
+    const box = el.current;
+    if (!box) {
+      return;
+    }
+    const sync = () => {
+      const t =
+        box.querySelector<HTMLElement>(".file-drop-target-active") ??
+        (box.classList.contains("file-drop-target-active") ? box : null);
+      const dir = t?.dataset.dropDir;
+      box.toggleAttribute("data-drop-active", dir !== undefined);
+      box.toggleAttribute("data-drop-root", dir === "");
+      for (const row of box.querySelectorAll<HTMLElement>(".tree-row")) {
+        const d = row.dataset.dropDir ?? "";
+        row.toggleAttribute("data-drop-scope", !!dir && (d === dir || d.startsWith(dir + "/")));
+      }
+    };
+    const mo = new MutationObserver(sync);
+    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    return () => mo.disconnect();
+  }, []);
 
   const setOpen = (path: string, open: boolean) => {
     if (open && !children.has(path)) {
@@ -458,7 +482,9 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
                 style={{ top: i * ROW, height: ROW, paddingLeft: 8 + r.depth * 16, ...{ "--depth": r.depth } }}
                 data-file-drop-target=""
                 data-drop-dir={r.dir ? r.path : parent(r.path)}
-                onMouseDown={r.dir ? undefined : (e) => startDrag(e, r.path)}
+                onMouseDown={(e) =>
+                  !(e.target as HTMLElement).closest("button") && startDrag(e, r.path, -1, undefined, r.dir, true)
+                }
                 onClick={() => {
                   setCursor(i);
                   activate(i, true);

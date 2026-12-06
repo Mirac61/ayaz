@@ -257,3 +257,18 @@ describe("plain (a line too long to highlight)", () => {
     expect(b.plain).toBe(false);
   });
 });
+
+test("two concurrent opens of one path share a single buffer and read", async () => {
+  const f = fakeFiles({ "big.go": "package big\n" });
+  const read = f.files.readText;
+  let reads = 0;
+  f.files.readText = async (path) => {
+    reads++;
+    await new Promise((r) => setTimeout(r, 10));
+    return read(path);
+  };
+  const bufs = new Buffers(f.files, async (_p, doc) => EditorState.create({ doc }));
+  const [a, b] = await Promise.all([bufs.open("big.go"), bufs.open("big.go")]);
+  expect(a).toBe(b);
+  expect(reads).toBe(1);
+});

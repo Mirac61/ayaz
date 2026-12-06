@@ -4,6 +4,7 @@ import type { Buffer } from "../../core/buffers";
 import type { Files } from "../../core/backend";
 import type { PickerSource } from "../Picker";
 import type { Ctx } from "./context";
+import { dropInTree } from "../dnd";
 import { fileCommands } from "./file";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -179,4 +180,200 @@ test("file.rename never offers to replace the source itself, a folder holding it
     expect(r.picker()).toBeNull();
     expect(r.log).toEqual([`fail ${to} already exists`]);
   }
+});
+
+test("tree drop moves a file into the target directory and refuses dirty buffers", async () => {
+  const log: string[] = [];
+  let dirty: { path: string }[] = [];
+  fileCommands({
+    files: {
+      rename: async (from: string, to: string) => log.push(`rename ${from} -> ${to}`),
+      trash: async () => {},
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => dirty },
+      moved: async (from: string, to: string | null) => log.push(`moved ${from} -> ${to}`),
+    },
+    tree: { current: { reveal: async (p: string) => log.push(`reveal ${p}`), focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {},
+  } as unknown as Ctx);
+
+  dropInTree("a.ts", "sub");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(["rename a.ts -> sub/a.ts", "moved a.ts -> sub/a.ts", "reveal sub/a.ts", 'say Moved to "sub/a.ts"']);
+
+  log.length = 0;
+  dirty = [{ path: "sub/a.ts" }];
+  dropInTree("sub/a.ts", "");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(['fail "sub/a.ts" has unsaved changes: save first (:w)']);
+});
+
+test("folder drop onto a destination that already has a folder of that name refuses without trashing", async () => {
+  const log: string[] = [];
+  let trashed = false;
+  let prompted = false;
+  fileCommands({
+    files: {
+      rename: async () => {
+        throw new Error("archive/docs already exists");
+      },
+      trash: async () => {
+        trashed = true;
+      },
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => [] },
+      moved: async () => {},
+    },
+    tree: { current: { reveal: async () => {}, focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {
+      prompted = true;
+    },
+  } as unknown as Ctx);
+
+  dropInTree("docs", "archive", true);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(trashed).toBe(false);
+  expect(prompted).toBe(false);
+  expect(log).toEqual(["fail archive/docs already exists"]);
+});
+
+test("file drop onto a destination that already has a folder of that name refuses without trashing", async () => {
+  const log: string[] = [];
+  let trashed = false;
+  let prompted = false;
+  fileCommands({
+    files: {
+      list: async () => [{ name: "docs", dir: true }],
+      rename: async () => {
+        throw new Error("archive/docs already exists");
+      },
+      trash: async () => {
+        trashed = true;
+      },
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => [] },
+      moved: async () => {},
+    },
+    tree: { current: { reveal: async () => {}, focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {
+      prompted = true;
+    },
+  } as unknown as Ctx);
+
+  dropInTree("docs", "archive", false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(trashed).toBe(false);
+  expect(prompted).toBe(false);
+  expect(log).toEqual(["fail archive/docs already exists"]);
+});
+
+test("drop onto existing target refuses without trashing when files.list fails", async () => {
+  const log: string[] = [];
+  let trashed = false;
+  let prompted = false;
+  fileCommands({
+    files: {
+      list: async () => {
+        throw new Error("list failed");
+      },
+      rename: async () => {
+        throw new Error("archive/docs already exists");
+      },
+      trash: async () => {
+        trashed = true;
+      },
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => [] },
+      moved: async () => {},
+    },
+    tree: { current: { reveal: async () => {}, focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {
+      prompted = true;
+    },
+  } as unknown as Ctx);
+
+  dropInTree("docs", "archive", false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(trashed).toBe(false);
+  expect(prompted).toBe(false);
+  expect(log).toEqual(["fail archive/docs already exists"]);
+});
+
+test("file.save captures paneId and buffer before formatting so tab switches do not retarget cleanup or save", async () => {
+  const log: string[] = [];
+  const bufA = { path: "a.cpp" } as unknown as Buffer;
+  const bufB = { path: "b.cpp" } as unknown as Buffer;
+  let current = bufA;
+  const c = {
+    ed: {
+      active: 2,
+      current: () => current,
+      format: async (force: boolean, paneId: number, target: Buffer) => {
+        log.push(`format force=${force} pane=${paneId} buf=${target.path}`);
+        current = bufB;
+        return "external";
+      },
+      cleanup: (paneId: number, target: Buffer) => log.push(`cleanup pane=${paneId} buf=${target.path}`),
+      emit: () => log.push("emit"),
+      buffers: { save: async (b: Buffer, force: boolean) => log.push(`save ${b.path} force=${force}`) },
+    },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+  } as unknown as Ctx;
+
+  await fileCommands(c)
+    .find((x) => x.id === "file.save")!
+    .run("");
+  expect(log).toEqual([
+    "format force=false pane=2 buf=a.cpp",
+    "cleanup pane=2 buf=a.cpp",
+    "save a.cpp force=false",
+    'say "a.cpp" written',
+    "emit",
+  ]);
+});
+
+test(":wq closes the pane it saved, not the one active when the save finishes", async () => {
+  const closed: [boolean, number | undefined][] = [];
+  let active = 1;
+  const b = { path: "a.ts" };
+  const c = {
+    files: {} as unknown as Files,
+    ed: {
+      get active() {
+        return active;
+      },
+      current: () => b,
+      format: async () => {
+        active = 2; // the user clicks the other split while the formatter runs
+        return "none";
+      },
+      cleanup: () => {},
+      buffers: { save: async () => {}, dirty: () => [] },
+      emit: () => {},
+    },
+    tree: { current: { reveal: async () => {}, focus: () => {} } },
+    say: () => {},
+    fail: (m: string) => {
+      throw new Error(m);
+    },
+    setPicker: () => {},
+    closePane: async (force: boolean, id = active) => void closed.push([force, id]),
+  } as unknown as Ctx;
+  await fileCommands(c)
+    .find((x) => x.id === "file.saveClose")!
+    .run(undefined);
+  expect(closed).toEqual([[false, 1]]);
 });

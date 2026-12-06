@@ -10,7 +10,7 @@ import { backend, type FileStatus, type Info, type OpenEvent } from "../core/bac
 import { Commands } from "../core/commands";
 import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
-import { PREVIEW } from "../core/viewers";
+import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
@@ -77,6 +77,23 @@ const GIT_GAP = 300; // ms between two `git status` runs while files keep changi
 // One workspace: tree on the left, editor panes in splits, status line. Every action is a command (ADR-0010).
 // onSwitch opens another folder in this window: a root from the recent list, or null for the folder dialog.
 // initial: a file to open in pane 1 after the session is back (settings.json in the settings window).
+export function previewKindForPath(fromPath: string | undefined): "svg" | "html" | "markdown" {
+  if (fromPath && /\.svg$/i.test(fromPath)) {
+    return "svg";
+  }
+  if (fromPath && /\.html?$/i.test(fromPath)) {
+    return "html";
+  }
+  return "markdown";
+}
+
+export async function restoreSwap(ed: Editors, path: string, text: string) {
+  await ed.open(path);
+  const buf = ed.buffers.get(path) ?? (await ed.buffers.open(path));
+  const b = await ed.edit(path, [diff(buf.state.doc.toString(), text)]);
+  ed.buffers.adoptSwap(b);
+}
+
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   const [status, setStatus] = useState<Status>({ pane: 1, path: null, dirty: false, mode: "normal", line: 1, col: 1, lines: 1 });
@@ -330,10 +347,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         }
         if (session.previews.includes(id)) {
           ed.focus(id);
-          if (path.endsWith(".svg")) {
-            ed.showViewer(id, path);
-          } else if (path.endsWith(".html") || path.endsWith(".htm")) {
-            ed.showViewer(id, PREVIEW + path);
+          const clean = previewPath(path); // a saved HTML preview already carries preview://; do not add it twice
+          if (clean.endsWith(".svg")) {
+            ed.showViewer(id, clean);
+          } else if (/\.html?$/i.test(clean)) {
+            ed.showViewer(id, PREVIEW + clean);
           } else if (b && !ed.isReading(id)) {
             ed.toggleReading();
           }
@@ -542,7 +560,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       ed.focus(id);
       ed.open(path, id).then(
-        () => ed.focus(id),
+        (opened) => opened !== null && ed.focus(id),
         (e) => fail(errText(e)),
       );
     });
@@ -859,17 +877,20 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             return fail("No active file to preview");
           }
 
-          const isMd = b.path.endsWith(".md");
-          const isSvg = b.path.endsWith(".svg");
-          const isHtml = b.path.endsWith(".html") || b.path.endsWith(".htm");
+          const real = !b.path.includes("://") && !b.path.startsWith("/"); // not head://, docs:// or a library file
+          const isMd = real && /\.md$/i.test(b.path);
+          const isSvg = real && /\.svg$/i.test(b.path);
+          const isHtml = real && /\.html?$/i.test(b.path);
 
           if (!isMd && !isSvg && !isHtml) {
             return fail("The preview is for Markdown, Typst, LaTeX, SVG and HTML files");
           }
 
-          const open = [...previews.current].find((id) => ed.pathOf(id) === b.path);
+          // Only a pane that still shows the preview may be closed, and never by force: the same pane id can hold an
+          // editor again after <Space>mr, and force-closing the last pane would quit (discarding unsaved buffers).
+          const open = [...previews.current].find((id) => ed.pathOf(id) === b.path && ed.isPreview(id));
           if (open !== undefined) {
-            return closePane(true, open);
+            return closePane(false, open);
           }
 
           const from = ed.active;
@@ -1432,14 +1453,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title: `"${s.path}" has unsaved changes from last time`,
             query: async () => [{ label: "Restore", hint: "as unsaved changes" }, { label: "Discard" }],
             pick: (_it, i) =>
-              void (
-                i === 0
-                  ? ed.open(s.path).then(async () => {
-                      const b = await ed.edit(s.path, [diff(ed.buffers.get(s.path)!.state.doc.toString(), s.text)]);
-                      ed.buffers.adoptSwap(b);
-                    })
-                  : files.swapRemove(s.path)
-              ).catch((e) => fail(errText(e))),
+              void (i === 0 ? restoreSwap(ed, s.path, s.text) : files.swapRemove(s.path)).catch((e) => fail(errText(e))),
             close: () => setTimeout(next), // after the picker that just closed is gone
           });
         };
@@ -2144,9 +2158,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               termFor.current.delete(id);
               if (previewNext.current.delete(id)) {
                 const fromPath = from !== undefined ? ed.pathOf(from) : undefined;
-                if (fromPath?.endsWith(".svg")) {
+                const kind = previewKindForPath(fromPath);
+                if (kind === "svg" && fromPath) {
                   ed.showViewer(id, fromPath);
-                } else if (fromPath?.endsWith(".html") || fromPath?.endsWith(".htm")) {
+                } else if (kind === "html" && fromPath) {
                   ed.showViewer(id, PREVIEW + fromPath);
                 } else {
                   ed.toggleReading(); // the new pane is active; keep typing in the source
@@ -2161,7 +2176,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               openNext.current.delete(id);
               if (side) {
                 void ed.open(side, id).then(
-                  () => {
+                  (opened) => {
+                    if (opened === null) {
+                      return;
+                    }
                     ed.focus(id);
                     ed.syncScroll(id);
                   },
@@ -2202,6 +2220,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             branch={branch}
             changes={changes}
             files={ed.recent().slice(0, 5)}
+            covered={peekShown !== null}
             keys={(id) => bindings?.find((b) => b.command === id)?.keys}
             run={run}
             switchTo={switchProject}

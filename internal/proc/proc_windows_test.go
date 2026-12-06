@@ -1,7 +1,9 @@
 package proc
 
 import (
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -30,7 +32,25 @@ func TestMain(m *testing.M) {
 		time.Sleep(time.Minute)
 		return
 	}
+	if os.Getenv("AYAZ_ECHO_ARGS") == "1" {
+		fmt.Print(strings.Join(os.Args[1:], "\n"))
+		return
+	}
 	os.Exit(m.Run())
+}
+
+func TestCommandPreservesQuotedArgWithSpaces(t *testing.T) {
+	t.Setenv("AYAZ_ECHO_ARGS", "1")
+	t.Setenv("AYAZ_FILE", `C:\dir with spaces\my file.cpp`)
+	cmd := Command("", `"`+os.Args[0]+`" --assume-filename="%AYAZ_FILE%"`)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("Command failed: %v", err)
+	}
+	want := `--assume-filename=C:\dir with spaces\my file.cpp`
+	if string(out) != want {
+		t.Fatalf("got %q, want %q", string(out), want)
+	}
 }
 
 func TestKillFallsBackWhenTaskkillHangs(t *testing.T) {
