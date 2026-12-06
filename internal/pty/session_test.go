@@ -41,7 +41,7 @@ func TestOutputClosesAfterCloseWithoutReader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = s.Output()                    // nobody reads: the 64-slot buffer fills and the reader blocks on send
+	_ = s.Output()                     // nobody reads: the 64-slot buffer fills and the reader blocks on send
 	time.Sleep(300 * time.Millisecond) // enough for `yes` to fill it
 	s.Close()
 	deadline := time.Now().Add(2 * time.Second)

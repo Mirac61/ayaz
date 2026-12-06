@@ -939,10 +939,7 @@ export const sanitizeDocHTML = (html: string) =>
 type ClientConfig = NonNullable<ConstructorParameters<typeof LSPClient>[0]>;
 
 // The client the app connects: one place for the transport options the tests must also exercise.
-export function newLspClient(
-  root: string,
-  opts: Pick<ClientConfig, "workspace" | "notificationHandlers">,
-): LSPClient {
+export function newLspClient(root: string, opts: Pick<ClientConfig, "workspace" | "notificationHandlers">): LSPClient {
   return new LSPClient({
     ...opts,
     rootUri: fileUri(root),

@@ -898,7 +898,8 @@ export class Editors {
   }
 
   // From a terminal pane, the file opens in the editor pane used last. Images and the like open in a viewer.
-  async open(path: string, id = this.active, source = false): Promise<number> {    if (path.startsWith("term://")) {
+  async open(path: string, id = this.active, source = false): Promise<number> {
+    if (path.startsWith("term://")) {
       return this.unhide(path.slice("term://".length), id);
     }
     const usable = (p?: Pane) => !!(p?.view || p?.viewer);
