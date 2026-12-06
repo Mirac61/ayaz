@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { notify } from "./notifications";
+import { notify, type ToastKind } from "./notifications";
 
 describe("notify store", () => {
   beforeEach(() => {
@@ -26,12 +26,17 @@ describe("notify store", () => {
     unsub();
   });
 
-  it("caps toasts at 5 items", () => {
+  it("caps toasts at 5 items and cancels timers on evicted toasts", () => {
+    vi.useFakeTimers();
     for (let i = 0; i < 8; i++) {
-      notify.info(`Message ${i}`, 0);
+      notify.info(`Message ${i}`, 500);
     }
     expect(notify.toasts.length).toBe(5);
+    expect(notify.toasts[0].text).toBe("Message 3");
     expect(notify.toasts[4].text).toBe("Message 7");
+
+    vi.advanceTimersByTime(500);
+    expect(notify.toasts.length).toBe(0);
   });
 
   it("supports error and warning toasts", () => {
@@ -55,5 +60,53 @@ describe("notify store", () => {
     expect(notify.toasts[0].action?.label).toBe("Discard & Close");
     notify.toasts[0].action?.run();
     expect(triggered).toBe(true);
+  });
+
+  it.each([
+    { method: "say" as const, expectedKind: "success" as ToastKind, defaultMs: 3200 },
+    { method: "info" as const, expectedKind: "info" as ToastKind, defaultMs: 3200 },
+    { method: "warn" as const, expectedKind: "warning" as ToastKind, defaultMs: 4500 },
+    { method: "fail" as const, expectedKind: "error" as ToastKind, defaultMs: 5500 },
+  ])(
+    "$method sets kind=$expectedKind and auto-dismisses at $defaultMs ms (unless sticky=0)",
+    ({ method, expectedKind, defaultMs }) => {
+      vi.useFakeTimers();
+      const stickyId = notify[method]("Sticky", 0);
+      const timedId = notify[method]("Timed");
+      expect(notify.toasts.find((t) => t.id === stickyId)?.kind).toBe(expectedKind);
+      expect(notify.toasts.find((t) => t.id === timedId)?.duration).toBe(defaultMs);
+
+      vi.advanceTimersByTime(defaultMs - 1);
+      expect(notify.toasts.length).toBe(2);
+      vi.advanceTimersByTime(2);
+      expect(notify.toasts.map((t) => t.id)).toEqual([stickyId]);
+    },
+  );
+
+  it("pauses, guards against clock skew, and enforces 400ms minimum resume floor", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    const id = notify.info("Temporary notice", 1000);
+
+    // Clock steps backwards: elapsed clamps to 0 instead of inflating remaining time.
+    vi.setSystemTime(9_000);
+    notify.pause(id);
+    notify.resume(id);
+    vi.advanceTimersByTime(999);
+    expect(notify.toasts.length).toBe(1);
+    vi.advanceTimersByTime(2);
+    expect(notify.toasts.length).toBe(0);
+
+    // Near-expiry pause keeps at least 400ms on resume.
+    const id2 = notify.info("Almost gone", 1000);
+    vi.advanceTimersByTime(950);
+    notify.pause(id2);
+    vi.advanceTimersByTime(5000);
+    expect(notify.toasts.length).toBe(1);
+    notify.resume(id2);
+    vi.advanceTimersByTime(399);
+    expect(notify.toasts.length).toBe(1);
+    vi.advanceTimersByTime(5);
+    expect(notify.toasts.length).toBe(0);
   });
 });
