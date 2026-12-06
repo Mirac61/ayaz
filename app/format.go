@@ -2,8 +2,10 @@ package app
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
-	"path/filepath"
+	"os"
+	"path"
 	"runtime"
 	"strings"
 	"time"
@@ -13,18 +15,64 @@ import (
 
 const formatTimeout = 3 * time.Second
 
-// Format runs an external formatter command with content on stdin and returns the formatted stdout.
-// The command runs in the workspace root; ${file} is replaced with the shell-quoted file path.
-func (s *WorkspaceService) Format(ws, path, command, content string) (string, error) {
+var defaultFormatters = map[string]string{
+	"c":   "clang-format --assume-filename=${file}",
+	"h":   "clang-format --assume-filename=${file}",
+	"cc":  "clang-format --assume-filename=${file}",
+	"cpp": "clang-format --assume-filename=${file}",
+	"cxx": "clang-format --assume-filename=${file}",
+	"hh":  "clang-format --assume-filename=${file}",
+	"hpp": "clang-format --assume-filename=${file}",
+	"hxx": "clang-format --assume-filename=${file}",
+}
+
+// Format resolves the configured external formatter for path from settings.json (or built-in defaults),
+// runs it with content on stdin in the workspace root, and returns the formatted stdout.
+func (s *WorkspaceService) Format(ws, relPath, content string) (string, error) {
 	w, err := s.reg.Get(ws)
 	if err != nil {
 		return "", err
 	}
-	fullPath := path
-	if path != "" && !filepath.IsAbs(path) {
-		fullPath = filepath.Join(w.Root, filepath.FromSlash(path))
+	if strings.TrimSpace(relPath) == "" {
+		return "", errors.New("path is empty")
 	}
+	fullPath, err := w.Resolve(relPath)
+	if err != nil {
+		return "", err
+	}
+	text, _ := readConfig("settings.json")
+	command := resolveFormatter(relPath, text)
 	return runFormatter(w.Root, fullPath, command, content, formatTimeout)
+}
+
+func resolveFormatter(relPath, settingsText string) string {
+	base := path.Base(strings.ReplaceAll(relPath, "\\", "/"))
+	ext := ""
+	if dot := strings.LastIndex(base, "."); dot > 0 {
+		ext = strings.ToLower(base[dot+1:])
+	}
+	cmd := defaultFormatters[ext]
+	if strings.TrimSpace(settingsText) == "" {
+		return cmd
+	}
+	var cfg struct {
+		Formatter *string `json:"formatter"`
+		Languages map[string]struct {
+			Formatter *string `json:"formatter"`
+		} `json:"languages"`
+	}
+	if err := json.Unmarshal([]byte(stripJSONC(settingsText)), &cfg); err != nil {
+		return cmd
+	}
+	if cfg.Formatter != nil {
+		cmd = *cfg.Formatter
+	}
+	for k, lang := range cfg.Languages {
+		if strings.ToLower(k) == ext && lang.Formatter != nil {
+			cmd = *lang.Formatter
+		}
+	}
+	return cmd
 }
 
 func runFormatter(dir, filePath, command, content string, timeout time.Duration) (string, error) {
@@ -32,13 +80,16 @@ func runFormatter(dir, filePath, command, content string, timeout time.Duration)
 	if command == "" {
 		return "", errors.New("formatter command is empty")
 	}
-	expanded := expandFormatCommand(command, filePath)
+	expanded, envVar := expandFormatCommand(command)
 	shell := proc.Shell()
 	if !proc.Available(dir, shell, expanded) {
 		return "", errors.New("formatter not found: " + proc.ProgramOf(expanded))
 	}
 	cmd := proc.Command(shell, expanded)
 	cmd.Dir = dir
+	if envVar {
+		cmd.Env = append(os.Environ(), "AYAZ_FILE="+filePath)
+	}
 	cmd.Stdin = strings.NewReader(content)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
@@ -60,21 +111,17 @@ func runFormatter(dir, filePath, command, content string, timeout time.Duration)
 	return out.String(), nil
 }
 
-// expandFormatCommand replaces ${file} with a shell-quoted path.
-// Handles bare ${file}, "${file}", and '${file}' so callers don't double-quote.
-func expandFormatCommand(command, filePath string) string {
+// expandFormatCommand replaces ${file} with a shell env reference ($AYAZ_FILE / %AYAZ_FILE%)
+// so special characters ($(...), quotes, spaces) in file paths cannot inject into the shell command.
+func expandFormatCommand(command string) (string, bool) {
 	if !strings.Contains(command, "${file}") {
-		return command
+		return command, false
 	}
-	quoted := quoteFormatPath(filePath)
-	s := strings.ReplaceAll(command, `"${file}"`, quoted)
-	s = strings.ReplaceAll(s, `'${file}'`, quoted)
-	return strings.ReplaceAll(s, `${file}`, quoted)
-}
-
-func quoteFormatPath(p string) string {
+	ref := `"$AYAZ_FILE"`
 	if runtime.GOOS == "windows" {
-		return `"` + strings.ReplaceAll(p, `"`, `\"`) + `"`
+		ref = `"%AYAZ_FILE%"`
 	}
-	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+	s := strings.ReplaceAll(command, `"${file}"`, ref)
+	s = strings.ReplaceAll(s, `'${file}'`, ref)
+	return strings.ReplaceAll(s, `${file}`, ref), true
 }

@@ -1235,25 +1235,27 @@ export class Editors {
     return this.panes.get(await this.open(path))?.view ?? null;
   }
 
-  // Runs the language server's or configured external formatter on the active editor.
-  format(force = false): Promise<FormatResult> {
-    const v = this.panes.get(this.active)?.view;
-    const b = this.current();
-    if (!v) {
+  // Runs the language server's or configured external formatter on the active (or given) pane/buffer.
+  format(force = false, paneId = this.active, targetBuf = this.panes.get(paneId)?.buf ?? null): Promise<FormatResult> {
+    const p = this.panes.get(paneId);
+    const v = p?.view;
+    if (!v || (targetBuf && p.buf !== targetBuf)) {
       return Promise.resolve("none");
     }
+    const b = targetBuf ?? p.buf;
     const path = b && !isVirtual(b.path) ? b.path : undefined;
     const runExternal = this.files.format
-      ? (filePath: string, command: string, content: string) => this.files.format!(filePath, command, content)
+      ? (filePath: string, content: string) => this.files.format!(filePath, content)
       : undefined;
     return formatDocument(v, { path, force, runExternal });
   }
 
   // Trims line ends and the file's end before :w, as one undoable change. Not for read-only (library) files.
-  cleanup() {
-    const v = this.panes.get(this.active)?.view,
-      b = this.current();
-    if (!v || !b || v.state.readOnly) {
+  cleanup(paneId = this.active, targetBuf = this.panes.get(paneId)?.buf ?? null) {
+    const p = this.panes.get(paneId);
+    const v = p?.view,
+      b = p?.buf;
+    if (!v || !b || v.state.readOnly || (targetBuf && b !== targetBuf)) {
       return;
     }
     const changes = cleanupChanges(v.state.doc, b.path.endsWith(".md"));

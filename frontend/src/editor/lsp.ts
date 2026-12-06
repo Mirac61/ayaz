@@ -538,7 +538,7 @@ export async function workspaceSymbols(view: EditorView, root: string, query: st
   return flatSymbols(res, root, "");
 }
 
-export type ExternalFormatter = (path: string, command: string, content: string) => Promise<string>;
+export type ExternalFormatter = (path: string, content: string) => Promise<string>;
 export type FormatResult = "lsp" | "external" | "none";
 
 export interface FormatOptions {
@@ -611,7 +611,17 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
       view.dispatch({ changes, userEvent: "format" });
       return true;
     });
-    const ok = await Promise.race([job.catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), timeoutMs))]);
+    const ok = await Promise.race([
+      job.catch((e) => {
+        if (opts.force) {
+          throw e;
+        }
+        return false;
+      }),
+      new Promise<boolean>((r, rej) =>
+        setTimeout(() => (opts.force ? rej(new Error("formatter timed out")) : r(false)), timeoutMs),
+      ),
+    ]);
     if (ok) {
       return "lsp";
     }
@@ -621,21 +631,23 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
   if (!command || !opts.runExternal || !opts.path) {
     return "none";
   }
-  const before = view.state.doc.toString();
+  const beforeDoc = view.state.doc;
+  const before = beforeDoc.toString();
   const formatted = await Promise.race([
-    opts.runExternal(opts.path, command, before).catch((e) => {
+    opts.runExternal(opts.path, before).catch((e) => {
       if (opts.force) {
         throw e;
       }
       return null;
     }),
-    new Promise<null>((r) => setTimeout(() => r(null), timeoutMs)),
+    new Promise<null>((r, rej) => setTimeout(() => (opts.force ? rej(new Error("formatter timed out")) : r(null)), timeoutMs)),
   ]);
   if (formatted === null) {
     return "none";
   }
-  if (view.state.doc.toString() !== before) {
-    return "external"; // edited meanwhile: skip rather than clobber
+  // Compare Text object identity so switching tabs (view.setState) to an identical-text file does not clobber it.
+  if (view.state.doc !== beforeDoc) {
+    return "external"; // edited or switched meanwhile: skip rather than clobber
   }
   const change = minimalChange(before, formatted);
   if (change) {

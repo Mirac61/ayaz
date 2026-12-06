@@ -155,22 +155,20 @@ test("formatDocument falls back to external formatter for C++ when no LSP is att
     parent: el,
     state: EditorState.create({ doc: "int main(){return 0;}\n" }),
   });
-  const calls: { path: string; command: string; content: string }[] = [];
+  const calls: { path: string; content: string }[] = [];
   const used = await formatDocument(view, {
     path: "src/main.cpp",
-    runExternal: async (path, command, content) => {
-      calls.push({ path, command, content });
+    runExternal: async (path, content) => {
+      calls.push({ path, content });
       return "int main() {\n  return 0;\n}\n";
     },
   });
   expect(used).toBe("external");
-  expect(calls).toEqual([
-    { path: "src/main.cpp", command: "clang-format --assume-filename=${file}", content: "int main(){return 0;}\n" },
-  ]);
+  expect(calls).toEqual([{ path: "src/main.cpp", content: "int main(){return 0;}\n" }]);
   expect(view.state.doc.toString()).toBe("int main() {\n  return 0;\n}\n");
 });
 
-test("formatDocument skips external result if the document changed while formatting", async () => {
+test("formatDocument skips external result if the document changed or tab switched while formatting", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   view = new EditorView({
@@ -186,6 +184,18 @@ test("formatDocument skips external result if the document changed while formatt
   });
   expect(used).toBe("external");
   expect(view.state.doc.toString()).toBe("// edited\nint x=1;\n");
+
+  // Switching to another state with identical text must also not be clobbered.
+  view.setState(EditorState.create({ doc: "int x=1;\n" }));
+  const switched = await formatDocument(view, {
+    path: "a.c",
+    runExternal: async () => {
+      view!.setState(EditorState.create({ doc: "int x=1;\n" }));
+      return "int x = 1;\n";
+    },
+  });
+  expect(switched).toBe("external");
+  expect(view.state.doc.toString()).toBe("int x=1;\n");
 });
 
 test("formatDocument prefers connected LSP over external formatter, and propagates errors when forced", async () => {

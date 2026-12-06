@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -9,17 +10,57 @@ import (
 )
 
 func TestExpandFormatCommand(t *testing.T) {
-	got := expandFormatCommand("clang-format --assume-filename=${file}", "/tmp/my dir/it's.cpp")
-	want := "clang-format --assume-filename='/tmp/my dir/it'\\''s.cpp'"
-	if got != want {
-		t.Fatalf("got %q, want %q", got, want)
+	got, env := expandFormatCommand("clang-format --assume-filename=${file}")
+	if !env || got != `clang-format --assume-filename="$AYAZ_FILE"` {
+		t.Fatalf("got (%q, %v)", got, env)
 	}
 	// Already wrapped in double or single quotes should not double-quote.
-	if g := expandFormatCommand(`clang-format --assume-filename="${file}"`, "/tmp/a b.cpp"); g != "clang-format --assume-filename='/tmp/a b.cpp'" {
+	if g, _ := expandFormatCommand(`clang-format --assume-filename="${file}"`); g != `clang-format --assume-filename="$AYAZ_FILE"` {
 		t.Fatalf("double-quoted placeholder: got %q", g)
 	}
-	if g := expandFormatCommand(`clang-format --assume-filename='${file}'`, "/tmp/a b.cpp"); g != "clang-format --assume-filename='/tmp/a b.cpp'" {
+	if g, _ := expandFormatCommand(`clang-format --assume-filename='${file}'`); g != `clang-format --assume-filename="$AYAZ_FILE"` {
 		t.Fatalf("single-quoted placeholder: got %q", g)
+	}
+	if g, env2 := expandFormatCommand("gofmt"); env2 || g != "gofmt" {
+		t.Fatalf("no placeholder: got (%q, %v)", g, env2)
+	}
+}
+
+func TestResolveFormatter(t *testing.T) {
+	if got := resolveFormatter("src/main.cpp", ""); got != "clang-format --assume-filename=${file}" {
+		t.Fatalf("default cpp = %q", got)
+	}
+	if got := resolveFormatter("main.go", ""); got != "" {
+		t.Fatalf("default go = %q, want empty", got)
+	}
+	cfg := `{
+		// override cpp and disable c
+		"languages": {
+			"cpp": { "formatter": "clang-format --style=Google --assume-filename=${file}" },
+			"c": { "formatter": "" },
+		}
+	}`
+	if got := resolveFormatter("a.cpp", cfg); got != "clang-format --style=Google --assume-filename=${file}" {
+		t.Fatalf("override cpp = %q", got)
+	}
+	if got := resolveFormatter("a.c", cfg); got != "" {
+		t.Fatalf("disabled c = %q, want empty", got)
+	}
+}
+
+func TestFormatRejectsOutsideWorkspace(t *testing.T) {
+	dir := t.TempDir()
+	svc := NewWorkspaceService(nil)
+	info, err := svc.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { svc.Close(info.ID) })
+
+	for _, bad := range []string{"", "../outside.cpp", "/etc/passwd"} {
+		if _, err := svc.Format(info.ID, bad, "x"); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
 	}
 }
 
@@ -34,9 +75,10 @@ func TestRunFormatterSuccess(t *testing.T) {
 	}
 }
 
-func TestRunFormatterPassesFilePath(t *testing.T) {
+func TestRunFormatterPassesFilePathSafely(t *testing.T) {
 	dir := t.TempDir()
-	file := filepath.Join(dir, "sub dir", "hello.cpp")
+	// Special characters ($(...), quotes, spaces) must be passed verbatim without shell evaluation.
+	file := filepath.Join(dir, "sub dir", "it's $(id).cpp")
 	out, err := runFormatter(dir, file, "printf %s ${file}", "", 2*time.Second)
 	if err != nil {
 		t.Fatalf("runFormatter: %v", err)
