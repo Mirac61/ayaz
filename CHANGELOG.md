@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.16.0](https://github.com/Mirac61/ayaz/compare/v0.15.1...v0.16.0) (2026-12-06)
+
+
+### Features
+
+* **format:** add C/C++ autoformat with configurable external formatter fallback ([#127](https://github.com/Mirac61/ayaz/issues/127)) ([d2d8814](https://github.com/Mirac61/ayaz/commit/d2d88146c209cc7978f43351497f87d004011c75))
+* **notifications:** hover/focus pause, fade-out, and ARIA roles ([#131](https://github.com/Mirac61/ayaz/issues/131)) ([aa08a23](https://github.com/Mirac61/ayaz/commit/aa08a234d36434048dc84c45d0280aec80c90755))
+* **tree:** drag and drop files and folders to move them ([#133](https://github.com/Mirac61/ayaz/issues/133)) ([1382ac1](https://github.com/Mirac61/ayaz/commit/1382ac1c1ca7a885b5a5da71bf5710b5361d07eb))
+
+
+### Bug Fixes
+
+* **buffers:** share one in-flight open per path ([341e8f6](https://github.com/Mirac61/ayaz/commit/341e8f623cb8a0df5c39626366ffdc7e73bb45f3))
+* **git:** keep panel shortcuts out of the commit message box ([cfc82e4](https://github.com/Mirac61/ayaz/commit/cfc82e4f90824e414d1508632a3ebd6e5673f623))
+* **git:** skip the old path of a worktree rename in status parsing ([0a8b710](https://github.com/Mirac61/ayaz/commit/0a8b710f627938e50c21cee52c6882469f72bd41))
+* guard the discard prompt from commit-box keys and reset token backoff on reconnect ([2b1d18b](https://github.com/Mirac61/ayaz/commit/2b1d18b4bf10accf010ade507627f9f50d2d2f23))
+* **html:** case-insensitive extensions, url guards, and preview toggle ([#132](https://github.com/Mirac61/ayaz/issues/132)) ([2d73d53](https://github.com/Mirac61/ayaz/commit/2d73d53d79bd4edcb6e913319a268f2b623dc38a))
+* keep long file names savable, reap the file manager, and close the pane :wq saved ([71eb4bb](https://github.com/Mirac61/ayaz/commit/71eb4bb6df5b7af46ac55ce1be177c1019e7011a))
+* **lsp:** sanitize server markdown before it becomes tooltip HTML ([830f2e8](https://github.com/Mirac61/ayaz/commit/830f2e88d8f6a4ed5a1481d301f473d6c32c279a))
+* **proc:** bound Close with SIGKILL escalation for language servers and adapters ([ea6b517](https://github.com/Mirac61/ayaz/commit/ea6b5173f5c8830c4847e51ced21ae1bfe958718))
+* **pty:** unblock the output reader when its stream stops reading ([e5b1dc8](https://github.com/Mirac61/ayaz/commit/e5b1dc8150452357f0481c3382af5ca9f7b18b19))
+* **semantic:** stop retrying a full token request the server answered with null ([be3a831](https://github.com/Mirac61/ayaz/commit/be3a83197aae8b17bbedb8d9d7e643ab275aff60))
+* **shell:** hide StartHub under peek preview ([#129](https://github.com/Mirac61/ayaz/issues/129)) ([ba30177](https://github.com/Mirac61/ayaz/commit/ba3017772b94c72095624637efd3eb2c97365281))
+* **shell:** keep cursor, breakpoints and edit time when a file is moved ([264e4b2](https://github.com/Mirac61/ayaz/commit/264e4b2e76ebae5727f3017585582b7a88f62268))
+* **shell:** only close a pane that still shows the preview, and never by force ([a66b93d](https://github.com/Mirac61/ayaz/commit/a66b93dfe2f18d06c6767edbc603521370a091d1))
+* **shell:** recheck open generation after awaiting HEAD for markdown ([bb09dd0](https://github.com/Mirac61/ayaz/commit/bb09dd0c3b367f801a139f08e485db175e440e48))
+* **shell:** restore a saved preview pane without a second preview:// scheme ([3388412](https://github.com/Mirac61/ayaz/commit/3388412c4b506a5d93fbd4ad97927b8feaffb805))
+* **shell:** show only the newest open in a pane, not the load that finishes last ([c896960](https://github.com/Mirac61/ayaz/commit/c8969603de22bac2880305225bd8a214b1b19e16))
+* stabilize lookup timeout test and guard file-drop edge cases ([1145a55](https://github.com/Mirac61/ayaz/commit/1145a552faf9077397392932f62f68849acd8f28))
+* **ui:** theme-derived indent colors, active-line edge, and slim scrollbars ([#130](https://github.com/Mirac61/ayaz/issues/130)) ([3eac4e1](https://github.com/Mirac61/ayaz/commit/3eac4e191b094879a938e576a7471f4e5648e353))
+* **watch:** stop the event loop when fswatcher closes its channels ([cfb990d](https://github.com/Mirac61/ayaz/commit/cfb990d9bf853689c6b6dc11292eda57ca0baad9))
+* **workspace:** allow case-only renames on case-insensitive file systems ([c9cdf25](https://github.com/Mirac61/ayaz/commit/c9cdf25745e0c2aa1573dcf1b613d1ebdc260ca9))
+
 ## [0.15.1](https://github.com/Mirac61/ayaz/compare/v0.15.0...v0.15.1) (2026-12-06)
 
 
