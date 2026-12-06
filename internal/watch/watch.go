@@ -52,14 +52,20 @@ func loop(ctx context.Context, root string, events, dropped <-chan fswatcher.Wat
 		select {
 		case <-ctx.Done():
 			return
-		case e := <-events:
+		case e, ok := <-events:
+			if !ok {
+				return // fswatcher closed its channels (Watch returned); don't spin on zero values
+			}
 			if slices.Contains(e.Types, fswatcher.EventOverflow) {
 				b.Rescan = true
 			} else if rel, err := filepath.Rel(root, e.Path); err == nil && rel != "." && filepath.IsLocal(rel) && !seen[rel] {
 				seen[rel] = true
 				b.Paths = append(b.Paths, filepath.ToSlash(rel))
 			}
-		case <-dropped:
+		case _, ok := <-dropped:
+			if !ok {
+				return
+			}
 			b.Rescan = true
 		case <-flush:
 			if b.Rescan || len(b.Paths) > 0 {

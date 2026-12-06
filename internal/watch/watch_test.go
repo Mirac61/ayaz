@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Mirac61/ayaz/internal/workspace"
+	"github.com/sgtdi/fswatcher/v2"
 )
 
 func start(t *testing.T) (string, <-chan Batch) {
@@ -93,6 +94,24 @@ func TestAtomicSaveIsOneChange(t *testing.T) {
 	}
 	if b := next(t, ch, "a.txt"); len(b.Paths) != 1 {
 		t.Errorf("paths = %v, want only a.txt", b.Paths)
+	}
+}
+
+// fswatcher closes its channels when Watch returns; the loop must end then instead of spinning on zero values.
+func TestLoopEndsWhenWatcherClosesItsChannels(t *testing.T) {
+	events := make(chan fswatcher.WatchEvent)
+	dropped := make(chan fswatcher.WatchEvent)
+	close(events)
+	close(dropped)
+	done := make(chan struct{})
+	go func() {
+		loop(context.Background(), t.TempDir(), events, dropped, func(Batch) {})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("loop does not return after the watcher closed its channels")
 	}
 }
 
