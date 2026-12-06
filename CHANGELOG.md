@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/Mirac61/ayaz/compare/v0.15.0...v0.15.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **shell:** keep tab close button hovered across the 3px gap ([#126](https://github.com/Mirac61/ayaz/issues/126)) ([41d0b27](https://github.com/Mirac61/ayaz/commit/41d0b2797d9776481f0f9587dab190b6bb47634f))
+
 ## [0.15.0](https://github.com/Mirac61/ayaz/compare/v0.14.0...v0.15.0) (2026-12-04)
 
 
