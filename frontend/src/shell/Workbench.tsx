@@ -10,7 +10,7 @@ import { backend, type FileStatus, type Info, type OpenEvent } from "../core/bac
 import { Commands } from "../core/commands";
 import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
-import { PREVIEW } from "../core/viewers";
+import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
@@ -330,10 +330,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         }
         if (session.previews.includes(id)) {
           ed.focus(id);
-          if (path.endsWith(".svg")) {
-            ed.showViewer(id, path);
-          } else if (/\.html?$/i.test(path)) {
-            ed.showViewer(id, PREVIEW + path);
+          const clean = previewPath(path); // a saved HTML preview already carries preview://; do not add it twice
+          if (clean.endsWith(".svg")) {
+            ed.showViewer(id, clean);
+          } else if (/\.html?$/i.test(clean)) {
+            ed.showViewer(id, PREVIEW + clean);
           } else if (b && !ed.isReading(id)) {
             ed.toggleReading();
           }
@@ -542,7 +543,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       ed.focus(id);
       ed.open(path, id).then(
-        () => ed.focus(id),
+        (opened) => opened !== null && ed.focus(id),
         (e) => fail(errText(e)),
       );
     });
@@ -868,9 +869,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             return fail("The preview is for Markdown, Typst, LaTeX, SVG and HTML files");
           }
 
-          const open = [...previews.current].find((id) => ed.pathOf(id) === b.path);
+          // Only a pane that still shows the preview may be closed, and never by force: the same pane id can hold an
+          // editor again after <Space>mr, and force-closing the last pane would quit (discarding unsaved buffers).
+          const open = [...previews.current].find((id) => ed.pathOf(id) === b.path && ed.isPreview(id));
           if (open !== undefined) {
-            return closePane(true, open);
+            return closePane(false, open);
           }
 
           const from = ed.active;
@@ -1435,7 +1438,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             pick: (_it, i) =>
               void (
                 i === 0
-                  ? ed.open(s.path).then(async () => {
+                  ? ed.open(s.path).then(async (opened) => {
+                      if (opened === null) {
+                        return;
+                      }
                       const b = await ed.edit(s.path, [diff(ed.buffers.get(s.path)!.state.doc.toString(), s.text)]);
                       ed.buffers.adoptSwap(b);
                     })
@@ -2162,7 +2168,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               openNext.current.delete(id);
               if (side) {
                 void ed.open(side, id).then(
-                  () => {
+                  (opened) => {
+                    if (opened === null) {
+                      return;
+                    }
                     ed.focus(id);
                     ed.syncScroll(id);
                   },

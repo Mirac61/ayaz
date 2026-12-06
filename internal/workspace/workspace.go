@@ -189,7 +189,7 @@ func (w *Workspace) WriteText(rel, content string, expectedMtime int64) (int64, 
 		return 0, err
 	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".ayaz-*")
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".ayaz-*") // short: the file's own name may be near NAME_MAX
 	if err != nil {
 		return 0, err
 	}
@@ -302,10 +302,36 @@ func (w *Workspace) Rename(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(dst); err == nil {
-		return fmt.Errorf("%s already exists", to)
+	if dstInfo, err := os.Lstat(dst); err == nil {
+		// A case-only rename (macOS, Windows) sees the source itself at the destination; a distinct hard link must not.
+		if srcInfo, serr := os.Lstat(src); serr != nil || !os.SameFile(srcInfo, dstInfo) || !sameEntryCase(src, dst) {
+			return fmt.Errorf("%s already exists", to)
+		}
 	}
 	return os.Rename(src, dst)
+}
+
+func sameEntryCase(src, dst string) bool {
+	if !strings.EqualFold(filepath.Clean(src), filepath.Clean(dst)) {
+		return false
+	}
+	srcBase, dstBase := filepath.Base(src), filepath.Base(dst)
+	if srcBase == dstBase {
+		return true
+	}
+	entries, err := os.ReadDir(filepath.Dir(dst))
+	if err != nil {
+		return false
+	}
+	var hasSrc, hasDst bool
+	for _, e := range entries {
+		if e.Name() == srcBase {
+			hasSrc = true
+		} else if e.Name() == dstBase {
+			hasDst = true
+		}
+	}
+	return !hasSrc || !hasDst
 }
 
 // Copy duplicates a file inside the workspace, with its permissions and missing parent folders of the target. It never

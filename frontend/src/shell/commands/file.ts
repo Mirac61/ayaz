@@ -133,8 +133,9 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
       id: "file.saveClose",
       title: "Save and close pane (:wq)",
       run: async (a) => {
+        const pane = ed.active; // the pane to close, not whatever is active after the save (formatting can take a moment)
         if (await save(bang(a).force)) {
-          await closePane(bang(a).force);
+          await closePane(bang(a).force, pane);
         }
       },
     },

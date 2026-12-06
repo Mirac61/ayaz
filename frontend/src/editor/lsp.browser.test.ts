@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { LSPClient, languageServerExtensions, type Transport } from "@codemirror/lsp-client";
+import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from "@codemirror/lsp-client";
 import { editorExtensions } from "./editor";
 import {
   CAPABILITIES,
@@ -11,6 +11,7 @@ import {
   documentSymbols,
   formatBeforeSave,
   formatDocument,
+  newLspClient,
   resolveAction,
   workspaceSymbols,
 } from "./lsp";
@@ -52,6 +53,24 @@ let view: EditorView | null = null;
 afterEach(() => {
   view?.destroy();
   view = null;
+});
+
+test("markdown from the server is sanitized before it becomes tooltip HTML", async () => {
+  const client = newLspClient("/r", { workspace: (c) => new Files(c, "w", "/r") });
+  client.connect(fakeServer());
+  await client.initializing;
+  const el = document.body.appendChild(document.createElement("div"));
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "abc",
+      extensions: [client.plugin("file:///r/a.go", "go")],
+    }),
+  });
+  // A repo's doc comment is attacker-controlled text: hover, completion and signature help render it as HTML.
+  const html = LSPPlugin.get(view)!.docToHTML('<img src=x onerror="alert(1)"><b>bold</b>', "markdown");
+  expect(html).not.toContain("onerror");
+  expect(html).toContain("<b>bold</b>");
 });
 
 test("a server diagnostic shows as a lint marker", async () => {
@@ -496,6 +515,114 @@ function tokenServer(sent: any[]): Transport {
   };
 }
 
+// A server that answers every semantic-tokens request with null (it has none, or failed to compute them).
+function noTokensServer(sent: any[]): Transport {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  return {
+    send(raw) {
+      const m = JSON.parse(raw);
+      sent.push(m);
+      if (m.method === "initialize") {
+        reply({
+          id: m.id,
+          result: {
+            capabilities: {
+              textDocumentSync: 1,
+              semanticTokensProvider: {
+                legend: { tokenTypes: ["namespace", "type", "function"], tokenModifiers: [] },
+                full: { delta: true },
+              },
+            },
+          },
+        });
+      } else if (m.method.startsWith("textDocument/semanticTokens/")) {
+        reply({ id: m.id, result: null });
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+}
+
+// A server that rejects every semantic-tokens request (timeout, dropped connection, broken server).
+function failingTokensServer(sent: any[]): Transport {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  return {
+    send(raw) {
+      const m = JSON.parse(raw);
+      sent.push(m);
+      if (m.method === "initialize") {
+        reply({
+          id: m.id,
+          result: {
+            capabilities: {
+              textDocumentSync: 1,
+              semanticTokensProvider: {
+                legend: { tokenTypes: ["namespace"], tokenModifiers: [] },
+                full: { delta: true },
+              },
+            },
+          },
+        });
+      } else if (m.method.startsWith("textDocument/semanticTokens/")) {
+        reply({ id: m.id, error: { code: -32603, message: "boom" } });
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+}
+
+test("a failed semantic-tokens request is retried with backoff instead of every 250 ms", async () => {
+  const sent: any[] = [];
+  const client = new LSPClient({
+    rootUri: "file:///r",
+    extensions: [...languageServerExtensions(), { clientCapabilities: CAPABILITIES }],
+  }).connect(failingTokensServer(sent));
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "fmt.Println",
+      extensions: [editorExtensions(), go(), client.plugin("file:///r/a.go", "go"), semanticTokens],
+    }),
+  });
+  const asks = () => sent.filter((m) => m.method.startsWith("textDocument/semanticTokens/")).length;
+  await expect.poll(() => asks()).toBeGreaterThan(0);
+  const first = asks();
+  await new Promise((r) => setTimeout(r, 1200));
+  // Retried (a reconnect heals), but with growing pauses: 250 ms, 500 ms, 1 s, not 250 ms each.
+  expect(asks()).toBeGreaterThan(first);
+  expect(asks()).toBeLessThanOrEqual(first + 3);
+});
+
+test("a server that answers semantic tokens with null is asked once, not every 250 ms", async () => {
+  const sent: any[] = [];
+  const client = new LSPClient({
+    rootUri: "file:///r",
+    extensions: [...languageServerExtensions(), { clientCapabilities: CAPABILITIES }],
+  }).connect(noTokensServer(sent));
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "fmt.Println",
+      extensions: [editorExtensions(), go(), client.plugin("file:///r/a.go", "go"), semanticTokens],
+    }),
+  });
+  const asks = () => sent.filter((m) => m.method.startsWith("textDocument/semanticTokens/")).length;
+  await expect.poll(() => asks()).toBeGreaterThan(0);
+  const first = asks();
+  await new Promise((r) => setTimeout(r, 1000)); // four retry windows
+  expect(asks()).toBe(first);
+});
+
 test("semantic tokens colour the code over the syntax highlighting, and later changes ask for a delta", async () => {
   const sent: any[] = [];
   const client = new LSPClient({
@@ -673,4 +800,56 @@ test("a server without call hierarchy says so", async () => {
     state: EditorState.create({ doc: "bad word", extensions: [editorExtensions(), client.plugin("file:///r/a.go", "go")] }),
   });
   await expect(callHierarchy(view, "/r", "incoming")).rejects.toThrow("no call hierarchy");
+});
+
+test("a stale semanticTokens/full null response does not clear tokens of a newer document", async () => {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  let firstReqId: number | null = null;
+  let reqCount = 0;
+  const transport: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        reply({
+          id: m.id,
+          result: {
+            capabilities: {
+              textDocumentSync: 1,
+              semanticTokensProvider: {
+                legend: { tokenTypes: ["function"], tokenModifiers: [] },
+                full: true,
+              },
+            },
+          },
+        });
+      } else if (m.method === "textDocument/semanticTokens/full") {
+        reqCount++;
+        if (reqCount === 1) {
+          firstReqId = m.id; // hold the first request until after the second succeeds
+        } else {
+          reply({ id: m.id, result: { data: [0, 0, 3, 0, 0] } });
+        }
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+  const client = new LSPClient({ rootUri: "file:///r", extensions: [{ clientCapabilities: CAPABILITIES }] }).connect(transport);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "foo()",
+      extensions: [editorExtensions(), client.plugin("file:///r/a.go", "go"), semanticTokens],
+    }),
+  });
+  await expect.poll(() => reqCount).toBe(1);
+  view.dispatch({ changes: { from: 0, to: 3, insert: "bar" } });
+  await expect.poll(() => el.querySelectorAll(".cm-sem-function").length).toBe(1);
+  reply({ id: firstReqId, result: null });
+  await new Promise((r) => setTimeout(r, 80));
+  expect(el.querySelectorAll(".cm-sem-function").length).toBe(1);
 });

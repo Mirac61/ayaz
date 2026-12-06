@@ -145,7 +145,15 @@
       "id": "29",
       "title": "Diff-Split und :vsplit bei offenem Inline-Diff: zweite Pane statt eingefrorener Seite",
       "status": "DONE"
+    },
+    {
+      "id": "30",
+      "title": "Dev-Bug-Hunt: 15 Fixes, PR Merge dev → main",
+      "status": "IN_PROGRESS",
+      "tags": [
+        "135"
+      ]
     }
   ],
-  "updated_at": "2026-12-01T16:50:07.343407Z"
+  "updated_at": "2026-12-06T03:36:37.204768Z"
 }

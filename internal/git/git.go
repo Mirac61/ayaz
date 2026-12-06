@@ -146,8 +146,8 @@ func Status(root string) (map[string]string, error) {
 			continue
 		}
 		x, y, path := f[0], f[1], f[3:]
-		if x == 'R' || x == 'C' {
-			i++ // the next field is the old path
+		if strings.ContainsAny(f[:2], "RC") {
+			i++ // the next field is the old path; either column, ` R` is a worktree rename (git add -N)
 		}
 		// Porcelain paths are relative to the repository, whatever -C says.
 		rel, inside := strings.CutPrefix(strings.TrimSuffix(path, "/"), prefix)

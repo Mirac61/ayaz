@@ -256,6 +256,37 @@ func TestApplyHunkStagesAndUnstages(t *testing.T) {
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
 
+func TestStatusListsAWorktreeRenameOnce(t *testing.T) {
+	root := repo(t)
+	write(t, filepath.Join(root, "a.txt"), "a\n")
+	// `git add -N` after a rename gives " R": the old path follows as its own field and must not be read as a file.
+	if err := os.Rename(filepath.Join(root, "a.txt"), filepath.Join(root, "third.txt")); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, root, "add", "-N", "third.txt")
+
+	st, err := Status(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st["xt"]; ok {
+		t.Errorf("Status = %v, read the old path as the file %q", st, "xt")
+	}
+	if _, ok := st["third.txt"]; !ok {
+		t.Errorf("Status = %v, missing third.txt", st)
+	}
+
+	detailed, err := StatusDetailed(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range detailed {
+		if f.Path == "xt" || f.Path == "a.txt" {
+			t.Errorf("StatusDetailed = %+v, unexpected %q", detailed, f.Path)
+		}
+	}
+}
+
 func TestSummarize(t *testing.T) {
 	root := repo(t)
 	s, err := Summarize(root)

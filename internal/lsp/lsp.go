@@ -14,9 +14,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const maxMessage = 64 << 20 // a server that claims more is broken; don't allocate it
+
+// closeGrace is how long a server gets to end after SIGTERM, and again after SIGKILL, before Close gives up on it.
+var closeGrace = 3 * time.Second
 
 // ReadMessage reads one framed message and returns its JSON body.
 func ReadMessage(r *bufio.Reader) ([]byte, error) {
@@ -100,8 +104,7 @@ func (s *Server) Recv() ([]byte, error) { return ReadMessage(s.out) }
 // Close kills the server's process group and waits. Safe to call more than once.
 func (s *Server) Close() {
 	s.close.Do(func() {
-		proc.Terminate(s.cmd)
-		s.in.Close()
-		s.cmd.Wait()
+		s.in.Close() // a server that reads stdin can exit by itself
+		proc.End(s.cmd, closeGrace)
 	})
 }

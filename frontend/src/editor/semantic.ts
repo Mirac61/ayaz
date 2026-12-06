@@ -39,6 +39,8 @@ const fetcher = ViewPlugin.fromClass(
     gone = false;
     resultId = "";
     data: number[] = [];
+    failures = 0;
+    wasConnected = false;
     constructor(readonly view: EditorView) {
       this.schedule();
     }
@@ -46,13 +48,14 @@ const fetcher = ViewPlugin.fromClass(
     // A saved settings.json reconfigures every editor: tokens go on or off then.
     update(u: ViewUpdate) {
       if (u.docChanged || u.transactions.some((t) => t.reconfigured)) {
+        this.failures = 0; // new content is a fresh reason to ask, even after a timeout or a dropped connection
         this.schedule();
       }
     }
 
-    schedule() {
+    schedule(ms = DELAY) {
       clearTimeout(this.timer);
-      this.timer = window.setTimeout(() => void this.fetch(), DELAY);
+      this.timer = window.setTimeout(() => void this.fetch(), ms);
     }
 
     async fetch() {
@@ -66,10 +69,15 @@ const fetcher = ViewPlugin.fromClass(
       }
       const { client } = plugin;
       if (!client.connected) {
+        this.wasConnected = false; // a fresh connection is a fresh reason to ask at the base delay
         return void client.initializing.then(
           () => this.schedule(),
           () => {},
         );
+      }
+      if (!this.wasConnected) {
+        this.wasConnected = true;
+        this.failures = 0;
       }
       const provider = client.serverCapabilities?.semanticTokensProvider as Provider | undefined;
       const doc = view.state.doc;
@@ -79,6 +87,7 @@ const fetcher = ViewPlugin.fromClass(
       client.sync();
       const textDocument = { uri: plugin.uri };
       const delta = typeof provider.full === "object" && provider.full.delta && this.resultId;
+      let failed = false;
       const answer = await (
         delta
           ? client.request<object, Answer | null>("textDocument/semanticTokens/full/delta", {
@@ -86,14 +95,33 @@ const fetcher = ViewPlugin.fromClass(
               previousResultId: this.resultId,
             })
           : client.request<object, Answer | null>("textDocument/semanticTokens/full", { textDocument })
-      ).catch(() => null);
+      ).catch(() => {
+        failed = true;
+        return null;
+      });
       if (this.gone) {
         return;
       }
+      if (failed) {
+        // a timeout or a dropped connection is not "no tokens": retry with backoff, so a reconnect heals by itself
+        if (delta) {
+          this.resultId = ""; // a delta that failed may stay broken: the next try asks for a full answer
+        }
+        this.failures++;
+        return this.schedule(Math.min(30_000, DELAY * 2 ** (this.failures - 1)));
+      }
+      this.failures = 0;
       if (!answer) {
-        // the server moved on (content modified) or has no delta for that ID: start over with a full answer
-        this.resultId = "";
-        return this.schedule();
+        if (delta) {
+          // the server has no delta for that result id: start over once with a full answer
+          this.resultId = "";
+          return this.schedule();
+        }
+        if (view.state.doc !== doc) {
+          return;
+        }
+        // a full request without tokens (the server has none): do not poll it every 250 ms
+        return this.show(Decoration.none);
       }
       this.data = answer.edits ? applyEdits(this.data, answer.edits) : (answer.data ?? []);
       this.resultId = answer.resultId ?? "";

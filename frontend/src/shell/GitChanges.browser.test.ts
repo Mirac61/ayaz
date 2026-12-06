@@ -88,6 +88,38 @@ test("the commit dock stays disabled until there is a message and a staged chang
   await vi.waitFor(() => expect(onCommit).toHaveBeenCalledWith("Polish the git view"));
 });
 
+test("typing in the commit box never triggers panel shortcuts", async () => {
+  const onDiscardFile = vi.fn();
+  const onStageFile = vi.fn();
+  const changed: FileStatus[] = [
+    {
+      path: "src/a.ts",
+      status: "M",
+      staged: false,
+      unstaged: true,
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+      unstagedAdditions: 2,
+      unstagedDeletions: 1,
+    },
+  ];
+  const host = mount({ detailedFiles: changed, onDiscardFile, onStageFile, onCommit: vi.fn() });
+  const input = await vi.waitFor(() => {
+    const area = host.querySelector<HTMLTextAreaElement>(".git-commit-input");
+    expect(area).not.toBeNull();
+    return area!;
+  });
+  input.focus();
+  // "fix typo" contains x and y: the panel used to open the discard prompt and then discard the cursor file.
+  for (const key of ["f", "i", "x", " ", "t", "y", "p", "o", "s", "a"]) {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  expect(onDiscardFile).not.toHaveBeenCalled();
+  expect(onStageFile).not.toHaveBeenCalled();
+  expect(host.querySelector(".git-confirm-discard")).toBeNull();
+});
+
 test("the picker filter tabs switch between All, Local, Open, and Merged", async () => {
   const branches = [
     { name: "main", remote: false, merged: false },
@@ -182,4 +214,73 @@ test("the picker action button runs without closing and refreshes the list", asy
   await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith("feat/done"));
   await vi.waitFor(() => expect(host.querySelectorAll(".picker-item")).toHaveLength(1));
   expect(onClose).not.toHaveBeenCalled();
+});
+
+test("typing in the commit box cannot confirm an open discard prompt", async () => {
+  const onDiscardFile = vi.fn();
+  const changed: FileStatus[] = [
+    {
+      path: "src/a.ts",
+      status: "M",
+      staged: false,
+      unstaged: true,
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+      unstagedAdditions: 2,
+      unstagedDeletions: 1,
+    },
+  ];
+  const host = mount({ detailedFiles: changed, onDiscardFile, onCommit: vi.fn() });
+  const panel = await vi.waitFor(() => {
+    const el = host.querySelector<HTMLElement>(".git-changes");
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  panel.focus();
+  panel.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+  // The prompt takes the focus, so its own keys still work while the commit box keeps its text.
+  expect(document.activeElement?.textContent).toContain("Discard");
+
+  const input = host.querySelector<HTMLTextAreaElement>(".git-commit-input")!;
+  input.focus();
+  for (const key of ["f", "i", "x", " ", "t", "y", "p", "o", "Enter"]) {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  expect(onDiscardFile).not.toHaveBeenCalled();
+  expect(host.querySelector(".git-confirm-discard")).not.toBeNull();
+});
+
+test("closing the discard prompt restores focus to the panel for shortcuts", async () => {
+  const onStageFile = vi.fn();
+  const changed: FileStatus[] = [
+    {
+      path: "src/a.ts",
+      status: "M",
+      staged: false,
+      unstaged: true,
+      stagedAdditions: 0,
+      stagedDeletions: 0,
+      unstagedAdditions: 2,
+      unstagedDeletions: 1,
+    },
+  ];
+  const host = mount({ detailedFiles: changed, onStageFile, onDiscardFile: vi.fn() });
+  const panel = await vi.waitFor(() => {
+    const el = host.querySelector<HTMLElement>(".git-changes");
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  panel.focus();
+  panel.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+
+  const cancel = host.querySelector<HTMLButtonElement>(".git-confirm-btn:not(.danger)")!;
+  cancel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).toBeNull());
+  expect(document.activeElement).toBe(panel);
+
+  (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
+  await vi.waitFor(() => expect(onStageFile).toHaveBeenCalledWith("src/a.ts"));
 });

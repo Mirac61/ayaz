@@ -1,5 +1,108 @@
 # Changelog
 
+## [0.15.0](https://github.com/Mirac61/ayaz/compare/v0.14.0...v0.15.0) (2026-12-04)
+
+
+### Features
+
+* **git:** Branch-Switcher, Picker-Filter und Settings-Fenster ([#122](https://github.com/Mirac61/ayaz/issues/122)) ([999aaa3](https://github.com/Mirac61/ayaz/commit/999aaa3361823fb48a8808013062ce103fbaeebe))
+
+
+### Bug Fixes
+
+* **acp:** Recv meldet io.EOF statt "file already closed" nach Close ([#123](https://github.com/Mirac61/ayaz/issues/123)) ([4c543e2](https://github.com/Mirac61/ayaz/commit/4c543e2b0ce64256ecd031d2d1fb24f79748f2f0))
+
+## [0.14.0](https://github.com/Mirac61/ayaz/compare/v0.13.0...v0.14.0) (2026-12-02)
+
+
+### Features
+
+* editor shell "stage" with the frostnacht theme ([1e98acb](https://github.com/Mirac61/ayaz/commit/1e98acb72b932fd0363154b5b6ca111d07df5d2c))
+* editor shell "stage" with the frostnacht theme ([62a776b](https://github.com/Mirac61/ayaz/commit/62a776b86555d5fd4cfa91d5d4a867fae51e2122))
+* start page is one column under an animated night sky ([a2d8a2b](https://github.com/Mirac61/ayaz/commit/a2d8a2b673dc90a45eeee0d0601c5869e8473226))
+* start page keys in key caps, own picture, star animation switch ([ba60642](https://github.com/Mirac61/ayaz/commit/ba60642bc27489b226f1343989153be9f64acc84))
+* still night picture and a light wordmark on the start page ([d66e1bc](https://github.com/Mirac61/ayaz/commit/d66e1bc4f8100136883bfbac64bda8ccaee5ec5e))
+
+
+### Bug Fixes
+
+* drawer preview reads at most 1 MiB, a new start page picture replaces the old one safely ([c1a91c2](https://github.com/Mirac61/ayaz/commit/c1a91c2af11be2d03f5013992675c35ec1ff799d))
+* open a second pane while the inline diff is on ([2d2fa91](https://github.com/Mirac61/ayaz/commit/2d2fa914e073b1bf86fe1967ca8ca6c730c56ed5))
+* open a second pane while the inline diff is on ([a49b617](https://github.com/Mirac61/ayaz/commit/a49b61741d19de754da0f65aa2be8153e1f40e90))
+* show Git changes of Markdown files that would open in the reading view ([c1ebdd1](https://github.com/Mirac61/ayaz/commit/c1ebdd19922fdbfddb348cab4af863121566e406))
+* show Git changes of Markdown files that would open in the reading view ([75841da](https://github.com/Mirac61/ayaz/commit/75841da893dfd829f750d6c1183a92a689b64cc4))
+
+## [0.13.0](https://github.com/Mirac61/ayaz/compare/v0.12.0...v0.13.0) (2026-11-29)
+
+
+### Features
+
+* **lang:** add legacy-modes highlighting fallback ([1f683ef](https://github.com/Mirac61/ayaz/commit/1f683ef3c01522ef19bbd64c91e496fa59068baa))
+* **lsp:** support custom language servers in settings.json ([829463d](https://github.com/Mirac61/ayaz/commit/829463de16be0151f0a610f43f410c52cdae3fc3))
+* **prose:** add harper-ls client and wavy underline decorations ([e7361c8](https://github.com/Mirac61/ayaz/commit/e7361c8a33bd9fcacefae1286ba0a27f93be238e))
+* **prose:** add hover suggestions, &lt;Space&gt;up toggle and status indicator ([0ec2e13](https://github.com/Mirac61/ayaz/commit/0ec2e13130e535f47d92eb6ff68a65472af7a9ba))
+
+
+### Bug Fixes
+
+* harden terminal dispose and WebGL, prose client reuse, prototype-named files ([e7162bc](https://github.com/Mirac61/ayaz/commit/e7162bc0e56e9a4aca3892eac15758196f3eafb1))
+* harden terminal, prose client and language lookup ([b51d05c](https://github.com/Mirac61/ayaz/commit/b51d05cd820caa477ea97b6b4dde2a2734cc9054))
+* make the glass backdrop follow the theme, not the system ([#95](https://github.com/Mirac61/ayaz/issues/95)) ([357bbe6](https://github.com/Mirac61/ayaz/commit/357bbe68f41030c79a9de5709ec3e01c7cf4a8ff))
+* Seite scrollt nicht mehr mit, wenn ein Scroll-Container sein Ende erreicht ([#97](https://github.com/Mirac61/ayaz/issues/97)) ([adeda2b](https://github.com/Mirac61/ayaz/commit/adeda2b1d06bbabc9b2d32f6908decaeb385b1a6))
+
+
+### Performance Improvements
+
+* less RAM from terminals and closed files ([1beb152](https://github.com/Mirac61/ayaz/commit/1beb1524f1871abcfe436846b98782628f4fd791))
+* load xterm, docs text, dialogs and spikes on demand ([#98](https://github.com/Mirac61/ayaz/issues/98)) ([41281f7](https://github.com/Mirac61/ayaz/commit/41281f71fc4bf6672f3aca795afcac9fe29df201))
+
+## [0.12.0](https://github.com/Mirac61/ayaz/compare/v0.11.0...v0.12.0) (2026-11-26)
+
+
+### Features
+
+* complete file links in Markdown and check them with marksman ([#94](https://github.com/Mirac61/ayaz/issues/94)) ([2e3c7bb](https://github.com/Mirac61/ayaz/commit/2e3c7bbf5b1935b064ea11d0b84ad4625a858b92))
+* Drop-Fortschritt ([#76](https://github.com/Mirac61/ayaz/issues/76)): Screenshot der Statusleisten-Anzeige für PR, echter Finder-Test mit großem Ordner, mehrere gleichzeitige Drops zeigen nur den letzten [[#46](https://github.com/Mirac61/ayaz/issues/46)] ([#87](https://github.com/Mirac61/ayaz/issues/87)) ([efbd1d4](https://github.com/Mirac61/ayaz/commit/efbd1d4adf827aedfab5f4798931bdd9763f42db))
+* enforce short PR bodies and post only the review verdict ([#89](https://github.com/Mirac61/ayaz/issues/89)) ([2931df6](https://github.com/Mirac61/ayaz/commit/2931df6b92b6df78bf8bce418441310b8c8dc68f))
+* fix loop, auto-merge and [@agent](https://github.com/agent) follow-ups for night runs ([#85](https://github.com/Mirac61/ayaz/issues/85)) ([a500d79](https://github.com/Mirac61/ayaz/commit/a500d79a288e3d47e75a810768da057005372d79))
+* gate unattended agent runs behind an independent review ([#84](https://github.com/Mirac61/ayaz/issues/84)) ([8323223](https://github.com/Mirac61/ayaz/commit/8323223e0741b0a62a2c59532d7830c74f502cd9))
+* Markdown: lesbare Tabellen, neue Skins, Skin-Picker und Inhaltsverzeichnis ([31bc2d3](https://github.com/Mirac61/ayaz/commit/31bc2d30648f3f3b8e96e14b9fd314b3836f35c1))
+* view Mermaid and PlantUML files and Markdown blocks ([#96](https://github.com/Mirac61/ayaz/issues/96)) ([37d3b70](https://github.com/Mirac61/ayaz/commit/37d3b70a19f8ee1e7785ca8d2a16350cfe1de102))
+* Vitest WebKit: pdfRender.browser.test.ts 5 Fehler (canvasFactory.getNoAlphaContext is not a function) [[#45](https://github.com/Mirac61/ayaz/issues/45)] ([#86](https://github.com/Mirac61/ayaz/issues/86)) ([335e577](https://github.com/Mirac61/ayaz/commit/335e57735c17d55128b84c82455a7e27f7bc690d))
+
+
+### Bug Fixes
+
+* **ci:** HTTPS for the EC2 Ubuntu mirror and fall back when packages trickle ([#88](https://github.com/Mirac61/ayaz/issues/88)) ([b45e300](https://github.com/Mirac61/ayaz/commit/b45e300f62e21bf62a82ddc357ebcbbfc2509110))
+* close the sidebar gap after a PDF and move the panel terminal into splits ([#99](https://github.com/Mirac61/ayaz/issues/99)) ([fc33ed0](https://github.com/Mirac61/ayaz/commit/fc33ed0ac0f38c9629cd4f68c34f9514b330c973))
+* count drop progress in bytes over the whole drop ([#90](https://github.com/Mirac61/ayaz/issues/90)) ([d714991](https://github.com/Mirac61/ayaz/commit/d71499192ae656ce4db257a74e2ba9f1aa078ed4))
+* keep the trash confirmation inside the picker ([#93](https://github.com/Mirac61/ayaz/issues/93)) ([c9e20e7](https://github.com/Mirac61/ayaz/commit/c9e20e7ab76fb476591ca6fb77e6f2c8fdb9c2d8))
+
+## [0.11.0](https://github.com/Mirac61/ayaz/compare/v0.10.0...v0.11.0) (2026-11-17)
+
+
+### Features
+
+* ACP: Go-Brücke (internal/acp, Stream acp) [[#45](https://github.com/Mirac61/ayaz/issues/45)] ([db889f0](https://github.com/Mirac61/ayaz/commit/db889f0c7d1591fe6e9590c3d133616f324a0c88))
+* Dateien aus Finder und Dock in den Dateibaum ziehen ([#76](https://github.com/Mirac61/ayaz/issues/76)) ([46b66e1](https://github.com/Mirac61/ayaz/commit/46b66e17fd2d8f820a9661841d7514873227487b))
+* Docs: Roadmap M83 und Manual-Checks für die QoL-Tasks nachziehen [[#44](https://github.com/Mirac61/ayaz/issues/44)] ([b4a9c91](https://github.com/Mirac61/ayaz/commit/b4a9c91fc07fa9406b4871ec55137beeef52e93e))
+* Docs: Roadmap M83 und Manual-Checks für die QoL-Tasks nachziehen [task 44] ([1885781](https://github.com/Mirac61/ayaz/commit/1885781535a361716317d747ff1a56554dd535f3))
+* Go-Test im Debugger (`<Space>rd`) [[#59](https://github.com/Mirac61/ayaz/issues/59)] ([#73](https://github.com/Mirac61/ayaz/issues/73)) ([7f4e661](https://github.com/Mirac61/ayaz/commit/7f4e66153d8be66c89f18af30e7f460e3f50acf6))
+* Pass/Fail-Marker im Gutter [[#58](https://github.com/Mirac61/ayaz/issues/58)] ([#72](https://github.com/Mirac61/ayaz/issues/72)) ([2ffe90c](https://github.com/Mirac61/ayaz/commit/2ffe90cdc9146b06ef769739b4cdbb9773746b63))
+* Test-Adapter für Python [[#66](https://github.com/Mirac61/ayaz/issues/66)] ([#71](https://github.com/Mirac61/ayaz/issues/71)) ([2f6a455](https://github.com/Mirac61/ayaz/commit/2f6a45552f2ef9c34844409576717fa4c8f45d74))
+* Test-Adapter für TypeScript/JavaScript [[#57](https://github.com/Mirac61/ayaz/issues/57)] ([#70](https://github.com/Mirac61/ayaz/issues/70)) ([1c52f9b](https://github.com/Mirac61/ayaz/commit/1c52f9b58c69ced289d29124bd0e56f0806eb0fc))
+* Test-Befehle, Lauf im Terminal und Ergebnisse (`shell/commands/tests.ts`) [[#56](https://github.com/Mirac61/ayaz/issues/56)] ([#69](https://github.com/Mirac61/ayaz/issues/69)) ([67cc895](https://github.com/Mirac61/ayaz/commit/67cc89577288b830064e988480c95a3583dd655b))
+* Test-Runner: Modell und Go-Adapter (core/tests.ts) [[#55](https://github.com/Mirac61/ayaz/issues/55)] ([#64](https://github.com/Mirac61/ayaz/issues/64)) ([d459b6f](https://github.com/Mirac61/ayaz/commit/d459b6f1f3c2992cf0683e688788b8aa15cba943))
+
+
+### Bug Fixes
+
+* CodeRabbit-Review für jeden Agent-PR anstoßen, auch gegen dev ([#75](https://github.com/Mirac61/ayaz/issues/75)) ([2cbc4d7](https://github.com/Mirac61/ayaz/commit/2cbc4d7645519a37aa34e641ab6351430216be20))
+* Kontextmenü im Glass-Modus lesbar (Blur wie Picker, kräftigere Schrift) ([#78](https://github.com/Mirac61/ayaz/issues/78)) ([02e5ec5](https://github.com/Mirac61/ayaz/commit/02e5ec54ef152db49a7e0ffd7711fdd127c5e7ed))
+* release cleanup (vitest artifacts out of git, stylelint in CI, rename guard) ([#79](https://github.com/Mirac61/ayaz/issues/79)) ([b383987](https://github.com/Mirac61/ayaz/commit/b3839876650e437be3f3dca0b370d7fea01fc792))
+* rename and duplicate onto an existing file ask to replace it ([#77](https://github.com/Mirac61/ayaz/issues/77)) ([7916753](https://github.com/Mirac61/ayaz/commit/7916753fe82a6079e4a1161819539b5df99c7b81))
+* **ui:** Kopfzeile, Sidebar-Lag, Startseite und Glasmodus ([44b7375](https://github.com/Mirac61/ayaz/commit/44b737559cfa9d30c87c604972511bef2b0c0d8e))
+
 ## [0.10.0](https://github.com/Mirac61/ayaz/compare/v0.9.0...v0.10.0) (2026-11-16)
 
 

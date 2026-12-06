@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Mirac61/ayaz/internal/workspace"
+	"github.com/sgtdi/fswatcher/v2"
 )
 
 func start(t *testing.T) (string, <-chan Batch) {
@@ -94,6 +95,74 @@ func TestAtomicSaveIsOneChange(t *testing.T) {
 	if b := next(t, ch, "a.txt"); len(b.Paths) != 1 {
 		t.Errorf("paths = %v, want only a.txt", b.Paths)
 	}
+}
+
+// fswatcher closes its channels when Watch returns; the loop must end then instead of spinning on zero values.
+func TestLoopEndsWhenWatcherClosesItsChannels(t *testing.T) {
+	events := make(chan fswatcher.WatchEvent)
+	dropped := make(chan fswatcher.WatchEvent)
+	close(events)
+	close(dropped)
+	done := make(chan struct{})
+	go func() {
+		loop(context.Background(), t.TempDir(), events, dropped, func(Batch) {})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("loop does not return after the watcher closed its channels")
+	}
+}
+
+// The last change before the watcher closed is still delivered, not dropped with the closed channel.
+func TestLoopFlushesThePendingBatchWhenTheWatcherCloses(t *testing.T) {
+	root := t.TempDir()
+	events := make(chan fswatcher.WatchEvent, 1)
+	dropped := make(chan fswatcher.WatchEvent)
+	events <- fswatcher.WatchEvent{Path: filepath.Join(root, "a.txt")}
+	close(events)
+	close(dropped)
+	got := make(chan Batch, 1)
+	done := make(chan struct{})
+	go func() {
+		loop(context.Background(), root, events, dropped, func(b Batch) { got <- b })
+		close(done)
+	}()
+	select {
+	case b := <-got:
+		if len(b.Paths) != 1 || b.Paths[0] != "a.txt" {
+			t.Fatalf("batch = %+v, want a.txt", b)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the pending batch was dropped when the watcher closed")
+	}
+	<-done
+}
+
+// Closing dropped first must not skip queued events still sitting on the events channel.
+func TestLoopDrainsEventsWhenDroppedClosesFirst(t *testing.T) {
+	root := t.TempDir()
+	events := make(chan fswatcher.WatchEvent, 1)
+	dropped := make(chan fswatcher.WatchEvent)
+	close(dropped)
+	events <- fswatcher.WatchEvent{Path: filepath.Join(root, "a.txt")}
+	close(events)
+	got := make(chan Batch, 1)
+	done := make(chan struct{})
+	go func() {
+		loop(context.Background(), root, events, dropped, func(b Batch) { got <- b })
+		close(done)
+	}()
+	select {
+	case b := <-got:
+		if len(b.Paths) != 1 || b.Paths[0] != "a.txt" {
+			t.Fatalf("batch = %+v, want a.txt", b)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("queued event was lost when dropped closed first")
+	}
+	<-done
 }
 
 // The M3 done criterion: `git checkout` swaps files; every swapped file is reported, .git itself is not.
