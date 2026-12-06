@@ -18,6 +18,7 @@ import {
   type Transport,
   type WorkspaceFile,
 } from "@codemirror/lsp-client";
+import DOMPurify from "dompurify";
 import { backend } from "../core/backend";
 import { serverFor, userServerCommand } from "../lang/registry";
 import type { Loc } from "../core/quickfix";
@@ -929,6 +930,30 @@ export const clientExtensions = (): ReturnType<typeof languageServerExtensions> 
   serverDiagnostics(),
 ];
 
+// Hover, completion and signature help render server markdown as HTML. The server echoes the project's own
+// doc comments, so a cloned repo could otherwise inject script into the app origin, where the workspace
+// bindings live. Same restrictions as the Markdown preview.
+export const sanitizeDocHTML = (html: string) =>
+  DOMPurify.sanitize(html, { FORBID_ATTR: ["style"], FORBID_TAGS: ["style", "form"] });
+
+type ClientConfig = NonNullable<ConstructorParameters<typeof LSPClient>[0]>;
+
+// The client the app connects: one place for the transport options the tests must also exercise.
+export function newLspClient(
+  root: string,
+  opts: Pick<ClientConfig, "workspace" | "notificationHandlers">,
+): LSPClient {
+  return new LSPClient({
+    ...opts,
+    rootUri: fileUri(root),
+    extensions: [...clientExtensions(), { clientCapabilities: CAPABILITIES }],
+    sanitizeHTML: sanitizeDocHTML,
+    // The default 3 s also bounds initialize, whose clock starts before Go has spawned the server: a cold
+    // clangd (xcrun) or jdtls took longer, and the reply that came after the timeout was dropped.
+    timeout: 30_000,
+  });
+}
+
 // One client per (workspace, server), shared by every file it serves.
 function clientFor(ws: string, root: string, server: string): LSPClient {
   const key = `${ws}:${server}`;
@@ -936,14 +961,9 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
   if (client) {
     return client;
   }
-  client = new LSPClient({
-    rootUri: fileUri(root),
-    extensions: [...clientExtensions(), { clientCapabilities: CAPABILITIES }],
+  client = newLspClient(root, {
     workspace: (c) => new Files(c, ws, root),
     notificationHandlers: diagnosticHandlers(ws, server),
-    // The default 3 s also bounds initialize, whose clock starts before Go has spawned the server: a cold
-    // clangd (xcrun) or jdtls took longer, and the reply that came after the timeout was dropped.
-    timeout: 30_000,
   });
   backend.onLspStatus(ws, (s) => s.lang === server && s.state === "missing" && missing.add(key));
   clients.set(key, client);

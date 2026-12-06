@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { LSPClient, languageServerExtensions, type Transport } from "@codemirror/lsp-client";
+import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from "@codemirror/lsp-client";
 import { editorExtensions } from "./editor";
 import {
   CAPABILITIES,
@@ -11,6 +11,7 @@ import {
   documentSymbols,
   formatBeforeSave,
   formatDocument,
+  newLspClient,
   resolveAction,
   workspaceSymbols,
 } from "./lsp";
@@ -52,6 +53,24 @@ let view: EditorView | null = null;
 afterEach(() => {
   view?.destroy();
   view = null;
+});
+
+test("markdown from the server is sanitized before it becomes tooltip HTML", async () => {
+  const client = newLspClient("/r", { workspace: (c) => new Files(c, "w", "/r") });
+  client.connect(fakeServer());
+  await client.initializing;
+  const el = document.body.appendChild(document.createElement("div"));
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "abc",
+      extensions: [client.plugin("file:///r/a.go", "go")],
+    }),
+  });
+  // A repo's doc comment is attacker-controlled text: hover, completion and signature help render it as HTML.
+  const html = LSPPlugin.get(view)!.docToHTML('<img src=x onerror="alert(1)"><b>bold</b>', "markdown");
+  expect(html).not.toContain("onerror");
+  expect(html).toContain("<b>bold</b>");
 });
 
 test("a server diagnostic shows as a lint marker", async () => {
