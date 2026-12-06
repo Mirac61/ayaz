@@ -445,7 +445,10 @@ export class Editors {
     const isPrev = path.startsWith(PREVIEW);
     const clean = isPrev ? path.slice(PREVIEW.length) : path;
     let btn = p.el.querySelector<HTMLElement>(":scope > .render-toggle");
-    if ((!isPrev && path.includes("://")) || (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))) {
+    if (
+      (!isPrev && (path.includes("://") || path.startsWith("/"))) ||
+      (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))
+    ) {
       return void btn?.remove();
     }
     if (btn) {
@@ -851,7 +854,7 @@ export class Editors {
       void this.open(path.slice(PREVIEW.length), this.active, true);
       return true;
     }
-    if (!path.includes("://") && /\.html?$/i.test(path)) {
+    if (!path.includes("://") && !path.startsWith("/") && /\.html?$/i.test(path)) {
       // same check as :browse, so INDEX.HTML toggles too
       if (p?.viewer) {
         void this.open(path, this.active, true);

@@ -32,6 +32,7 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
   ts: { load: js({ typescript: true }), lsp: ["typescript", "ts"] },
   tsx: { load: js({ typescript: true, jsx: true }), lsp: ["typescriptreact", "ts"] },
   html: { load: () => import("@codemirror/lang-html").then((m) => m.html()), lsp: ["html", "html"] },
+  htm: { load: () => import("@codemirror/lang-html").then((m) => m.html()), lsp: ["html", "html"] },
   css: { load: () => import("@codemirror/lang-css").then((m) => m.css()), lsp: ["css", "css"] },
   json: { load: () => import("@codemirror/lang-json").then((m) => m.json()), lsp: ["json", "json"] },
   java: { load: () => import("@codemirror/lang-java").then((m) => m.java()), lsp: ["java", "jdtls"] },

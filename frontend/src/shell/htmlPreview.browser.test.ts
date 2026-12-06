@@ -24,7 +24,8 @@ describe("HTML path & :browse command matrix", () => {
     { path: "page.htm", isHtml: true, argOut: "preview://page.htm", tabOut: "preview://page.htm" },
     { path: "UPPER.HTML", isHtml: true, argOut: "preview://UPPER.HTML", tabOut: "preview://UPPER.HTML" },
     { path: "sub/Mixed.HtM", isHtml: true, argOut: "preview://sub/Mixed.HtM", tabOut: "preview://sub/Mixed.HtM" },
-    { path: "./rel.html", isHtml: true, argOut: "preview://rel.html", tabOut: "preview://./rel.html" },
+    { path: "./rel.html", isHtml: true, argOut: "preview://rel.html", tabOut: "preview://rel.html" },
+    { path: "/abs/index.html", isHtml: true, argOut: null, tabOut: null },
     { path: "head://index.html", isHtml: true, argOut: null, tabOut: null },
     { path: "docs://guide.md", isHtml: false, argOut: null, tabOut: null },
     { path: "main.ts", isHtml: false, argOut: null, tabOut: null },
@@ -173,5 +174,23 @@ describe("Editors HTML toggle × dirty indicator × split matrix", () => {
     expect(paneEl.querySelector(".render-toggle")).toBeNull();
     expect(ed.toggleRendered()).toBe(false);
     expect(ed.currentTab(1)).toBe("head://index.html");
+  });
+
+  test("external /abs/index.html neither shows render-toggle nor toggles into preview://", async () => {
+    const paneEl = document.createElement("div");
+    paneEl.className = "pane";
+    paneEl.style.cssText = "position:relative;width:400px;height:250px";
+    document.body.append(paneEl);
+    const ed = new Editors(makeFiles({ "/abs/index.html": "<h1>ABS</h1>" }), "/ws", "", () => {});
+    ed.attach(1, paneEl);
+    cleanup.push(() => {
+      ed.detach(1, true);
+      paneEl.remove();
+    });
+
+    await ed.open("/abs/index.html", 1);
+    expect(paneEl.querySelector(".render-toggle")).toBeNull();
+    expect(ed.toggleRendered()).toBe(false);
+    expect(ed.currentTab(1)).toBe("/abs/index.html");
   });
 });

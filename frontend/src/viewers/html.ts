@@ -75,16 +75,15 @@ export function mountHtml(parent: HTMLElement, ctx: ViewContext): ViewHandle {
     ctx.onStatus();
   };
 
-  bar.append(
-    button("Reload", "", render),
-    badge,
-    title,
-    button("Open in system browser", "", () => {
-      if (ctx.openURL && (ctx.url.startsWith("http://") || ctx.url.startsWith("https://"))) {
-        ctx.openURL(ctx.url);
-      }
-    }),
-  );
+  const isHttp = ctx.url.startsWith("http://") || ctx.url.startsWith("https://");
+  const openBtn = button("Open in system browser", "", () => {
+    if (ctx.openURL && isHttp) {
+      ctx.openURL(ctx.url);
+    }
+  });
+  openBtn.hidden = !isHttp;
+
+  bar.append(button("Reload", "", render), badge, title, openBtn);
 
   box.append(bar, frame);
   parent.append(box);

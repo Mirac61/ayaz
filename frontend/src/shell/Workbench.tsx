@@ -859,9 +859,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             return fail("No active file to preview");
           }
 
-          const isMd = b.path.endsWith(".md");
-          const isSvg = b.path.endsWith(".svg");
-          const isHtml = b.path.endsWith(".html") || b.path.endsWith(".htm");
+          const real = !b.path.includes("://") && !b.path.startsWith("/"); // not head://, docs:// or a library file
+          const isMd = real && /\.md$/i.test(b.path);
+          const isSvg = real && /\.svg$/i.test(b.path);
+          const isHtml = real && /\.html?$/i.test(b.path);
 
           if (!isMd && !isSvg && !isHtml) {
             return fail("The preview is for Markdown, Typst, LaTeX, SVG and HTML files");
