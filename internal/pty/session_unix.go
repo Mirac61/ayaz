@@ -15,6 +15,7 @@ import (
 type Session struct {
 	cmd   *exec.Cmd
 	tty   *os.File
+	done  chan struct{} // closed by Close: unblocks a reader whose channel nobody drains
 	close sync.Once
 }
 
@@ -27,7 +28,7 @@ func Start(dir string, cols, rows uint16, shell string, args ...string) (*Sessio
 	if err != nil {
 		return nil, err
 	}
-	return &Session{cmd: cmd, tty: tty}, nil
+	return &Session{cmd: cmd, tty: tty, done: make(chan struct{})}, nil
 }
 
 // Output streams PTY reads until the shell exits; the channel is closed then.
@@ -39,7 +40,11 @@ func (s *Session) Output() <-chan []byte {
 			b := make([]byte, 32<<10)
 			n, err := s.tty.Read(b)
 			if n > 0 {
-				ch <- b[:n]
+				select {
+				case ch <- b[:n]:
+				case <-s.done: // nobody reads any more (the stream closed): do not block here forever
+					return
+				}
 			}
 			if err != nil {
 				return
@@ -59,6 +64,7 @@ func (s *Session) Resize(cols, rows uint16) error {
 // Safe to call more than once and concurrently (stream end and app shutdown).
 func (s *Session) Close() {
 	s.close.Do(func() {
+		close(s.done)
 		// pty.Start runs the shell with Setsid, so its pid is the process group id.
 		syscall.Kill(-s.cmd.Process.Pid, syscall.SIGHUP)
 		s.tty.Close()
