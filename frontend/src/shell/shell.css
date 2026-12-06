@@ -2148,7 +2148,7 @@ nav .start-row:not(.more) {
   min-height: 0;
   min-width: 0;
   flex: 1;
-  padding: 0;
+  padding: 0 18px 0 0;
 }
 .tabbar .tab {
   display: flex;
@@ -2199,7 +2199,7 @@ nav .start-row:not(.more) {
   cursor: pointer;
 }
 .tabbar .tab-plus {
-  margin-left: -8px;
+  margin-left: -4px;
   font-size: 15px;
   opacity: 0;
   transition: opacity var(--t) var(--ease);
@@ -2316,6 +2316,12 @@ nav .start-row:not(.more) {
 }
 .tabbar .tab:hover .tab-close {
   display: flex;
+}
+/* Bridge the 3px gap between .tab and .tab-close without invading .tab or .tab-plus. */
+.tabbar .tab-close::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -3px;
 }
 .tabbar .tab-close::after {
   content: "\ea76"; /* codicon close, like the other icon buttons */
