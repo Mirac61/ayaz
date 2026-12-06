@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canDropInDir, zoneAt } from "./dnd";
+import { canDropInDir, isTreeFileDrag, zoneAt } from "./dnd";
 
 describe("drag-and-drop zoneAt logic", () => {
   const rect = { left: 100, top: 100, width: 400, height: 400 };
@@ -55,5 +55,12 @@ describe("tree drag-and-drop validation (canDropInDir)", () => {
     expect(canDropInDir("preview://a.html", false, "sub")).toBe(false);
     expect(canDropInDir("/etc/hosts", false, "sub")).toBe(false);
     expect(canDropInDir("", false, "sub")).toBe(false);
+  });
+
+  it("never treats panel-terminal drags as file-tree drags", () => {
+    expect(isTreeFileDrag(-1, "__panel_term__", "zsh")).toBe(false);
+    expect(isTreeFileDrag(-1, "__panel_term__", undefined)).toBe(false);
+    expect(isTreeFileDrag(-1, "src/a.ts", undefined)).toBe(true);
+    expect(isTreeFileDrag(1, "src/a.ts", undefined)).toBe(false);
   });
 });

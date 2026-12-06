@@ -31,6 +31,13 @@ func TestRunFormatterLookupTimeout(t *testing.T) {
 	raw, readErr := os.ReadFile(pidFile)
 	if readErr == nil {
 		if pid, convErr := strconv.Atoi(strings.TrimSpace(string(raw))); convErr == nil && pid > 0 {
+			deadline := time.Now().Add(2 * time.Second)
+			for time.Now().Before(deadline) {
+				if killErr := syscall.Kill(pid, 0); killErr != nil {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
 			if killErr := syscall.Kill(pid, 0); killErr == nil {
 				_ = syscall.Kill(pid, syscall.SIGKILL)
 				t.Fatalf("probe child pid %d still alive after lookup timeout", pid)

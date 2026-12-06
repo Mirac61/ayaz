@@ -61,6 +61,10 @@ function zoneRect(r: { left: number; top: number; width: number; height: number 
   };
 }
 
+export function isTreeFileDrag(fromPane: number, path: string, termTitle?: string) {
+  return fromPane === -1 && path !== "__panel_term__" && termTitle === undefined;
+}
+
 export function startDrag(
   down: { clientX: number; clientY: number; button: number },
   path: string,
@@ -139,7 +143,9 @@ export function startDrag(
     } else {
       hit = null;
       mark!.hidden = true;
-      const t = fromPane === -1 ? (under?.closest<HTMLElement>("[data-file-drop-target]") ?? null) : null;
+      const t = isTreeFileDrag(fromPane, path, termTitle)
+        ? (under?.closest<HTMLElement>("[data-file-drop-target]") ?? null)
+        : null;
       setDropEl(t?.dataset.dropDir !== undefined && canDropInDir(path, isDir, t.dataset.dropDir) ? t : null);
     }
   };
