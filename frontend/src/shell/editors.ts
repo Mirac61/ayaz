@@ -8,7 +8,7 @@ import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
 import { Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
-import { setLspHost, formatBeforeSave, fileOps, toChanges, type WorkspaceEdit } from "../editor/lsp";
+import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
   createState,
@@ -442,9 +442,13 @@ export class Editors {
   // The button at the top right of a Markdown or SVG pane: rendered view and source.
   private renderToggle(id: number, p: Pane) {
     const path = this.currentTab(id) ?? "";
-    const clean = path.startsWith(PREVIEW) ? path.slice(PREVIEW.length) : path;
+    const isPrev = path.startsWith(PREVIEW);
+    const clean = isPrev ? path.slice(PREVIEW.length) : path;
     let btn = p.el.querySelector<HTMLElement>(":scope > .render-toggle");
-    if (!/\.(md|svg|html|htm)$/.test(clean) && !diagramKind(clean)) {
+    if (
+      (!isPrev && (path.includes("://") || path.startsWith("/"))) ||
+      (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))
+    ) {
       return void btn?.remove();
     }
     if (btn) {
@@ -513,7 +517,8 @@ export class Editors {
       textContent: cur ? this.tabLabel(cur) : "[No Name]",
       title: cur ?? "",
     });
-    const b = cur === undefined ? undefined : this.buffers.get(cur);
+    const bufPath = cur?.startsWith(PREVIEW) ? cur.slice(PREVIEW.length) : cur;
+    const b = bufPath === undefined ? undefined : this.buffers.get(bufPath);
     if (b && isDirty(b)) {
       label.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
     }
@@ -638,7 +643,7 @@ export class Editors {
           t.classList.add("term");
         }
         t.append(name);
-        const b = this.buffers.get(path);
+        const b = isHead ? undefined : this.buffers.get(real);
         if (b && isDirty(b)) {
           t.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
         }
@@ -849,7 +854,7 @@ export class Editors {
       void this.open(path.slice(PREVIEW.length), this.active, true);
       return true;
     }
-    if (/\.html?$/i.test(path)) {
+    if (!path.includes("://") && !path.startsWith("/") && /\.html?$/i.test(path)) {
       // same check as :browse, so INDEX.HTML toggles too
       if (p?.viewer) {
         void this.open(path, this.active, true);
@@ -1235,17 +1240,28 @@ export class Editors {
     return this.panes.get(await this.open(path))?.view ?? null;
   }
 
-  // Runs the language server's formatter on the active editor, if it has one.
-  format() {
-    const v = this.panes.get(this.active)?.view;
-    return v ? formatBeforeSave(v) : Promise.resolve();
+  // Runs the language server's or configured external formatter on the active (or given) pane/buffer.
+  format(force = false, paneId = this.active, targetBuf = this.panes.get(paneId)?.buf ?? null): Promise<FormatResult> {
+    const p = this.panes.get(paneId);
+    const v = p?.view;
+    if (!v || (targetBuf && p.buf !== targetBuf)) {
+      return Promise.resolve("none");
+    }
+    const b = targetBuf ?? p.buf;
+    const path = b && !isVirtual(b.path) ? b.path : undefined;
+    const isCurrent = () => this.panes.get(paneId)?.buf === b;
+    const runExternal = this.files.format
+      ? (filePath: string, content: string) => this.files.format!(filePath, content)
+      : undefined;
+    return formatDocument(v, { path, force, runExternal, isCurrent });
   }
 
   // Trims line ends and the file's end before :w, as one undoable change. Not for read-only (library) files.
-  cleanup() {
-    const v = this.panes.get(this.active)?.view,
-      b = this.current();
-    if (!v || !b || v.state.readOnly) {
+  cleanup(paneId = this.active, targetBuf = this.panes.get(paneId)?.buf ?? null) {
+    const p = this.panes.get(paneId);
+    const v = p?.view,
+      b = p?.buf;
+    if (!v || !b || v.state.readOnly || (targetBuf && b !== targetBuf)) {
       return;
     }
     const changes = cleanupChanges(v.state.doc, b.path.endsWith(".md"));

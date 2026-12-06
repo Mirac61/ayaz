@@ -84,7 +84,7 @@ const GIT_CLASS: Record<string, string> = {
   D: " git-del",
 };
 export const GIT_BADGE: Record<string, string> = { M: "M", A: "A", D: "D", R: "R", "?": "U", U: "C" };
-export const isHtmlPath = (p: string) => !p.endsWith("/") && (p.endsWith(".html") || p.endsWith(".htm"));
+export const isHtmlPath = (p: string) => !p.endsWith("/") && /\.html?$/i.test(p);
 
 const KEYS: Record<string, string> = {
   a: "file.new",

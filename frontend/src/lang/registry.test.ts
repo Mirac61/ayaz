@@ -52,6 +52,9 @@ test("language servers for the new languages", () => {
   expect(serverFor("Containerfile")).toEqual(["dockerfile", "dockerfile"]);
   expect(serverFor("a.typ")?.[1]).toBe("tinymist");
   expect(serverFor("a.tex")?.[1]).toBe("texlab");
+  expect(serverFor("a.cxx")).toEqual(["cpp", "clangd"]);
+  expect(serverFor("a.hxx")).toEqual(["cpp", "clangd"]);
+  expect(serverFor("a.hh")).toEqual(["cpp", "clangd"]);
   expect(serverFor("a.sh")).toBeUndefined();
 });
 

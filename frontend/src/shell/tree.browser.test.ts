@@ -188,6 +188,51 @@ test("dragging a file onto a folder or root highlights the target and calls setT
   ]);
 
   setTreeDropHandler(() => {});
+});
+
+test("HTML files expose inline browser button, p shortcut, and context menu for preview://", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const listed: Record<string, { name: string; dir: boolean }[]> = {
+    "": [
+      { name: "index.html", dir: false },
+      { name: "ABOUT.HTML", dir: false },
+    ],
+  };
+  const files = { list: async (dir: string) => listed[dir] ?? [] } as unknown as Files;
+  const opened: string[] = [];
+  const root = createRoot(host);
+  root.render(
+    createElement(Tree, {
+      files,
+      onOpen: (p) => opened.push(p),
+      onLeave() {},
+      onCommand() {},
+      git: () => undefined,
+      onShow() {},
+      onCursor() {},
+    }),
+  );
+
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(2));
+  const rows = host.querySelectorAll<HTMLElement>(".tree-row");
+  rows[0].querySelector<HTMLButtonElement>(".tree-action-btn")!.click();
+  expect(opened).toEqual(["preview://index.html"]);
+
+  const tree = host.querySelector<HTMLElement>(".tree")!;
+  tree.focus();
+  tree.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor")?.textContent).toContain("ABOUT.HTML"));
+  tree.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }));
+  expect(opened).toEqual(["preview://index.html", "preview://ABOUT.HTML"]);
+
+  rows[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 20, clientY: 20 }));
+  await vi.waitFor(() => expect(document.querySelector(".ui-menu")).not.toBeNull());
+  const browseItem = [...document.querySelectorAll<HTMLButtonElement>(".ui-menu button")].find((b) =>
+    b.textContent?.includes("Open in Browser"),
+  );
+  expect(browseItem).toBeDefined();
+  browseItem!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  expect(opened).toEqual(["preview://index.html", "preview://ABOUT.HTML", "preview://index.html"]);
   root.unmount();
   host.remove();
 });

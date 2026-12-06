@@ -47,8 +47,11 @@ const theme = EditorView.theme(
     ".cm-git-preview": { margin: 0, padding: "6px 10px", font: "12px/18px var(--font-mono)" },
     ".cm-git-preview .del": { color: "var(--git-del)" },
     ".cm-git-preview .add": { color: "var(--git-add)" },
-    ".cm-activeLine": { backgroundColor: "transparent" },
-    "&.cm-focused .cm-activeLine": { backgroundColor: c.lineHighlight },
+    ".cm-activeLine": { backgroundColor: "transparent", boxShadow: "none" },
+    "&.cm-focused .cm-activeLine": {
+      backgroundColor: c.lineHighlight,
+      boxShadow: "inset 0 1px 0 var(--edge), inset 0 -1px 0 var(--edge)",
+    },
     ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--fg-2, #c8c093)" },
     "&.cm-focused .cm-activeLineGutter": { color: "var(--fg-1, #dcd7ba)" },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: c.selection },

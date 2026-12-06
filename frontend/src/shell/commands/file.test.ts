@@ -275,3 +275,37 @@ test("file drop onto a destination that already has a folder of that name refuse
   expect(prompted).toBe(false);
   expect(log).toEqual(["fail archive/docs already exists"]);
 });
+
+test("file.save captures paneId and buffer before formatting so tab switches do not retarget cleanup or save", async () => {
+  const log: string[] = [];
+  const bufA = { path: "a.cpp" } as unknown as Buffer;
+  const bufB = { path: "b.cpp" } as unknown as Buffer;
+  let current = bufA;
+  const c = {
+    ed: {
+      active: 2,
+      current: () => current,
+      format: async (force: boolean, paneId: number, target: Buffer) => {
+        log.push(`format force=${force} pane=${paneId} buf=${target.path}`);
+        current = bufB;
+        return "external";
+      },
+      cleanup: (paneId: number, target: Buffer) => log.push(`cleanup pane=${paneId} buf=${target.path}`),
+      emit: () => log.push("emit"),
+      buffers: { save: async (b: Buffer, force: boolean) => log.push(`save ${b.path} force=${force}`) },
+    },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+  } as unknown as Ctx;
+
+  await fileCommands(c)
+    .find((x) => x.id === "file.save")!
+    .run("");
+  expect(log).toEqual([
+    "format force=false pane=2 buf=a.cpp",
+    "cleanup pane=2 buf=a.cpp",
+    "save a.cpp force=false",
+    'say "a.cpp" written',
+    "emit",
+  ]);
+});

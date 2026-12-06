@@ -1,13 +1,13 @@
 /* Floating notifications / toasts container (noice.nvim style) */
 .notifications-container {
   position: fixed;
-  top: 48px;
-  right: 20px;
+  top: calc(var(--bar, 40px) + 8px);
+  right: 16px;
   z-index: 1000;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 420px;
+  max-width: min(420px, calc(100vw - 32px));
   pointer-events: none;
 }
 
@@ -17,23 +17,31 @@
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--overlay, rgba(24, 25, 32, 0.95));
+  border-radius: var(--radius-sm, 4px);
+  background: var(--overlay, rgb(20 25 34 / 0.95));
   backdrop-filter: blur(18px) saturate(1.2);
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
   border: 1px solid var(--edge-overlay);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  font: 13px/1.4 var(--font-ui, sans-serif);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  font: var(--text-md, 13px) / 1.4 var(--font-ui, sans-serif);
   color: var(--fg-1);
-  animation: toast-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: toast-in 0.2s var(--ease, cubic-bezier(0.16, 1, 0.3, 1));
   transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
+    opacity 0.18s var(--ease, ease),
+    transform 0.18s var(--ease, ease),
+    border-color var(--t-fast, 80ms) var(--ease, ease);
   cursor: pointer;
   user-select: none;
 }
 
-.notification-toast:hover {
+.notification-toast.toast-closing {
+  opacity: 0;
+  transform: translateX(14px) scale(0.98);
+  pointer-events: none;
+}
+
+.notification-toast:hover,
+.notification-toast:focus-within {
   border-color: var(--accent);
 }
 
@@ -82,25 +90,33 @@
 
 .toast-action {
   flex: none;
-  background: var(--bg-hover, rgba(255, 255, 255, 0.12));
-  color: var(--fg-2);
+  background: var(--hover, rgb(255 255 255 / 0.08));
+  color: var(--fg-1);
   border: 1px solid var(--edge-overlay);
   border-radius: var(--radius-sm, 4px);
   padding: 3px 8px;
-  font: 11px/1.3 var(--font-ui, sans-serif);
-  font-weight: 600;
+  font: 600 var(--text-xs, 11px) / 1.3 var(--font-ui, sans-serif);
   cursor: pointer;
   white-space: nowrap;
   transition:
-    background 0.15s ease,
+    background-color 0.15s ease,
     border-color 0.15s ease,
     color 0.15s ease;
 }
 
-.toast-action:hover {
+.toast-action:hover,
+.toast-action:focus-visible {
+  background: color-mix(in srgb, var(--accent) 18%, var(--hover));
+  border-color: var(--accent);
+  color: var(--fg-1);
+  outline: none;
+}
+
+.toast-error .toast-action:hover,
+.toast-error .toast-action:focus-visible {
   background: var(--error);
   border-color: var(--error);
-  color: white;
+  color: var(--bg-0);
 }
 
 .toast-close {
@@ -110,32 +126,44 @@
   color: var(--fg-4);
   font-size: 14px;
   cursor: pointer;
-  padding: 0 2px;
+  padding: 2px 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 3px;
-  opacity: 0.6;
+  border-radius: var(--radius-sm, 3px);
+  opacity: 0.65;
   transition:
     opacity 0.15s ease,
-    color 0.15s ease;
+    color 0.15s ease,
+    background-color 0.15s ease;
 }
 
-.notification-toast:hover .toast-close {
+.notification-toast:hover .toast-close,
+.toast-close:focus-visible {
   opacity: 1;
 }
 
-.toast-close:hover {
+.toast-close:hover,
+.toast-close:focus-visible {
   color: var(--fg-1);
+  background: var(--hover);
+  outline: none;
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateX(20px) scale(0.96);
+    transform: translateX(16px) scale(0.97);
   }
   to {
     opacity: 1;
     transform: translateX(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-toast {
+    animation: none;
+    transition: none;
   }
 }
