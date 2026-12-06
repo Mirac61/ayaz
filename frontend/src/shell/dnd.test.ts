@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { zoneAt } from "./dnd";
+import { canDropInDir, zoneAt } from "./dnd";
 
 describe("drag-and-drop zoneAt logic", () => {
   const rect = { left: 100, top: 100, width: 400, height: 400 };
@@ -30,5 +30,30 @@ describe("drag-and-drop zoneAt logic", () => {
     expect(zoneAt(rect, 105, 105, true)).toBe("center");
     expect(zoneAt(rect, 495, 105, true)).toBe("center");
     expect(zoneAt(rect, 495, 495, true)).toBe("center");
+  });
+});
+
+describe("tree drag-and-drop validation (canDropInDir)", () => {
+  it("allows moving a file into another directory or root, but not its current directory", () => {
+    expect(canDropInDir("a.ts", false, "")).toBe(false);
+    expect(canDropInDir("a.ts", false, "sub")).toBe(true);
+    expect(canDropInDir("sub/a.ts", false, "sub")).toBe(false);
+    expect(canDropInDir("sub/a.ts", false, "")).toBe(true);
+    expect(canDropInDir("sub/a.ts", false, "other")).toBe(true);
+  });
+
+  it("prevents dropping a folder into itself or its descendants", () => {
+    expect(canDropInDir("sub", true, "sub")).toBe(false);
+    expect(canDropInDir("sub", true, "sub/nested")).toBe(false);
+    expect(canDropInDir("sub", true, "")).toBe(false);
+    expect(canDropInDir("sub", true, "other")).toBe(true);
+    expect(canDropInDir("sub/nested", true, "")).toBe(true);
+  });
+
+  it("rejects virtual and external paths", () => {
+    expect(canDropInDir("term://sh", false, "sub")).toBe(false);
+    expect(canDropInDir("preview://a.html", false, "sub")).toBe(false);
+    expect(canDropInDir("/etc/hosts", false, "sub")).toBe(false);
+    expect(canDropInDir("", false, "sub")).toBe(false);
   });
 });

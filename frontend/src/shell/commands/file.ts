@@ -5,6 +5,7 @@ import { diff, isDirty, lf } from "../../core/buffers";
 import type { Command } from "../../core/commands";
 import { browsable, resolveLink } from "../../editor/mdlive";
 import { fileIcon, folderIcon } from "../../theme/icons";
+import { setTreeDropHandler } from "../dnd";
 import { bang, errText, inTree, type Ctx } from "./context";
 
 // "5 min ago" for the history picker.
@@ -62,14 +63,21 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
   const unsavedUnder = (path: string) => ed.buffers.dirty().find((b) => b.path === path || b.path.startsWith(path + "/"));
 
   // op refused because "to" exists: ask, then move the old "to" to the trash (recoverable) and run op again.
-  const orReplace = async (from: string, to: string, op: () => Promise<void>) => {
+  const orReplace = async (from: string, to: string, op: () => Promise<void>, isDir = false) => {
     try {
       return await op();
     } catch (e) {
       const f = from.toLowerCase(),
         t = to.toLowerCase();
-      // a case-only rename (macOS sees the source itself), a folder holding the source or one inside it must never be trashed
-      if (!/already exists/.test(errText(e)) || f === t || f.startsWith(t + "/") || t.startsWith(f + "/")) {
+      // a folder collision, a case-only rename (macOS sees the source itself), a folder holding the source or one inside it must never be trashed
+      if (isDir || !/already exists/.test(errText(e)) || f === t || f.startsWith(t + "/") || t.startsWith(f + "/")) {
+        throw e;
+      }
+      const slash = to.lastIndexOf("/");
+      const dir = slash === -1 ? "" : to.slice(0, slash);
+      const base = (slash === -1 ? to : to.slice(slash + 1)).toLowerCase();
+      const entries = await files.list?.(dir).catch(() => null);
+      if (entries?.some((x) => x.dir && x.name.toLowerCase() === base)) {
         throw e;
       }
     }
@@ -93,6 +101,31 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
           ),
     });
   };
+
+  const rename = async (from: string, to: string, verb: string, isDir = false) => {
+    if (to === from) {
+      return;
+    }
+    const d = unsavedUnder(from);
+    if (d) {
+      return fail(`"${d.path}" has unsaved changes: save first (:w)`);
+    }
+    await orReplace(
+      from,
+      to,
+      async () => {
+        await files.rename(from, to);
+        await ed.moved(from, to);
+        await tree.current?.reveal(to);
+        say(`${verb} to "${to}"`);
+      },
+      isDir,
+    );
+  };
+  setTreeDropHandler((from, dir, isDir) => {
+    const base = from.slice(from.lastIndexOf("/") + 1);
+    void rename(from, dir ? `${dir}/${base}` : base, "Moved", isDir).catch((e) => fail(errText(e)));
+  });
 
   return [
     { id: "file.save", title: "Save file (:w)", run: (a) => save(bang(a).force) },
@@ -162,17 +195,7 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
         if (d) {
           return fail(`"${d.path}" has unsaved changes: save first (:w)`);
         }
-        prompt(`Rename "${t.path}" to`, t.path, async (to) => {
-          if (to === t.path) {
-            return;
-          }
-          await orReplace(t.path, to, async () => {
-            await files.rename(t.path, to);
-            await ed.moved(t.path, to);
-            await tree.current?.reveal(to);
-            say(`Renamed to "${to}"`);
-          });
-        });
+        prompt(`Rename "${t.path}" to`, t.path, (to) => rename(t.path, to, "Renamed", t.dir));
       },
     },
     {

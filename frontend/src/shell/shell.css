@@ -1137,6 +1137,8 @@
   white-space: nowrap;
   border-radius: var(--radius-sm);
   cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
   background-image: repeating-linear-gradient(
     90deg,
     color-mix(in srgb, var(--accent) 10%, var(--edge-split)) 0 1px,
@@ -1161,14 +1163,28 @@
   background-color: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--fg-1);
 }
-/* Finder files dragged over the tree (Wails sets the class): a calm tint on the row they land in, a fainter one on the
-   whole tree for the root. No border: the pane drop zone's frame is too loud for a 28px row. */
-.tree-row.file-drop-target-active {
-  background-color: color-mix(in srgb, var(--accent) 26%, transparent);
+/* Finder or tree rows dragged over the tree (VS Code / Zed style): a closed folder tints its row, an open folder tints
+   the folder and its entries as one seamless block, and root tints the whole tree uniformly without hover/cursor stripes. */
+.tree[data-drop-active] .tree-row:not([data-drop-scope]),
+.tree[data-drop-active]:focus .tree-row:not([data-drop-scope]) {
+  background-color: transparent;
+}
+.tree-row[data-drop-scope],
+.tree-row[data-drop-scope]:hover,
+.tree:focus .tree-row[data-drop-scope] {
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--fg-1);
 }
-.tree.file-drop-target-active {
-  background-color: color-mix(in srgb, var(--accent) 9%, transparent);
+.tree-row[data-drop-scope] + .tree-row[data-drop-scope] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.tree-row[data-drop-scope]:has(+ .tree-row[data-drop-scope]) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.tree[data-drop-root] {
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .tree-chevron {
   width: 12px;
@@ -1253,7 +1269,7 @@
 .tree-name.git-conflict {
   color: var(--git-del);
 }
-.tree-row:has(.git-ignored) {
+.tree-row:has(.git-ignored) > * {
   opacity: 0.45;
 }
 
@@ -2369,6 +2385,7 @@ nav .start-row:not(.more) {
 body.dragging {
   cursor: grabbing;
   user-select: none;
+  -webkit-user-select: none;
 }
 .drag-ghost {
   position: fixed;

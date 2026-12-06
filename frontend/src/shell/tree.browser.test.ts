@@ -2,6 +2,7 @@ import { createRef, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import type { Files } from "../core/backend";
+import { setTreeDropHandler } from "./dnd";
 import { Tree, type TreeHandle } from "./Tree";
 
 test('reveal of "./b.go" from a filtered tree leaves the filter and selects b.go without opening it', async () => {
@@ -77,6 +78,116 @@ test("Finder drops land in the folder under the pointer: a folder row is itself,
   ]);
   const tree = host.querySelector<HTMLElement>(".tree")!;
   expect(tree.hasAttribute("data-file-drop-target") && tree.dataset.dropDir).toBe("");
+});
+
+test("dragging a file onto a folder or root highlights the target and calls setTreeDropHandler", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  host.style.cssText = "width:260px;height:240px;position:fixed;top:0;left:0";
+  const listed: Record<string, { name: string; dir: boolean }[]> = {
+    "": [
+      { name: "docs", dir: true },
+      { name: "a.ts", dir: false },
+    ],
+    docs: [{ name: "guide.md", dir: false }],
+  };
+  const files = { list: async (dir: string) => listed[dir] ?? [] } as unknown as Files;
+  const ref = createRef<TreeHandle>();
+  const opened: string[] = [];
+  const moves: [string, string][] = [];
+  setTreeDropHandler((from, toDir) => moves.push([from, toDir]));
+
+  const root = createRoot(host);
+  root.render(
+    createElement(Tree, {
+      ref,
+      files,
+      onOpen: (p) => opened.push(p),
+      onLeave() {},
+      onCommand() {},
+      git: () => undefined,
+      onShow() {},
+      onCursor() {},
+    }),
+  );
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(2));
+  await ref.current!.reveal("docs/guide.md");
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(3));
+
+  const rowOf = (name: string) =>
+    [...host.querySelectorAll<HTMLElement>(".tree-row")].find((r) => r.querySelector(".tree-name")?.textContent === name)!;
+
+  const dragBetween = (fromEl: HTMLElement, toEl: HTMLElement, toCenter = true) => {
+    const fr = fromEl.getBoundingClientRect();
+    const tr = toEl.getBoundingClientRect();
+    const tx = tr.left + tr.width / 2;
+    const ty = toCenter ? tr.top + tr.height / 2 : tr.bottom - 10;
+    fromEl.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: fr.left + 10, clientY: fr.top + 10 }));
+    window.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: tx, clientY: ty }));
+  };
+
+  // 1. Drag a.ts -> guide.md: open folder "docs" + its entry "guide.md" get [data-drop-scope] as one seamless block
+  const docsRow = rowOf("docs");
+  const guideRow = rowOf("guide.md");
+  const aRow = rowOf("a.ts");
+  const tree = host.querySelector<HTMLElement>(".tree")!;
+  dragBetween(aRow, guideRow);
+  await vi.waitFor(() => {
+    expect(tree.hasAttribute("data-drop-active")).toBe(true);
+    expect(tree.hasAttribute("data-drop-root")).toBe(false);
+    expect(docsRow.hasAttribute("data-drop-scope")).toBe(true);
+    expect(guideRow.hasAttribute("data-drop-scope")).toBe(true);
+    expect(aRow.hasAttribute("data-drop-scope")).toBe(false);
+  });
+  window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  await vi.waitFor(() => expect(tree.hasAttribute("data-drop-active")).toBe(false));
+  expect(moves).toEqual([["a.ts", "docs"]]);
+  expect(opened).toEqual([]);
+
+  // 2. Drag docs/guide.md -> a.ts (root file): whole .tree gets [data-drop-root], rows stay stripe-free
+  dragBetween(guideRow, aRow);
+  await vi.waitFor(() => {
+    expect(tree.hasAttribute("data-drop-root")).toBe(true);
+    expect(aRow.hasAttribute("data-drop-scope")).toBe(false);
+    expect(docsRow.hasAttribute("data-drop-scope")).toBe(false);
+  });
+  window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  await vi.waitFor(() => expect(tree.hasAttribute("data-drop-root")).toBe(false));
+  expect(moves).toEqual([
+    ["a.ts", "docs"],
+    ["docs/guide.md", ""],
+  ]);
+
+  // 3. Drag docs folder onto its own child -> invalid, no highlight, no move
+  dragBetween(docsRow, guideRow);
+  await Promise.resolve();
+  expect(docsRow.hasAttribute("data-drop-scope")).toBe(false);
+  window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  expect(moves.length).toBe(2);
+
+  // 4. Window blur cancels an active drag cleanly (no stuck ghost or drop highlight)
+  dragBetween(aRow, guideRow);
+  await vi.waitFor(() => expect(tree.hasAttribute("data-drop-active")).toBe(true));
+  expect(document.body.classList.contains("dragging")).toBe(true);
+  window.dispatchEvent(new Event("blur"));
+  await vi.waitFor(() => expect(tree.hasAttribute("data-drop-active")).toBe(false));
+  expect(document.body.classList.contains("dragging")).toBe(false);
+  expect(document.querySelector(".drag-ghost")).toBeNull();
+  window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  expect(moves.length).toBe(2);
+
+  // 5. mouseup re-evaluates element under pointer (covers scroll without intermediate mousemove)
+  dragBetween(aRow, aRow);
+  const gr = guideRow.getBoundingClientRect();
+  window.dispatchEvent(
+    new MouseEvent("mouseup", { bubbles: true, clientX: gr.left + gr.width / 2, clientY: gr.top + gr.height / 2 }),
+  );
+  expect(moves).toEqual([
+    ["a.ts", "docs"],
+    ["docs/guide.md", ""],
+    ["a.ts", "docs"],
+  ]);
+
+  setTreeDropHandler(() => {});
 });
 
 test("HTML files expose inline browser button, p shortcut, and context menu for preview://", async () => {

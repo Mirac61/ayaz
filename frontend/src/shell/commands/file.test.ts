@@ -4,6 +4,7 @@ import type { Buffer } from "../../core/buffers";
 import type { Files } from "../../core/backend";
 import type { PickerSource } from "../Picker";
 import type { Ctx } from "./context";
+import { dropInTree } from "../dnd";
 import { fileCommands } from "./file";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -179,6 +180,100 @@ test("file.rename never offers to replace the source itself, a folder holding it
     expect(r.picker()).toBeNull();
     expect(r.log).toEqual([`fail ${to} already exists`]);
   }
+});
+
+test("tree drop moves a file into the target directory and refuses dirty buffers", async () => {
+  const log: string[] = [];
+  let dirty: { path: string }[] = [];
+  fileCommands({
+    files: {
+      rename: async (from: string, to: string) => log.push(`rename ${from} -> ${to}`),
+      trash: async () => {},
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => dirty },
+      moved: async (from: string, to: string | null) => log.push(`moved ${from} -> ${to}`),
+    },
+    tree: { current: { reveal: async (p: string) => log.push(`reveal ${p}`), focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {},
+  } as unknown as Ctx);
+
+  dropInTree("a.ts", "sub");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(["rename a.ts -> sub/a.ts", "moved a.ts -> sub/a.ts", "reveal sub/a.ts", 'say Moved to "sub/a.ts"']);
+
+  log.length = 0;
+  dirty = [{ path: "sub/a.ts" }];
+  dropInTree("sub/a.ts", "");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(['fail "sub/a.ts" has unsaved changes: save first (:w)']);
+});
+
+test("folder drop onto a destination that already has a folder of that name refuses without trashing", async () => {
+  const log: string[] = [];
+  let trashed = false;
+  let prompted = false;
+  fileCommands({
+    files: {
+      rename: async () => {
+        throw new Error("archive/docs already exists");
+      },
+      trash: async () => {
+        trashed = true;
+      },
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => [] },
+      moved: async () => {},
+    },
+    tree: { current: { reveal: async () => {}, focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {
+      prompted = true;
+    },
+  } as unknown as Ctx);
+
+  dropInTree("docs", "archive", true);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(trashed).toBe(false);
+  expect(prompted).toBe(false);
+  expect(log).toEqual(["fail archive/docs already exists"]);
+});
+
+test("file drop onto a destination that already has a folder of that name refuses without trashing", async () => {
+  const log: string[] = [];
+  let trashed = false;
+  let prompted = false;
+  fileCommands({
+    files: {
+      list: async () => [{ name: "docs", dir: true }],
+      rename: async () => {
+        throw new Error("archive/docs already exists");
+      },
+      trash: async () => {
+        trashed = true;
+      },
+    } as unknown as Files,
+    ed: {
+      buffers: { dirty: () => [] },
+      moved: async () => {},
+    },
+    tree: { current: { reveal: async () => {}, focus: () => {} } },
+    say: (m: string) => log.push(`say ${m}`),
+    fail: (m: string) => log.push(`fail ${m}`),
+    setPicker: () => {
+      prompted = true;
+    },
+  } as unknown as Ctx);
+
+  dropInTree("docs", "archive", false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(trashed).toBe(false);
+  expect(prompted).toBe(false);
+  expect(log).toEqual(["fail archive/docs already exists"]);
 });
 
 test("file.save captures paneId and buffer before formatting so tab switches do not retarget cleanup or save", async () => {
