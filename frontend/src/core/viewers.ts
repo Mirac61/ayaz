@@ -27,6 +27,8 @@ const providers: ViewProvider[] = [];
 export const registerViewer = (p: ViewProvider) => void providers.push(p);
 export const BROWSER = "browser://"; // a browser tab's path: browser://localhost:3000
 export const PREVIEW = "preview://"; // an HTML or live preview tab's path: preview://index.html
+// The workspace path behind a preview tab: "preview://site/index.html" → "site/index.html", anything else unchanged.
+export const previewPath = (path: string) => (path.startsWith(PREVIEW) ? path.slice(PREVIEW.length) : path);
 export const viewerFor = (path: string) =>
   providers.find((p) => (p.scheme ? path.startsWith(p.scheme) : p.exts.includes(extOf(path))));
 

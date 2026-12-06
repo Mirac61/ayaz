@@ -10,7 +10,7 @@ import { backend, type FileStatus, type Info, type OpenEvent } from "../core/bac
 import { Commands } from "../core/commands";
 import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
-import { PREVIEW } from "../core/viewers";
+import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
@@ -330,10 +330,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         }
         if (session.previews.includes(id)) {
           ed.focus(id);
-          if (path.endsWith(".svg")) {
-            ed.showViewer(id, path);
-          } else if (/\.html?$/i.test(path)) {
-            ed.showViewer(id, PREVIEW + path);
+          const clean = previewPath(path); // a saved HTML preview already carries preview://; do not add it twice
+          if (clean.endsWith(".svg")) {
+            ed.showViewer(id, clean);
+          } else if (/\.html?$/i.test(clean)) {
+            ed.showViewer(id, PREVIEW + clean);
           } else if (b && !ed.isReading(id)) {
             ed.toggleReading();
           }
