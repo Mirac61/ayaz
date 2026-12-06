@@ -2202,6 +2202,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             branch={branch}
             changes={changes}
             files={ed.recent().slice(0, 5)}
+            covered={peekShown !== null}
             keys={(id) => bindings?.find((b) => b.command === id)?.keys}
             run={run}
             switchTo={switchProject}

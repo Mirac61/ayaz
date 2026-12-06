@@ -569,12 +569,18 @@
 .pane.covered {
   opacity: 0;
 }
+.pane-empty.covered {
+  display: none;
+}
 .peek-preview {
   position: absolute;
   z-index: 2;
   overflow: hidden;
   background: var(--bg-1);
   pointer-events: none;
+}
+.peek-preview:empty {
+  display: none;
 }
 .peek-preview > .cm-editor {
   height: 100%;
