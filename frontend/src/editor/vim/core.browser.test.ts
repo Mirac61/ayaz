@@ -5,7 +5,8 @@ import { EditorView } from "@codemirror/view";
 import { foldedRanges } from "@codemirror/language";
 import { javascript } from "@codemirror/lang-javascript";
 import { editorExtensions } from "../editor";
-import { installVim } from "./setup";
+import { getCM, Vim } from "@replit/codemirror-vim";
+import { installVim, vimEx } from "./setup";
 import { defaultKeymap } from "../../core/keymap";
 
 // Vim core list (04-testing, Q20): real key presses into a real editor in WebKit.
@@ -218,6 +219,24 @@ const fidelity: Case[] = [
   [":%s/(a)(b)/$2$1/<CR>", "ab ab", "ba ab"],
   [":%s/(a)(b)/\\2\\1/<CR>", "ab ab", "ba ab"],
   [":%s/\\(a\\)\\(b\\)/\\2\\1/<CR>", "ab ab", "ba ab"],
+  [":%s/\\(a\\)\\(b\\)/\\2\\1/g<CR>", "ab ab", "ba ba"],
+  [":%s/\\<cat\\>/dog/g<CR>", "cat concatenate cat", "dog concatenate dog"],
+  [":g/\\(foo\\)\\|bar/d<CR>", "foo\nx\nbar\ny", "x\ny"],
+  [":%s/a\\+/X/<CR>", "aaa b", "X b"],
+  [":%s/\\vx(y)+/Z/<CR>", "xyy", "Z"],
+  [":%s/\\cFOO\\+/x/<CR>", "foo", "x"],
+  [":%s/a/b\\rc/<CR>", "a", "b\nc"],
+  [":%s/\\(a\\)/[&]/<CR>", "xa", "x[a]"],
+  [":%s/a/&&/<CR>", "a", "aa"],
+  [":%s/x/cost$&/<CR>", "x", "cost$x"],
+  [":%s/\\(a\\)/\\0\\1/<CR>", "a", "aa"],
+  [":%s/a\\{2}/X/<CR>", "aaa", "Xa"],
+  [":%s/\\(a\\)]/\\1/<CR>", "a]", "a"],
+  [":s#a#c#<CR>", "a#bb", "c#bb"],
+  [":s/a\\/b/c/<CR>", "a/b", "c"],
+  [":s/a\\/b\\+/c/<CR>", "a/bb", "c"],
+  [":%s/\\cfoo\\+/<CR>", "FOO bar", " bar"],
+  [":g/\\(a\\)/s/\\(b\\)/\\1\\1/<CR>", "ab\ncb", "abb\ncb"],
   [":m 2<CR>", "|a\nb\nc", "b\n|a\nc"],
   [":%s/a/b/gc<CR>yn", "a a", "b a"],
   [":m0<CR>", "a\n|b", "|b\na"],
@@ -306,9 +325,6 @@ const gaps = new Set<string>([
   "da'", // a" / a' don't take the trailing whitespace
   "dit",
   "dat", // no tag text objects
-  ":%s/(a)(b)/\\2\\1/<CR>", // a replacement has $1 and $2 (JavaScript's), not vim's \1 and \2
-  // patterns are JavaScript's: \( is a literal paren and groups are plain (...), vim's "magic" has it the other way round
-  ":%s/\\(a\\)\\(b\\)/\\2\\1/<CR>",
 ]);
 
 for (const [group, cases] of Object.entries(groups)) {
@@ -321,6 +337,38 @@ for (const [group, cases] of Object.entries(groups)) {
     }
   });
 }
+
+describe("vim patterns", () => {
+  // Editors.ex, the app's command line, goes through vimEx and Vim.handleEx.
+  test("vimEx translates a line for Vim.handleEx", () => {
+    const v = mount("ab ab");
+    const cm = getCM(v)!;
+    const out = vimEx(cm, "%s/\\(a\\)\\(b\\)/\\2\\1/g");
+    expect(out).toBe("%s/(a)(b)/$2$1/g");
+    Vim.handleEx(cm as never, out!);
+    expect(v.state.doc.toString()).toBe("ba ba");
+  });
+
+  test("vimEx refuses a line it can't translate and says why", () => {
+    const v = mount("abc");
+    expect(vimEx(getCM(v)!, "%s/\\zs/x/")).toBeNull();
+    expect(document.body.textContent).toContain("unsupported in pattern: \\zs");
+    expect(v.state.doc.toString()).toBe("abc");
+  });
+
+  test("the history keeps the line as typed", async () => {
+    await run("ab", ":%s/\\(a\\)/x/<CR>");
+    const h = Vim.getVimGlobalState_().exCommandHistoryController.historyBuffer;
+    expect(h[h.length - 1]).toBe("%s/\\(a\\)/x/");
+    expect(h).not.toContain("%s/(a)/x/");
+  });
+
+  test("a pattern that can't be translated shows why and changes nothing", async () => {
+    const v = await run("abc", ":%s/\\zs/x/<CR>");
+    expect(v.state.doc.toString()).toBe("abc");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("unsupported in pattern: \\zs"), { timeout: 500 });
+  });
+});
 
 describe("folds", () => {
   const src = "|function f() {\n  a\n}\nfunction g() {\n  b\n}";

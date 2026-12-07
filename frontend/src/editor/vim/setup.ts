@@ -7,7 +7,62 @@ import { selectNextOccurrence } from "@codemirror/search";
 import { parseKeys, type Binding } from "../../core/keymap";
 import { installSurround } from "./surround";
 import { installEx } from "./ex";
+import { isError, rewriteEx } from "./pattern";
 import { installStructural } from "./structural";
+
+// Shows `msg` in red at the bottom, the way the library shows its own ex errors.
+function showError(cm: CodeMirror, msg: string) {
+  const el = document.createElement("div");
+  el.className = "cm-vim-message";
+  el.style.color = "red";
+  el.textContent = msg;
+  cm.openNotification(el, { bottom: true, duration: 15000 });
+}
+
+// An ex line with Vim patterns (:s/\(a\)/\1x/) as the library reads it; null when it can't be translated (shown).
+export function vimEx(cm: CodeMirror, line: string): string | null {
+  const out = rewriteEx(line);
+  if (isError(out)) {
+    showError(cm, out.error);
+    return null;
+  }
+  return out;
+}
+
+// The ex history gets the line as typed, not as translated: a recalled translation would be translated again.
+function keepTyped(typed: string, sent: string) {
+  const h = Vim.getVimGlobalState_().exCommandHistoryController;
+  if (sent !== typed) {
+    const i = h.historyBuffer.lastIndexOf(sent);
+    if (i >= 0) {
+      h.historyBuffer.splice(i, 1);
+    }
+  }
+  h.pushInput(typed);
+  h.reset();
+}
+
+// Vim's own ":" line (visual mode, the Vim tests) reaches the library through openDialog, not through Vim.handleEx.
+function installPatterns() {
+  const open = CodeMirror.prototype.openDialog;
+  CodeMirror.prototype.openDialog = function (this: CodeMirror, template, callback, options) {
+    const isEx = template instanceof Node && template.textContent?.startsWith(":");
+    const wrapped = isEx
+      ? (input?: string) => {
+          const typed = typeof input === "string" ? input : "";
+          const out = rewriteEx(typed);
+          const sent = isError(out) ? "" : out;
+          callback?.(sent);
+          // After the callback: running an empty line makes the library say "Not an editor command".
+          if (isError(out)) {
+            showError(this, out.error);
+          }
+          keepTyped(typed, sent);
+        }
+      : callback;
+    return open.call(this, template, wrapped, options);
+  } as typeof open;
+}
 
 // Runs a command by ID (core/commands). Vim's maps and ex commands are global, so the latest workbench's runner wins.
 export type Run = (id: string, arg?: string) => void;
@@ -271,6 +326,7 @@ export function installVim(r: Run, normal: Binding[], p: Prime) {
   installSurround();
   installStructural();
   installEx();
+  installPatterns();
 
   const plain = { undo: CodeMirror.commands.undo, redo: CodeMirror.commands.redo };
   CodeMirror.commands.undo = (cm: CodeMirror) => historyRoute.get(cm.cm6!)?.(false) || plain.undo(cm);
