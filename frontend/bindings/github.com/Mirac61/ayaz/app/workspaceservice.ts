@@ -74,14 +74,6 @@ export function FolderSummary(root: string): $CancellablePromise<git$0.Summary> 
 }
 
 /**
- * Format resolves the configured external formatter for path from settings.json (or built-in defaults),
- * runs it with content on stdin in the workspace root, and returns the formatted stdout.
- */
-export function Format(ws: string, relPath: string, content: string): $CancellablePromise<string> {
-    return $Call.ByID(3350026318, ws, relPath, content);
-}
-
-/**
  * GitApplyHunk stages one hunk of a file in the index, or with reverse takes it out again (see git.ApplyHunk).
  */
 export function GitApplyHunk(ws: string, path: string, hunk: string, reverse: boolean): $CancellablePromise<void> {

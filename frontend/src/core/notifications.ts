@@ -13,6 +13,7 @@ export interface Toast {
   duration: number; // ms, 0 = sticky
   timestamp: number;
   action?: ToastAction;
+  key?: string; // optional slot key (e.g. "settings.json") so updates replace in place and clear when fixed
 }
 
 type Listener = () => void;
@@ -57,17 +58,32 @@ export const notify = {
   warn(text: string, duration = 4500, action?: ToastAction) {
     return this.add({ text, kind: "warning", duration, action });
   },
-  fail(text: string, duration = 5500, action?: ToastAction) {
-    return this.add({ text, kind: "error", duration, action });
+  fail(text: string, duration = 5500, action?: ToastAction, key?: string) {
+    return this.add({ text, kind: "error", duration, action, key });
   },
-  add(t: { text: string; kind: ToastKind; duration?: number; action?: ToastAction }): string {
-    // The same message again restarts the one on screen instead of stacking a copy.
-    const same = toasts.find((x) => x.text === t.text && x.kind === t.kind);
+  add(t: { text: string; kind: ToastKind; duration?: number; action?: ToastAction; key?: string }): string {
+    const nextDuration = t.duration ?? 3200;
+    // A keyed slot (config/swap error) or the same message again updates in place instead of stacking copies.
+    const same = toasts.find((x) => (t.key ? x.key === t.key : x.text === t.text && x.kind === t.kind));
     if (same) {
-      clearTimer(same.id);
-      if (same.duration > 0) {
-        scheduleTimer(same.id, same.duration);
+      same.text = t.text;
+      same.kind = t.kind;
+      same.duration = t.key ? nextDuration : same.duration === 0 || nextDuration === 0 ? 0 : nextDuration;
+      same.timestamp = Date.now();
+      same.action = t.action;
+      if (same.duration === 0) {
+        clearTimer(same.id);
+      } else {
+        const prev = timers.get(same.id);
+        if (prev && prev.handle === null) {
+          prev.remaining = same.duration;
+          prev.startedAt = Date.now();
+        } else {
+          clearTimer(same.id);
+          scheduleTimer(same.id, same.duration);
+        }
       }
+      emit();
       return same.id;
     }
     const id = `toast-${++nextId}`;
@@ -75,9 +91,10 @@ export const notify = {
       id,
       text: t.text,
       kind: t.kind,
-      duration: t.duration ?? 3200,
+      duration: nextDuration,
       timestamp: Date.now(),
       action: t.action,
+      key: t.key,
     };
     // Over the cap of 5 the oldest timed toast goes; sticky ones stay, they are the important ones.
     let next = [...toasts, toast];
@@ -119,6 +136,12 @@ export const notify = {
     toasts = toasts.filter((t) => t.id !== id);
     if (toasts.length !== before) {
       emit();
+    }
+  },
+  dismissKey(key: string) {
+    const found = toasts.find((t) => t.key === key);
+    if (found) {
+      this.dismiss(found.id);
     }
   },
   clear() {

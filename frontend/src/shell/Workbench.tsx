@@ -378,9 +378,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const commands = useMemo(() => new Commands(), []);
   const qf = useMemo(() => new Quickfix(), []);
   // Messages are toasts (core/notifications); a sticky error (a broken config, unsaved text that is not backed up) stays
-  // until it is closed.
-  const fail = (text: string, sticky = false) => {
-    notify.fail(text, sticky ? 0 : 5500);
+  // until it is fixed or closed.
+  const fail = (text: string, sticky = false, key?: string) => {
+    notify.fail(text, sticky ? 0 : 5500, undefined, key);
   };
   const say = (text: string) => {
     notify.say(text);
@@ -1243,7 +1243,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     );
 
     if (settingsError()) {
-      fail(settingsError(), true);
+      fail(settingsError(), true, "settings.json");
     }
 
     // The user's keymap.json goes on top of the defaults; a broken file keeps the defaults and says why.
@@ -1256,8 +1256,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             if (text.trim()) {
               user = parseUserKeymap(text, (id) => commands.has(id));
             }
+            notify.dismissKey("keymap.json");
           } catch (e) {
-            fail(errText(e), true);
+            fail(errText(e), true, "keymap.json");
           }
           const all = mergeKeymap(defaultKeymap(), user);
           const normal = all.filter((b) => b.context === "normal");
@@ -1266,7 +1267,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           setBindings(all);
         },
         (e) => {
-          fail(errText(e), true);
+          fail(errText(e), true, "keymap.json");
           const normal = defaultKeymap().filter((b) => b.context === "normal");
           installVim(run, normal, (keys) => seq.current?.prime(keys, normal));
           installPaletteKey();
@@ -1281,13 +1282,17 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (file === "snippets.json") {
         loadSnippets(await backend.snippets().catch(() => ""));
         if (snippetsError()) {
-          fail(snippetsError(), true);
+          fail(snippetsError(), true, "snippets.json");
+        } else {
+          notify.dismissKey("snippets.json");
         }
         return;
       }
       loadSettings(await backend.settings().catch(() => ""));
       if (settingsError()) {
-        fail(settingsError(), true);
+        fail(settingsError(), true, "settings.json");
+      } else {
+        notify.dismissKey("settings.json");
       }
       setSide(settings().sidebar);
       ed.settingsChanged();
@@ -1395,11 +1400,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       () =>
         void ed.buffers.syncSwaps().then(
           () => {
-            failed = "";
+            if (failed) {
+              failed = "";
+              notify.dismissKey("swaps");
+            }
           },
           (e) => {
             if (errText(e) !== failed) {
-              fail(`Unsaved changes not backed up: ${(failed = errText(e))}`, true);
+              fail(`Unsaved changes not backed up: ${(failed = errText(e))}`, true, "swaps");
             }
           },
         ),

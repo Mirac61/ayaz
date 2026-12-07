@@ -41,6 +41,7 @@ test("settings.json and keymap.json apply when saved", async ({ page }) => {
     .toBe(true);
 
   rmSync(join(e2eConfig, "settings.json"));
+  await expect(page.locator(".notification-toast.toast-error")).toHaveCount(0);
   rmSync(join(e2eConfig, "keymap.json"));
 });
 
