@@ -53,7 +53,7 @@ import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
 import { Notifications } from "./Notifications";
 import { Deferred } from "./Deferred";
-import { Cmdline } from "./Cmdline";
+import { exItems } from "./exList";
 import { PeekPreview } from "./PeekPreview";
 
 // Opened rarely: their own chunks, so the docs text and the dialogs don't weigh on the start.
@@ -194,7 +194,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [sideTab, setSideTab] = useState<"files" | "git">("files");
   const [lspMissing, setLspMissing] = useState<ReadonlySet<string>>(new Set()); // servers not found in PATH
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
-  const [showCmdline, setShowCmdline] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   // true: open at the first topic
   const [showDocs, setShowDocs] = useState<string | boolean>(false);
@@ -851,7 +850,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       {
         id: "view.cmdline",
         title: "Open command line (:)",
-        run: () => setShowCmdline(true),
+        run: () => run("find.commands", ":"),
       },
       {
         id: "view.zen",
@@ -1194,6 +1193,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title: "Commands",
             initial: a,
             async query(q) {
+              if (q.startsWith(":")) {
+                return exItems(q);
+              }
               const cs = commands.list();
               const byTitle = new Map(cs.map((c) => [c.title, c]));
               // The project's tasks sit among the commands as "Task: name".
@@ -1220,7 +1222,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               return isEx(q.trim()) ? [ex, ...found] : [...found, ex];
             },
             pick: (it) => {
-              if (it.hint === "ex") {
+              if (it.label.startsWith(":")) {
                 return ed.ex(it.label.slice(1));
               }
               rememberCommand(it.label);
@@ -2411,18 +2413,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         </div>
       )}
       <Notifications />
-      {showCmdline && (
-        <Cmdline
-          mode="ex"
-          commands={commands.list()}
-          onExecuteEx={(cmd) => ed.ex(cmd)}
-          onExecuteCommand={(id) => run(id)}
-          onClose={() => {
-            setShowCmdline(false);
-            ed.focus(ed.active);
-          }}
-        />
-      )}
       {showUpdateDialog && (
         <Deferred onFail={() => setShowUpdateDialog(false)}>
           <UpdateDialog onClose={() => setShowUpdateDialog(false)} />

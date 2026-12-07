@@ -1,0 +1,42 @@
+import { commandIcon } from "../theme/icons";
+import type { Item } from "./Picker";
+
+const icon = commandIcon("term.ex");
+
+// The ex lines worth suggesting in the palette's ":" mode. A "!" variant is named in the text, not listed twice.
+const EX: [cmd: string, desc: string][] = [
+  ["w", "Save the file (w! forces)"],
+  ["wa", "Save all modified files"],
+  ["q", "Close the tab or window (q! discards)"],
+  ["qa", "Quit all windows (qa! discards)"],
+  ["wq", "Save and close"],
+  ["wqa", "Save all and quit"],
+  ["e", "Open a file: :e path"],
+  ["b", "Switch buffer: :b name"],
+  ["bd", "Close the buffer"],
+  ["sp", "Split horizontally"],
+  ["vsp", "Split vertically"],
+  ["s/", "Substitute on this line: :s/old/new/g"],
+  ["%s/", "Substitute in the file: :%s/old/new/g"],
+  ["set number", "Show line numbers"],
+  ["set nonumber", "Hide line numbers"],
+  ["set wrap", "Wrap long lines"],
+  ["set nowrap", "Do not wrap long lines"],
+  ["noh", "Clear search highlighting"],
+  ["checkupdate", "Check for Ayaz updates"],
+  ["help", "Show key bindings"],
+];
+
+// The rows for a palette query that starts with ":": the line as typed first (it runs as is), then the known lines it prefixes.
+export function exItems(q: string): Item[] {
+  const line = q.slice(1).trim();
+  const known = EX.filter(([cmd]) => cmd.startsWith(line.toLowerCase())).map(([cmd, desc]) => ({
+    label: `:${cmd}`,
+    icon,
+    hint: desc,
+  }));
+  if (!line || EX.some(([cmd]) => cmd === line)) {
+    return known;
+  }
+  return [{ label: `:${line}`, icon, hint: "Run" }, ...known];
+}

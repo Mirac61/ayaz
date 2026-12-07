@@ -159,7 +159,7 @@ export function isEx(q: string): boolean {
   return EX_WORDS.has(word) && (!rest.length || word.length <= 3 || /^[A-Z]/.test(word));
 }
 
-// ":" in normal mode opens the floating Noice-style cmdline; visual mode keeps Vim's line for '<,'>.
+// ":" in normal mode opens the command palette in ex mode; visual mode keeps Vim's line for '<,'>.
 // Only the workbench asks for it: the Vim tests in the browser type ex lines into Vim's own line.
 let paletteKey = false;
 export function installPaletteKey() {
