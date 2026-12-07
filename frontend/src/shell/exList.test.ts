@@ -21,6 +21,13 @@ test("a prefix narrows the list", () => {
   expect(labels).toEqual([":set n", ":set number", ":set nonumber", ":set nowrap"]);
 });
 
+test("incomplete templates fill the picker input instead of running bare", () => {
+  const sub = exItems(":").find((i) => i.label === ":%s/");
+  expect(sub?.fill).toBe(":%s/");
+  expect(exItems(":b")[0]?.fill).toBe(":b ");
+  expect(exItems(":%s/a/b/")[0]?.fill).toBeUndefined();
+});
+
 test("a bare colon starts with the lines run last", () => {
   const store = new Map<string, string>();
   vi.stubGlobal("localStorage", {

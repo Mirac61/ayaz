@@ -52,10 +52,18 @@ export function rememberEx(line: string) {
   }
 }
 
+// Incomplete prefixes fill the input instead of firing an empty/repeat command when chosen from the list.
+const FILL: Record<string, string> = {
+  b: ":b ",
+  "s/": ":s/",
+  "%s/": ":%s/",
+};
+
 export function exItems(q: string): Item[] {
   const line = q.slice(1).trim();
-  const known = EX.filter(([cmd]) => cmd.startsWith(line.toLowerCase())).map(([cmd, desc]) => ({
+  const known = EX.filter(([cmd]) => cmd.startsWith(line.toLowerCase())).map(([cmd, desc]): Item => ({
     label: `:${cmd}`,
+    ...(FILL[cmd] ? { fill: FILL[cmd] } : {}),
     icon,
     hint: desc,
   }));

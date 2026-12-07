@@ -4,6 +4,7 @@ import type { Preview, Span } from "./preview";
 
 export interface Item {
   label: string;
+  fill?: string; // picking fills the input instead of closing, e.g. ":%s/" in the ":" list
   positions?: number[]; // code point indices into label to highlight
   icon?: [string, string];
   hint?: string; // right-aligned, e.g. the key binding or [+]
@@ -136,6 +137,11 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
   const pick = (i: number, from = items, side = false) => {
     const it = from[i];
     early.current = false;
+    if (it?.fill) {
+      setQ(it.fill);
+      setCur(0);
+      return;
+    }
     onClose();
     if (it) {
       source.pick(it, i, side);
