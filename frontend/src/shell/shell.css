@@ -126,7 +126,10 @@
   outline: none;
 }
 .statusline .branch {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 28ch;
+  overflow: hidden;
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
@@ -1434,19 +1437,6 @@
   flex: none;
   border-radius: 50%;
   background: var(--status-terminal);
-}
-.statusline .msg {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--fg-2);
-}
-.statusline .msg.error {
-  color: var(--status-error);
-}
-.statusline .msg.warning {
-  color: var(--status-warning);
 }
 .statusline .meta {
   flex: none;

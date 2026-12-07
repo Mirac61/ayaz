@@ -26,7 +26,7 @@ test("tree: new file, rename with the open buffer, trash prompt cancels", async 
   await page.keyboard.press("Escape");
   await page.keyboard.type(":w");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".statusline")).toContainText("written");
+  await expect(page.locator(".notification-toast", { hasText: "written" })).toBeVisible();
 
   await page.keyboard.press("Control+h"); // back to the tree
   await expect(tree).toBeFocused();

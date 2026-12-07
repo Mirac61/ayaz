@@ -23,16 +23,16 @@ test("open, edit, save, and conflict on external change", async ({ page }) => {
   await expect(page.locator(".titlebar .dirty")).toBeVisible();
   await page.keyboard.type(":w");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".statusline")).toContainText('"README.md" written');
+  await expect(page.locator(".notification-toast", { hasText: '"README.md" written' })).toBeVisible();
   expect(readFileSync(readme, "utf8")).toMatch(/^new line\n# E2E workspace/);
 
   await page.keyboard.type("x"); // dirty, so the watcher must not reload over it
   await expect(page.locator(".titlebar .dirty")).toBeVisible();
   writeFileSync(readme, "theirs\n");
-  await expect(page.locator(".statusline .msg.error")).toContainText("changed on disk");
+  await expect(page.locator(".notification-toast.toast-error", { hasText: "changed on disk" })).toBeVisible();
   await page.keyboard.type(":w");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".statusline .msg.error")).toContainText("changed on disk");
+  await expect(page.locator(".notification-toast.toast-error", { hasText: "changed on disk" })).toBeVisible();
   expect(readFileSync(readme, "utf8")).toBe("theirs\n");
   writeFileSync(readme, "# E2E workspace\n\nUsed by frontend/e2e.\n");
 });
@@ -65,7 +65,7 @@ test(":w cleans up, u undoes it", async ({ page }) => {
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "cleanup.txt" }).click();
   await expect(page.locator(".cm-content")).toContainText("b");
   await page.keyboard.type(":w\n");
-  await expect(page.locator(".statusline")).toContainText('"cleanup.txt" written');
+  await expect(page.locator(".notification-toast", { hasText: '"cleanup.txt" written' })).toBeVisible();
   expect(readFileSync(file, "utf8")).toBe("a\nb\n");
   await page.keyboard.type("u");
   await expect(page.locator(".titlebar .dirty")).toBeVisible();
