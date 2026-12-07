@@ -1096,6 +1096,8 @@ let terminal: ITheme = BUILTIN_THEMES[DEFAULT_THEME].terminal;
 
 // The xterm theme of the applied theme.
 export const terminalTheme = (): ITheme => terminal;
+// Glass makes the terminal's cells see-through; only then xterm needs its slower transparent-capable drawing.
+export const terminalTransparent = (): boolean => terminal.background === "#00000000";
 
 // Whether a #rrggbb page color is light (perceived brightness over half); any other notation counts as dark.
 const isLight = (hex: string) => {
@@ -1117,5 +1119,8 @@ export function applyTheme(theme: Theme, glass = false, root = document.document
   // With glass the cells and the pane around them are see-through: the pane under the terminal already carries the translucent colour, a second layer would darken it.
   terminal = { ...theme.terminal, background: glass ? "#00000000" : (theme.terminal.background ?? theme.ui.bg1) };
   root.setProperty("color-scheme", isLight(theme.ui.bg1) ? "light" : "dark"); // scrollbars and native controls
-  root.setProperty("--term-bg", glass ? "transparent" : terminal.background!); // the pane around xterm's cells, so no strip of another color shows
+  // the pane around xterm's cells, so no strip of another color shows
+  root.setProperty("--term-bg", glass ? "transparent" : terminal.background!);
+  // opaque even with glass, for the floating shell: nothing of the code may show through its text
+  root.setProperty("--term-solid", theme.terminal.background ?? theme.ui.bg1);
 }

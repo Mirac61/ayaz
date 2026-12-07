@@ -8,6 +8,7 @@ import {
   SYNTAX_KEYS,
   TERMINAL_KEYS,
   terminalTheme,
+  terminalTransparent,
   themeNames,
   UI_VARS,
   parseThemeSpecs,
@@ -100,6 +101,8 @@ test("applyTheme sets the variables; with glass the surfaces are the theme's own
   expect(set.get("--syn-keyword")).toBe(t.syntax.keyword);
   expect(set.get("--syn-line-highlight")).toBe(t.syntax.lineHighlight);
   expect(terminalTheme().background).toBe(t.ui.bg1); // no terminal background: the pane's
+  expect(set.get("--term-bg")).toBe(t.ui.bg1);
+  expect(terminalTransparent()).toBe(false);
   applyTheme(BUILTIN_THEMES.kanagawa, true, root);
   expect(set.get("--bg-0")).toBe(
     `color-mix(in srgb, ${BUILTIN_THEMES.kanagawa.ui.bg0} calc(82% * var(--glass, 1)), transparent)`,
@@ -108,6 +111,11 @@ test("applyTheme sets the variables; with glass the surfaces are the theme's own
   // glass: the terminal cells are see-through, the translucent pane shows
   expect(terminalTheme().background).toBe("#00000000");
   expect(set.get("--term-bg")).toBe("transparent");
+  expect(set.get("--term-solid")).toBe(BUILTIN_THEMES.kanagawa.terminal.background ?? BUILTIN_THEMES.kanagawa.ui.bg1);
+  expect(terminalTransparent()).toBe(true);
+  applyTheme(BUILTIN_THEMES.kanagawa, false, root);
+  expect(terminalTheme().background).toBe(BUILTIN_THEMES.kanagawa.terminal.background ?? BUILTIN_THEMES.kanagawa.ui.bg1);
+  applyTheme(BUILTIN_THEMES.kanagawa, true, root);
   applyTheme(BUILTIN_THEMES.graphite, true, root);
   expect(set.get("--tab")).toBe("transparent"); // an inactive tab stays see-through, not a solid box
 });
