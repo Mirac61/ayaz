@@ -270,6 +270,13 @@ func (s *WorkspaceService) SetAppearance(ctx context.Context, light bool) {
 	}
 }
 
+// SetTitle sets the calling window's title (Mission Control, the Window menu, Alt-Tab). Without a window (server build) it does nothing.
+func (s *WorkspaceService) SetTitle(ctx context.Context, title string) {
+	if win, _ := ctx.Value(application.WindowKey).(application.Window); win != nil {
+		win.SetTitle(title)
+	}
+}
+
 // NewWindow opens another window on the welcome screen.
 func (s *WorkspaceService) NewWindow() { NewWindow(application.Get(), "", "/?new") }
 

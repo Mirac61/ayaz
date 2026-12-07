@@ -66,6 +66,8 @@ export interface Backend {
   closeWindow(): Promise<void>; // this window; a no-op in the server build
   // the window's native backdrop follows the theme; a no-op in the server build
   setAppearance(light: boolean): Promise<void>;
+  // the window title (folder and file); a no-op in the server build
+  setTitle(title: string): Promise<void>;
   newWindow(): Promise<void>;
   // The user asked to close this window; the frontend decides (unsaved buffers) and calls closeWindow.
   onCloseRequest(ws: string, fn: () => void): () => void;
@@ -187,6 +189,7 @@ export const backend: Backend = {
   renderPlantUML: (source) => WorkspaceService.RenderPlantUML(source),
   closeWindow: () => WorkspaceService.CloseWindow(),
   setAppearance: (light) => WorkspaceService.SetAppearance(light),
+  setTitle: (title) => WorkspaceService.SetTitle(title),
   newWindow: () => WorkspaceService.NewWindow(),
   takeOpen: () => WorkspaceService.TakeOpen(),
   onOpen: (ws, fn) =>

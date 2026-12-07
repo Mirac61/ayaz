@@ -28,6 +28,7 @@ vi.mock("../core/backend", () => ({
     },
     closeWindow,
     setAppearance: async () => {},
+    setTitle: async () => {},
   },
 }));
 

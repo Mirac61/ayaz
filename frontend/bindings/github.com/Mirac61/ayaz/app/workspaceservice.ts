@@ -74,6 +74,14 @@ export function FolderSummary(root: string): $CancellablePromise<git$0.Summary> 
 }
 
 /**
+ * Format resolves the configured external formatter for path from settings.json (or built-in defaults),
+ * runs it with content on stdin in the workspace root, and returns the formatted stdout.
+ */
+export function Format(ws: string, relPath: string, content: string): $CancellablePromise<string> {
+    return $Call.ByID(3350026318, ws, relPath, content);
+}
+
+/**
  * GitApplyHunk stages one hunk of a file in the index, or with reverse takes it out again (see git.ApplyHunk).
  */
 export function GitApplyHunk(ws: string, path: string, hunk: string, reverse: boolean): $CancellablePromise<void> {
@@ -383,6 +391,13 @@ export function Reveal(ws: string, path: string): $CancellablePromise<void> {
  */
 export function SetAppearance(light: boolean): $CancellablePromise<void> {
     return $Call.ByID(1544543293, light);
+}
+
+/**
+ * SetTitle sets the calling window's title (Mission Control, the Window menu, Alt-Tab). Without a window (server build) it does nothing.
+ */
+export function SetTitle(title: string): $CancellablePromise<void> {
+    return $Call.ByID(755302175, title);
 }
 
 /**
