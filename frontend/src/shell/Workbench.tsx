@@ -1205,8 +1205,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title: "Commands",
             initial: a,
             async query(q) {
-              if (q.startsWith(":")) {
+              // ":" lists ex lines; with two or more characters the commands match too ("Terminal in a tab" runs it).
+              const colon = q.startsWith(":");
+              if (colon && q.slice(1).trim().length < 2) {
                 return exItems(q);
+              }
+              if (colon) {
+                q = q.slice(1);
               }
               const cs = commands.list();
               const byTitle = new Map(cs.map((c) => [c.title, c]));
@@ -1235,6 +1240,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               // A line that reads as an ex command ("w", "%s/a/b/") runs as one: first when it looks like one, else last.
               if (!q.trim()) {
                 return found;
+              }
+              if (colon) {
+                return isEx(q.trim()) ? [...exItems(`:${q}`), ...found] : [...found, ...exItems(`:${q}`)];
               }
               const ex: Item = { label: `:${q.trim()}`, hint: "ex" };
               return isEx(q.trim()) ? [ex, ...found] : [...found, ex];
