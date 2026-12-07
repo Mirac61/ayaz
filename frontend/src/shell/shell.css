@@ -429,7 +429,8 @@
   height: 100%;
 }
 /* xterm paints its viewport black; it is a few pixels taller than the rows, and that strip must have the terminal's color. */
-.pane-term .xterm .xterm-viewport {
+.pane-term .xterm .xterm-viewport,
+.pane-term .xterm .xterm-scrollable-element {
   background-color: transparent;
 }
 /* A window with no file open: the keys to start with, over the empty buffer; it goes with the first typed character. */
