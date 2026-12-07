@@ -29,7 +29,7 @@ const EX: [cmd: string, desc: string][] = [
 
 // The rows for a palette query that starts with ":": the line as typed first (it runs as is), then the known lines it prefixes.
 // A bare ":" shows only the few lines used all the time; typing narrows the full list.
-const FIRST = ["w", "q", "wq", "%s/", "set number"];
+const FIRST = ["w", "q", "wq", "wa", "%s/", "set number", "set wrap"];
 
 export function exItems(q: string): Item[] {
   const line = q.slice(1).trim();

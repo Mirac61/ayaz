@@ -94,6 +94,18 @@ export async function restoreSwap(ed: Editors, path: string, text: string) {
   ed.buffers.adoptSwap(b);
 }
 
+// The palette's list on a fresh install, before any command has been used.
+const STARTER = [
+  "find.files",
+  "find.grep",
+  "git.status",
+  "term.split",
+  "theme.switch",
+  "keymap.show",
+  "settings.open",
+  "view.zen",
+];
+
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   const [status, setStatus] = useState<Status>({ pane: 1, path: null, dirty: false, mode: "normal", line: 1, col: 1, lines: 1 });
@@ -1205,8 +1217,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               const recent = recentCommands().filter((t) => titles.includes(t));
               const ms = q.trim()
                 ? await backend.rank(titles, q, LIMIT)
-                : // Nothing typed: only the last few, or the first few on a fresh install; typing searches them all.
-                  (recent.length ? recent : titles).slice(0, 6).map((path) => ({ path, positions: [] }));
+                : // Nothing typed: the last few, or a fixed starter set on a fresh install; typing searches them all.
+                  (recent.length
+                    ? recent
+                    : STARTER.map((id) => cs.find((c) => c.id === id)?.title ?? "").filter((t) => titles.includes(t))
+                  )
+                    .slice(0, 8)
+                    .map((path) => ({ path, positions: [] }));
               const found = ms.map((m): Item => {
                 const t = tasks.get(m.path);
                 if (t) {
