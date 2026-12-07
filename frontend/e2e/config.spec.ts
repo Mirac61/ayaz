@@ -19,7 +19,7 @@ test("settings.json and keymap.json apply when saved", async ({ page }) => {
   await expect.poll(tabSize).toBe("3");
 
   writeFileSync(join(e2eConfig, "settings.json"), "{ broken");
-  await expect(page.locator(".notification-toast.toast-error")).toContainText("settings.json");
+  await expect(page.locator(".notification-toast.toast-error", { hasText: "settings.json" })).toBeVisible();
   expect(await tabSize()).toBe("3");
 
   // A new binding works in Vim right away (the palette from <Space>zp).
@@ -75,7 +75,7 @@ test("theme and themes in settings.json recolor the chrome, the code and the ter
   expect(await root.evaluate((el) => getComputedStyle(el).getPropertyValue("--bg-1").trim())).toBe("#282828");
 
   writeFileSync(join(e2eConfig, "settings.json"), JSON.stringify({ theme: "nope" }));
-  await expect(page.locator(".notification-toast.toast-error")).toContainText('unknown theme "nope"');
+  await expect(page.locator(".notification-toast.toast-error", { hasText: 'unknown theme "nope"' })).toBeVisible();
   expect(await bg()).toBe("#101014"); // the last good theme stays
 
   rmSync(join(e2eConfig, "settings.json"));

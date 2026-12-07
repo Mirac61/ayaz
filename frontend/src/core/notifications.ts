@@ -61,6 +61,15 @@ export const notify = {
     return this.add({ text, kind: "error", duration, action });
   },
   add(t: { text: string; kind: ToastKind; duration?: number; action?: ToastAction }): string {
+    // The same message again restarts the one on screen instead of stacking a copy.
+    const same = toasts.find((x) => x.text === t.text && x.kind === t.kind);
+    if (same) {
+      clearTimer(same.id);
+      if (same.duration > 0) {
+        scheduleTimer(same.id, same.duration);
+      }
+      return same.id;
+    }
     const id = `toast-${++nextId}`;
     const toast: Toast = {
       id,
@@ -70,11 +79,17 @@ export const notify = {
       timestamp: Date.now(),
       action: t.action,
     };
-    // Evict oldest if over cap of 5
-    for (const dropped of toasts.slice(0, Math.max(0, toasts.length - 4))) {
-      clearTimer(dropped.id);
+    // Over the cap of 5 the oldest timed toast goes; sticky ones stay, they are the important ones.
+    let next = [...toasts, toast];
+    while (next.length > 5) {
+      const drop = next.find((x) => x.duration > 0 && x.id !== id);
+      if (!drop) {
+        break;
+      }
+      clearTimer(drop.id);
+      next = next.filter((x) => x !== drop);
     }
-    toasts = [...toasts.slice(-4), toast];
+    toasts = next;
     emit();
     if (toast.duration > 0) {
       scheduleTimer(id, toast.duration);

@@ -1,11 +1,11 @@
 /* Floating notifications / toasts container (noice.nvim style) */
 .notifications-container {
   position: fixed;
-  bottom: calc(var(--row, 26px) + 12px);
+  top: calc(var(--bar, 40px) + 8px);
   right: 16px;
   z-index: 1000;
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   gap: 8px;
   max-width: min(420px, calc(100vw - 32px));
   pointer-events: none;
@@ -22,7 +22,7 @@
   backdrop-filter: blur(18px) saturate(1.2);
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
   border: 1px solid var(--edge-overlay);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
   font: var(--text-md, 13px) / 1.4 var(--font-ui, sans-serif);
   color: var(--fg-1);
   animation: toast-in 0.2s var(--ease, cubic-bezier(0.16, 1, 0.3, 1));
@@ -36,13 +36,26 @@
 
 .notification-toast.toast-closing {
   opacity: 0;
-  transform: translateY(6px) scale(0.98);
+  transform: translateX(14px) scale(0.98);
   pointer-events: none;
 }
 
 .notification-toast:hover,
 .notification-toast:focus-within {
   border-color: var(--accent);
+}
+
+.notification-toast.toast-success {
+  border-left: 3px solid var(--git-add);
+}
+.notification-toast.toast-info {
+  border-left: 3px solid var(--accent);
+}
+.notification-toast.toast-warning {
+  border-left: 3px solid var(--warning);
+}
+.notification-toast.toast-error {
+  border-left: 3px solid var(--error);
 }
 
 .toast-icon {

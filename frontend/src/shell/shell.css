@@ -117,7 +117,10 @@
   outline: none;
 }
 .statusline .branch {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 28ch;
+  overflow: hidden;
   display: inline-flex;
   align-items: baseline;
   gap: 6px;

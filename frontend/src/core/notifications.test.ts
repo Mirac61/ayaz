@@ -39,6 +39,29 @@ describe("notify store", () => {
     expect(notify.toasts.length).toBe(0);
   });
 
+  it("the same message again restarts the toast instead of stacking", () => {
+    vi.useFakeTimers();
+    const a = notify.fail("Could not save", 1000);
+    vi.advanceTimersByTime(800);
+    const b = notify.fail("Could not save", 1000);
+    expect(b).toBe(a);
+    expect(notify.toasts.length).toBe(1);
+    vi.advanceTimersByTime(800);
+    expect(notify.toasts.length).toBe(1);
+    vi.advanceTimersByTime(300);
+    expect(notify.toasts.length).toBe(0);
+  });
+
+  it("sticky toasts are not pushed out by newer ones", () => {
+    vi.useFakeTimers();
+    notify.fail("Unsaved changes not backed up", 0);
+    for (let i = 0; i < 8; i++) {
+      notify.info(`Message ${i}`, 500);
+    }
+    expect(notify.toasts.length).toBe(5);
+    expect(notify.toasts[0].text).toBe("Unsaved changes not backed up");
+  });
+
   it("supports error and warning toasts", () => {
     notify.fail("Syntax error", 0);
     notify.warn("Unused variable", 0);

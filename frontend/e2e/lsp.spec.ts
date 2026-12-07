@@ -48,7 +48,7 @@ test("gr lists references in quickfix", async ({ page }) => {
   await page.keyboard.type("gg4jw"); // line 5: func hello
   await expect(async () => {
     await page.keyboard.type("gr");
-    await expect(page.locator(".statusline")).toContainText("(1 of 1) func hello() {", { timeout: 2000 });
+    await expect(page.locator(".notification-toast", { hasText: "(1 of 1) func hello() {" })).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 }); // gopls may still be loading the package
 });
 
@@ -86,7 +86,7 @@ test("diagnostics: counts, list and ]d", async ({ page }) => {
   await page.keyboard.type("gg]d");
   await expect(status).toHaveAttribute("data-position", "4:2");
   await status.locator(".diag").click();
-  await expect(status).toContainText("(1 of 3) error: C source files"); // errors first, then file and line
+  await expect(page.locator(".notification-toast", { hasText: "(1 of 3) error: C source files" })).toBeVisible(); // errors first, then file and line
   await page.keyboard.type(":copen\n");
   await expect(page.getByRole("dialog", { name: /Quickfix: Diagnostics/ }).getByRole("option")).toHaveText([
     /broken\.go:1:1: error: C source files/,
@@ -118,7 +118,7 @@ test("hover, rename across files, code actions", async ({ page }) => {
   await expect(input).toHaveValue("greet");
   await input.fill("salute");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".statusline")).toContainText("Renamed in 2 files");
+  await expect(page.locator(".notification-toast", { hasText: "Renamed in 2 files" })).toBeVisible();
   expect(readFileSync(join(e2eWorkspace, "src", "main.go"), "utf8")).toContain("salute()");
   await expect(page.locator(".cm-content")).toContainText("func salute");
 
@@ -139,7 +139,7 @@ test("signature help while typing a call", async ({ page }) => {
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "hello.go" }).click();
   await expect(page.locator(".cm-content")).toContainText("Println");
   await page.locator(".cm-content").click();
-  await expect(page.locator(".statusline")).not.toContainText("still starting", { timeout: 30_000 });
+  await expect(page.locator(".notification-toast", { hasText: "still starting" })).not.toBeVisible({ timeout: 30_000 });
   await page.keyboard.type("gg5jo");
   await page.keyboard.type("fmt.Printf");
   await page.waitForTimeout(1000); // the "(" asks gopls at once: it must have the text typed so far (a slow runner is behind otherwise)
@@ -214,9 +214,9 @@ test("call hierarchy fills the quickfix list", async ({ page }) => {
   const status = page.locator(".statusline");
   await expect(async () => {
     await page.keyboard.type(" co");
-    await expect(status).toContainText("(1 of 1)", { timeout: 2000 });
+    await expect(page.locator(".notification-toast", { hasText: "(1 of 1)" })).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
-  await expect(status).toContainText("Println");
+  await expect(page.locator(".notification-toast", { hasText: "Println" })).toBeVisible();
 });
 
 test("call hierarchy: nobody calls hello", async ({ page }) => {
@@ -228,7 +228,7 @@ test("call hierarchy: nobody calls hello", async ({ page }) => {
   await page.keyboard.type("gg4jw");
   await expect(async () => {
     await page.keyboard.type(" ci");
-    await expect(page.locator(".statusline")).toContainText("No incoming calls", { timeout: 2000 });
+    await expect(page.locator(".notification-toast", { hasText: "No incoming calls" })).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
 });
 
