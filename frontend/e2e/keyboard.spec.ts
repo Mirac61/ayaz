@@ -32,9 +32,9 @@ test("find a file, split, close the split, palette", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator(".pane")).toHaveCount(1);
 
-  await page.keyboard.type(":");
-  const palette = page.getByRole("dialog", { name: "Command Line" });
-  await page.keyboard.type("pane down");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+p" : "Control+Shift+p");
+  const palette = page.getByRole("dialog", { name: "Commands" });
+  await page.keyboard.type("split down");
   await expect(palette.getByRole("option", { selected: true })).toHaveText(/Split pane down/);
   await page.keyboard.press("Enter");
   await expect(page.locator(".pane.edge-top")).toHaveCount(1);

@@ -14,6 +14,7 @@ afterEach(() => {
 const commands: Command[] = [
   { id: "term.split", title: "Terminal in a split (:terminal)", run: () => {} },
   { id: "view.outline", title: "Document headings / outline", run: () => {} },
+  { id: "file.open", title: "Open file (edit README.md)", run: () => {} },
 ];
 
 async function open() {
@@ -34,6 +35,13 @@ test("a typed ex line runs as typed", async () => {
   const { onExecuteEx, onExecuteCommand } = await open();
   await userEvent.keyboard("terminal{Enter}");
   expect(onExecuteEx).toHaveBeenCalledWith("terminal");
+  expect(onExecuteCommand).not.toHaveBeenCalled();
+});
+
+test("a full-word ex command with arguments runs as typed instead of a matching command", async () => {
+  const { onExecuteEx, onExecuteCommand } = await open();
+  await userEvent.keyboard("edit README.md{Enter}");
+  expect(onExecuteEx).toHaveBeenCalledWith("edit README.md");
   expect(onExecuteCommand).not.toHaveBeenCalled();
 });
 
