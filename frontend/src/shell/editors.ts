@@ -35,7 +35,7 @@ import "../viewers/pdf";
 import { backend } from "../core/backend";
 import { Jumps, type Spot } from "./jumps";
 import { browsable } from "../editor/mdlive";
-import { historyRoute, viewPath } from "../editor/vim/setup";
+import { historyRoute, viewPath, vimEx } from "../editor/vim/setup";
 import {
   breakpoints as breakpointsOf,
   getBreakpoint as getBreakpointOf,
@@ -792,8 +792,9 @@ export class Editors {
   ex(line: string) {
     const v = this.panes.get(this.active)?.view,
       cm = v && getCM(v);
-    if (cm) {
-      Vim.handleEx(cm as never, line);
+    const out = cm ? vimEx(cm, line) : null;
+    if (cm && out !== null) {
+      Vim.handleEx(cm as never, out);
     }
   }
 

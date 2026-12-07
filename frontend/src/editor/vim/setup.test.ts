@@ -46,5 +46,10 @@ describe("vim ex parser", () => {
     expect(isEx("find files")).toBe(false);
     expect(isEx("open folder")).toBe(false);
     expect(isEx("switch project")).toBe(false);
+    expect(isEx("split down")).toBe(false);
+    expect(isEx("edit README.md")).toBe(true);
+    expect(isEx("browse index.html")).toBe(true);
+    expect(isEx("sort u")).toBe(true);
+    expect(isEx("normal dd")).toBe(true);
   });
 });
