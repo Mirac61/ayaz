@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 import { exItems } from "./exList";
 
-test("a bare colon lists the known lines", () => {
+test("a bare colon lists only a few lines", () => {
   const labels = exItems(":").map((i) => i.label);
   expect(labels).toContain(":w");
   expect(labels).toContain(":wq");
+  expect(labels.length).toBeLessThan(8);
 });
 
 test("a typed line comes first and runs as it is", () => {

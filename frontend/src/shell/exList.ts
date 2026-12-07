@@ -28,6 +28,9 @@ const EX: [cmd: string, desc: string][] = [
 ];
 
 // The rows for a palette query that starts with ":": the line as typed first (it runs as is), then the known lines it prefixes.
+// A bare ":" shows only the few lines used all the time; typing narrows the full list.
+const FIRST = ["w", "q", "wq", "%s/", "set number"];
+
 export function exItems(q: string): Item[] {
   const line = q.slice(1).trim();
   const known = EX.filter(([cmd]) => cmd.startsWith(line.toLowerCase())).map(([cmd, desc]) => ({
@@ -35,7 +38,10 @@ export function exItems(q: string): Item[] {
     icon,
     hint: desc,
   }));
-  if (!line || EX.some(([cmd]) => cmd === line)) {
+  if (!line) {
+    return known.filter((i) => FIRST.includes(i.label.slice(1)));
+  }
+  if (EX.some(([cmd]) => cmd === line)) {
     return known;
   }
   return [{ label: `:${line}`, icon, hint: "Run" }, ...known];

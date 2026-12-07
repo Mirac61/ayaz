@@ -1205,7 +1205,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               const recent = recentCommands().filter((t) => titles.includes(t));
               const ms = q.trim()
                 ? await backend.rank(titles, q, LIMIT)
-                : [...recent, ...titles.filter((t) => !recent.includes(t))].map((path) => ({ path, positions: [] }));
+                : // Nothing typed: only the last few, or the first few on a fresh install; typing searches them all.
+                  (recent.length ? recent : titles).slice(0, 6).map((path) => ({ path, positions: [] }));
               const found = ms.map((m): Item => {
                 const t = tasks.get(m.path);
                 if (t) {
