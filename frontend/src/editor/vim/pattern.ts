@@ -10,7 +10,8 @@ const unsupported = (what: string, where = "pattern") => ({ error: `unsupported 
 
 // Escapes that only mean something in Vim: groups, alternation, counts, word edges, case flags, classes.
 const VIM_ESCAPE = /^[()|+?={}<>vVcCalu]$/;
-const UNSUPPORTED_ESCAPE = /^[z%@]$/;
+const UNSUPPORTED_ESCAPE = /^[z%@_]$/;
+const JS_LETTER_ESCAPE = "dDsSwWntr";
 
 // The end of a [...] collection starting at `i`, or -1 when it never closes (then "[" is a plain character).
 function collectionEnd(src: string, i: number): number {
@@ -44,7 +45,7 @@ function hasVimConstruct(src: string): boolean {
     const c = src[i];
     if (c === "\\") {
       const n = src[i + 1] ?? "";
-      if (VIM_ESCAPE.test(n) || UNSUPPORTED_ESCAPE.test(n)) {
+      if (VIM_ESCAPE.test(n) || UNSUPPORTED_ESCAPE.test(n) || (/[A-Za-z]/.test(n) && !JS_LETTER_ESCAPE.includes(n))) {
         return true;
       }
       i++;
@@ -63,6 +64,7 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
     return { pattern: src, flags: "" };
   }
   let mode: "magic" | "very" | "nomagic" = "magic";
+  let caseMode: "smart" | "ignore" | "sensitive" = "smart";
   let flags = "";
   let out = "";
   // True at the start and after \( or \|, where ^ is an anchor.
@@ -73,37 +75,45 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
     atStart = false;
     if (c === "\\") {
       const n = src[++i] ?? "";
-      if (n === "v" || n === "V") {
+      if (!n) {
+        out += "\\";
+      } else if (n === "v" || n === "V") {
         mode = n === "v" ? "very" : "nomagic";
         atStart = wasStart;
       } else if (n === "c") {
+        caseMode = "ignore";
         flags = "i";
         atStart = wasStart;
       } else if (n === "C") {
+        caseMode = "sensitive";
         flags = "";
         atStart = wasStart;
       } else if (n === "a") {
         out += "[A-Za-z]";
       } else if (n === "l") {
-        out += "[a-z]";
+        out += caseMode === "ignore" ? "[a-z]" : "(?-i:[a-z])";
       } else if (n === "u") {
         out += "[A-Z]";
       } else if (UNSUPPORTED_ESCAPE.test(n)) {
         return unsupported(`\\${n}${src[i + 1] ?? ""}`.trimEnd());
       } else if (n === "{" && src[i + 1] === "-" && mode !== "very") {
         return unsupported("\\{-");
-      } else if (/[A-Za-z]/.test(n) && !"dDsSwWntr".includes(n)) {
+      } else if (/[A-Za-z]/.test(n) && !JS_LETTER_ESCAPE.includes(n)) {
         return unsupported(`\\${n}`);
       } else if (mode === "very") {
         // Very magic has the JavaScript spelling; a backslash makes the character literal.
         out += n === "<" || n === ">" ? n : n === "=" ? "=" : `\\${n}`;
       } else if (n === "{") {
-        // \{n,m\} and Vim's \{n,m}: the count up to the closing brace.
+        // \{n,m\} and Vim's \{n,m}: the count up to the closing brace; \{,m\} means {0,m}.
         const close = src.indexOf("}", i + 1);
         if (close < 0) {
           return unsupported("\\{");
         }
-        out += `{${src.slice(i + 1, close).replace(/\\$/, "")}}`;
+        const raw = src.slice(i + 1, close).replace(/\\$/, "");
+        if (!raw || raw === "," || !/^\d*(,\d*)?$/.test(raw)) {
+          return unsupported(`\\{${raw}`);
+        }
+        out += `{${raw.startsWith(",") ? `0${raw}` : raw}}`;
         i = close;
       } else if ("()|+?=}".includes(n)) {
         out += n === "=" ? "?" : n;
@@ -126,6 +136,10 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
         out += "?";
       } else if (c === "%" || c === "@") {
         return unsupported(c);
+      } else if (c === "{" && src[i + 1] === "-") {
+        return unsupported("{-");
+      } else if (c === "{" && src[i + 1] === ",") {
+        out += "{0";
       } else if (c === "]") {
         out += "\\]";
       } else {
@@ -144,6 +158,10 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
       out += c;
     }
   }
+  // codemirror-vim turns on ignoreCase via smartCase whenever the pattern has no A-Z; \C overrides that.
+  if (caseMode === "sensitive" && !/[A-Z]/.test(out)) {
+    out = `(?-i:${out})`;
+  }
   return { pattern: out, flags };
 }
 
@@ -151,8 +169,8 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
 // not at the very start), and \\ \r \n \t \& are unescaped. "$\&" survives that and ends up as JavaScript's $&, so
 // that is how the whole match is written. Only \0-\9, & and $ need translating; \n \r \t pass through.
 // shortcut: \u \U \l \L \e \E (case changes) are rejected, upgrade with a function replacement.
-export function vimReplacement(src: string): Result<string> {
-  if (!/\\[0-9uUlLeE]|(^|[^\\])(\\\\)*&/.test(src)) {
+export function vimReplacement(src: string, vimMode = false): Result<string> {
+  if (!/\\[0-9uUlLeE]|(^|[^\\])(\\\\)*&/.test(src) && !(vimMode && src.includes("$"))) {
     return src;
   }
   let out = "";
@@ -160,7 +178,9 @@ export function vimReplacement(src: string): Result<string> {
     const c = src[i];
     if (c === "\\") {
       const n = src[++i] ?? "";
-      if (n === "0") {
+      if (!n) {
+        out += "\\";
+      } else if (n === "0") {
         out += "$\\&";
       } else if (n >= "1" && n <= "9") {
         out += `$${n}`;
@@ -201,7 +221,7 @@ const LINE = /^((?:[\d.$%,;+\-*\s]|'.)*)(s|g!?|v)([^\w\s\\"|])/;
 
 // Rewrites a :s, :g or :v line with a Vim pattern into the JavaScript spelling the library takes. Any other
 // line, and any line without a Vim construct, comes back unchanged.
-// shortcut: only s, g and v are rewritten, \c works for :s only; & and ~ in the pattern are not supported, and the
+// shortcut: only s, g and v are rewritten; & and ~ in the pattern are not supported, and the
 // library itself fails on an escaped delimiter inside the pattern unless the delimiter is /.
 export function rewriteEx(line: string): Result<string> {
   const m = LINE.exec(line);
@@ -222,16 +242,17 @@ export function rewriteEx(line: string): Result<string> {
   const same = p.pattern === src;
   const pattern = same ? orig : escapeDelims(p.pattern, delim);
   if (!isSub) {
+    const gPattern = p.flags.includes("i") ? `(?i:${pattern})` : pattern;
     const rest = at.length ? body.slice(patEnd + 1) : "";
     const inner = rewriteEx(rest);
     if (isError(inner)) {
       return inner;
     }
-    return same && inner === rest ? line : `${range}${cmd}${delim}${pattern}${at.length ? delim : ""}${inner}`;
+    return same && !p.flags && inner === rest ? line : `${range}${cmd}${delim}${gPattern}${at.length ? delim : ""}${inner}`;
   }
   const repEnd = at[1] ?? body.length;
   const repSrc = at.length ? body.slice(patEnd + 1, repEnd) : "";
-  const rep = vimReplacement(repSrc);
+  const rep = vimReplacement(repSrc, !same || Boolean(p.flags));
   if (isError(rep)) {
     return rep;
   }

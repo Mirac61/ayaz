@@ -149,14 +149,15 @@ const EX_WORDS = new Set([
   "r",
   "read",
 ]);
+const EX_WITH_ARGS = new Set(["edit", "write", "read", "browse", "sort", "norm", "normal", "marks", "join"]);
 export function isEx(q: string): boolean {
   if (/^[\d%.,$'<>+-]/.test(q) || /[!/]/.test(q)) {
     return true;
   }
   const [word, ...rest] = q.trim().split(/\s+/);
-  // "split down" is a search for a command; "e file" and "set nu" are lines, so only short ex words take arguments.
+  // "split down" is a search for a command; "e file", "edit main.go" and "set nu" are ex lines.
   // User commands start uppercase (":Replace $2 $1") and always take arguments.
-  return EX_WORDS.has(word) && (!rest.length || word.length <= 3 || /^[A-Z]/.test(word));
+  return EX_WORDS.has(word) && (!rest.length || word.length <= 3 || EX_WITH_ARGS.has(word) || /^[A-Z]/.test(word));
 }
 
 // ":" in normal mode opens the floating Noice-style cmdline; visual mode keeps Vim's line for '<,'>.

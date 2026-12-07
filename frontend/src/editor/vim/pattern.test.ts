@@ -20,6 +20,12 @@ describe("vimPattern", () => {
     ["[(]\\+", "[(]+"],
     ["a\\/b\\+", "a\\/b+"],
     ["a\\{2}", "a{2}"],
+    ["a\\{,3\\}", "a{0,3}"],
+    ["\\va{,3}", "a{0,3}"],
+    ["\\Cfoo\\+", "(?-i:foo+)"],
+    ["\\l\\+", "(?-i:[a-z])+"],
+    ["\\c\\l\\+", "[a-z]+", "i"],
+    ["\\cfoo\\", "foo\\", "i"],
     ["\\(a\\)]", "(a)\\]"],
     ["\\v(a)]", "(a)\\]"],
     ["\\V[x]", "\\[x\\]"],
@@ -36,7 +42,21 @@ describe("vimPattern", () => {
     expect(vimPattern(src)).toEqual({ pattern: src, flags: "" });
   });
 
-  test.each(["\\zs", "a\\zeb", "\\%(a\\)", "a\\@=", "a\\{-1,}", "\\x\\+", "\\h\\+"])("unsupported: %s", (src) => {
+  test.each([
+    "\\zs",
+    "a\\zeb",
+    "\\%(a\\)",
+    "a\\@=",
+    "a\\{-1,}",
+    "\\va{-}",
+    "\\x",
+    "\\h",
+    "\\k",
+    "\\_s",
+    "\\x\\+",
+    "\\h\\+",
+    "a\\{foo\\}",
+  ])("unsupported: %s", (src) => {
     const r = vimPattern(src);
     expect(isError(r) && r.error).toMatch(/^unsupported in pattern: /);
   });
@@ -53,8 +73,14 @@ describe("vimReplacement", () => {
     ["cost$&", "cost$$$\\&"],
     ["\\0x", "$\\&x"],
     ["a\\1&\\&", "a$1$\\&\\&"],
+    ["&\\", "$\\&\\"],
   ])("%s", (src, out) => {
     expect(vimReplacement(src)).toBe(out);
+  });
+
+  test("escapes literal $ in vim-mode replacements", () => {
+    expect(vimReplacement("$100", true)).toBe("$$100");
+    expect(vimReplacement("$$(CC)", true)).toBe("$$$$(CC)");
   });
 
   test.each(["$2$1", "bar", "a\\nb", "a\\rb", "\\&", "x\\\\1", "x\\\\"])("unchanged: %s", (src) => {
@@ -80,6 +106,9 @@ describe("rewriteEx", () => {
     ["%s/\\cfoo\\+/x", "%s/foo+/x/i"],
     ["s/\\cfoo", "s/foo//i"],
     ["v/\\(a\\)\\|b/d", "v/(a)|b/d"],
+    ["g/\\cFOO/d", "g/(?i:FOO)/d"],
+    ["v/\\cFOO/d", "v/(?i:FOO)/d"],
+    ["%s/\\(x\\)/$100/g", "%s/(x)/$$100/g"],
     ["g!/\\d\\+/d", "g!/\\d+/d"],
     ["%s/a/\\1/", "%s/a/$1/"],
   ])("%s", (line, out) => {
