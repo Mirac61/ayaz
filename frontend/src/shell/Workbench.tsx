@@ -52,7 +52,7 @@ import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
 import { Notifications } from "./Notifications";
 import { Deferred } from "./Deferred";
-import { Cmdline } from "./Cmdline";
+import { exItems, rememberEx } from "./exList";
 import { PeekPreview } from "./PeekPreview";
 
 // Opened rarely: their own chunks, so the docs text and the dialogs don't weigh on the start.
@@ -91,6 +91,18 @@ export async function restoreSwap(ed: Editors, path: string, text: string) {
   const b = await ed.edit(path, [diff(buf.state.doc.toString(), text)]);
   ed.buffers.adoptSwap(b);
 }
+
+// The palette's list on a fresh install, before any command has been used.
+const STARTER = [
+  "find.files",
+  "find.grep",
+  "git.status",
+  "term.split",
+  "theme.switch",
+  "keymap.show",
+  "settings.open",
+  "view.zen",
+];
 
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
@@ -196,7 +208,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [sideTab, setSideTab] = useState<"files" | "git">("files");
   const [lspMissing, setLspMissing] = useState<ReadonlySet<string>>(new Set()); // servers not found in PATH
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
-  const [showCmdline, setShowCmdline] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   // true: open at the first topic
   const [showDocs, setShowDocs] = useState<string | boolean>(false);
@@ -844,7 +855,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       {
         id: "view.cmdline",
         title: "Open command line (:)",
-        run: () => setShowCmdline(true),
+        run: () => run("find.commands", ":"),
       },
       {
         id: "view.zen",
@@ -1187,6 +1198,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title: "Commands",
             initial: a,
             async query(q) {
+              // ":" lists ex lines; with two or more characters the commands match too ("Terminal in a tab" runs it).
+              const colon = q.startsWith(":");
+              if (colon && q.slice(1).trim().length < 2) {
+                return exItems(q);
+              }
+              if (colon) {
+                q = q.slice(1);
+              }
               const cs = commands.list();
               const byTitle = new Map(cs.map((c) => [c.title, c]));
               // The project's tasks sit among the commands as "Task: name".
@@ -1196,7 +1215,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               const recent = recentCommands().filter((t) => titles.includes(t));
               const ms = q.trim()
                 ? await backend.rank(titles, q, LIMIT)
-                : [...recent, ...titles.filter((t) => !recent.includes(t))].map((path) => ({ path, positions: [] }));
+                : // Nothing typed: the last few, or a fixed starter set on a fresh install; typing searches them all.
+                  (recent.length
+                    ? recent
+                    : STARTER.map((id) => cs.find((c) => c.id === id)?.title ?? "").filter((t) => titles.includes(t))
+                  )
+                    .slice(0, 8)
+                    .map((path) => ({ path, positions: [] }));
               const found = ms.map((m): Item => {
                 const t = tasks.get(m.path);
                 if (t) {
@@ -1209,11 +1234,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               if (!q.trim()) {
                 return found;
               }
+              if (colon) {
+                return isEx(q.trim()) ? [...exItems(`:${q}`), ...found] : [...found, ...exItems(`:${q}`)];
+              }
               const ex: Item = { label: `:${q.trim()}`, hint: "ex" };
               return isEx(q.trim()) ? [ex, ...found] : [...found, ex];
             },
             pick: (it) => {
-              if (it.hint === "ex") {
+              if (it.label.startsWith(":")) {
+                rememberEx(it.label.slice(1));
                 return ed.ex(it.label.slice(1));
               }
               rememberCommand(it.label);
@@ -2406,18 +2435,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         </div>
       )}
       <Notifications />
-      {showCmdline && (
-        <Cmdline
-          mode="ex"
-          commands={commands.list()}
-          onExecuteEx={(cmd) => ed.ex(cmd)}
-          onExecuteCommand={(id) => run(id)}
-          onClose={() => {
-            setShowCmdline(false);
-            ed.focus(ed.active);
-          }}
-        />
-      )}
       {showUpdateDialog && (
         <Deferred onFail={() => setShowUpdateDialog(false)}>
           <UpdateDialog onClose={() => setShowUpdateDialog(false)} />

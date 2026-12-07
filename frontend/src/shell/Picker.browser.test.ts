@@ -1,7 +1,15 @@
+import { userEvent } from "vitest/browser";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { Picker, type PickerSource } from "./Picker";
+import { exItems } from "./exList";
+
+let cleanup: (() => void) | null = null;
+afterEach(() => {
+  cleanup?.();
+  cleanup = null;
+});
 
 // Project search resolves at once with [] and streams its hits through update: Enter must pick from those.
 test("Enter picks the cursor row of a streamed list", async () => {
@@ -18,7 +26,12 @@ test("Enter picks the cursor row of a streamed list", async () => {
     },
     pick,
   };
-  createRoot(host).render(createElement(Picker, { source, onClose() {} }));
+  const root = createRoot(host);
+  root.render(createElement(Picker, { source, onClose() {} }));
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
   await vi.waitFor(() => expect(host.querySelectorAll(".picker-item").length).toBe(2));
   const key = (k: string) =>
     host.querySelector(".picker-input")!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
@@ -37,10 +50,53 @@ test("an early Cmd+Enter keeps its modifier", async () => {
     query: () => new Promise((r) => setTimeout(() => r([{ label: "only" }]), 300)),
     pick,
   };
-  createRoot(host).render(createElement(Picker, { source, onClose() {} }));
+  const root = createRoot(host);
+  root.render(createElement(Picker, { source, onClose() {} }));
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
   await vi.waitFor(() => expect(host.querySelector(".picker-input")).not.toBeNull());
   host
     .querySelector(".picker-input")!
     .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
   await vi.waitFor(() => expect(pick).toHaveBeenCalledWith(expect.objectContaining({ label: "only" }), 0, true));
+});
+
+test("picking an incomplete ex template fills the input instead of closing and running", async () => {
+  const onPick = vi.fn();
+  const onClose = vi.fn();
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(
+    createElement(Picker, {
+      source: {
+        title: "Commands",
+        initial: ":",
+        query: async (q) => exItems(q),
+        pick: (it) => onPick(it.label),
+      },
+      onClose,
+    }),
+  );
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+
+  await vi.waitFor(() => expect(host.querySelectorAll('[role="option"]').length).toBeGreaterThan(0));
+  const subOption = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(
+    (el) => el.getAttribute("aria-label") === ":%s/",
+  );
+  expect(subOption).toBeDefined();
+  subOption!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+
+  const input = host.querySelector<HTMLInputElement>("input.picker-input")!;
+  await vi.waitFor(() => expect(input.value).toBe(":%s/"));
+  expect(onPick).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+
+  await userEvent.keyboard("old/new/g{Enter}");
+  expect(onPick).toHaveBeenCalledWith(":%s/old/new/g");
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
