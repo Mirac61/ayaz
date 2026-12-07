@@ -51,6 +51,8 @@ export function Shell() {
   const show = (w: Info | null) => {
     if (w) {
       rememberFolder(w);
+    } else {
+      void backend.setTitle("Ayaz").catch(() => {});
     }
     setInitial(undefined);
     setWs(w);

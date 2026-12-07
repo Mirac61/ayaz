@@ -274,3 +274,16 @@ test("git panel: the branch opens the branch picker, remote icons have no box", 
   await page.keyboard.type("e2e/brand-new");
   await expect(picker.getByRole("option", { name: "Create branch e2e/brand-new", exact: true })).toBeVisible();
 });
+
+// The branch in the status line switches branches: a click and the shortcut open the same picker.
+test("status line: the branch opens the branch picker", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  await page.locator(".statusline .branch").dispatchEvent("mousedown");
+  const picker = page.getByRole("dialog", { name: "Switch or create branch" });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+g" : "Control+Shift+g");
+  await expect(picker).toBeVisible();
+});

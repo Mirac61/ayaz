@@ -108,6 +108,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     e.bps = session?.breakpoints ?? {};
     return e;
   }, [files, ws.root, ws.id]);
+  // The window title names the open file and the folder, like VS Code: "main.go — ayaz".
+  const titleFile = status.path && !status.path.includes("://") ? status.path.slice(status.path.lastIndexOf("/") + 1) : "";
+  useEffect(() => {
+    void backend.setTitle(titleFile ? `${titleFile} — ${ws.name}` : ws.name).catch(() => {});
+  }, [titleFile, ws.name]);
   useEffect(() => forget, [ed]); // the last picker holds this folder's files
   useEffect(() => installMarkJump((path, line, col) => void ed.openAt(path, line + 1, col)), [ed]);
   // null: no panel terminal; "hidden": it runs but isn't shown (Cmd+J toggles, like VS Code).
@@ -1681,10 +1686,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     <Seg
       className={`branch ${changes > 0 ? "changed" : "clean"}`}
       title={tip(
-        changes > 0 ? `Git branch: ${branch} (${changes} changed paths)` : `Git branch: ${branch} (clean)`,
-        "git.status",
+        changes > 0
+          ? `Git branch: ${branch} (${changes} changed paths), click to switch`
+          : `Git branch: ${branch} (clean), click to switch`,
+        "git.branch",
       )}
-      onPress={go("git.status")}
+      onPress={go("git.branch")}
     >
       {branch}
       {changes > 0 && (

@@ -2,7 +2,9 @@ package app
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Mirac61/ayaz/internal/workspace"
 )
@@ -48,6 +50,25 @@ func TestUnknownWorkspaceIsAnError(t *testing.T) {
 	for name, call := range calls {
 		if err := call(); !errors.Is(err, workspace.ErrUnknown) {
 			t.Errorf("%s(%q) = %v, want ErrUnknown", name, ws, err)
+		}
+	}
+}
+
+func TestSanitizeWindowTitle(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"main.go — ayaz", "main.go — ayaz"},
+		{"", "Ayaz"},
+		{"  \n\r\t\x00  ", "Ayaz"},
+		{"evil\u202ego.niam\x00\n — ayaz", "evilgo.niam — ayaz"},
+		{strings.Repeat("ä", 300), strings.Repeat("ä", maxWindowTitleRunes)},
+	}
+	for _, tc := range cases {
+		got := sanitizeWindowTitle(tc.in)
+		if got != tc.want {
+			t.Errorf("sanitizeWindowTitle(%q) = %q (len %d runes), want %q", tc.in, got, utf8.RuneCountInString(got), tc.want)
 		}
 	}
 }
