@@ -2468,6 +2468,10 @@ body.dragging {
 .float-term-body .xterm {
   height: 100%;
 }
+.float-term-body .xterm .xterm-viewport,
+.float-term-body .xterm .xterm-scrollable-element {
+  background-color: transparent !important;
+}
 
 /* Update Dialog & Statusline Pills */
 .statusline .seg.update-available {
