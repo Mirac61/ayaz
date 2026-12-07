@@ -1,6 +1,5 @@
 import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
-import { AyazLogo } from "./AyazLogo";
 import { StartHub } from "./StartHub";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
@@ -1735,6 +1734,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const line = (
     <div className="corners" style={{ marginLeft: `${corner.x * 100}%`, width: `${corner.w * 100}%` }}>
       {mode}
+      {branchEl}
       <span role="status" className={msg?.error ? "msg error" : msg?.warning ? "msg warning" : "msg"}>
         {msg?.text}
       </span>
@@ -1843,7 +1843,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       style={{ "--sidebar-w": `${sidebarW}px` } as React.CSSProperties}
       data-ws={ws.id}
     >
-      {/* The top line: which project and branch, which files. No bar of its own, it stands on the code's ground. */}
+      {/* The top line: which project, which files. No bar of its own, it stands on the code's ground. */}
       <header className={peekShown ? "titlebar peeking" : "titlebar"}>
         <button
           type="button"
@@ -1855,10 +1855,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             run("folder.switch");
           }}
         >
-          <AyazLogo size={12} variant="frost" className="titlebar-project-logo" />
           <span className="titlebar-project-name">{ws.name}</span>
         </button>
-        {branchEl}
         <div className="titlebar-tabs" ref={tabHost} />
         {peekShown && (
           <span className="titlebar-peek" title={peekShown}>
