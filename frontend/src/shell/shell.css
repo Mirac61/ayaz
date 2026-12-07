@@ -458,15 +458,14 @@
   padding: 2px 0 0 16px;
   background: var(--term-bg, var(--bg-1));
 }
-.pane:not(:focus-within) .pane-term .xterm-screen {
-  opacity: 0.72;
-}
 .pane-term > .xterm {
   height: 100%;
 }
 /* xterm paints its viewport black; it is a few pixels taller than the rows, and that strip must have the terminal's color. */
-.pane-term .xterm .xterm-viewport {
-  background-color: transparent;
+.pane-term .xterm .xterm-viewport,
+.pane-term .xterm .xterm-scrollable-element {
+  /* xterm sets the theme colour inline */
+  background-color: transparent !important;
 }
 /* A window with no file open: the keys to start with, over the empty buffer; it goes with the first typed character. */
 .pane-empty {
@@ -612,10 +611,6 @@
 }
 .peek-preview > .cm-editor {
   height: 100%;
-}
-/* The editor fades text without focus; the preview is what you are looking at */
-.peek-preview > .cm-editor:not(.cm-focused) .cm-content {
-  opacity: 1;
 }
 /* The editors' scroll bars wait for the pointer, so nothing lies across the corners at rest */
 .pane .cm-scroller {
@@ -2449,7 +2444,7 @@ body.dragging {
   height: min(540px, 78vh);
   display: flex;
   flex-direction: column;
-  background: var(--bg-1);
+  background: var(--term-solid, var(--bg-1));
   border: 1px solid var(--edge-overlay);
   border-radius: var(--radius-sm);
   box-shadow: 0 20px 50px rgb(0 0 0 / 50%);
@@ -2482,11 +2477,15 @@ body.dragging {
   flex: 1;
   min-height: 0;
   padding: 6px 10px;
-  background: var(--term-bg, var(--bg-1));
+  background: var(--term-solid, var(--bg-1));
   overflow: hidden;
 }
 .float-term-body .xterm {
   height: 100%;
+}
+.float-term-body .xterm .xterm-viewport,
+.float-term-body .xterm .xterm-scrollable-element {
+  background-color: transparent !important;
 }
 
 /* Update Dialog & Statusline Pills */

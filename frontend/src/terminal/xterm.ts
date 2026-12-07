@@ -8,7 +8,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { backend } from "../core/backend";
 import { isMac } from "../core/keymap";
-import { terminalTheme } from "../theme/themes";
+import { terminalTheme, terminalTransparent } from "../theme/themes";
 import { fileLinks } from "./links";
 import { parseOsc7 } from "./osc";
 import { termFontSize, type TermHandle, type TermMode, type TermOptions } from "./terminal";
@@ -109,6 +109,7 @@ export function trackCwd(term: Terminal) {
 export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
   const term = new Terminal({
     theme: terminalTheme(),
+    allowTransparency: terminalTransparent(),
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"),
     fontSize: termFontSize(),
     // A shell's 10 000 lines cost ~15 MB of WebView RAM per terminal at full size; a task's output is read back at exit, so it keeps them.
@@ -324,6 +325,7 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
     focus: () => term.focus(),
     gpu,
     setFont() {
+      term.options.allowTransparency = terminalTransparent();
       term.options.theme = terminalTheme(); // a changed theme in settings.json reaches open terminals here too
       term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--font-mono");
       term.options.fontSize = termFontSize();
