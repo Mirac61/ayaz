@@ -250,6 +250,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   });
   const [peek, setPeek] = useState(() => !pinned && !initial && !Object.keys(session?.panes ?? {}).length);
   const sidebar = pinned || peek;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
   const peekRef = useRef(peek);
   peekRef.current = peek;
   const sideTabRef = useRef(sideTab);
@@ -269,6 +271,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const sidebarOn = useRef(sidebar);
   sidebarOn.current = sidebar;
   const pinSidebar = (on: boolean) => {
+    const changed = pinnedRef.current !== on;
+    pinnedRef.current = on;
     setPinned(on);
     setPeek(false);
     try {
@@ -276,7 +280,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     } catch {
       /* a convenience */
     }
-    sayRef.current(on ? "Sidebar pinned" : "Sidebar unpinned");
+    if (changed) {
+      sayRef.current(on ? "Sidebar pinned" : "Sidebar unpinned");
+    }
   };
   // flushSync: the tree must be shown before it can take the focus.
   const showDrawer = () => {

@@ -10,12 +10,25 @@ test.describe("first run", () => {
     await expect(page.locator(".sidebar.drawer")).toHaveCount(0);
   });
 
-  test("unpinning says so and a stored off starts as the drawer", async ({ page }) => {
+  test("unpinning and pinning say so, closing the drawer stays quiet, and a stored off starts as the drawer", async ({
+    page,
+  }) => {
+    const toggle = process.platform === "darwin" ? "Meta+b" : "Control+b";
     await page.goto("/?renderer=dom");
     await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
-    await page.keyboard.press(process.platform === "darwin" ? "Meta+b" : "Control+b");
+    await page.keyboard.press(toggle);
     await expect(page.locator(".notification-toast", { hasText: "Sidebar unpinned" })).toBeVisible();
     await page.reload();
     await expect(page.locator(".sidebar.drawer")).toBeVisible();
+
+    // Closing an already unpinned drawer (from the Git tab, where focus is outside the tree) must not toast "Sidebar unpinned".
+    await page.getByRole("button", { name: "Git", exact: true }).click();
+    await page.keyboard.press(toggle);
+    await expect(page.locator(".sidebar")).toBeHidden();
+    await expect(page.locator(".notification-toast", { hasText: "Sidebar unpinned" })).toHaveCount(0);
+
+    await page.keyboard.press(toggle);
+    await expect(page.locator(".notification-toast", { hasText: "Sidebar pinned" })).toBeVisible();
+    await expect(page.locator(".sidebar.drawer")).toHaveCount(0);
   });
 });
