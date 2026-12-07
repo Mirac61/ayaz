@@ -76,6 +76,8 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
   const [cursor, setCursor] = useState(0);
   const history = useRef<string[]>(loadHistory());
   const historyIdx = useRef<number>(-1);
+  // The user chose a suggestion with the arrows or Tab; until then Enter runs what was typed.
+  const picked = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -132,7 +134,7 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
     }
 
     // A typed ex line (":terminal") runs as typed, not as the command whose title happens to contain it first.
-    const typedEx = isEx(raw.startsWith(":") ? raw.slice(1).trim() : raw);
+    const typedEx = !picked.current && isEx(raw.startsWith(":") ? raw.slice(1).trim() : raw);
     if (!typedEx && suggestions[cursor] && suggestions[cursor].type === "cmd") {
       onExecuteCommand?.(suggestions[cursor].value);
       saveHistory(val);
@@ -163,6 +165,7 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
     if (e.key === "ArrowDown" || (e.ctrlKey && e.key === "n")) {
       e.preventDefault();
       if (suggestions.length > 0) {
+        picked.current = true;
         setCursor((c) => (c + 1) % suggestions.length);
         listRef.current?.children[(cursor + 1) % suggestions.length]?.scrollIntoView({ block: "nearest" });
       } else if (history.current.length > 0) {
@@ -176,6 +179,7 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
     if (e.key === "ArrowUp" || (e.ctrlKey && e.key === "p")) {
       e.preventDefault();
       if (suggestions.length > 0) {
+        picked.current = true;
         setCursor((c) => (c - 1 + suggestions.length) % suggestions.length);
         listRef.current?.children[(cursor - 1 + suggestions.length) % suggestions.length]?.scrollIntoView({ block: "nearest" });
       } else if (history.current.length > 0) {
@@ -190,6 +194,7 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
       e.preventDefault();
       const current = suggestions[cursor];
       if (current) {
+        picked.current = true;
         if (current.type === "ex") {
           setVal(current.value);
         } else {
@@ -213,6 +218,7 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
             value={val}
             onChange={(e) => {
               setVal(e.target.value);
+              picked.current = false;
               historyIdx.current = -1;
             }}
             onKeyDown={handleKeyDown}
