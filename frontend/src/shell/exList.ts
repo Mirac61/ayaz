@@ -1,5 +1,6 @@
 import { commandIcon } from "../theme/icons";
 import type { Item } from "./Picker";
+import { touch } from "./recentCommands";
 
 const icon = commandIcon("term.ex");
 
@@ -31,6 +32,26 @@ const EX: [cmd: string, desc: string][] = [
 // A bare ":" shows only the few lines used all the time; typing narrows the full list.
 const FIRST = ["w", "q", "wq", "wa", "%s/", "set number", "set wrap"];
 
+// The lines you ran last, most recent first, shared by all windows. What arrow-up did in the old ":" line.
+const KEY = "ayaz.recentEx";
+
+export function recentEx(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((t) => typeof t === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberEx(line: string) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(touch(recentEx(), line)));
+  } catch {
+    /* a convenience */
+  }
+}
+
 export function exItems(q: string): Item[] {
   const line = q.slice(1).trim();
   const known = EX.filter(([cmd]) => cmd.startsWith(line.toLowerCase())).map(([cmd, desc]) => ({
@@ -39,7 +60,9 @@ export function exItems(q: string): Item[] {
     hint: desc,
   }));
   if (!line) {
-    return known.filter((i) => FIRST.includes(i.label.slice(1)));
+    const used = recentEx().map((l) => ({ label: `:${l}`, icon, hint: "Recent" }));
+    const starter = known.filter((i) => FIRST.includes(i.label.slice(1)) && !used.some((u) => u.label === i.label));
+    return [...used, ...starter].slice(0, 7);
   }
   if (EX.some(([cmd]) => cmd === line)) {
     return known;

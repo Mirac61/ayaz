@@ -53,7 +53,7 @@ import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
 import { Notifications } from "./Notifications";
 import { Deferred } from "./Deferred";
-import { exItems } from "./exList";
+import { exItems, rememberEx } from "./exList";
 import { PeekPreview } from "./PeekPreview";
 
 // Opened rarely: their own chunks, so the docs text and the dialogs don't weigh on the start.
@@ -1249,6 +1249,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             },
             pick: (it) => {
               if (it.label.startsWith(":")) {
+                rememberEx(it.label.slice(1));
                 return ed.ex(it.label.slice(1));
               }
               rememberCommand(it.label);
