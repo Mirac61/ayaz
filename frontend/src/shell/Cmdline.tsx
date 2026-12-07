@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Command } from "../core/commands";
+import { isEx } from "../editor/vim/setup";
 import "./cmdline.css";
 
 export interface CmdlineProps {
@@ -130,8 +131,9 @@ export function Cmdline({ initial = "", mode = "ex", commands = [], onExecuteEx,
       return;
     }
 
-    // Check if user has highlighted a specific suggestion
-    if (suggestions[cursor] && suggestions[cursor].type === "cmd") {
+    // A typed ex line (":terminal") runs as typed, not as the command whose title happens to contain it first.
+    const typedEx = isEx(raw.startsWith(":") ? raw.slice(1).trim() : raw);
+    if (!typedEx && suggestions[cursor] && suggestions[cursor].type === "cmd") {
       onExecuteCommand?.(suggestions[cursor].value);
       saveHistory(val);
       onClose();

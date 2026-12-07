@@ -142,7 +142,7 @@ test("palette: ':' runs ex lines and lists tasks", async ({ page }) => {
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
   await page.locator(".cm-content").click();
   await page.keyboard.type(":");
-  const palette = page.getByRole("dialog", { name: "Commands" });
+  const palette = page.getByRole("dialog", { name: "Command Line" });
   await expect(palette).toBeVisible();
   await page.keyboard.type("split");
   await expect(palette.getByRole("option").first()).toContainText("plit");

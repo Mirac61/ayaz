@@ -94,7 +94,7 @@ export function startDrag(
     window.removeEventListener("mousemove", move, true);
     window.removeEventListener("mouseup", up, true);
     window.removeEventListener("keydown", key, true);
-    window.removeEventListener("blur", cancel, true);
+    window.removeEventListener("blur", onBlur, true);
     window.removeEventListener("scroll", onScroll, true);
     setDropEl(null);
     ghost?.remove();
@@ -199,6 +199,12 @@ export function startDrag(
       dropInTree(path, dir, isDir);
     }
   };
+  // The window's own blur: with capture on, a field losing focus to the mousedown that starts the drag would end it too.
+  const onBlur = (e: FocusEvent) => {
+    if (e.target === window) {
+      cancel();
+    }
+  };
   const cancel = () => {
     hit = null;
     setDropEl(null);
@@ -212,6 +218,6 @@ export function startDrag(
   window.addEventListener("mousemove", move, true);
   window.addEventListener("mouseup", up, true);
   window.addEventListener("keydown", key, true);
-  window.addEventListener("blur", cancel, true);
+  window.addEventListener("blur", onBlur, true);
   window.addEventListener("scroll", onScroll, true);
 }
