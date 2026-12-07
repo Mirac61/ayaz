@@ -242,13 +242,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   // the focus again. Without a file to show, the window starts with the drawer out.
   const [pinned, setPinned] = useState(() => {
     try {
-      return localStorage.getItem(sidebarKey) === "on";
+      return localStorage.getItem(sidebarKey) !== "off";
     } catch {
-      return false;
+      return true;
     }
   });
   const [peek, setPeek] = useState(() => !pinned && !initial && !Object.keys(session?.panes ?? {}).length);
   const sidebar = pinned || peek;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
   const peekRef = useRef(peek);
   peekRef.current = peek;
   const sideTabRef = useRef(sideTab);
@@ -268,12 +270,17 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const sidebarOn = useRef(sidebar);
   sidebarOn.current = sidebar;
   const pinSidebar = (on: boolean) => {
+    const changed = pinnedRef.current !== on;
+    pinnedRef.current = on;
     setPinned(on);
     setPeek(false);
     try {
       localStorage.setItem(sidebarKey, on ? "on" : "off");
     } catch {
       /* a convenience */
+    }
+    if (changed) {
+      sayRef.current(on ? "Sidebar pinned" : "Sidebar unpinned");
     }
   };
   // flushSync: the tree must be shown before it can take the focus.
@@ -2023,11 +2030,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }
             }}
           />
-        )}
-        {peek && sideTab === "files" && (
-          <div className="drawer-keys" aria-hidden="true">
-            <kbd>⏎</kbd>open <kbd>P</kbd>pin <kbd>esc</kbd>back
-          </div>
         )}
       </aside>
       <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer}>

@@ -3,8 +3,11 @@ import { join } from "node:path";
 import { e2eWorkspace } from "../playwright.config";
 import { expect, test } from "./test";
 
-// The real first run: no pinned tree stored.
+// A stored "off": the tree is a drawer. A first run without the key pins it, see pin.spec.
 test.use({ pinnedTree: false });
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => localStorage.setItem("ayaz.sidebar", "off"));
+});
 
 test("drawer: preview follows the cursor, Escape leaves everything as it was, Enter opens, P pins", async ({ page }) => {
   // own files: other specs change the shared ones meanwhile

@@ -593,24 +593,6 @@
     animation: none;
   }
 }
-.drawer-keys {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px 10px;
-  font-size: var(--text-sm);
-  color: var(--fg-4);
-}
-.drawer-keys kbd {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--status-terminal);
-}
-.drawer-keys kbd:not(:first-child) {
-  margin-left: 10px;
-}
 /* opacity, not visibility: Esc focuses the pane while the preview is still on screen */
 .pane.covered {
   opacity: 0;
