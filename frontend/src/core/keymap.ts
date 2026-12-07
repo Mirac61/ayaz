@@ -149,7 +149,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<D-S-n>", "window.new"),
           g("<D-,>", "settings.open"),
           g("<D-b>", "view.sidebar"),
-          g("<D-S-b>", "git.branch"),
+          g("<D-S-g>", "git.branch"),
         ]
       : [
           g("<C-p>", "find.files"),
