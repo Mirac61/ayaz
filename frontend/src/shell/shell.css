@@ -62,6 +62,7 @@
 /* With a sidebar the picker stops at its edge: the vertical line runs on through the top line and the tabs start behind it. */
 .workbench.sidebar-left .titlebar-project {
   width: calc(var(--sidebar-w) - 14px - 12px);
+  min-width: 0;
   max-width: none;
 }
 :root[data-mac] .workbench.sidebar-left .titlebar-project {
@@ -84,6 +85,14 @@
 }
 .workbench.sidebar-right .titlebar::after {
   right: calc(var(--sidebar-w) - 1px);
+}
+.workbench.sidebar-right.dock-right:has(> .panel:not([hidden])) .titlebar::after {
+  content: none;
+}
+.workbench.sidebar-right:not(.dock-right) .titlebar-tools,
+.workbench.sidebar-right.dock-right:not(:has(> .panel:not([hidden]))) .titlebar-tools {
+  width: calc(var(--sidebar-w) - 10px - 12px);
+  justify-content: flex-end;
 }
 .titlebar-project-name {
   overflow: hidden;
