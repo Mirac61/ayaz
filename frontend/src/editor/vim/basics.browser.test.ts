@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { getCM, Vim } from "@replit/codemirror-vim";
-import { editorExtensions } from "../editor";
+import { editorExtensions, setNumbers } from "../editor";
 import { installVim } from "./setup";
 import { defaultKeymap } from "../../core/keymap";
 
@@ -20,6 +20,8 @@ afterEach(() => {
   view.destroy();
   box?.remove();
   ran.length = 0;
+  localStorage.removeItem("ayaz.number");
+  localStorage.removeItem("ayaz.relativenumber");
 });
 
 function mount(doc: string) {
@@ -45,7 +47,7 @@ describe("vim basics", () => {
   test("ZZ, ZQ and the buffer and window ex commands run commands", async () => {
     mount("a");
     await userEvent.keyboard("ZZZQ");
-    for (const line of ["b main", "ls", "buffers", "bn", "bp", "bd", "only"]) {
+    for (const line of ["b main", "ls", "buffers", "bn", "bp", "bd", "bd other.ts", "only"]) {
       ex(line);
     }
     expect(ran).toEqual([
@@ -57,6 +59,7 @@ describe("vim basics", () => {
       "tab.next",
       "tab.prev",
       "tab.close",
+      "tab.close other.ts",
       "pane.only",
     ]);
   });
@@ -99,5 +102,23 @@ describe("vim basics", () => {
     keys("g", "g", "y", "l", "g", "P");
     expect(view.state.doc.toString()).toBe("oone\none\ntwo");
     expect(at()).toEqual([1, 1]);
+  });
+
+  test("setNumbers supports relative-only mode (0 on the cursor line) as well as hybrid, absolute and none", () => {
+    mount("one\ntwo\nthree");
+    view.dispatch({ selection: { anchor: view.state.doc.line(2).from } });
+    const nums = () =>
+      [...view.dom.querySelectorAll(".cm-lineNumbers .cm-gutterElement")]
+        .filter((e) => !e.parentElement?.classList.contains("cm-gutter-spacer"))
+        .map((e) => e.textContent)
+        .slice(1); // skip CodeMirror's sizing spacer
+
+    expect(nums()).toEqual(["1", "2", "1"]); // hybrid default
+    view.dispatch({ effects: setNumbers("number", false) });
+    expect(nums()).toEqual(["1", "0", "1"]); // nonu + rnu: 0 on cursor line
+    view.dispatch({ effects: setNumbers("relative", false) });
+    expect(view.dom.querySelector(".cm-lineNumbers")).toBeNull(); // nonu + nornu
+    view.dispatch({ effects: setNumbers("number", true) });
+    expect(nums()).toEqual(["1", "2", "3"]); // nu + nornu: absolute
   });
 });

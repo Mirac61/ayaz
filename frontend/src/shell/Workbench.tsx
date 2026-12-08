@@ -1012,10 +1012,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         id: "pane.only",
         title: "Close all other panes (:only, <C-w>o)",
         run() {
-          const keep = ed.active === PANEL ? lastSplit.current : ed.active;
+          const ids = panes(lay.current);
+          const keep = ids.includes(ed.active) ? ed.active : ids.includes(lastSplit.current) ? lastSplit.current : ids[0];
           // One layout update: lay.current only follows after a render, so closePane in a loop would undo itself.
           let next = lay.current;
-          for (const id of panes(lay.current)) {
+          for (const id of ids) {
             if (id !== keep) {
               next = close(next, id) ?? next;
             }

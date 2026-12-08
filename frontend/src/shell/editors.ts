@@ -395,7 +395,7 @@ export class Editors {
     await this.open(list[(i + d + list.length) % list.length]);
   }
 
-  tabPaths(id: number): string[] {
+  tabPaths(id = this.active): string[] {
     return [...(this.tabs.get(id) ?? [])];
   }
 
@@ -931,9 +931,11 @@ export class Editors {
       throw new Error("No editor pane, split one off with :vsplit");
     }
     const shown = this.currentTab(id);
-    if (shown && shown !== path) {
-      this.alternates.set(id, shown);
-    }
+    const rememberAlternate = () => {
+      if (shown && shown !== path) {
+        this.alternates.set(id, shown);
+      }
+    };
     const from = this.spot(id);
     if (from && from.path !== path && !this.navigating) {
       if (!this.jumps.has(id)) {
@@ -955,6 +957,7 @@ export class Editors {
           return null;
         }
       }
+      rememberAlternate();
       this.showViewer(id, path);
       return id;
     }
@@ -986,6 +989,7 @@ export class Editors {
     if (this.panes.get(id)!.viewer || this.isTerm(id)) {
       this.replace(id, undefined, true);
     } // back to an editor
+    rememberAlternate();
     this.show(id, b);
     const at = this.cursors[path],
       v = this.panes.get(id)!.view!;

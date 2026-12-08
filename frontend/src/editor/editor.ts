@@ -91,12 +91,12 @@ export function setNumbers(which: keyof typeof NUMBERS, on: boolean) {
   return lineNumbersCompartment.reconfigure(lineNumbersExtension());
 }
 // Built once, so reconfiguring with unchanged settings keeps the same extension.
-const hybrid = relativeGutter(true),
+const hybridNumbers = relativeGutter(true),
   relativeOnly = relativeGutter(false),
   absolute = lineNumbers();
 export function lineNumbersExtension(vimOn = isVim()): Extension {
   const { number, relative } = numbers();
-  return vimOn && relative ? (number ? hybrid : relativeOnly) : number ? absolute : [];
+  return vimOn && relative ? (number ? hybridNumbers : relativeOnly) : number ? absolute : [];
 }
 
 // Theme-derived indent guides so light themes (paper, dawn) do not paint dark lines.

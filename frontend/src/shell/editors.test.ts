@@ -350,3 +350,61 @@ test("bufferList includes loaded hidden/restored buffers absent from mru without
   });
   expect(ed.bufferList().map((b) => b.path)).toEqual(["b.ts", "a.ts"]);
 });
+
+test("alternateTab switches back and forth and keeps the prior alternate when an open fails", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const bufA = { path: "a.ts", mtime: 1, state: EditorState.create({ doc: "a" }) };
+  const bufB = { path: "b.ts", mtime: 1, state: EditorState.create({ doc: "b" }) };
+  const panes = new Map<number, Record<string, unknown>>([
+    [1, { buf: bufA, view: { state: bufA.state, dispatch: () => {} }, mode: "normal" }],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes,
+    tabs: new Map([[1, ["a.ts"]]]),
+    sourceOpened: new Set<string>(["a.ts"]),
+    opens: new Map(),
+    jumps: new Map(),
+    alternates: new Map(),
+    shownResults: new Map(),
+    bps: {},
+    cursors: {},
+    lastEdits: new Map(),
+    navigating: false,
+    spot: () => null,
+    show: (id: number, b: { path: string; state: EditorState }) => {
+      const p = panes.get(id)!;
+      p.buf = b;
+      p.view = { state: b.state, dispatch: () => {} };
+    },
+    loadHead: () => Promise.resolve(),
+    pushResults: () => {},
+    replace: () => {},
+    isTerm: () => false,
+    buffers: {
+      get: (p: string) => (p === "a.ts" ? bufA : p === "b.ts" ? bufB : undefined),
+      open: async (p: string) => {
+        if (p === "a.ts") {
+          return bufA;
+        }
+        if (p === "b.ts") {
+          return bufB;
+        }
+        throw new Error(`missing: ${p}`);
+      },
+    },
+  });
+
+  expect(await ed.alternateTab()).toBe(false);
+  await ed.open("b.ts", 1);
+  expect(ed.currentTab(1)).toBe("b.ts");
+
+  await expect(ed.open("missing.ts", 1)).rejects.toThrow("missing: missing.ts");
+  expect(ed.currentTab(1)).toBe("b.ts");
+
+  // The failed open must not have overwritten "a.ts" with "b.ts".
+  expect(await ed.alternateTab()).toBe(true);
+  expect(ed.currentTab(1)).toBe("a.ts");
+  expect(await ed.alternateTab()).toBe(true);
+  expect(ed.currentTab(1)).toBe("b.ts");
+});

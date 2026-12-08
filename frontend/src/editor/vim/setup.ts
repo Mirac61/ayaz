@@ -158,7 +158,7 @@ const EX_WORDS = new Set([
   "r",
   "read",
 ]);
-const EX_WITH_ARGS = new Set(["buffer", "edit", "write", "read", "browse", "sort", "norm", "normal", "marks", "join"]);
+const EX_WITH_ARGS = new Set(["buffer", "bdelete", "edit", "write", "read", "browse", "sort", "norm", "normal", "marks", "join"]);
 export function isEx(q: string): boolean {
   if (/^[\d%.,$'<>+-]/.test(q) || /[!/]/.test(q)) {
     return true;
