@@ -71,7 +71,7 @@
 .workbench.sidebar-left .titlebar-project::after {
   margin-left: auto;
 }
-.workbench:not(.nosidebar):not(.zen) .titlebar::after {
+.workbench:not(.nosidebar, .zen) .titlebar::after {
   content: "";
   position: absolute;
   top: 0;

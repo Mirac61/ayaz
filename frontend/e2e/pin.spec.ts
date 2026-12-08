@@ -21,8 +21,10 @@ test.describe("first run", () => {
     await page.reload();
     await expect(page.locator(".sidebar.drawer")).toBeVisible();
 
-    // Closing an already unpinned drawer (from the Git tab, where focus is outside the tree) must not toast "Sidebar unpinned".
+    // Closing an already unpinned drawer must not toast "Sidebar unpinned". From the Git tab, with the focus
+    // outside the sidebar: pressed inside the drawer, the key pins it instead.
     await page.getByRole("button", { name: "Git", exact: true }).click();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.keyboard.press(toggle);
     await expect(page.locator(".sidebar")).toBeHidden();
     await expect(page.locator(".notification-toast", { hasText: "Sidebar unpinned" })).toHaveCount(0);
