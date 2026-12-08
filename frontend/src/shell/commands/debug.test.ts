@@ -1,6 +1,7 @@
 import { go } from "@codemirror/lang-go";
 import { EditorState } from "@codemirror/state";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import type { PickerSource } from "../Picker";
 import type { Ctx } from "./context";
 import { debugCommands } from "./debug";
 
@@ -85,4 +86,94 @@ test("debug.test: unsaved Go files of the test's package stop it; other packages
   await b.run();
   expect(b.failed).toEqual([]);
   expect(b.started).toEqual([{ test: "TestA" }]);
+});
+
+// A folder with these launch.json files and a localStorage of its own.
+// `broken` paths fail to read with that text instead.
+function launchSetup(tree: Record<string, string>, broken: Record<string, string> = {}) {
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => stored.get(k) ?? null,
+    setItem: (k: string, v: string) => stored.set(k, v),
+  });
+  const started: ({ config?: { name: string; from?: string } } | undefined)[] = [];
+  const said: string[] = [];
+  let picker: PickerSource | null = null;
+  const c = {
+    ws: { root: "/p" },
+    files: {
+      readText: async (path: string) => {
+        if (path in broken) {
+          throw new Error(broken[path]);
+        }
+        if (!(path in tree)) {
+          throw new Error(`open /p/${path}: no such file or directory`);
+        }
+        return { content: tree[path] };
+      },
+    },
+    ed: { activePath: () => "main.go" },
+    dbg: { status: "idle", start: async (o?: object) => void started.push(o) },
+    say: (m: string) => said.push(m),
+    fail: (m: string) => said.push(m),
+    setPicker: (p: PickerSource) => (picker = p),
+  } as unknown as Ctx;
+  const cmds = debugCommands(c);
+  const run = async (id: string) => await cmds.find((x) => x.id === id)!.run();
+  const items = () => picker!.query("", () => {});
+  const pick = async (label: string) =>
+    picker!.pick(
+      (await items()).find((i) => i.label === label)!,
+      0,
+    );
+  return { tree, started, said, run, items, pick, picker: () => picker };
+}
+const file = (...configurations: object[]) => JSON.stringify({ configurations });
+const conf = (name: string, from?: string) => ({ name, type: "go", request: "launch", from });
+afterEach(() => vi.unstubAllGlobals());
+
+test("debug.configs without any launch.json says so", async () => {
+  const w = launchSetup({});
+  await w.run("debug.configs");
+  expect(w.said).toEqual(["No launch configurations (.ayaz/launch.json or .vscode/launch.json)"]);
+  expect(w.picker()).toBeNull();
+});
+
+test("debug.configs lists .vscode, and .ayaz wins by name; a broken entry is reported", async () => {
+  const only = launchSetup({ ".vscode/launch.json": file(conf("A")) });
+  await only.run("debug.configs");
+  expect((await only.items()).map((i) => [i.label, i.hint])).toEqual([["A", "go · launch"]]);
+
+  const both = launchSetup({
+    ".ayaz/launch.json": file(conf("A", "ayaz"), { name: "bad" }),
+    ".vscode/launch.json": file(conf("A", "vscode"), conf("B")),
+  });
+  await both.run("debug.configs");
+  expect((await both.items()).map((i) => i.label)).toEqual(["A", "B"]);
+  expect(both.said).toEqual(['.ayaz/launch.json: configuration 2 needs a "name" and a "type"']);
+  await both.pick("A");
+  expect(both.started[0]?.config?.from).toBe("ayaz");
+});
+
+test("debug.start repeats the chosen configuration, and falls back to the file once it is gone", async () => {
+  const w = launchSetup({ ".vscode/launch.json": file(conf("A"), conf("B")) });
+  await w.run("debug.start");
+  await w.run("debug.configs");
+  await w.pick("B");
+  await w.run("debug.start");
+  await w.run("debug.continue");
+  w.tree[".vscode/launch.json"] = file(conf("A"));
+  await w.run("debug.start");
+  expect(w.started.map((o) => o?.config?.name)).toEqual([undefined, "B", "B", "B", undefined]);
+});
+
+test("a missing launch.json is silent, also in Windows' words; any other read error is reported", async () => {
+  const vscode = { ".vscode/launch.json": file(conf("A")) };
+  const win = launchSetup(vscode, { ".ayaz/launch.json": "open C:\\p: The system cannot find the path specified." });
+  await win.run("debug.configs");
+  expect(win.said).toEqual([]);
+  const denied = launchSetup(vscode, { ".ayaz/launch.json": "permission denied" });
+  await denied.run("debug.configs");
+  expect(denied.said).toEqual([".ayaz/launch.json: permission denied"]);
+  expect((await denied.items()).map((i) => i.label)).toEqual(["A"]);
 });

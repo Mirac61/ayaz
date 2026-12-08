@@ -16,6 +16,7 @@ describe("vim ex parser", () => {
   it("identifies the test ex commands, :DebugTest among them", () => {
     expect(isEx("TestNearest")).toBe(true);
     expect(isEx("DebugTest")).toBe(true);
+    expect(isEx("DebugConfig")).toBe(true);
   });
 
   it("identifies git ex commands and shortcuts", () => {
