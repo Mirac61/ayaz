@@ -4,7 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { foldedRanges } from "@codemirror/language";
 import { javascript } from "@codemirror/lang-javascript";
-import { editorExtensions } from "../editor";
+import { editorExtensions, swapState } from "../editor";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import { installVim, vimEx } from "./setup";
 import { defaultKeymap } from "../../core/keymap";
@@ -533,4 +533,15 @@ describe("daily nvim commands (M63)", () => {
       await vi.waitFor(() => expect(shown(v, want.includes("|"))).toBe(want), { timeout: 500 });
     });
   }
+});
+
+test("a message left open on a tab switch does not come back as an empty box", () => {
+  const v = mount("a");
+  const el = document.createElement("div");
+  el.textContent = "msg";
+  getCM(v)!.openNotification(el, { bottom: true, duration: 0 });
+  const left = v.state;
+  v.setState(EditorState.create({ extensions: editorExtensions() }));
+  swapState(v, left);
+  expect(v.dom.querySelector(".cm-vim-panel")).toBeNull();
 });
