@@ -32,6 +32,8 @@ export interface TestAdapter {
   // The shell line for a scope. `file` is workspace-relative.
   command(scope: Scope, at: TestAt): string;
   parse(output: string): TestResult[];
+  // Why a finished run reported nothing useful, as a message for the user; null when there is nothing to say.
+  problem?(output: string): string | null;
 }
 
 // shortcut: POSIX sh quoting only, like expandTask
@@ -83,6 +85,15 @@ export const goAdapter: TestAdapter = {
       }
     }
     return out;
+  },
+  // shortcut: only Go tells a broken build apart from an empty run, add problem() to another adapter when its silence bites
+  problem(output) {
+    const text = output.replace(ANSI, "");
+    // the package line only: a test may log these words itself
+    if (/^FAIL\s+\S+ \[(?:build|setup) failed\]/m.test(text)) {
+      return "Tests did not build";
+    }
+    return /^testing: warning: no tests to run\r?$/m.test(text) && !this.parse(text).length ? "No tests ran" : null;
   },
 };
 

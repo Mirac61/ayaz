@@ -155,3 +155,16 @@ test("test.all stores only the results of tests this file declares", () => {
   w.text("--- PASS: TestA (0.00s)\n--- FAIL: TestElsewhere (0.00s)\n", true);
   expect([...w.results.get("p_test.go")!.byName.keys()]).toEqual(["TestA"]);
 });
+
+test("a finished run that did not build says so once, and an overtaken run says nothing", () => {
+  const out = "FAIL\texample/p [build failed]\nFAIL\n";
+  const w = setup("p_test.go", 't.Log("a")');
+  w.run("test.nearest");
+  w.text(out);
+  expect(w.failed).toEqual([]);
+  w.run("test.nearest");
+  w.sinks[0](out, true);
+  expect(w.failed).toEqual([]);
+  w.sinks[1](out, true);
+  expect(w.failed).toEqual(["Tests did not build"]);
+});
