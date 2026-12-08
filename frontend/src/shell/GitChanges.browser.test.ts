@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import type { FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import "../theme/tokens.css";
 import { GitChanges } from "./GitChanges";
@@ -605,13 +606,15 @@ describe("Stash page", () => {
     expect(note.value).toBe("wip");
   });
 
-  test("Tab is left alone while the delete question is open", async () => {
-    const { host, panel } = await open();
+  test("Tab moves from Delete to Cancel, Enter then cancels", async () => {
+    const { host, panel, onStash } = await open();
     press(panel, "x");
-    await vi.waitFor(() => expect(host.querySelector(".git-confirm-btn.danger")).not.toBeNull());
-    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-    host.querySelector(".git-confirm-btn.danger")!.dispatchEvent(tab);
-    expect(tab.defaultPrevented).toBe(false);
-    expect(host.querySelector(".git-confirm-discard")).not.toBeNull();
+    const button = (sel: string) => host.querySelector<HTMLButtonElement>(sel);
+    await vi.waitFor(() => expect(document.activeElement).toBe(button(".git-confirm-btn.danger")));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(button(".git-confirm-btn:not(.danger)"));
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(button(".git-confirm-discard")).toBeNull());
+    expect(onStash).not.toHaveBeenCalled();
   });
 });

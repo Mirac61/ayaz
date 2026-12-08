@@ -152,7 +152,17 @@ export const GitStash = React.forwardRef<StashKeys, Props>(({ load, run, dirty, 
             Delete the stash <strong>{label(confirm.message)}</strong>?
           </div>
           <div className="git-confirm-sub">This cannot be undone.</div>
-          <div className="git-confirm-actions">
+          <div
+            className="git-confirm-actions"
+            // WebKit on macOS leaves buttons out of the Tab order
+            onKeyDown={(e) => {
+              if (e.key === "Tab") {
+                e.preventDefault();
+                const [del, cancel] = e.currentTarget.querySelectorAll("button");
+                (e.target === del ? cancel : del).focus();
+              }
+            }}
+          >
             <button
               type="button"
               autoFocus
