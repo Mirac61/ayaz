@@ -307,6 +307,22 @@ test("a code block is one flat surface and its copy button is an icon without ba
   expect(write).toHaveBeenCalledWith("x := 1");
 });
 
+test("on a light theme, code blocks and quotes keep visible contrast instead of white-on-white", async () => {
+  await mountWide("note.md", "> quote\n\n`inline`\n\n```go\nx := 1\n```\n", 800);
+  const box = view!.dom.parentElement!;
+  box.style.backgroundColor = "#ffffff";
+  box.style.setProperty("--fg-1", "#1f2328");
+  box.style.setProperty("--fg-2", "#424a53");
+  const codeBg = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code-line")!).backgroundColor;
+  const inlineBg = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code")!).backgroundColor;
+  const quoteColor = getComputedStyle(view!.contentDOM.querySelector(".cm-md-quote")!).color;
+  // Tinted with dark --fg-1, not pure white (255, 255, 255) and not transparent.
+  expect(codeBg).not.toBe("rgba(0, 0, 0, 0)");
+  expect(codeBg).not.toContain("255, 255, 255");
+  expect(inlineBg).not.toContain("255, 255, 255");
+  expect(quoteColor).toBe("rgb(66, 74, 83)");
+});
+
 test("a live table has no side borders, no zebra stripes and a pale head", async () => {
   await mount("above\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nbelow");
   for (const c of tableEl()!.querySelectorAll("th, td")) {

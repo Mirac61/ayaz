@@ -641,7 +641,7 @@ const theme = EditorView.baseTheme({
   ".cm-md-code": {
     fontFamily: "var(--font-mono)",
     fontSize: "0.9em",
-    backgroundColor: "rgb(255 255 255 / 0.08)",
+    backgroundColor: "color-mix(in srgb, var(--fg-1, #dcd7ba) 10%, transparent)",
     borderRadius: "5px",
     padding: "1px 5px",
   },
@@ -653,11 +653,11 @@ const theme = EditorView.baseTheme({
   },
   ".cm-md-link": { color: "var(--accent, #0a84ff)", textDecoration: "underline" },
   // One flat surface per block: no header strip, no side borders. Per-line, so every line keeps its height.
-  ".cm-md-code-line": { backgroundColor: "rgb(255 255 255 / 0.04)" },
+  ".cm-md-code-line": { backgroundColor: "color-mix(in srgb, var(--fg-1, #dcd7ba) 5%, transparent)" },
   ".cm-md-code-top": { borderRadius: "8px 8px 0 0" },
   ".cm-md-code-bottom": { borderRadius: "0 0 8px 8px" },
   ".cm-md-lang": { font: "11px var(--font-ui)", color: "var(--fg-3)", textTransform: "lowercase" },
-  ".cm-md-quote": { borderLeft: "3px solid var(--bg-3, #3a3a3d)", paddingLeft: "8px", color: "#c8c093" },
+  ".cm-md-quote": { borderLeft: "3px solid var(--bg-3, #3a3a3d)", paddingLeft: "8px", color: "var(--fg-2, #c8c093)" },
   ".cm-md-table": { overflowX: "auto", padding: "4px 0" },
   ".cm-md-table table": { borderCollapse: "collapse" },
   // CodeMirror's wrapping lines break "anywhere", which lets a table squeeze a column to one letter
@@ -672,7 +672,7 @@ const theme = EditorView.baseTheme({
   ".cm-md-table code": {
     fontFamily: "var(--font-mono)",
     fontSize: "0.9em",
-    backgroundColor: "rgb(255 255 255 / 0.08)",
+    backgroundColor: "color-mix(in srgb, var(--fg-1, #dcd7ba) 10%, transparent)",
     borderRadius: "5px",
     padding: "1px 5px",
   },
