@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -717,16 +720,26 @@ func (s *WorkspaceService) GitCommitFiles(ws, rev string) ([]git.CommitFile, err
 	return git.Files(w.Root, rev)
 }
 
+// resolveGitPath checks rel with w.Resolve, walking up missing folders for files deleted in the working tree.
+func resolveGitPath(w *workspace.Workspace, rel string) error {
+	for cur := rel; ; cur = path.Dir(filepath.ToSlash(cur)) {
+		_, err := w.Resolve(cur)
+		if !errors.Is(err, fs.ErrNotExist) || cur == "." || cur == "/" {
+			return err
+		}
+	}
+}
+
 // GitFileAt is a file's text at a commit; Tracked is false when the file did not exist there.
-func (s *WorkspaceService) GitFileAt(ws, path, rev string) (HeadFile, error) {
+func (s *WorkspaceService) GitFileAt(ws, rel, rev string) (HeadFile, error) {
 	w, err := s.reg.Get(ws)
 	if err != nil {
 		return HeadFile{}, err
 	}
-	if _, err := w.Resolve(path); err != nil {
+	if err := resolveGitPath(w, rel); err != nil {
 		return HeadFile{}, err
 	}
-	text, ok, err := git.FileAt(w.Root, path, rev)
+	text, ok, err := git.FileAt(w.Root, rel, rev)
 	return HeadFile{Text: text, Tracked: ok}, err
 }
 
