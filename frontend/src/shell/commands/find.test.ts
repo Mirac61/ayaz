@@ -78,4 +78,5 @@ test("matchBuffer prefers the exact file name, else a unique part", () => {
   expect(matchBuffer(paths, "read")).toBe("docs/readme.md");
   expect(matchBuffer(paths, "main")).toEqual(["src/main.ts", "src/main.test.ts"]);
   expect(matchBuffer(paths, "nope")).toEqual([]);
+  expect(matchBuffer(["main.ts", "src/main.ts"], "main.ts")).toBe("main.ts");
 });

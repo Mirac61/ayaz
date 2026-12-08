@@ -74,7 +74,13 @@ export const vimExtensions = (on = isVim()): Extension => (on ? [vim(), EditorSt
 
 // :set nu / rnu, like Vim's: both is the hybrid default. Standard mode has no relative numbers.
 const NUMBERS = { number: "ayaz.number", relative: "ayaz.relativenumber" };
+// A value the storage refused still has to apply for this session.
+const unsaved = new Map<string, boolean>();
 function stored(key: string): boolean {
+  const kept = unsaved.get(key);
+  if (kept !== undefined) {
+    return kept;
+  }
   try {
     return localStorage.getItem(key) !== "off";
   } catch {
@@ -85,8 +91,9 @@ export const numbers = () => ({ number: stored(NUMBERS.number), relative: stored
 export function setNumbers(which: keyof typeof NUMBERS, on: boolean) {
   try {
     localStorage.setItem(NUMBERS[which], on ? "on" : "off");
+    unsaved.delete(NUMBERS[which]);
   } catch {
-    /* a convenience */
+    unsaved.set(NUMBERS[which], on);
   }
   return lineNumbersCompartment.reconfigure(lineNumbersExtension());
 }

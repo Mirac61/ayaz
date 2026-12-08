@@ -150,7 +150,7 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
           out.marks.push({ from: info.from, to: info.to, cls: "cm-md-lang" });
         }
         for (const q of n.node.getChildren("QuoteMark")) {
-          hideQuote(q.from, q.to, "code");
+          hideQuote(q.from, q.to, "text");
         } // quoted code: the marks sit inside it
         return false;
       } else if (name === "Table") {
@@ -719,6 +719,7 @@ const theme = EditorView.baseTheme({
   },
   ".cm-md-copy[data-label=Copied]::before": { mask: `${checkIcon} center / contain no-repeat` },
   ".cm-md-copy:hover": { color: "var(--fg-1)" },
+  ".cm-md-copy[data-label='Copy failed']": { color: "var(--error)" },
   "&.cm-reading .cm-activeLine, &.cm-reading.cm-focused .cm-activeLine": {
     backgroundColor: "transparent",
     boxShadow: "none",

@@ -136,6 +136,7 @@ test("Editors.moved carries the pane's cursor to the file's new path", async () 
     emit: () => {},
     buffers: { list: () => [b], drop: () => {} },
     replace: () => {},
+    alternates: new Map(),
   });
   await ed.moved("a.ts", "src/a.ts");
   expect(ed.cursors["src/a.ts"]).toBe(8);
@@ -244,6 +245,7 @@ test("Editors.moved snapshots lastEdits so unrelated entries do not loop forever
     emit: () => {},
     buffers: { list: () => [], drop: () => {} },
     replace: () => {},
+    alternates: new Map(),
   });
   await ed.moved("a.ts", "src/a.ts");
   expect([...lastEdits.entries()]).toEqual([
@@ -517,4 +519,27 @@ test("alternateTab switches back and forth and keeps the prior alternate when an
   expect(ed.currentTab(1)).toBe("a.ts");
   expect(await ed.alternateTab()).toBe(true);
   expect(ed.currentTab(1)).toBe("b.ts");
+});
+
+test("a rename takes the alternate file along", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const alternates = new Map([[1, "a.ts"]]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    panes: new Map(),
+    tabs: new Map(),
+    mru: [],
+    recent: () => [],
+    recentKey: "r",
+    cursors: {},
+    bps: {},
+    lastEdits: new Map(),
+    sourceOpened: new Set<string>(),
+    buffers: { list: () => [], drop: () => {} },
+    emit: () => {},
+    alternates,
+  });
+  await ed.moved("a.ts", "c.ts");
+  expect([...(ed as unknown as { alternates: Map<number, string> }).alternates]).toEqual([[1, "c.ts"]]);
+  await ed.moved("c.ts", null);
+  expect([...(ed as unknown as { alternates: Map<number, string> }).alternates]).toEqual([]);
 });

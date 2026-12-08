@@ -45,8 +45,9 @@ func Log(root string, all bool, limit int) ([]LogCommit, error) {
 		limit = 100
 	}
 	limit = min(limit, 500)
-	args := []string{"log", "--topo-order", fmt.Sprintf("-n%d", limit),
-		"--format=%H%x1f%h%x1f%an%x1f%at%x1f%s%x1f%P%x1f%D%x1e", "HEAD"}
+	// NUL is the only byte a commit text cannot contain; the encoding overrides i18n.logOutputEncoding.
+	args := []string{"log", "--topo-order", fmt.Sprintf("-n%d", limit), "--encoding=UTF-8", "-z",
+		"--format=%H%x00%h%x00%an%x00%at%x00%s%x00%P%x00%D", "HEAD"}
 	if all {
 		args = append(args, "--branches", "--remotes")
 	} else if _, ok, _ := run(root, "rev-parse", "--verify", "-q", "@{upstream}"); ok {
@@ -57,11 +58,7 @@ func Log(root string, all bool, limit int) ([]LogCommit, error) {
 	if err != nil || !ok {
 		return commits, err
 	}
-	for rec := range strings.SplitSeq(string(out), "\x1e") {
-		f := strings.Split(strings.TrimLeft(rec, "\n"), "\x1f")
-		if len(f) < 7 {
-			continue
-		}
+	for f := strings.Split(string(out), "\x00"); len(f) >= 7; f = f[7:] {
 		t, _ := strconv.ParseInt(f[3], 10, 64)
 		c := LogCommit{Hash: f[0], Short: f[1], Author: f[2], Time: t, Subject: f[4],
 			Parents: strings.Fields(f[5]), Refs: []string{}}

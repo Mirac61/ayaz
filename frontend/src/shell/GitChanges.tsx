@@ -103,6 +103,8 @@ export const GitChanges: React.FC<Props> = ({
   const [histOpen, setHistOpen] = useState(readHistoryOpen);
   const [histAll, setHistAll] = useState(false);
   const [commits, setCommits] = useState<LogCommit[]>([]);
+  const [histFailed, setHistFailed] = useState(false);
+  const [histTry, setHistTry] = useState(0);
 
   // Group items into Staged and Unstaged
   let stagedItems: GitItem[] = [];
@@ -153,7 +155,7 @@ export const GitChanges: React.FC<Props> = ({
   const total = allItems.length + histRows.length;
   const cur = Math.max(0, Math.min(cursor, total - 1));
   const inHist = histRows.length > 0 && cur >= allItems.length;
-  const showHist = !!loadLog && !!branch && (!histOpen || commits.length > 0);
+  const showHist = !!loadLog && !!branch && (!histOpen || histFailed || commits.length > 0);
   const stagedAdded = stagedItems.reduce((n, item) => n + item.added, 0);
   const stagedRemoved = stagedItems.reduce((n, item) => n + item.removed, 0);
 
@@ -168,13 +170,23 @@ export const GitChanges: React.FC<Props> = ({
     }
     let stale = false;
     loadLog(histAll).then(
-      (c) => !stale && setCommits(c),
-      () => !stale && setCommits([]),
+      (c) => {
+        if (!stale) {
+          setCommits(c);
+          setHistFailed(false);
+        }
+      },
+      () => {
+        if (!stale) {
+          setCommits([]);
+          setHistFailed(true);
+        }
+      },
     );
     return () => {
       stale = true;
     };
-  }, [loadLog, histOpen, histAll, gitRev, branch]);
+  }, [loadLog, histOpen, histAll, gitRev, branch, histTry]);
 
   const toggleHistory = () => {
     const next = !histOpen;
@@ -246,6 +258,11 @@ export const GitChanges: React.FC<Props> = ({
         setConfirmDiscard(null);
         el.current?.focus();
       }
+      return;
+    }
+
+    // Enter on a focused button is that button's click; preventDefault below would cancel it.
+    if (e.key === "Enter" && t?.tagName === "BUTTON") {
       return;
     }
 
@@ -604,6 +621,8 @@ export const GitChanges: React.FC<Props> = ({
         <GitHistory
           commits={histRows}
           open={histOpen}
+          failed={histFailed}
+          onRetry={() => setHistTry((n) => n + 1)}
           all={histAll}
           cursor={inHist ? cur - allItems.length : -1}
           alone={allItems.length === 0}

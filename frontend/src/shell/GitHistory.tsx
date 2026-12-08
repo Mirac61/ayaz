@@ -27,6 +27,8 @@ function segPoints(s: GraphSeg, lane: number): [number, number, number, number, 
 interface Props {
   commits: LogCommit[];
   open: boolean;
+  failed: boolean;
+  onRetry(): void;
   all: boolean;
   // index of the cursor row among the commits, or -1
   cursor: number;
@@ -37,7 +39,18 @@ interface Props {
   onCursor(i: number): void;
 }
 
-export const GitHistory: React.FC<Props> = ({ commits, open, all, cursor, alone, onToggle, onAll, onCursor }) => {
+export const GitHistory: React.FC<Props> = ({
+  commits,
+  open,
+  failed,
+  all,
+  cursor,
+  alone,
+  onToggle,
+  onAll,
+  onCursor,
+  onRetry,
+}) => {
   const graph = useMemo(() => layout(commits.map((c) => ({ hash: c.hash, parents: c.parents ?? [] }))), [commits]);
   const list = useRef<HTMLDivElement>(null);
 
@@ -74,6 +87,14 @@ export const GitHistory: React.FC<Props> = ({ commits, open, all, cursor, alone,
           </button>
         )}
       </div>
+      {open && failed && (
+        <div className="git-history-header" role="alert">
+          <span>Could not load history</span>
+          <button type="button" className="git-action-btn" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      )}
       {open && (
         <div ref={list} className="git-history-list" role="list" aria-label="Commit history">
           {commits.map((c, i) => {

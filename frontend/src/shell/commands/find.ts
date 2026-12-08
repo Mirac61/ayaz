@@ -26,6 +26,9 @@ const fileItem = (path: string, positions: number[] | null | undefined, hint?: s
 
 // :b name: the exact path or file name, else the only path containing it; otherwise all candidates.
 export function matchBuffer(paths: string[], name: string): string | string[] {
+  if (paths.includes(name)) {
+    return name;
+  }
   const exact = paths.filter((p) => p === name || p.endsWith(`/${name}`));
   const found = exact.length ? exact : paths.filter((p) => p.includes(name));
   return found.length === 1 ? found[0] : found;
