@@ -17,7 +17,7 @@ Grab the archive for your system from the [latest release](https://github.com/Mi
 
 | File | Platform | First start |
 |---|---|---|
-| `ayaz-macos-arm64.zip` | macOS, Apple silicon | Move `ayaz.app` to `/Applications`. It isn't notarized: right-click → Open once, or `xattr -dr com.apple.quarantine /Applications/ayaz.app`. |
+| `ayaz-macos-arm64.zip` | macOS, Apple silicon | Move `ayaz.app` to `/Applications`. It isn't notarized: open it once, then allow it under System Settings → Privacy & Security → *Open Anyway*, or run `xattr -dr com.apple.quarantine /Applications/ayaz.app`. |
 | `ayaz-linux-amd64.tar.gz` | Linux, x64 | Put `ayaz` on your `PATH` and `ayaz.desktop` in `~/.local/share/applications`. Needs `gtk4` and `webkitgtk-6.0`. |
 | `ayaz-windows-amd64.zip` | Windows 10/11, x64 | Unzip and run `ayaz.exe`. SmartScreen warns about the unsigned exe: *More info → Run anyway*. Needs WebView2. |
 
