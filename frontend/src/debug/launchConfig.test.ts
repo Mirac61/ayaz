@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
 import { goAdapter, lldbAdapter, pythonAdapter } from "./adapters";
-import { adapterForType, launchArgs, mergeConfigs, parseLaunch, substitute, type LaunchConfig } from "./launchConfig";
+import {
+  adapterForType,
+  launchArgs,
+  mergeConfigs,
+  parseEnvFile,
+  parseLaunch,
+  substitute,
+  type LaunchConfig,
+} from "./launchConfig";
 
 const EXAMPLE = `{
   // VS Code's format
@@ -150,4 +158,31 @@ test("launchArgs: a Python module run sends no program", () => {
 
 test("parseLaunch takes a file with a byte order mark", () => {
   expect(parseLaunch("\uFEFF" + EXAMPLE, "f").configs).toHaveLength(2);
+});
+
+test("parseEnvFile reads KEY=value lines and skips the rest", () => {
+  const text = [
+    "\uFEFF# comment",
+    "",
+    "A=1",
+    "export B = two words ",
+    'C="quoted"',
+    "D='single'",
+    "E=a=b",
+    "F=",
+    'G="half',
+    "H=${HOME}",
+    "not a line",
+    "=nokey",
+  ].join("\r\n");
+  expect(parseEnvFile(text)).toEqual({
+    A: "1",
+    B: "two words",
+    C: "quoted",
+    D: "single",
+    E: "a=b",
+    F: "",
+    G: '"half',
+    H: "${HOME}",
+  });
 });

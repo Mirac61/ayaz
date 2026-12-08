@@ -74,12 +74,13 @@ export class Debugger {
   // Starts debugging what the active file's adapter debugs (a Go file: its package) with the breakpoints of every loaded
   // buffer.
   // With `test`, only that test of the package runs (Go; <Space>rd). With `config`, what launch.json says runs instead.
-  async start({ test, config }: { test?: string; config?: LaunchConfig } = {}) {
+  // `fileEnv` is what the configuration's envFile held; the configuration's own `env` wins over it.
+  async start({ test, config, fileEnv }: { test?: string; config?: LaunchConfig; fileEnv?: Record<string, string> } = {}) {
     if (this.session && this.session.state !== "ended") {
       return this.say("Already debugging: <Space>dq stops it");
     }
     // a configuration is filled in completely before an adapter is started, so a mistake in it starts nothing
-    const { adapter, program, args } = config ? this.configured(config) : this.activeFile();
+    const { adapter, program, args } = config ? this.configured(config, fileEnv) : this.activeFile();
     if (test !== undefined && !adapter.launchTest) {
       throw new Error(`No debug-test support for ${adapter.id}`); // before the adapter is started
     }
@@ -127,7 +128,7 @@ export class Debugger {
     return { adapter, program: target ? `${this.root}/${target}` : undefined, args: undefined };
   }
 
-  private configured(config: LaunchConfig) {
+  private configured(config: LaunchConfig, fileEnv?: Record<string, string>) {
     if (config.request === "attach") {
       throw new Error("Attach is not supported yet");
     }
@@ -136,6 +137,16 @@ export class Debugger {
       throw new Error(`No debug adapter for type "${config.type}"`);
     }
     const filled = substitute(config, { root: this.root, file: this.ed.activePath() ?? undefined });
+    // read by the caller, so the adapter never sees envFile; merged after substitute, so the file's values stay as written
+    delete filled.envFile;
+    if (fileEnv) {
+      const env = filled.env ?? {};
+      // lldb-dap also takes ["A=1"]; spreading that or a string would silently lose it
+      if (typeof env !== "object" || Array.isArray(env)) {
+        throw new Error(`"env" of "${config.name}" must be an object to combine it with envFile`);
+      }
+      filled.env = { ...fileEnv, ...env };
+    }
     return { adapter, ...launchArgs(filled, adapter, this.root) };
   }
 

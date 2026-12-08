@@ -96,7 +96,7 @@ function launchSetup(tree: Record<string, string>, broken: Record<string, string
     getItem: (k: string) => stored.get(k) ?? null,
     setItem: (k: string, v: string) => stored.set(k, v),
   });
-  const started: ({ config?: { name: string; from?: string } } | undefined)[] = [];
+  const started: ({ config?: { name: string; from?: string }; fileEnv?: Record<string, string> } | undefined)[] = [];
   const said: string[] = [];
   let picker: PickerSource | null = null;
   const c = {
@@ -131,6 +131,7 @@ function launchSetup(tree: Record<string, string>, broken: Record<string, string
 const file = (...configurations: object[]) => JSON.stringify({ configurations });
 const conf = (name: string, from?: string) => ({ name, type: "go", request: "launch", from });
 afterEach(() => vi.unstubAllGlobals());
+const tick = () => new Promise((r) => setTimeout(r));
 
 test("debug.configs without any launch.json says so", async () => {
   const w = launchSetup({});
@@ -176,4 +177,43 @@ test("a missing launch.json is silent, also in Windows' words; any other read er
   await denied.run("debug.configs");
   expect(denied.said).toEqual([".ayaz/launch.json: permission denied"]);
   expect((await denied.items()).map((i) => i.label)).toEqual(["A"]);
+});
+
+test("envFile is read from the folder before the start", async () => {
+  const w = launchSetup({
+    ".vscode/launch.json": file(
+      { ...conf("A"), envFile: "${workspaceFolder}/debug.env" },
+      { ...conf("B"), envFile: "debug.env" },
+    ),
+    "debug.env": "MADE_UP=1",
+  });
+  for (const name of ["A", "B"]) {
+    await w.run("debug.configs");
+    await w.pick(name);
+    await tick();
+  }
+  expect(w.started.map((o) => o?.fileEnv)).toEqual([{ MADE_UP: "1" }, { MADE_UP: "1" }]);
+});
+
+test("a missing envFile or one outside the folder starts nothing and names the path", async () => {
+  const bad = ["${workspaceFolder}/gone.env", "/etc/x.env", "../x.env", "${workspaceFolder}/../x.env", ["a.env"]];
+  bad.push("C:/x.env", "\\\\host\\x.env", "sub\\..\\x.env", "${env:HOME}/x.env");
+  const w = launchSetup({ ".vscode/launch.json": file(...bad.map((envFile, i) => ({ ...conf(`c${i}`), envFile }))) });
+  for (const [i] of bad.entries()) {
+    await w.run("debug.configs");
+    await w.pick(`c${i}`);
+    await tick();
+  }
+  expect(w.started).toEqual([]);
+  expect(w.said).toEqual([
+    "Can't read envFile /p/gone.env: open /p/gone.env: no such file or directory",
+    "envFile is outside the folder: /etc/x.env",
+    "envFile is outside the folder: ../x.env",
+    "envFile is outside the folder: /p/../x.env",
+    '"envFile" of "c4" must be a string',
+    "envFile is outside the folder: C:/x.env",
+    "envFile is outside the folder: \\\\host\\x.env",
+    "envFile is outside the folder: sub\\..\\x.env",
+    'Unknown variable "${env:HOME}" in "envFile"',
+  ]);
 });

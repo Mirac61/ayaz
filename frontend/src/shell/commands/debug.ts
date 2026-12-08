@@ -2,7 +2,7 @@
 import { notFound } from "../../core/buffers";
 import type { Command } from "../../core/commands";
 import { pickAdapter } from "../../debug/adapters";
-import { adapterForType, mergeConfigs, parseLaunch, type LaunchConfig } from "../../debug/launchConfig";
+import { adapterForType, mergeConfigs, parseEnvFile, parseLaunch, substitute, type LaunchConfig } from "../../debug/launchConfig";
 import { loadLast, saveLast } from "../../debug/launchStore";
 import { formatBreakpointPrompt, parseBreakpointPrompt } from "../../editor/breakpoints";
 import { lines, type Row } from "../../debug/variables";
@@ -28,6 +28,26 @@ export async function loadLaunchConfigs(c: Ctx): Promise<LaunchConfig[]> {
     }),
   );
   return mergeConfigs(own, vscode);
+}
+
+// The variables of the configuration's envFile, which must be a file of the folder. Its values appear in no message.
+async function readEnvFile(c: Ctx, { name, type, request, envFile }: LaunchConfig): Promise<Record<string, string>> {
+  if (typeof envFile !== "string") {
+    throw new Error(`"envFile" of "${name}" must be a string`);
+  }
+  const root = c.ws.root;
+  const at = { root, file: c.ed.activePath() ?? undefined };
+  const path = substitute({ name, type, request, envFile }, at).envFile as string;
+  const rel = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+  // also a Windows drive or backslash path: ReadText would take any absolute path to the library folders
+  if (/^([a-z]:|[\\/])/i.test(rel) || rel.split(/[\\/]/).includes("..")) {
+    throw new Error(`envFile is outside the folder: ${path}`);
+  }
+  try {
+    return parseEnvFile((await c.files.readText(rel)).content);
+  } catch (e) {
+    throw new Error(`Can't read envFile ${path}: ${errText(e)}`);
+  }
 }
 
 export function debugCommands(c: Ctx): Command[] {
@@ -90,8 +110,11 @@ export function debugCommands(c: Ctx): Command[] {
     const { adapter } = pickAdapter(c.ed.activePath());
     return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
   };
-  const startConfig = (config: LaunchConfig) =>
-    c.dbg.start({ config }).catch((e) => startFailed(e, adapterForType(config.type)?.binary));
+  const startConfig = (config: LaunchConfig) => {
+    const start = (fileEnv?: Record<string, string>) =>
+      c.dbg.start({ config, fileEnv }).catch((e) => startFailed(e, adapterForType(config.type)?.binary));
+    return config.envFile === undefined ? start() : readEnvFile(c, config).then(start, (e) => c.fail(errText(e)));
+  };
   // The configuration chosen last in this folder, while it still exists; otherwise the active file.
   const startLast = () => {
     const last = loadLast(c.ws.root);

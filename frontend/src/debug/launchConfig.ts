@@ -97,6 +97,19 @@ export function substitute(config: LaunchConfig, at: { root: string; file?: stri
   return walk(config, "") as LaunchConfig;
 }
 
+// The KEY=value lines of an envFile. Comments, blank and broken lines are skipped; one pair of quotes around a value goes.
+// shortcut: no variable expansion, multi-line values or comments after a value; use a dotenv parser if a project needs them
+export function parseEnvFile(text: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const line of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_][\w.]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m) {
+      env[m[1]] = m[2].replace(/^(["'])(.*)\1$/, "$2");
+    }
+  }
+  return env;
+}
+
 // What Ayaz handles itself; every other field of a config goes to the debug adapter as it is.
 const OWN = new Set(["name", "type", "request", "preLaunchTask", "postDebugTask", "program"]);
 
