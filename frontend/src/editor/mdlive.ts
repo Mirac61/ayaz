@@ -5,6 +5,7 @@ import { tags as t } from "@lezer/highlight";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import MarkdownIt from "markdown-it";
 import DOMPurify from "dompurify";
+import { MD_ELEMENTS, type MdElement } from "../core/settings";
 
 const cellMd = new MarkdownIt({ html: false, linkify: true }); // a table cell's code, emphasis and links
 
@@ -25,6 +26,12 @@ export interface MdDeco {
     text?: string;
   }[]; // replaced by a small widget, outside active lines
 }
+
+// The elements shown rendered; the others stay source, as on a cursor line. Without a value (tests, docs) all are.
+export const mdHybrid = Facet.define<readonly MdElement[], readonly MdElement[]>({
+  combine: (v) => v[0] ?? MD_ELEMENTS,
+  compare: (a, b) => a.length === b.length && a.every((e, i) => e === b[i]),
+});
 
 // Reading view: no line counts as active, not even the cursor's, and the document is read-only.
 const setReading = StateEffect.define<boolean>();
@@ -60,15 +67,17 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
   const doc = state.doc;
   const active = activeRanges(state);
   const out: MdDeco = { hide: [], marks: [], lines: [], widgets: [] };
+  const hybrid = state.facet(mdHybrid);
   // Replacing a line break isn't allowed from a ViewPlugin, and markers on a cursor line stay visible.
   const free = (a: number, b: number) =>
     a < b && !doc.sliceString(a, b).includes("\n") && !active.some(([s, e]) => a <= e && b >= s);
-  const hide = (a: number, b: number) => {
-    if (free(a, b)) {
+  // el: the element the markers belong to; one that stays source hides nothing.
+  const hide = (a: number, b: number, el: MdElement) => {
+    if (hybrid.includes(el) && free(a, b)) {
       out.hide.push([a, b]);
     }
   };
-  const hideQuote = (a: number, b: number) => hide(a, doc.sliceString(b, b + 1) === " " ? b + 1 : b);
+  const hideQuote = (a: number, b: number, el: MdElement) => hide(a, doc.sliceString(b, b + 1) === " " ? b + 1 : b, el);
   // The lines of node n inside [from, to].
   const eachLine = (n: { from: number; to: number }, f: (at: number, first: boolean) => void) => {
     const first = doc.lineAt(n.from).number;
@@ -91,22 +100,22 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
           while (text[e - n.node.parent.from] === " ") {
             e++;
           }
-          hide(n.from, e);
+          hide(n.from, e, "headings");
         } else {
           let s = n.from; // closing "Title ##"
           while (s > n.node.parent.from && text[s - 1 - n.node.parent.from] === " ") {
             s--;
           }
-          hide(s, n.to);
+          hide(s, n.to, "headings");
         }
       } else if (name === "EmphasisMark" || name === "StrikethroughMark") {
-        hide(n.from, n.to);
+        hide(n.from, n.to, "text");
       } else if (name === "InlineCode") {
         const marks = n.node.getChildren("CodeMark");
         if (marks.length === 2) {
           out.marks.push({ from: marks[0].to, to: marks[1].from, cls: "cm-md-code" });
-          hide(marks[0].from, marks[0].to);
-          hide(marks[1].from, marks[1].to);
+          hide(marks[0].from, marks[0].to, "text");
+          hide(marks[1].from, marks[1].to, "text");
         }
         return false;
       } else if (name === "Link") {
@@ -114,8 +123,8 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
         const marks = n.node.getChildren("LinkMark");
         if (marks.length >= 2) {
           out.marks.push({ from: marks[0].to, to: marks[1].from, cls: "cm-md-link" });
-          hide(marks[0].from, marks[0].to);
-          hide(marks[1].from, n.to);
+          hide(marks[0].from, marks[0].to, "links");
+          hide(marks[1].from, n.to, "links");
         }
       } else if (name === "FencedCode" || name === "CodeBlock") {
         // Fence lines stay, so line heights don't change: the opening one is the card's header with the language
@@ -134,14 +143,14 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
           }
         });
         for (const f of fences) {
-          hide(f.from, f.to);
+          hide(f.from, f.to, "code");
         }
         const info = n.node.getChild("CodeInfo");
         if (info) {
           out.marks.push({ from: info.from, to: info.to, cls: "cm-md-lang" });
         }
         for (const q of n.node.getChildren("QuoteMark")) {
-          hideQuote(q.from, q.to);
+          hideQuote(q.from, q.to, "code");
         } // quoted code: the marks sit inside it
         return false;
       } else if (name === "Table") {
@@ -152,28 +161,28 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
           eachLine(n, (at) => out.lines.push({ at, cls: "cm-md-quote" }));
         } // nested: once
       } else if (name === "HorizontalRule") {
-        if (free(n.from, n.to)) {
+        if (hybrid.includes("text") && free(n.from, n.to)) {
           // the line stays (empty), so heights hold; the class draws the rule
           out.hide.push([n.from, n.to]);
           out.lines.push({ at: doc.lineAt(n.from).from, cls: "cm-md-hr" });
         }
       } else if (name === "QuoteMark") {
-        hideQuote(n.from, n.to);
+        hideQuote(n.from, n.to, "text");
       } else if (name === "ListMark" && n.node.parent?.parent?.name === "BulletList") {
         // A task item shows its checkbox instead of a bullet.
         if (n.node.nextSibling?.name === "Task") {
-          hide(n.from, n.to + 1);
-        } else if (free(n.from, n.to)) {
+          hide(n.from, n.to + 1, "lists");
+        } else if (hybrid.includes("lists") && free(n.from, n.to)) {
           out.widgets.push({ from: n.from, to: n.to, kind: "bullet" });
         }
       } else if (name === "TaskMarker") {
-        if (free(n.from, n.to)) {
+        if (hybrid.includes("lists") && free(n.from, n.to)) {
           out.widgets.push({ from: n.from, to: n.to, kind: "check", checked: doc.sliceString(n.from + 1, n.from + 2) !== " " });
         }
       } else if (name === "Image") {
         const marks = n.node.getChildren("LinkMark"),
           u = n.node.getChild("URL");
-        if (marks.length >= 2 && u && free(n.from, n.to)) {
+        if (marks.length >= 2 && u && hybrid.includes("images") && free(n.from, n.to)) {
           out.widgets.push({
             from: n.from,
             to: n.to,
@@ -472,7 +481,8 @@ const tables = StateField.define<DecorationSet>({
     tr.docChanged ||
     tr.selection ||
     syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
-    isReading(tr.state) !== isReading(tr.startState)
+    isReading(tr.state) !== isReading(tr.startState) ||
+    tr.state.facet(mdHybrid) !== tr.startState.facet(mdHybrid)
       ? tableDecos(tr.state)
       : deco,
   provide: (f) => [EditorView.decorations.from(f), EditorView.atomicRanges.of((v) => v.state.field(f))],
@@ -502,6 +512,9 @@ const enterTables = EditorState.transactionFilter.of((tr) => {
 
 // A table holding a cursor or selection shows its raw source.
 function tableDecos(state: EditorState): DecorationSet {
+  if (!state.facet(mdHybrid).includes("tables")) {
+    return Decoration.none;
+  }
   const active = activeRanges(state);
   return Decoration.set(
     mdTables(state)
@@ -555,6 +568,7 @@ class Live {
       u.viewportChanged ||
       u.selectionSet ||
       isReading(u.state) !== isReading(u.startState) ||
+      u.state.facet(mdHybrid) !== u.startState.facet(mdHybrid) ||
       syntaxTree(u.state) !== syntaxTree(u.startState)
     ) {
       [this.deco, this.hidden] = build(u.view);

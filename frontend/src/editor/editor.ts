@@ -24,7 +24,7 @@ import { debugLine } from "./debugline";
 import { snippetCompletion } from "./snippets";
 import { stickyScroll } from "./sticky";
 import { extOf, loadLanguage } from "../lang/registry";
-import { mdImages, mdlive } from "./mdlive";
+import { mdHybrid, mdImages, mdlive } from "./mdlive";
 import { pasteImage } from "./pasteImage";
 import { mdLinkCompletion } from "./mdlinks";
 import { mdRender } from "./mdrender";
@@ -37,7 +37,7 @@ import { diagnosticText } from "./diagtext";
 import { editorConfigIndent } from "../core/editorconfig";
 import { detectIndent, INDENT_SAMPLE } from "../core/indent";
 import { hasLongLine, isVirtual, LONG_LINE } from "../core/buffers";
-import { fileSettings, isVim, proseOn } from "../core/settings";
+import { fileSettings, isVim, proseOn, settings } from "../core/settings";
 
 class Num extends GutterMarker {
   constructor(readonly text: string) {
@@ -147,7 +147,13 @@ function indentFor(path: string | null, sample = ""): Extension {
 const prosing = new Compartment();
 const recheckProse = StateEffect.define<null>();
 
+// The Markdown elements shown rendered, from settings.json; the docs always show all of them.
+const hybrid = new Compartment();
+const isLiveMd = (path: string | null) => !!path && extOf(path) === "md" && !path.startsWith("docs://");
+const hybridFor = () => mdHybrid.of(settings().markdownHybrid);
+
 export const settingsEffects = (path: string | null, doc?: Text) => [
+  ...(isLiveMd(path) ? [hybrid.reconfigure(hybridFor())] : []),
   indenting.reconfigure(indentFor(path, doc?.sliceString(0, INDENT_SAMPLE))),
   wrapping.reconfigure(wrapFor(path) ? EditorView.lineWrapping : []),
   vimCompartment.reconfigure(vimExtensions()),
@@ -208,6 +214,7 @@ export async function createState(
       path && (extOf(path) === "md" || path.startsWith("docs://"))
         ? [
             mdlive,
+            isLiveMd(path) ? hybrid.of(hybridFor()) : [],
             mdRender,
             ws ? [mdImages.of({ ws, file: path }), pasteImage(ws, path)] : [],
             // links are written relative to a workspace file, so not in the docs or a file outside the folder
