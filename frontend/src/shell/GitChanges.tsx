@@ -265,17 +265,17 @@ export const GitChanges: React.FC<Props> = ({
         break;
       case "j":
       case "ArrowDown":
-        setCursor((c) => Math.min(total - 1, c + 1));
+        setCursor(Math.max(0, Math.min(total - 1, cur + 1)));
         break;
       case "k":
       case "ArrowUp":
-        setCursor((c) => Math.max(0, c - 1));
+        setCursor(Math.max(0, cur - 1));
         break;
       case "g":
         setCursor(0);
         break;
       case "G":
-        setCursor(total - 1);
+        setCursor(Math.max(0, total - 1));
         break;
       case "Enter":
         if (e.target === e.currentTarget && allItems[cur]) {

@@ -463,4 +463,37 @@ describe("History section", () => {
     press(panel, "x");
     await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
   });
+
+  test("k moves at once after G and folding or filtering shrinks the list", async () => {
+    const twoChanges: FileStatus[] = [
+      ...unstaged,
+      {
+        path: "src/b.ts",
+        status: "M",
+        staged: false,
+        unstaged: true,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: 1,
+        unstagedDeletions: 0,
+      },
+    ];
+    const host = mount({
+      loadLog: async () => LOG,
+      detailedFiles: twoChanges,
+    });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+
+    // Jump to the last commit, fold history, then one k must step from file 2 to file 1.
+    press(panel, "G");
+    await vi.waitFor(() => expect(rows(host)[2].classList.contains("cursor")).toBe(true));
+    press(panel, "H");
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(0));
+    const items = () => Array.from(host.querySelectorAll<HTMLElement>(".git-change-row"));
+    expect(items()[1].classList.contains("cursor")).toBe(true);
+    press(panel, "k");
+    await vi.waitFor(() => expect(items()[0].classList.contains("cursor")).toBe(true));
+  });
 });
