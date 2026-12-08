@@ -7,5 +7,6 @@ export type {
     CommitFile,
     FileStatus,
     LogCommit,
+    StashEntry,
     Summary
 } from "./models.js";

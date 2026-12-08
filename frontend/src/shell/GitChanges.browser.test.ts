@@ -534,3 +534,60 @@ describe("History page", () => {
     }
   });
 });
+
+describe("Stash page", () => {
+  beforeEach(() => localStorage.setItem("ayaz.gitPage", "stash"));
+  afterEach(() => localStorage.removeItem("ayaz.gitPage"));
+
+  const entry = { hash: "h1", message: "On main: first", time: 1_700_000_000 };
+  const rows = (host: HTMLElement) => host.querySelectorAll(".git-stash-row");
+  const open = async (props: Record<string, unknown> = {}) => {
+    const onStash = vi.fn(async () => {});
+    const host = mount({ loadStashes: async () => [entry], onStash, ...props });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(1));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    return { host, panel, onStash };
+  };
+
+  test("p brings back, a applies; delete asks first", async () => {
+    const { host, panel, onStash } = await open();
+    press(panel, "p");
+    await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("pop", "h1"));
+    await new Promise((r) => setTimeout(r, 20));
+    press(panel, "a");
+    await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("apply", "h1"));
+    await new Promise((r) => setTimeout(r, 20));
+
+    press(panel, "x");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+    press(panel, "Escape");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).toBeNull());
+    expect(onStash).toHaveBeenCalledTimes(2);
+
+    press(panel, "x");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-btn.danger")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>(".git-confirm-btn.danger")!.click();
+    await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("drop", "h1"));
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Enter on the panel answers the question too
+    press(panel, "x");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+    press(panel, "Enter");
+    await vi.waitFor(() => expect(onStash).toHaveBeenCalledTimes(4));
+  });
+
+  test("Stash changes needs changes and sends the note", async () => {
+    const clean = await open();
+    expect(clean.host.querySelector<HTMLButtonElement>(".git-stash-new button")!.disabled).toBe(true);
+
+    const { host, onStash } = await open({ detailedFiles: unstaged });
+    const note = host.querySelector<HTMLInputElement>(".git-stash-note")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note, "wip");
+    note.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    host.querySelector<HTMLButtonElement>(".git-stash-new button")!.click();
+    await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("push", "wip"));
+  });
+});

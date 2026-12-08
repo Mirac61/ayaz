@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
-import type { FileStatus, LogCommit } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type { FileStatus, LogCommit, StashEntry } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import { ContextMenu, type MenuItem } from "../ui/ui";
 import { GitHistory } from "./GitHistory";
+import { GitStash, type StashKeys, type StashOp } from "./GitStash";
 import { Glyph } from "./Tree";
 
 export interface GitItem {
@@ -41,19 +42,23 @@ interface Props {
   graphLines?: boolean;
   onToggleHistory?(): void;
   onToggleGraph?(): void;
+  // the Stash page
+  loadStashes?(): Promise<StashEntry[]>;
+  onStash?(op: StashOp, arg: string): Promise<void>;
 }
 
 const PAGE_KEY = "ayaz.gitPage";
-type Page = "changes" | "history";
+type Page = "changes" | "history" | "stash";
 const PAGES: Record<Page, { label: string; title: string }> = {
   changes: { label: "Changes", title: "Changes and commit" },
   history: { label: "History", title: "Commit history (H)" },
+  stash: { label: "Stash", title: "Stashes (S)" },
 };
 
 const readPage = (): Page => {
   try {
     const saved = localStorage.getItem(PAGE_KEY);
-    return saved === "history" ? saved : "changes";
+    return saved === "history" || saved === "stash" ? saved : "changes";
   } catch {
     return "changes";
   }
@@ -106,6 +111,8 @@ export const GitChanges: React.FC<Props> = ({
   graphLines = true,
   onToggleHistory,
   onToggleGraph,
+  loadStashes,
+  onStash,
 }) => {
   const el = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(0);
@@ -117,6 +124,7 @@ export const GitChanges: React.FC<Props> = ({
   const commitInputRef = useRef<HTMLTextAreaElement>(null);
   const [page, setPage] = useState(readPage);
   const [histCursor, setHistCursor] = useState(0);
+  const stashKeys = useRef<StashKeys>(null);
   const [histAll, setHistAll] = useState(false);
   // null until the first `git log` is back
   const [commits, setCommits] = useState<LogCommit[] | null>(null);
@@ -170,10 +178,12 @@ export const GitChanges: React.FC<Props> = ({
   // Changes and history are separate pages, each with its own cursor.
   const hasHistory = !historyHidden && !!loadLog && !!branch;
   const onHistory = hasHistory && page === "history";
-  const pages: Page[] = ["changes", ...(hasHistory ? ["history" as const] : [])];
+  const hasStash = !!loadStashes && !!onStash && !!branch;
+  const onStashPage = hasStash && page === "stash";
+  const pages: Page[] = ["changes", ...(hasHistory ? ["history" as const] : []), ...(hasStash ? ["stash" as const] : [])];
   // with tabs, the Changes tab carries the count; the headers only tell staged and unstaged apart
   const sectionHeaders = stagedItems.length > 0 || pages.length < 2;
-  const shown: Page = onHistory ? "history" : "changes";
+  const shown: Page = onHistory ? "history" : onStashPage ? "stash" : "changes";
   const total = onHistory ? (commits?.length ?? 0) : allItems.length;
   const cur = Math.max(0, Math.min(onHistory ? histCursor : cursor, total - 1));
   const moveTo = onHistory ? setHistCursor : setCursor;
@@ -302,7 +312,12 @@ export const GitChanges: React.FC<Props> = ({
       return;
     }
 
-    if (onHistory && CHANGE_KEYS.includes(e.key)) {
+    if (onStashPage && stashKeys.current?.onKey(e.key)) {
+      e.preventDefault();
+      return;
+    }
+
+    if ((onHistory || onStashPage) && CHANGE_KEYS.includes(e.key)) {
       e.preventDefault();
       return;
     }
@@ -311,6 +326,12 @@ export const GitChanges: React.FC<Props> = ({
       case "H":
         if (hasHistory) {
           showPage(onHistory ? "changes" : "history");
+          el.current?.focus();
+        }
+        break;
+      case "S":
+        if (hasStash) {
+          showPage(onStashPage ? "changes" : "stash");
           el.current?.focus();
         }
         break;
@@ -678,6 +699,15 @@ export const GitChanges: React.FC<Props> = ({
             }}
           />
         </>
+      ) : onStashPage ? (
+        <GitStash
+          ref={stashKeys}
+          load={loadStashes!}
+          run={onStash!}
+          dirty={allItems.length > 0}
+          rev={gitRev}
+          onFocusPanel={() => el.current?.focus()}
+        />
       ) : (
         <>
           {confirmDiscard && (

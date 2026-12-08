@@ -86,7 +86,8 @@ func Watch(ctx context.Context, root string, fn func()) {
 		return ""
 	}
 	dir := gitDir()
-	files := []string{"HEAD", "index", filepath.Join("logs", "HEAD")}
+	// logs/refs/stash: a drop touches nothing else
+	files := []string{"HEAD", "index", filepath.Join("logs", "HEAD"), filepath.Join("logs", "refs", "stash")}
 	stamp := func() string {
 		var b strings.Builder
 		for _, f := range files {
