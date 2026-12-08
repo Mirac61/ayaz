@@ -288,3 +288,33 @@ test("a .ts buffer keeps the code font and the full width", async () => {
   expect(getComputedStyle(view!.contentDOM).fontFamily).not.toContain("Arial");
   expect(view!.contentDOM.getBoundingClientRect().width).toBeGreaterThan(1000);
 });
+
+test("a code block is one flat surface and its copy button is an icon without background", async () => {
+  await mountWide("note.md", "text\n\n```go\nx := 1\n```\n", 800);
+  const top = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code-top")!),
+    mid = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code-line:nth-child(4)")!);
+  expect(top.backgroundColor).toBe(mid.backgroundColor);
+  expect(top.boxShadow).toBe("none");
+  expect(mid.boxShadow).toBe("none");
+  const btn = view!.contentDOM.querySelector<HTMLElement>(".cm-md-copy")!;
+  expect(getComputedStyle(btn).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(btn.getAttribute("aria-label")).toBe("Copy");
+  expect(getComputedStyle(btn, "::after").content).toBe("none");
+  const write = vi.fn(() => Promise.resolve());
+  vi.stubGlobal("navigator", { clipboard: { writeText: write } });
+  btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  vi.unstubAllGlobals();
+  expect(write).toHaveBeenCalledWith("x := 1");
+});
+
+test("a live table has no side borders, no zebra stripes and a pale head", async () => {
+  await mount("above\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nbelow");
+  for (const c of tableEl()!.querySelectorAll("th, td")) {
+    const s = getComputedStyle(c);
+    expect([s.borderLeftWidth, s.borderRightWidth, s.borderTopWidth]).toEqual(["0px", "0px", "0px"]);
+    expect(s.borderBottomWidth).toBe("1px");
+  }
+  const rows = [...tableEl()!.querySelectorAll("tbody tr")].map((r) => getComputedStyle(r).backgroundColor);
+  expect(new Set(rows).size).toBe(1);
+  expect(getComputedStyle(tableEl()!.querySelector("th")!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+});
