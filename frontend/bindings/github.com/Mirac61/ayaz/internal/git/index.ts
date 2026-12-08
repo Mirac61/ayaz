@@ -4,6 +4,8 @@
 export type {
     Blame,
     BranchInfo,
+    CommitFile,
     FileStatus,
+    LogCommit,
     Summary
 } from "./models.js";
