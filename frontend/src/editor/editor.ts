@@ -38,6 +38,7 @@ import { editorConfigIndent } from "../core/editorconfig";
 import { detectIndent, INDENT_SAMPLE } from "../core/indent";
 import { hasLongLine, isVirtual, LONG_LINE } from "../core/buffers";
 import { fileSettings, isVim, proseOn } from "../core/settings";
+import { changeList } from "./vim/changes";
 
 class Num extends GutterMarker {
   constructor(readonly text: string) {
@@ -52,24 +53,51 @@ class Num extends GutterMarker {
 }
 
 // nvim's `number relativenumber`: absolute on the cursor line, distance everywhere else.
-const hybridLineNumbers = gutter({
-  class: "cm-lineNumbers",
-  lineMarker(view, block) {
-    const doc = view.state.doc;
-    const cur = doc.lineAt(view.state.selection.main.head).number;
-    const n = doc.lineAt(block.from).number;
-    return new Num(String(n === cur ? n : Math.abs(n - cur)));
-  },
-  lineMarkerChange: (u) => u.selectionSet || u.docChanged,
-  initialSpacer: (view) => new Num(String(view.state.doc.lines)),
-  updateSpacer: (_, u) => new Num(String(u.state.doc.lines)),
-});
+const relativeGutter = (absolute: boolean) =>
+  gutter({
+    class: "cm-lineNumbers",
+    lineMarker(view, block) {
+      const doc = view.state.doc;
+      const cur = doc.lineAt(view.state.selection.main.head).number;
+      const n = doc.lineAt(block.from).number;
+      return new Num(String(n === cur ? (absolute ? n : 0) : Math.abs(n - cur)));
+    },
+    lineMarkerChange: (u) => u.selectionSet || u.docChanged,
+    initialSpacer: (view) => new Num(String(view.state.doc.lines)),
+    updateSpacer: (_, u) => new Num(String(u.state.doc.lines)),
+  });
 
 export const vimCompartment = new Compartment();
 export const lineNumbersCompartment = new Compartment();
 
 export const vimExtensions = (on = isVim()): Extension => (on ? [vim(), EditorState.allowMultipleSelections.of(true)] : []);
-export const lineNumbersExtension = (on = isVim()): Extension => (on ? hybridLineNumbers : lineNumbers());
+
+// :set nu / rnu, like Vim's: both is the hybrid default. Standard mode has no relative numbers.
+const NUMBERS = { number: "ayaz.number", relative: "ayaz.relativenumber" };
+function stored(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== "off";
+  } catch {
+    return true;
+  }
+}
+export const numbers = () => ({ number: stored(NUMBERS.number), relative: stored(NUMBERS.relative) });
+export function setNumbers(which: keyof typeof NUMBERS, on: boolean) {
+  try {
+    localStorage.setItem(NUMBERS[which], on ? "on" : "off");
+  } catch {
+    /* a convenience */
+  }
+  return lineNumbersCompartment.reconfigure(lineNumbersExtension());
+}
+// Built once, so reconfiguring with unchanged settings keeps the same extension.
+const hybrid = relativeGutter(true),
+  relativeOnly = relativeGutter(false),
+  absolute = lineNumbers();
+export function lineNumbersExtension(vimOn = isVim()): Extension {
+  const { number, relative } = numbers();
+  return vimOn && relative ? (number ? hybrid : relativeOnly) : number ? absolute : [];
+}
 
 // Theme-derived indent guides so light themes (paper, dawn) do not paint dark lines.
 export const INDENT_COLOR = "color-mix(in srgb, var(--fg-4, #7d879a) 22%, transparent)";
@@ -79,6 +107,7 @@ export const INDENT_ACTIVE_COLOR = "color-mix(in srgb, var(--fg-3, #939db0) 55%,
 export const editorExtensions = (): Extension[] => [
   vimCompartment.of(vimExtensions()),
   lineNumbersCompartment.of(lineNumbersExtension()),
+  changeList,
   breakpointGutter,
   gitGutter,
   highlightActiveLineGutter(),

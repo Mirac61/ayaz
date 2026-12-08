@@ -77,6 +77,7 @@ The basics that must feel exactly like nvim:
 | Marks and jumps | `ma 'a`, `Ctrl-o Ctrl-i` |
 | Ex | `:w :q :wq :e`, `:s` / `:%s` with flags, `:{number}` |
 | Folds | `za zc zo zR zM` |
+| Added on top | `ZZ ZQ`, `& g; g, gp gP Ctrl-]`, `:ls :b :bn :bp :bd :only`, `:set nu rnu wrap` (kept across restarts) |
 
 Not needed for v1: `:g`, `:normal`, `gv`, `Ctrl-a/Ctrl-x`, `gq`, spell checking.
 
