@@ -45,6 +45,20 @@ test("clearing the font, the terminal size and glass drops their lines", () => {
   expect(changes.glass).toBeUndefined();
 });
 
+test("markdownHybrid goes back and forth, the default is no line and [] stays", () => {
+  const f = fromSettings(parseSettings('{"markdownHybrid": ["code", "tables"]}'));
+  expect(f.markdownHybrid).toEqual(["code", "tables"]);
+  // The default set in another order: still no line.
+  expect(toChanges(f).markdownHybrid).toBeUndefined();
+  expect(toChanges(fromSettings(DEFAULTS)).markdownHybrid).toBeUndefined();
+
+  expect(toChanges({ ...f, markdownHybrid: ["tables", "headings"] }).markdownHybrid).toEqual(["headings", "tables"]);
+
+  const empty = toChanges({ ...f, markdownHybrid: [] }).markdownHybrid;
+  expect(empty).toEqual([]);
+  expect(fromSettings(parseSettings(JSON.stringify({ markdownHybrid: empty }))).markdownHybrid).toEqual([]);
+});
+
 test("an empty number is never valid, so the save is refused with the setting's own message", () => {
   const changes = toChanges({ ...fromSettings(DEFAULTS), fontSize: "" });
   expect(Number.isNaN(changes.fontSize)).toBe(true);
