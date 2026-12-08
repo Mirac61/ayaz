@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { EditorState, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
@@ -178,7 +178,8 @@ test("a wrapped Markdown line gets a taller stroke with the same gaps, and hunk 
   const sign = view.dom.querySelector<HTMLElement>(".cm-git .cm-git-mod")!;
   const wrapped = view.lineBlockAt(view.state.doc.line(2).from).height;
   expect(wrapped).toBeGreaterThan(single * 1.5);
-  expect(sign.getBoundingClientRect().height).toBeCloseTo(wrapped, 0);
+  // the gutter is re-laid out in a later measure pass
+  await vi.waitFor(() => expect(sign.getBoundingClientRect().height).toBeCloseTo(wrapped, 0));
   expect(previewHunk(view)).toBe(true);
   expect(view.dom.querySelector(".cm-git-preview")?.textContent).toContain("-two");
 });
