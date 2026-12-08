@@ -622,7 +622,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       setTabMenu({ ...at, items });
     };
-    ed.onTabsMore = () => void run("find.buffers");
     ed.onPaneClose = (id) => {
       ed.focus(id);
       void run("pane.close");

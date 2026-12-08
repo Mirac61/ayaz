@@ -200,6 +200,14 @@
   grid-column: 2;
   grid-row: 2;
 }
+/* a line under the whole top row, sidebar included; inset keeps the row's height */
+.workbench:has(.titlebar-tabs .tabbar) .titlebar {
+  box-shadow: inset 0 -1px 0 var(--edge);
+}
+.pane > .tabbar {
+  padding-left: 0;
+  border-bottom: 1px solid var(--edge);
+}
 /* No file tree: the editor takes the whole width */
 .workbench.nosidebar {
   grid-template-columns: 1fr;
@@ -410,13 +418,11 @@
   height: 22px;
   display: inline-flex;
   align-items: center;
-  border-bottom: 2px solid transparent;
   cursor: pointer;
 }
 .pane.active .pane-label {
-  color: var(--fg-1);
+  color: var(--accent);
   font-weight: 500;
-  border-bottom-color: var(--accent);
 }
 .pane-name .tab-close {
   width: 14px;
@@ -648,9 +654,12 @@
   --scrollbar-thumb: transparent;
 }
 /* The previewed file stands in italics beside the open ones, whose underline waits */
-.titlebar.peeking .tab.active::after,
 .titlebar.peeking .tab-plus {
   display: none;
+}
+/* the previewed file has the colour while it shows */
+.titlebar.peeking .tabbar .tab.active {
+  color: var(--fg-1);
 }
 .titlebar.peeking .titlebar-tabs {
   flex: 0 1 auto;
@@ -662,8 +671,7 @@
   align-items: center;
   margin-right: auto;
   font: italic var(--text-md) var(--font-ui);
-  color: var(--fg-1);
-  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--accent);
 }
 .sidebar-edge {
   display: contents; /* only carries the double click that resets the width */
@@ -2292,12 +2300,15 @@ nav .start-row:not(.more) {
   overflow: hidden;
   position: relative;
 }
+.workbench.sidebar-left:not(.nosidebar, .zen) .titlebar-tabs {
+  margin-left: 0;
+}
 .titlebar .tabbar {
   height: 100%;
   min-height: 0;
   min-width: 0;
   flex: 1;
-  padding: 0 18px 0 0;
+  padding: 0;
 }
 .tabbar .tab {
   display: flex;
@@ -2322,41 +2333,76 @@ nav .start-row:not(.more) {
 }
 .tabbar .tab.active {
   flex-shrink: 0;
-  color: var(--fg-1);
+  color: var(--accent);
   font-weight: 500;
 }
-.tabbar .tab.active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 6px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--accent);
+/* Editor tabs are cells between full-height lines, like the sidebar's edge: the same room on both sides of the name. */
+.tabbar:not(.panel-head) {
+  gap: 0;
 }
-.tabbar .tab-more,
+.tabbar:not(.panel-head) .tab {
+  justify-content: center;
+  gap: 4px;
+  /* the close glyph has about 4px of its own room, so both visible sides come out equal */
+  padding: 0 14px 0 18px;
+  border-right: 1px solid var(--edge);
+}
+/* the close box is always there, after the name: name and box sit in the middle of the cell together */
+.tabbar:not(.panel-head) .tab-close {
+  display: flex;
+  position: relative;
+  right: 0;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  opacity: 1;
+}
+.tabbar:not(.panel-head) .tab-close::after {
+  font-size: 13px;
+}
+/* no sidebar edge to the left of the first tab: it brings its own line */
+.workbench:is(.nosidebar, .zen, .sidebar-right) .titlebar .tab:first-child {
+  border-left: 1px solid var(--edge);
+}
 .tabbar .tab-plus {
   flex: none;
   align-self: center;
+  margin-left: 8px;
   padding: 0 4px;
-  font: var(--text-sm) var(--font-mono);
+  font: 15px var(--font-mono);
   color: var(--fg-4);
   background: none;
   border: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.tabbar .tab-plus {
-  margin-left: -4px;
-  font-size: 15px;
-  opacity: 0;
-  transition: opacity var(--t) var(--ease);
+/* Many files scroll, the + stays. The 1px overlap keeps the last tab's line and the one of the + from doubling. */
+.tab-strip {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  margin-right: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.titlebar:hover .tab-plus {
-  opacity: 1;
+.tabbar .tab-strip .tab {
+  flex-shrink: 0;
 }
-.tabbar .tab-more:hover,
+/* always there, at the right end, one step of the tool icons away from them: new file, folder or terminal */
+.tabbar:not(.panel-head) .tab-plus {
+  position: relative;
+  align-self: stretch;
+  width: 33px;
+  margin-left: auto;
+  padding: 0 0 0 8px;
+  color: var(--fg-3);
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+}
+/* the title bar's 12px gap would set the + apart from the icons; 2px is their own gap */
+.workbench:not(.sidebar-right) .titlebar-tabs + .titlebar-tools {
+  margin-left: -10px;
+}
 .tabbar .tab-plus:hover {
   color: var(--fg-1);
 }
@@ -2452,7 +2498,7 @@ nav .start-row:not(.more) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Close box: only under the pointer, in the room its name keeps free, so nothing shifts */
+/* Close box of the panel's tabs: only under the pointer, in the room its name keeps free, so nothing shifts */
 .tabbar .tab-close {
   position: absolute;
   right: -17px;

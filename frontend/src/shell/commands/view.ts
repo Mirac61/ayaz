@@ -45,7 +45,7 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
         } catch {
           /* a convenience */
         }
-        const on = saved === null && !document.querySelector(".tabbar") ? true : !ed.tabsOn;
+        const on = saved === null && !document.querySelector(".tabbar .tab") ? true : !ed.tabsOn;
         ed.setTabs(on);
         try {
           localStorage.setItem(TABS_KEY, on ? "on" : "off");
