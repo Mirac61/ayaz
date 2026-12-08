@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestStashRoundTrip(t *testing.T) {
@@ -54,5 +55,79 @@ func TestStashRoundTrip(t *testing.T) {
 	}
 	if list, _ = Stashes(root); len(list) != 0 {
 		t.Fatalf("pop kept %+v", list)
+	}
+}
+
+// A stash pushed in a terminal between the lookup and the drop moves the numbers: the wrong one goes back.
+func TestStashDropPutsBackTheWrongOne(t *testing.T) {
+	root := repo(t)
+	commitFile(t, root, "x", "1", "base")
+	for _, m := range []string{"mine", "newer"} {
+		write(t, filepath.Join(root, "x"), m)
+		if err := StashPush(root, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, _ := Stashes(root)
+	mine := list[1].Hash
+
+	// 0 was right when we looked; by now it names "newer"
+	if dropped, err := dropAt(root, 0, mine); err != nil || dropped {
+		t.Fatalf("dropAt = %v, %v", dropped, err)
+	}
+	after, _ := Stashes(root)
+	if len(after) != 2 || after[0] != list[0] || after[1] != list[1] {
+		t.Fatalf("list = %+v, want %+v", after, list)
+	}
+	if err := StashDrop(root, mine); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ = Stashes(root); len(after) != 1 || after[0].Message != "On main: newer" {
+		t.Fatalf("list = %+v", after)
+	}
+}
+
+func TestStashPopWithConflictKeepsTheEntry(t *testing.T) {
+	root := repo(t)
+	commitFile(t, root, "x", "1", "base")
+	write(t, filepath.Join(root, "x"), "stashed")
+	if err := StashPush(root, "s"); err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, root, "x", "other", "other")
+	list, _ := Stashes(root)
+	if err := StashPop(root, list[0].Hash); err == nil {
+		t.Fatal("a conflict must be an error")
+	}
+	if after, _ := Stashes(root); len(after) != 1 {
+		t.Fatalf("list = %+v", after)
+	}
+}
+
+// A linked worktree keeps HEAD to itself but shares the stashes with the main one.
+func TestWatchSeesStashDropInLinkedWorktree(t *testing.T) {
+	main := repo(t)
+	commitFile(t, main, "x", "1", "base")
+	for _, m := range []string{"a", "b"} {
+		write(t, filepath.Join(main, "x"), m)
+		if err := StashPush(main, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	gitIn(t, main, "worktree", "add", "-q", "--detach", linked)
+	hit := make(chan struct{}, 1)
+	go Watch(t.Context(), linked, func() {
+		select {
+		case hit <- struct{}{}:
+		default:
+		}
+	})
+	time.Sleep(100 * time.Millisecond)
+	gitIn(t, main, "stash", "drop", "-q", "stash@{1}")
+	select {
+	case <-hit:
+	case <-time.After(3 * Poll):
+		t.Fatal("stash drop not seen")
 	}
 }

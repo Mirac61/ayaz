@@ -15,8 +15,8 @@ const label = (message: string) => message.replace(/^On [^:]+: /, "").replace(/^
 
 interface Props {
   load(): Promise<StashEntry[]>;
-  // arg: the note for push, else the entry's hash. Reports its own errors.
-  run(op: StashOp, arg: string): Promise<void>;
+  // arg: the note for push, else the entry's hash. Reports its own errors; false when it failed.
+  run(op: StashOp, arg: string): Promise<boolean>;
   // there are changes to put away
   dirty: boolean;
   rev: number;
@@ -66,8 +66,8 @@ export const GitStash = React.forwardRef<StashKeys, Props>(({ load, run, dirty, 
     }
     setBusy(true);
     try {
-      await run(op, arg);
-      if (op === "push") {
+      const ok = await run(op, arg);
+      if (ok && op === "push") {
         setNote("");
       }
     } finally {
@@ -85,6 +85,10 @@ export const GitStash = React.forwardRef<StashKeys, Props>(({ load, run, dirty, 
     onKey(key) {
       // the same answers as the discard question on the Changes page
       if (confirm) {
+        // Tab moves between Delete and Cancel
+        if (key === "Tab") {
+          return false;
+        }
         if (key === "Enter" || key === "y" || key === "d") {
           closeConfirm();
           void act("drop", confirm.hash);

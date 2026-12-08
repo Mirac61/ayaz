@@ -44,7 +44,7 @@ interface Props {
   onToggleGraph?(): void;
   // the Stash page
   loadStashes?(): Promise<StashEntry[]>;
-  onStash?(op: StashOp, arg: string): Promise<void>;
+  onStash?(op: StashOp, arg: string): Promise<boolean>;
 }
 
 const PAGE_KEY = "ayaz.gitPage";

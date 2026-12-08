@@ -542,7 +542,7 @@ describe("Stash page", () => {
   const entry = { hash: "h1", message: "On main: first", time: 1_700_000_000 };
   const rows = (host: HTMLElement) => host.querySelectorAll(".git-stash-row");
   const open = async (props: Record<string, unknown> = {}) => {
-    const onStash = vi.fn(async () => {});
+    const onStash = vi.fn(async () => true);
     const host = mount({ loadStashes: async () => [entry], onStash, ...props });
     await vi.waitFor(() => expect(rows(host)).toHaveLength(1));
     const panel = host.querySelector<HTMLElement>(".git-changes")!;
@@ -589,5 +589,29 @@ describe("Stash page", () => {
     await new Promise((r) => setTimeout(r, 0));
     host.querySelector<HTMLButtonElement>(".git-stash-new button")!.click();
     await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("push", "wip"));
+    await vi.waitFor(() => expect(note.value).toBe(""));
+  });
+
+  test("a failed push keeps the note", async () => {
+    const onStash = vi.fn(async () => false);
+    const { host } = await open({ detailedFiles: unstaged, onStash });
+    const note = host.querySelector<HTMLInputElement>(".git-stash-note")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note, "wip");
+    note.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    host.querySelector<HTMLButtonElement>(".git-stash-new button")!.click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(onStash).toHaveBeenCalledWith("push", "wip");
+    expect(note.value).toBe("wip");
+  });
+
+  test("Tab is left alone while the delete question is open", async () => {
+    const { host, panel } = await open();
+    press(panel, "x");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-btn.danger")).not.toBeNull());
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    host.querySelector(".git-confirm-btn.danger")!.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(host.querySelector(".git-confirm-discard")).not.toBeNull();
   });
 });

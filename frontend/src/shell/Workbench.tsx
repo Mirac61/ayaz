@@ -2114,8 +2114,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               try {
                 await call(arg);
                 say(done);
+                return true;
               } catch (e) {
                 fail(errText(e));
+                return false;
               } finally {
                 loadGit();
               }

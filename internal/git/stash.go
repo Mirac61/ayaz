@@ -3,6 +3,7 @@ package git
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,27 +51,77 @@ func StashPush(root, msg string) error {
 	return err
 }
 
-// StashPop brings the stash back and removes it. On a conflict git keeps the entry.
-func StashPop(root, hash string) error { return stashOn(root, "pop", hash) }
+// StashPop brings the stash back and removes it. On a conflict the entry stays.
+func StashPop(root, hash string) error {
+	if err := StashApply(root, hash); err != nil {
+		return err
+	}
+	if err := StashDrop(root, hash); err != nil {
+		return fmt.Errorf("the changes are back, but the stash is still in the list: %w", err)
+	}
+	return nil
+}
 
-// StashApply brings the stash back and keeps it.
-func StashApply(root, hash string) error { return stashOn(root, "apply", hash) }
+// StashApply brings the stash back and keeps it. git takes the hash here, so no number can move under it.
+func StashApply(root, hash string) error {
+	if _, err := stashIndex(root, hash); err != nil {
+		return err
+	}
+	return stashRun(root, "stash", "apply", hash)
+}
 
 // StashDrop deletes the stash.
-func StashDrop(root, hash string) error { return stashOn(root, "drop", hash) }
+func StashDrop(root, hash string) error {
+	for range 3 {
+		i, err := stashIndex(root, hash)
+		if err != nil {
+			return err
+		}
+		if dropped, err := dropAt(root, i, hash); err != nil || dropped {
+			return err
+		}
+	}
+	return errors.New("the stash list keeps changing, nothing was deleted")
+}
 
-// stashOn finds the entry by its hash: the number in stash@{n} moves when a stash is added in a terminal,
-// and the wrong one must never be dropped.
-func stashOn(root, op, hash string) error {
+// stashIndex is the n of stash@{n} for the hash right now.
+func stashIndex(root, hash string) (int, error) {
 	list, err := Stashes(root)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	i := slices.IndexFunc(list, func(s StashEntry) bool { return s.Hash == hash })
 	if i < 0 {
-		return errors.New("that stash no longer exists")
+		return 0, errors.New("that stash no longer exists")
 	}
-	return stashRun(root, "stash", op, fmt.Sprintf("stash@{%d}", i))
+	return i, nil
+}
+
+var droppedHash = regexp.MustCompile(`\(([0-9a-f]{40,64})\)`)
+
+// dropAt drops stash@{i}. git only drops by number, and a stash pushed meanwhile moves the numbers: git names
+// the commit it dropped, and one that is not hash is stored again (false, nil: look the number up once more).
+func dropAt(root string, i int, hash string) (bool, error) {
+	out, ok, err := run(root, "stash", "drop", fmt.Sprintf("stash@{%d}", i))
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return false, fmt.Errorf("git stash drop failed: %s", strings.TrimSpace(string(out)))
+	}
+	m := droppedHash.FindSubmatch(out)
+	if m == nil || string(m[1]) == hash {
+		return true, nil
+	}
+	wrong := string(m[1])
+	subject, ok, err := run(root, "log", "-1", "--encoding=UTF-8", "--format=%s", wrong)
+	if err == nil && ok {
+		err = stashRun(root, "stash", "store", "-m", strings.TrimSpace(string(subject)), wrong)
+	}
+	if err != nil || !ok {
+		return false, fmt.Errorf("another stash was dropped by mistake, bring it back with: git stash store %s", wrong)
+	}
+	return false, nil
 }
 
 func stashRun(root string, args ...string) error {
