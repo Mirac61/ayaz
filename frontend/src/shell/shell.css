@@ -2434,8 +2434,8 @@ body.dragging {
   height: min(540px, 78vh);
   display: flex;
   flex-direction: column;
-  /* --night backs a see-through terminal.background: no code may show through. */
-  background: linear-gradient(var(--term-solid, var(--bg-1)) 0 0), var(--night);
+  /* Backs a see-through terminal.background: no code may show through. A theme may make --night see-through too, Canvas never is. */
+  background: linear-gradient(var(--term-solid, var(--bg-1)) 0 0), linear-gradient(var(--night) 0 0), Canvas;
   border: 1px solid var(--edge-overlay);
   border-radius: var(--radius-sm);
   box-shadow: 0 20px 50px rgb(0 0 0 / 50%);

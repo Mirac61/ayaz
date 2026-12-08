@@ -83,6 +83,7 @@ describe("vimReplacement", () => {
     ["a\\1&\\&", "a$1$\\&\\&"],
     ["$1&", "$1$\\&"],
     ["$$1&", "$$1$\\&"],
+    ["$$&", "$$$$$\\&"],
     ["&\\", "$\\&\\"],
   ])("%s", (src, out) => {
     expect(vimReplacement(src)).toBe(out);

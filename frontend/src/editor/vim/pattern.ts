@@ -186,7 +186,12 @@ export function vimReplacement(src: string, vimMode = false): Result<string> {
   let out = "";
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
-    if (c === "\\") {
+    // The JavaScript spelling stays: $1 is a group, $$1 the text "$1". Any other $ is a dollar sign, as in Vim.
+    const js = !vimMode && c === "$" ? /^\$\$?\d/.exec(src.slice(i))?.[0] : undefined;
+    if (js) {
+      out += js;
+      i += js.length - 1;
+    } else if (c === "\\") {
       const n = src[++i] ?? "";
       if (!n) {
         out += "\\";
@@ -199,9 +204,6 @@ export function vimReplacement(src: string, vimMode = false): Result<string> {
       } else {
         out += `\\${n}`;
       }
-    } else if (c === "$" && !vimMode && /[\d$]/.test(src[i + 1] ?? "")) {
-      // The JavaScript spelling stays: $1 is a group, $$ a dollar sign.
-      out += c + src[++i];
     } else {
       out += c === "$" ? "$$" : c === "&" ? "$\\&" : c;
     }
