@@ -16,7 +16,7 @@ test("back/forward across files and reopen a closed tab", async ({ page }) => {
   await expect(page.locator(".titlebar .tab.active")).toContainText("hello.go");
   await expect(status).toHaveAttribute("data-position", "3:1");
   await page.keyboard.press("Meta+BracketLeft");
-  await expect(status).toContainText("At the start");
+  await expect(page.locator(".notification-toast", { hasText: "At the start" })).toBeVisible();
   await page.keyboard.press("Meta+BracketRight");
   await expect(page.locator(".titlebar .tab.active")).toContainText("go.mod");
 

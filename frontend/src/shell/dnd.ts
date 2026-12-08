@@ -94,7 +94,7 @@ export function startDrag(
     window.removeEventListener("mousemove", move, true);
     window.removeEventListener("mouseup", up, true);
     window.removeEventListener("keydown", key, true);
-    window.removeEventListener("blur", cancel, true);
+    window.removeEventListener("blur", onBlur, true);
     window.removeEventListener("scroll", onScroll, true);
     setDropEl(null);
     ghost?.remove();
@@ -204,6 +204,13 @@ export function startDrag(
     setDropEl(null);
     end();
   };
+  // Only the window losing focus cancels: capturing, this also sees every element that blurs, such as the terminal
+  // the press just took the focus from.
+  const onBlur = (e: FocusEvent) => {
+    if (e.target === window) {
+      cancel();
+    }
+  };
   const key = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       cancel();
@@ -212,6 +219,6 @@ export function startDrag(
   window.addEventListener("mousemove", move, true);
   window.addEventListener("mouseup", up, true);
   window.addEventListener("keydown", key, true);
-  window.addEventListener("blur", cancel, true);
+  window.addEventListener("blur", onBlur, true);
   window.addEventListener("scroll", onScroll, true);
 }

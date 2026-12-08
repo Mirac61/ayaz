@@ -287,7 +287,7 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
             if (!setThemeOverride(it.label)) {
               return fail(`Unknown theme ${it.label}`);
             }
-            ed.settingsChanged(); // open terminals take the new colors
+            ed.settingsChanged();
             say(`Theme ${it.label} (until restart: set "theme" in settings.json to keep it)`);
           },
         });

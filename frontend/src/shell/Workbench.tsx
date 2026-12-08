@@ -1,6 +1,5 @@
 import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
-import { AyazLogo } from "./AyazLogo";
 import { StartHub } from "./StartHub";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
@@ -53,7 +52,7 @@ import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
 import { Notifications } from "./Notifications";
 import { Deferred } from "./Deferred";
-import { Cmdline } from "./Cmdline";
+import { exItems, rememberEx } from "./exList";
 import { PeekPreview } from "./PeekPreview";
 
 // Opened rarely: their own chunks, so the docs text and the dialogs don't weigh on the start.
@@ -68,7 +67,6 @@ import "./shell.css";
 const STEP = 0.05; // <C-w>+/-/</>: share of the parent split (or of the window for the panel)
 
 const clampPanel = (h: number) => Math.min(0.9, Math.max(0.1, h));
-const ERROR_MS = 12_000; // how long an error stays in the status line
 type Dock = "bottom" | "right" | "top";
 const DOCKS: Dock[] = ["bottom", "right", "top"]; // term.dock cycles them
 
@@ -94,6 +92,18 @@ export async function restoreSwap(ed: Editors, path: string, text: string) {
   ed.buffers.adoptSwap(b);
 }
 
+// The palette's list on a fresh install, before any command has been used.
+const STARTER = [
+  "find.files",
+  "find.grep",
+  "git.status",
+  "term.split",
+  "theme.switch",
+  "keymap.show",
+  "settings.open",
+  "view.zen",
+];
+
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   const [status, setStatus] = useState<Status>({ pane: 1, path: null, dirty: false, mode: "normal", line: 1, col: 1, lines: 1 });
@@ -110,6 +120,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     e.bps = session?.breakpoints ?? {};
     return e;
   }, [files, ws.root, ws.id]);
+  // The window title names the open file and the folder, like VS Code: "main.go — ayaz".
+  const titleFile = status.path && !status.path.includes("://") ? status.path.slice(status.path.lastIndexOf("/") + 1) : "";
+  useEffect(() => {
+    void backend.setTitle(titleFile ? `${titleFile} — ${ws.name}` : ws.name).catch(() => {});
+  }, [titleFile, ws.name]);
   useEffect(() => forget, [ed]); // the last picker holds this folder's files
   useEffect(() => installMarkJump((path, line, col) => void ed.openAt(path, line + 1, col)), [ed]);
   // null: no panel terminal; "hidden": it runs but isn't shown (Cmd+J toggles, like VS Code).
@@ -185,7 +200,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   };
   const [layout, setLayout] = useState<Layout>(session?.layout ?? { pane: 1 });
-  const [msg, setMsg] = useState<{ text: string; error?: boolean; warning?: boolean } | null>(null);
   const [branch, setBranch] = useState("");
   const [diag, setDiag] = useState({ errors: 0, warnings: 0 });
   const [changes, setChanges] = useState(0); // paths git reports as changed, untracked or conflicted
@@ -194,7 +208,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [sideTab, setSideTab] = useState<"files" | "git">("files");
   const [lspMissing, setLspMissing] = useState<ReadonlySet<string>>(new Set()); // servers not found in PATH
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
-  const [showCmdline, setShowCmdline] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   // true: open at the first topic
   const [showDocs, setShowDocs] = useState<string | boolean>(false);
@@ -243,13 +256,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   // the focus again. Without a file to show, the window starts with the drawer out.
   const [pinned, setPinned] = useState(() => {
     try {
-      return localStorage.getItem(sidebarKey) === "on";
+      return localStorage.getItem(sidebarKey) !== "off";
     } catch {
-      return false;
+      return true;
     }
   });
   const [peek, setPeek] = useState(() => !pinned && !initial && !Object.keys(session?.panes ?? {}).length);
   const sidebar = pinned || peek;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
   const peekRef = useRef(peek);
   peekRef.current = peek;
   const sideTabRef = useRef(sideTab);
@@ -269,12 +284,17 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const sidebarOn = useRef(sidebar);
   sidebarOn.current = sidebar;
   const pinSidebar = (on: boolean) => {
+    const changed = pinnedRef.current !== on;
+    pinnedRef.current = on;
     setPinned(on);
     setPeek(false);
     try {
       localStorage.setItem(sidebarKey, on ? "on" : "off");
     } catch {
       /* a convenience */
+    }
+    if (changed) {
+      sayRef.current(on ? "Sidebar pinned" : "Sidebar unpinned");
     }
   };
   // flushSync: the tree must be shown before it can take the focus.
@@ -380,27 +400,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   };
   const commands = useMemo(() => new Commands(), []);
   const qf = useMemo(() => new Quickfix(), []);
-  const msgTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const setTransientMsg = (m: { text: string; error?: boolean; warning?: boolean } | null) => {
-    clearTimeout(msgTimer.current);
-    setMsg(m);
-    if (m && !m.error && !m.warning) {
-      msgTimer.current = setTimeout(() => setMsg(null), 3000);
-    }
-  };
-  // An error fades, so a later one is not read as an old one; sticky ones (a broken config, unsaved text that is not backed
-  // up) stay until another message replaces them.
-  const fail = (text: string, sticky = false) => {
-    clearTimeout(msgTimer.current);
-    setMsg({ text, error: true });
-    notify.fail(text, sticky ? 0 : 5500);
-    if (!sticky) {
-      msgTimer.current = setTimeout(() => setMsg(null), ERROR_MS);
-    }
+  // Messages are toasts (core/notifications); a sticky error (a broken config, unsaved text that is not backed up) stays
+  // until it is fixed or closed.
+  const fail = (text: string, sticky = false, key?: string) => {
+    notify.fail(text, sticky ? 0 : 5500, undefined, key);
   };
   const say = (text: string) => {
     notify.say(text);
-    setTransientMsg({ text });
   };
   // The debugger (M48): one session per window, its stops shown in the editors, its state in the status line.
   const [debug, setDebug] = useState<DebugStatus>("idle");
@@ -423,7 +429,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
     ed.onTestClick = () => void run("test.nearest");
     return () => {
-      clearTimeout(msgTimer.current);
       dbg.dispose();
     };
   }, [ed, dbg]);
@@ -431,7 +436,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     () =>
       setLspMessages(ws.id, (text, level) => {
         if (level === "error" || level === "warning") {
-          setMsg({ text, error: level === "error", warning: level === "warning" });
           if (level === "error") {
             notify.fail(text);
           } else {
@@ -851,7 +855,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       {
         id: "view.cmdline",
         title: "Open command line (:)",
-        run: () => setShowCmdline(true),
+        run: () => run("find.commands", ":"),
       },
       {
         id: "view.zen",
@@ -1194,6 +1198,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title: "Commands",
             initial: a,
             async query(q) {
+              // ":" lists ex lines; with two or more characters the commands match too ("Terminal in a tab" runs it).
+              const colon = q.startsWith(":");
+              if (colon && q.slice(1).trim().length < 2) {
+                return exItems(q);
+              }
+              if (colon) {
+                q = q.slice(1);
+              }
               const cs = commands.list();
               const byTitle = new Map(cs.map((c) => [c.title, c]));
               // The project's tasks sit among the commands as "Task: name".
@@ -1203,7 +1215,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               const recent = recentCommands().filter((t) => titles.includes(t));
               const ms = q.trim()
                 ? await backend.rank(titles, q, LIMIT)
-                : [...recent, ...titles.filter((t) => !recent.includes(t))].map((path) => ({ path, positions: [] }));
+                : // Nothing typed: the last few, or a fixed starter set on a fresh install; typing searches them all.
+                  (recent.length
+                    ? recent
+                    : STARTER.map((id) => cs.find((c) => c.id === id)?.title ?? "").filter((t) => titles.includes(t))
+                  )
+                    .slice(0, 8)
+                    .map((path) => ({ path, positions: [] }));
               const found = ms.map((m): Item => {
                 const t = tasks.get(m.path);
                 if (t) {
@@ -1216,11 +1234,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               if (!q.trim()) {
                 return found;
               }
+              if (colon) {
+                return isEx(q.trim()) ? [...exItems(`:${q}`), ...found] : [...found, ...exItems(`:${q}`)];
+              }
               const ex: Item = { label: `:${q.trim()}`, hint: "ex" };
               return isEx(q.trim()) ? [ex, ...found] : [...found, ex];
             },
             pick: (it) => {
-              if (it.hint === "ex") {
+              if (it.label.startsWith(":")) {
+                rememberEx(it.label.slice(1));
                 return ed.ex(it.label.slice(1));
               }
               rememberCommand(it.label);
@@ -1262,7 +1284,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     );
 
     if (settingsError()) {
-      fail(settingsError(), true);
+      fail(settingsError(), true, "settings.json");
     }
 
     // The user's keymap.json goes on top of the defaults; a broken file keeps the defaults and says why.
@@ -1275,8 +1297,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             if (text.trim()) {
               user = parseUserKeymap(text, (id) => commands.has(id));
             }
+            notify.dismissKey("keymap.json");
           } catch (e) {
-            fail(errText(e), true);
+            fail(errText(e), true, "keymap.json");
           }
           const all = mergeKeymap(defaultKeymap(), user);
           const normal = all.filter((b) => b.context === "normal");
@@ -1285,7 +1308,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           setBindings(all);
         },
         (e) => {
-          fail(errText(e), true);
+          fail(errText(e), true, "keymap.json");
           const normal = defaultKeymap().filter((b) => b.context === "normal");
           installVim(run, normal, (keys) => seq.current?.prime(keys, normal));
           installPaletteKey();
@@ -1300,13 +1323,17 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (file === "snippets.json") {
         loadSnippets(await backend.snippets().catch(() => ""));
         if (snippetsError()) {
-          fail(snippetsError(), true);
+          fail(snippetsError(), true, "snippets.json");
+        } else {
+          notify.dismissKey("snippets.json");
         }
         return;
       }
       loadSettings(await backend.settings().catch(() => ""));
       if (settingsError()) {
-        fail(settingsError(), true);
+        fail(settingsError(), true, "settings.json");
+      } else {
+        notify.dismissKey("settings.json");
       }
       setSide(settings().sidebar);
       ed.settingsChanged();
@@ -1414,11 +1441,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       () =>
         void ed.buffers.syncSwaps().then(
           () => {
-            failed = "";
+            if (failed) {
+              failed = "";
+              notify.dismissKey("swaps");
+            }
           },
           (e) => {
             if (errText(e) !== failed) {
-              fail(`Unsaved changes not backed up: ${(failed = errText(e))}`, true);
+              fail(`Unsaved changes not backed up: ${(failed = errText(e))}`, true, "swaps");
             }
           },
         ),
@@ -1515,6 +1545,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     [ed],
   );
 
+  const cdbToldRef = useRef(false);
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
@@ -1523,15 +1554,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           const text = `${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`;
           // marksman and harper are extras on top of Markdown/prose editing: opening a file is no error without them
           if (s.lang === "marksman" || s.lang === "harper") {
-            setMsg({ text });
+            notify.warn(text);
           } else {
             fail(text);
           }
         }
-        if (s.state === "nocdb") {
-          setMsg({
-            text: "clangd: no compile_commands.json, flags are guessed (cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON, or bear -- make)",
-          });
+        // clangd guesses the flags without a compilation database: say it once, not on every file
+        if (s.state === "nocdb" && !cdbToldRef.current) {
+          cdbToldRef.current = true;
+          notify.info("clangd: no compile_commands.json, flags are guessed", 8000);
         }
       }),
     [ws.id],
@@ -1684,10 +1715,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     <Seg
       className={`branch ${changes > 0 ? "changed" : "clean"}`}
       title={tip(
-        changes > 0 ? `Git branch: ${branch} (${changes} changed paths)` : `Git branch: ${branch} (clean)`,
-        "git.status",
+        changes > 0
+          ? `Git branch: ${branch} (${changes} changed paths), click to switch`
+          : `Git branch: ${branch} (clean), click to switch`,
+        "git.branch",
       )}
-      onPress={go("git.status")}
+      onPress={go("git.branch")}
     >
       {branch}
       {changes > 0 && (
@@ -1735,9 +1768,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const line = (
     <div className="corners" style={{ marginLeft: `${corner.x * 100}%`, width: `${corner.w * 100}%` }}>
       {mode}
-      <span role="status" className={msg?.error ? "msg error" : msg?.warning ? "msg warning" : "msg"}>
-        {msg?.text}
-      </span>
+      {branchEl}
       <span className="meta">
         {debug !== "idle" && (
           <span className="debug" title="Debugger: <Space>dq stops it">
@@ -1843,7 +1874,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       style={{ "--sidebar-w": `${sidebarW}px` } as React.CSSProperties}
       data-ws={ws.id}
     >
-      {/* The top line: which project and branch, which files. No bar of its own, it stands on the code's ground. */}
+      {/* The top line: which project, which files. No bar of its own, it stands on the code's ground. */}
       <header className={peekShown ? "titlebar peeking" : "titlebar"}>
         <button
           type="button"
@@ -1855,10 +1886,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             run("folder.switch");
           }}
         >
-          <AyazLogo size={12} variant="frost" className="titlebar-project-logo" />
           <span className="titlebar-project-name">{ws.name}</span>
         </button>
-        {branchEl}
         <div className="titlebar-tabs" ref={tabHost} />
         {peekShown && (
           <span className="titlebar-peek" title={peekShown}>
@@ -2025,11 +2054,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }
             }}
           />
-        )}
-        {peek && sideTab === "files" && (
-          <div className="drawer-keys" aria-hidden="true">
-            <kbd>⏎</kbd>open <kbd>P</kbd>pin <kbd>esc</kbd>back
-          </div>
         )}
       </aside>
       <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer}>
@@ -2411,18 +2435,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         </div>
       )}
       <Notifications />
-      {showCmdline && (
-        <Cmdline
-          mode="ex"
-          commands={commands.list()}
-          onExecuteEx={(cmd) => ed.ex(cmd)}
-          onExecuteCommand={(id) => run(id)}
-          onClose={() => {
-            setShowCmdline(false);
-            ed.focus(ed.active);
-          }}
-        />
-      )}
       {showUpdateDialog && (
         <Deferred onFail={() => setShowUpdateDialog(false)}>
           <UpdateDialog onClose={() => setShowUpdateDialog(false)} />

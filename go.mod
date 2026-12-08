@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/UserExistsError/conpty v0.1.4
 	github.com/creack/pty v1.1.24
-	github.com/sgtdi/fswatcher/v2 v2.0.0
+	github.com/sgtdi/fswatcher/v2 v2.1.0
 	github.com/wailsapp/wails/v3 v3.1.0
 )
 
@@ -15,6 +15,6 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	golang.org/x/mod v0.41.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.46.0 // indirect
 )

@@ -15,8 +15,7 @@ test("clangd: hint, diagnostic, gd into a system header", async ({ page }) => {
   test.skip(!hasClangd, "clangd not in PATH");
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "hello.c" }).click();
-  const status = page.locator(".statusline");
-  await expect(status).toContainText("no compile_commands.json", { timeout: 10_000 });
+  await expect(page.locator(".notification-toast", { hasText: "no compile_commands.json" })).toBeVisible({ timeout: 10_000 });
   await expect(page.locator(".cm-lintRange-error")).toBeVisible({ timeout: 30_000 });
 
   await page.locator(".cm-content").click();

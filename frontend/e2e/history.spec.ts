@@ -12,7 +12,7 @@ test("local history: two saves, pick the older one, see its lines", async ({ pag
   await expect(editor).toContainText("first");
   await page.keyboard.press("Space");
   await page.keyboard.type("fh");
-  await expect(page.locator(".statusline")).toContainText('No earlier saves of "history.txt" yet');
+  await expect(page.locator(".notification-toast", { hasText: 'No earlier saves of "history.txt" yet' })).toBeVisible();
 
   // Each save is awaited by the tab losing its dirty dot; the picker opened early lists only the saves finished so far.
   const dirty = page.locator(".tab.active .dirty");

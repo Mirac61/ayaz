@@ -141,7 +141,7 @@ export function Notifications() {
               dismissToast(t.id, e.currentTarget.contains(document.activeElement));
             }
           }}
-          title="Click to dismiss"
+          title="Click to close"
         >
           <span className="toast-icon" aria-hidden="true">
             {ICONS[t.kind] || ICONS.info}

@@ -418,6 +418,8 @@ function paintTheme() {
       root.setProperty(`--status-${k}`, c);
     }
   }
+  // Open terminals take the new colors: panes, hidden ones and the floating shell.
+  document.dispatchEvent?.(new Event("ayaz:theme"));
 }
 
 // The transparency command: on or off until settings.json is read again. Returns the new state.

@@ -1096,6 +1096,18 @@ let terminal: ITheme = BUILTIN_THEMES[DEFAULT_THEME].terminal;
 
 // The xterm theme of the applied theme.
 export const terminalTheme = (): ITheme => terminal;
+// Glass makes the terminal's cells see-through; only then xterm needs its slower transparent-capable drawing.
+export const terminalTransparent = (): boolean => /^#[0-9a-f]{6}00$/i.test(terminal.background ?? "");
+
+// The color with alpha 0. xterm takes the text color of reverse video from the background's RGB, so that stays.
+const seeThrough = (color: string) => {
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(color)?.[1];
+  if (!hex) {
+    return "#00000000";
+  }
+  const full = hex.length < 6 ? [...hex].map((c) => c + c).join("") : hex;
+  return `#${full.slice(0, 6)}00`;
+};
 
 // Whether a #rrggbb page color is light (perceived brightness over half); any other notation counts as dark.
 const isLight = (hex: string) => {
@@ -1114,7 +1126,12 @@ export function applyTheme(theme: Theme, glass = false, root = document.document
   for (const k of SYNTAX_KEYS) {
     root.setProperty(synVar(k), theme.syntax[k]);
   }
-  terminal = { ...theme.terminal, background: theme.terminal.background ?? theme.ui.bg1 };
+  // With glass the cells and the pane around them are see-through: the pane under the terminal already carries the translucent colour, a second layer would darken it.
+  const background = theme.terminal.background ?? theme.ui.bg1;
+  terminal = { ...theme.terminal, background: glass ? seeThrough(background) : background };
   root.setProperty("color-scheme", isLight(theme.ui.bg1) ? "light" : "dark"); // scrollbars and native controls
-  root.setProperty("--term-bg", terminal.background!); // the pane around xterm's cells, so no strip of another color shows
+  // the pane around xterm's cells, so no strip of another color shows
+  root.setProperty("--term-bg", glass ? "transparent" : terminal.background!);
+  // opaque even with glass, for the floating shell: nothing of the code may show through its text
+  root.setProperty("--term-solid", theme.terminal.background ?? theme.ui.bg1);
 }

@@ -152,9 +152,9 @@ Small UI items from the old "Extended" list that are not done, and what is still
 | | What | Notes |
 |:--|:--|:--|
 | E4 Status line | Encoding and powerline shapes like lualine bubbles | Git branch and diagnostics came with M19 and M21. |
-| E5 Cmdline and messages | Messages as a floating box, notifications that fade out | The `:` line is a floating box (`Cmdline.tsx`); the rest is not checked. |
+| E5 Cmdline and messages | Messages as a floating box, notifications that fade out | The `:` line is the command palette in ex mode (`exList.ts`); the rest is not checked. |
 | E6 Scrolling and motion | Smooth scrolling, animated indent scope | Check that 120 fps holds. |
-| E8 Window | Window title with folder and file | The macOS title bar is hidden with native traffic lights; the title is not checked. |
+| E8 Window | Window title with folder and file | The macOS title bar is hidden with native traffic lights; the title names the open file and folder. |
 | E9 Theme | Follow the desktop theme (caelestia) | More themes are done (M79). |
 | E10 Details | Scrollbar style, cursor line edge, spacing between tree and editor, hover states | Small fixes from daily use. |
 | E11 Agent | Inline agent at the cursor like Zed | Removed in 2026-11 (canned answers only); the Agent (ACP) plan replaces it. |
