@@ -280,6 +280,17 @@ test("Markdown reads in the UI font, code in monospace, in a column narrower tha
   expect(content.right).toBeLessThan(1400);
 });
 
+test("turning line wrap off lets long Markdown code lines fill the width without clipping their background", async () => {
+  const { setWrap } = await import("./editor");
+  const long = "x".repeat(140);
+  await mountWide("note.md", `\`\`\`go\n${long}\n\`\`\`\n`, 1400);
+  view!.dispatch({ effects: setWrap(false) });
+  const line = view!.contentDOM.querySelector<HTMLElement>(".cm-md-code-line:nth-child(2)")!;
+  expect(view!.contentDOM.classList.contains("cm-lineWrapping")).toBe(false);
+  expect(line.getBoundingClientRect().width).toBeGreaterThan(900);
+  expect(view!.contentDOM.getBoundingClientRect().width).toBeGreaterThanOrEqual(line.getBoundingClientRect().width);
+});
+
 test("a narrow Markdown pane uses its full width", async () => {
   await mountWide("note.md", "text", 400);
   const content = view!.contentDOM.getBoundingClientRect(),
@@ -311,6 +322,22 @@ test("a code block is one flat surface and its copy button is an icon without ba
   btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   vi.unstubAllGlobals();
   expect(write).toHaveBeenCalledWith("x := 1");
+});
+
+test("on a light theme, code blocks and quotes keep visible contrast instead of white-on-white", async () => {
+  await mountWide("note.md", "> quote\n\n`inline`\n\n```go\nx := 1\n```\n", 800);
+  const box = view!.dom.parentElement!;
+  box.style.backgroundColor = "#ffffff";
+  box.style.setProperty("--fg-1", "#1f2328");
+  box.style.setProperty("--fg-2", "#424a53");
+  const codeBg = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code-line")!).backgroundColor;
+  const inlineBg = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code")!).backgroundColor;
+  const quoteColor = getComputedStyle(view!.contentDOM.querySelector(".cm-md-quote")!).color;
+  // Tinted with dark --fg-1, not pure white (255, 255, 255) and not transparent.
+  expect(codeBg).not.toBe("rgba(0, 0, 0, 0)");
+  expect(codeBg).not.toContain("255, 255, 255");
+  expect(inlineBg).not.toContain("255, 255, 255");
+  expect(quoteColor).toBe("rgb(66, 74, 83)");
 });
 
 test("a live table has no side borders, no zebra stripes and a pale head", async () => {
