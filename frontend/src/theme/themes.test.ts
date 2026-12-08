@@ -111,6 +111,7 @@ test("applyTheme sets the variables; with glass the surfaces are the theme's own
   // glass: the terminal cells are see-through, the translucent pane shows
   expect(terminalTheme().background).toBe(`${BUILTIN_THEMES.kanagawa.terminal.background ?? BUILTIN_THEMES.kanagawa.ui.bg1}00`);
   expect(set.get("--term-bg")).toBe("transparent");
+  expect(set.get("--overlay-solid")).toBe(BUILTIN_THEMES.kanagawa.ui.overlay);
   expect(set.get("--term-solid")).toBe(BUILTIN_THEMES.kanagawa.terminal.background ?? BUILTIN_THEMES.kanagawa.ui.bg1);
   expect(terminalTransparent()).toBe(true);
   applyTheme(BUILTIN_THEMES.kanagawa, false, root);

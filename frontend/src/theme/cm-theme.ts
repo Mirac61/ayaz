@@ -62,7 +62,7 @@ const theme = EditorView.theme(
     ".cm-searchMatch-selected": { backgroundColor: "rgb(255 255 255 / 0.22)" },
     // Tooltips (hover, completion, signature) look like the picker overlay.
     ".cm-tooltip": {
-      backgroundColor: "var(--overlay)",
+      backgroundColor: "var(--overlay-solid, var(--overlay))",
       color: "var(--fg-2)",
       border: "1px solid var(--edge-overlay)",
       borderRadius: "2px",
