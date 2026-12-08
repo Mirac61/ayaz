@@ -20,6 +20,7 @@ import {
   spellchecking,
   spellcheckAttr,
   noSpellcheckAttr,
+  swapState,
 } from "../editor/editor";
 import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
@@ -1600,7 +1601,7 @@ export class Editors {
       this.steps.forget(id, p.buf);
     } // its view takes the other buffer's history
     p.buf = b;
-    p.view!.setState(ownDiff(b.state));
+    swapState(p.view!, ownDiff(b.state));
     if (isReading(b.state)) {
       toggleReading(p.view!);
     } // a preview pane's reading view stays in that pane
