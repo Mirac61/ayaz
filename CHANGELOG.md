@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.18.0](https://github.com/Mirac61/ayaz/compare/v0.17.0...v0.18.0) (2026-12-08)
+
+
+### Features
+
+* Codeblock ohne Kopfbalken und leichtere Tabelle [[#41](https://github.com/Mirac61/ayaz/issues/41)] ([9402894](https://github.com/Mirac61/ayaz/commit/94028946459dfdf62d7aa6179d89d7b4663998ec))
+* Codeblock ohne Kopfbalken und leichtere Tabelle [task 41] ([206c286](https://github.com/Mirac61/ayaz/commit/206c2862b8083c891cf6756c7ff872d2e6759015))
+* Einstellung markdownHybrid [[#42](https://github.com/Mirac61/ayaz/issues/42)] ([74a9462](https://github.com/Mirac61/ayaz/commit/74a946205290eb18b2663e6a852c36d301ae3204))
+* Einstellung markdownHybrid [task 42] ([d1fbca8](https://github.com/Mirac61/ayaz/commit/d1fbca87209d0f56ee5396c4f281b122a9826db0))
+* Git-Graph: Go-API für Log, Commit-Dateien und alte Dateistände [[#67](https://github.com/Mirac61/ayaz/issues/67)] ([5f5fa1c](https://github.com/Mirac61/ayaz/commit/5f5fa1cb78c4ae41f899dac294ce2f2211d6caa5))
+* Git-Graph: Go-API für Log, Commit-Dateien und alte Dateistände [task 67] ([1d4ddf5](https://github.com/Mirac61/ayaz/commit/1d4ddf5434cf74180546af71d9c96c5acb7f3455))
+* Git-Graph: History-Abschnitt mit Spuren im Git-Tab [[#69](https://github.com/Mirac61/ayaz/issues/69)] ([c1cea82](https://github.com/Mirac61/ayaz/commit/c1cea825ada6bdf657797b3458b9a888f74346d1))
+* Git-Graph: History-Abschnitt mit Spuren im Git-Tab [task 69] ([12d09d4](https://github.com/Mirac61/ayaz/commit/12d09d43e92fac27d4b873a4fa18ea7585cff19c))
+* Git-Graph: Spurberechnung [[#68](https://github.com/Mirac61/ayaz/issues/68)] ([29a0cb6](https://github.com/Mirac61/ayaz/commit/29a0cb6c0311ab0291c471091b1c1dde254d4f47))
+* Git-Graph: Spurberechnung [task 68] ([4219246](https://github.com/Mirac61/ayaz/commit/42192460d0b3cb7af2dbc3f568efbea11fa63911))
+* Git-Striche pro Zeile in Markdown [[#40](https://github.com/Mirac61/ayaz/issues/40)] ([e46029b](https://github.com/Mirac61/ayaz/commit/e46029b4d7447015821498332823ae8a8a84ee06))
+* Git-Striche pro Zeile in Markdown [task 40] ([5a9e9df](https://github.com/Mirac61/ayaz/commit/5a9e9dfa65b5e5ae9193ffe175decfb3d1e5f4c2))
+* Markdown-Elemente auf der Settings-Seite mit Vorschau [[#43](https://github.com/Mirac61/ayaz/issues/43)] ([5cdc438](https://github.com/Mirac61/ayaz/commit/5cdc43876a494984a8218da41c80c88060c34de2))
+* Markdown-Elemente auf der Settings-Seite mit Vorschau [task 43] ([9edd74e](https://github.com/Mirac61/ayaz/commit/9edd74e2334730d19ddd21ab1d6d9ff09bcfcb51))
+* Markdown-Typografie und zentrierte Spalte [[#39](https://github.com/Mirac61/ayaz/issues/39)] ([a6367e5](https://github.com/Mirac61/ayaz/commit/a6367e5c2228d8a4fb409601bc05ddadc19d141c))
+* Markdown-Typografie und zentrierte Spalte [task 39] ([d766ce9](https://github.com/Mirac61/ayaz/commit/d766ce94e274475e233588660f18fb87161f71a8))
+* **vim:** buffer, window and option basics ([16a44e5](https://github.com/Mirac61/ayaz/commit/16a44e520dd226f815f5036bde770a6cf8ddc32e))
+
+
+### Bug Fixes
+
+* CodeRabbit findings on [#164](https://github.com/Mirac61/ayaz/issues/164) (git history, vim, markdown) ([872f062](https://github.com/Mirac61/ayaz/commit/872f062c12e073cd07517408676ae436add2f664))
+* CodeRabbit-Funde aus [#164](https://github.com/Mirac61/ayaz/issues/164) ([dd15174](https://github.com/Mirac61/ayaz/commit/dd1517448fe063925cc783dbaf3bf4d19bd23a69))
+* **editor:** keep the cursor at the line end, not behind the diagnostic text ([3c1ad0b](https://github.com/Mirac61/ayaz/commit/3c1ad0b883fc9c980d37fc8d6b9f180fb8484e0a))
+* **git:** allow GitFileAt to read paths in deleted folders ([dc49857](https://github.com/Mirac61/ayaz/commit/dc49857153f9865d2edc9fb5c3a0c922287050de))
+* **git:** clamp history cursor movements to visible row count ([cc69a4d](https://github.com/Mirac61/ayaz/commit/cc69a4df7525fee5d89cb93a02852b8d46ed3dec))
+* markdown settings preview follows the Editor choice ([b8c4c05](https://github.com/Mirac61/ayaz/commit/b8c4c05fe74c77e5ff0adb4b093b2e217925e8a4))
+* **markdown:** keep code block surfaces and quotes readable on light themes ([065a8cb](https://github.com/Mirac61/ayaz/commit/065a8cb730ecbfa4bdbade154161493db2dab184))
+* **markdown:** limit 72ch column cap to wrapped lines ([8edf4ee](https://github.com/Mirac61/ayaz/commit/8edf4eecefc36b6c0218f01e1e25677977d813cc))
+* **terminal:** hold several terminals as tabs in the bottom panel ([15428d3](https://github.com/Mirac61/ayaz/commit/15428d34a2ef2ce30a337ea7045b7607c6669d40))
+* **terminal:** preserve editor focus when a panel shell exits ([0f056b2](https://github.com/Mirac61/ayaz/commit/0f056b2808040b304d86df9253958a1c9b758ce2))
+* **ui:** keep editor tooltips opaque under glass ([1c90c25](https://github.com/Mirac61/ayaz/commit/1c90c256d6f15e3c815599e7d906fe37372f3086))
+* **ui:** match the Cmd+F search bar to the app design ([9bf1a6e](https://github.com/Mirac61/ayaz/commit/9bf1a6eb32a2e45298c8a79afd542e9f6cc69e2f))
+* **vim:** no empty panel box after switching files ([26996e2](https://github.com/Mirac61/ayaz/commit/26996e2d6321644d46222c20aca3eb567acff1e9))
+* **vim:** resolve :bd target, guard alternate file and :only focus ([3fbc665](https://github.com/Mirac61/ayaz/commit/3fbc66553e01e5ba05cff820f9f410d211d6ff7b))
+
 ## [0.17.0](https://github.com/Mirac61/ayaz/compare/v0.16.0...v0.17.0) (2026-12-08)
 
 
