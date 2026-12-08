@@ -134,6 +134,16 @@ test("markdown reading mode settings", () => {
   expect(() => parseSettings('{"markdownReadingTimeout": -1}')).toThrow(/"markdownReadingTimeout" must be a non-negative number/);
 });
 
+test("markdownHybrid: tables and code by default, [] is all source, mistakes are named", () => {
+  expect(DEFAULTS.markdownHybrid).toEqual(["tables", "code"]);
+  expect(parseSettings("{}").markdownHybrid).toEqual(["tables", "code"]);
+  expect(parseSettings('{"markdownHybrid": []}').markdownHybrid).toEqual([]);
+  expect(parseSettings('{"markdownHybrid": ["images", "headings", "images"]}').markdownHybrid).toEqual(["images", "headings"]);
+  expect(() => parseSettings('{"markdownHybrid": ["table"]}')).toThrow(/"markdownHybrid" must be a list of headings, text/);
+  expect(() => parseSettings('{"markdownHybrid": "tables"}')).toThrow(/"markdownHybrid" must be a list/);
+  expect(() => parseSettings('{"markdownHybrid": [1]}')).toThrow(/"markdownHybrid" must be a list/);
+});
+
 test("vim mode setting: on by default, boolean", () => {
   expect(DEFAULTS.vim).toBe(true);
   expect(parseSettings('{"vim": false}').vim).toBe(false);

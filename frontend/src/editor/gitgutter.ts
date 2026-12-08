@@ -155,9 +155,20 @@ export function headEffects(s: EditorState, head: Text | null, index: Text | nul
   return [...effects, diffing.reconfigure(head ? diffView(head) : [])];
 }
 
+// Markdown only: one short stroke per line with a gap above and below, further from the text. The padding stays
+// unpainted (content-box), so the gutter element keeps the line's height and the click target.
+const strokes = EditorView.baseTheme({
+  "&.cm-md .cm-git .cm-gutterElement": {
+    padding: "3px 0",
+    marginRight: "12px",
+    backgroundClip: "content-box",
+  },
+});
+
 export const gitGutter = [
   gitField,
   previewField,
+  strokes,
   diffing.of([]),
   gutter({ class: "cm-git", markers: (v) => v.state.field(gitField, false)?.marks ?? RangeSet.empty }),
 ];

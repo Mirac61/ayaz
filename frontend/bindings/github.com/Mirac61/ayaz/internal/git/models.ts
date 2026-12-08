@@ -29,6 +29,15 @@ export interface BranchInfo {
 }
 
 /**
+ * CommitFile is a file touched by a commit; OldPath is set for renames and copies.
+ */
+export interface CommitFile {
+    "status": string;
+    "path": string;
+    "oldPath": string;
+}
+
+/**
  * FileStatus describes the status of a single file in the repository.
  */
 export interface FileStatus {
@@ -59,6 +68,19 @@ export interface FileStatus {
     "stagedDeletions": number;
     "unstagedAdditions": number;
     "unstagedDeletions": number;
+}
+
+/**
+ * LogCommit is a commit with the parents the graph needs. Refs are branch, remote and tag names pointing at it.
+ */
+export interface LogCommit {
+    "hash": string;
+    "short": string;
+    "author": string;
+    "time": number;
+    "subject": string;
+    "parents": string[] | null;
+    "refs": string[] | null;
 }
 
 /**

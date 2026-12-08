@@ -137,13 +137,13 @@
 }
 .md-render:is([data-skin="github"], [data-skin="wide"]) :is(th, td) {
   padding: 6px 13px;
-  border: 1px solid var(--edge-overlay);
+  border: 0;
+  border-bottom: 1px solid var(--edge-overlay);
 }
 .md-render:is([data-skin="github"], [data-skin="wide"]) th {
-  font-weight: 600;
-}
-.md-render:is([data-skin="github"], [data-skin="wide"]) tr:nth-child(2n) {
-  background: color-mix(in srgb, var(--fg-1) 4%, transparent);
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--fg-3);
 }
 .md-render:is([data-skin="github"], [data-skin="wide"]) hr {
   height: 0.25em;

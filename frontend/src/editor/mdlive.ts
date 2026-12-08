@@ -1,9 +1,11 @@
 import { EditorSelection, EditorState, Facet, StateEffect, StateField, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { HighlightStyle, ensureSyntaxTree, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { tags as t } from "@lezer/highlight";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import MarkdownIt from "markdown-it";
 import DOMPurify from "dompurify";
+import { MD_ELEMENTS, type MdElement } from "../core/settings";
 
 const cellMd = new MarkdownIt({ html: false, linkify: true }); // a table cell's code, emphasis and links
 
@@ -24,6 +26,12 @@ export interface MdDeco {
     text?: string;
   }[]; // replaced by a small widget, outside active lines
 }
+
+// The elements shown rendered; the others stay source, as on a cursor line. Without a value (tests, docs) all are.
+export const mdHybrid = Facet.define<readonly MdElement[], readonly MdElement[]>({
+  combine: (v) => v[0] ?? MD_ELEMENTS,
+  compare: (a, b) => a.length === b.length && a.every((e, i) => e === b[i]),
+});
 
 // Reading view: no line counts as active, not even the cursor's, and the document is read-only.
 const setReading = StateEffect.define<boolean>();
@@ -59,15 +67,17 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
   const doc = state.doc;
   const active = activeRanges(state);
   const out: MdDeco = { hide: [], marks: [], lines: [], widgets: [] };
+  const hybrid = state.facet(mdHybrid);
   // Replacing a line break isn't allowed from a ViewPlugin, and markers on a cursor line stay visible.
   const free = (a: number, b: number) =>
     a < b && !doc.sliceString(a, b).includes("\n") && !active.some(([s, e]) => a <= e && b >= s);
-  const hide = (a: number, b: number) => {
-    if (free(a, b)) {
+  // el: the element the markers belong to; one that stays source hides nothing.
+  const hide = (a: number, b: number, el: MdElement) => {
+    if (hybrid.includes(el) && free(a, b)) {
       out.hide.push([a, b]);
     }
   };
-  const hideQuote = (a: number, b: number) => hide(a, doc.sliceString(b, b + 1) === " " ? b + 1 : b);
+  const hideQuote = (a: number, b: number, el: MdElement) => hide(a, doc.sliceString(b, b + 1) === " " ? b + 1 : b, el);
   // The lines of node n inside [from, to].
   const eachLine = (n: { from: number; to: number }, f: (at: number, first: boolean) => void) => {
     const first = doc.lineAt(n.from).number;
@@ -90,22 +100,22 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
           while (text[e - n.node.parent.from] === " ") {
             e++;
           }
-          hide(n.from, e);
+          hide(n.from, e, "headings");
         } else {
           let s = n.from; // closing "Title ##"
           while (s > n.node.parent.from && text[s - 1 - n.node.parent.from] === " ") {
             s--;
           }
-          hide(s, n.to);
+          hide(s, n.to, "headings");
         }
       } else if (name === "EmphasisMark" || name === "StrikethroughMark") {
-        hide(n.from, n.to);
+        hide(n.from, n.to, "text");
       } else if (name === "InlineCode") {
         const marks = n.node.getChildren("CodeMark");
         if (marks.length === 2) {
           out.marks.push({ from: marks[0].to, to: marks[1].from, cls: "cm-md-code" });
-          hide(marks[0].from, marks[0].to);
-          hide(marks[1].from, marks[1].to);
+          hide(marks[0].from, marks[0].to, "text");
+          hide(marks[1].from, marks[1].to, "text");
         }
         return false;
       } else if (name === "Link") {
@@ -113,8 +123,8 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
         const marks = n.node.getChildren("LinkMark");
         if (marks.length >= 2) {
           out.marks.push({ from: marks[0].to, to: marks[1].from, cls: "cm-md-link" });
-          hide(marks[0].from, marks[0].to);
-          hide(marks[1].from, n.to);
+          hide(marks[0].from, marks[0].to, "links");
+          hide(marks[1].from, n.to, "links");
         }
       } else if (name === "FencedCode" || name === "CodeBlock") {
         // Fence lines stay, so line heights don't change: the opening one is the card's header with the language
@@ -133,43 +143,46 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
           }
         });
         for (const f of fences) {
-          hide(f.from, f.to);
+          hide(f.from, f.to, "code");
         }
         const info = n.node.getChild("CodeInfo");
         if (info) {
           out.marks.push({ from: info.from, to: info.to, cls: "cm-md-lang" });
         }
         for (const q of n.node.getChildren("QuoteMark")) {
-          hideQuote(q.from, q.to);
+          hideQuote(q.from, q.to, "code");
         } // quoted code: the marks sit inside it
         return false;
+      } else if (name === "Table") {
+        // raw rows (a table under the cursor) stay monospace
+        eachLine(n, (at) => out.lines.push({ at, cls: "cm-md-table-src" }));
       } else if (name === "Blockquote") {
         if (n.node.parent?.name !== "Blockquote") {
           eachLine(n, (at) => out.lines.push({ at, cls: "cm-md-quote" }));
         } // nested: once
       } else if (name === "HorizontalRule") {
-        if (free(n.from, n.to)) {
+        if (hybrid.includes("text") && free(n.from, n.to)) {
           // the line stays (empty), so heights hold; the class draws the rule
           out.hide.push([n.from, n.to]);
           out.lines.push({ at: doc.lineAt(n.from).from, cls: "cm-md-hr" });
         }
       } else if (name === "QuoteMark") {
-        hideQuote(n.from, n.to);
+        hideQuote(n.from, n.to, "text");
       } else if (name === "ListMark" && n.node.parent?.parent?.name === "BulletList") {
         // A task item shows its checkbox instead of a bullet.
         if (n.node.nextSibling?.name === "Task") {
-          hide(n.from, n.to + 1);
-        } else if (free(n.from, n.to)) {
+          hide(n.from, n.to + 1, "lists");
+        } else if (hybrid.includes("lists") && free(n.from, n.to)) {
           out.widgets.push({ from: n.from, to: n.to, kind: "bullet" });
         }
       } else if (name === "TaskMarker") {
-        if (free(n.from, n.to)) {
+        if (hybrid.includes("lists") && free(n.from, n.to)) {
           out.widgets.push({ from: n.from, to: n.to, kind: "check", checked: doc.sliceString(n.from + 1, n.from + 2) !== " " });
         }
       } else if (name === "Image") {
         const marks = n.node.getChildren("LinkMark"),
           u = n.node.getChild("URL");
-        if (marks.length >= 2 && u && free(n.from, n.to)) {
+        if (marks.length >= 2 && u && hybrid.includes("images") && free(n.from, n.to)) {
           out.widgets.push({
             from: n.from,
             to: n.to,
@@ -413,7 +426,7 @@ class Check extends WidgetType {
     return i;
   }
 }
-const LINE_H = 20; // 13 px font × 1.5, see the theme
+const LINE_H = 28; // 13 px × 1.15 font × 1.6 line height plus the cell's padding, see the theme
 
 class TableWidget extends WidgetType {
   constructor(readonly t: MdTable) {
@@ -468,7 +481,8 @@ const tables = StateField.define<DecorationSet>({
     tr.docChanged ||
     tr.selection ||
     syntaxTree(tr.state) !== syntaxTree(tr.startState) ||
-    isReading(tr.state) !== isReading(tr.startState)
+    isReading(tr.state) !== isReading(tr.startState) ||
+    tr.state.facet(mdHybrid) !== tr.startState.facet(mdHybrid)
       ? tableDecos(tr.state)
       : deco,
   provide: (f) => [EditorView.decorations.from(f), EditorView.atomicRanges.of((v) => v.state.field(f))],
@@ -498,6 +512,9 @@ const enterTables = EditorState.transactionFilter.of((tr) => {
 
 // A table holding a cursor or selection shows its raw source.
 function tableDecos(state: EditorState): DecorationSet {
+  if (!state.facet(mdHybrid).includes("tables")) {
+    return Decoration.none;
+  }
   const active = activeRanges(state);
   return Decoration.set(
     mdTables(state)
@@ -551,6 +568,7 @@ class Live {
       u.viewportChanged ||
       u.selectionSet ||
       isReading(u.state) !== isReading(u.startState) ||
+      u.state.facet(mdHybrid) !== u.startState.facet(mdHybrid) ||
       syntaxTree(u.state) !== syntaxTree(u.startState)
     ) {
       [this.deco, this.hidden] = build(u.view);
@@ -610,41 +628,68 @@ const copyIcon = svg(
 );
 const checkIcon = svg("<path d='M3 8.5l3 3 7-7'/>");
 
+// Visible syntax characters (#, **, backticks, link targets) sit pale beside the text.
+const paleSyntax = syntaxHighlighting(HighlightStyle.define([{ tag: [t.processingInstruction, t.url], class: "cm-md-syn" }]));
+
+const headings = [1, 2, 3, 4, 5, 6].map((n) => `.cm-md-h${n}`);
+const heading = (rest: string) => headings.map((h) => h + rest).join(", ");
+
 const theme = EditorView.baseTheme({
+  // Prose in the UI font on a column of at most 72ch, centered with its gutters right beside it.
+  "&.cm-md": { "--md-scale": "1.15" },
+  "&.cm-md .cm-scroller": { justifyContent: "safe center" },
+  "&.cm-md .cm-content": {
+    fontFamily: "var(--font-ui)",
+    fontSize: "calc(1em * var(--md-scale))",
+    lineHeight: "1.6",
+  },
+  "&.cm-md .cm-content.cm-lineWrapping": { maxWidth: "72ch" },
+  "&.cm-md .cm-md-syn": { color: "var(--fg-4, #727169)" },
+  [heading("")]: { fontWeight: "600", paddingTop: "0.6em" },
+  // the highlighter's own bold sits on an inner span
+  [heading(" span")]: { fontWeight: "600" },
   ".cm-md-h1": { fontSize: "1.6em" },
   ".cm-md-h2": { fontSize: "1.4em" },
   ".cm-md-h3": { fontSize: "1.2em" },
   ".cm-md-h4, .cm-md-h5, .cm-md-h6": { fontSize: "1.05em" },
-  ".cm-md-code": { backgroundColor: "rgb(255 255 255 / 0.08)", borderRadius: "5px", padding: "1px 5px" },
+  ".cm-md-code": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.9em",
+    backgroundColor: "color-mix(in srgb, var(--fg-1, #dcd7ba) 10%, transparent)",
+    borderRadius: "5px",
+    padding: "1px 5px",
+  },
+  // Code and raw table rows keep the editor's font at its own size and the prose's line height.
+  ".cm-md-code-line, .cm-md-table-src": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "calc(1em / var(--md-scale, 1))",
+    lineHeight: "calc(1em * var(--md-scale, 1) * 1.6)",
+  },
   ".cm-md-link": { color: "var(--accent, #0a84ff)", textDecoration: "underline" },
-  // A card like GitHub's: the borders are drawn per line, so every line keeps its height.
-  ".cm-md-code-line": {
-    backgroundColor: "rgb(255 255 255 / 0.04)",
-    boxShadow: "inset 1px 0 0 var(--md-code-border), inset -1px 0 0 var(--md-code-border)",
-    "--md-code-border": "rgb(255 255 255 / 0.08)",
-  },
-  ".cm-md-code-top": {
-    borderRadius: "8px 8px 0 0",
-    backgroundColor: "rgb(255 255 255 / 0.06)",
-    boxShadow: "inset 1px 0 0 var(--md-code-border), inset -1px 0 0 var(--md-code-border), inset 0 1px 0 var(--md-code-border)",
-  },
-  ".cm-md-code-bottom": {
-    borderRadius: "0 0 8px 8px",
-    boxShadow: "inset 1px 0 0 var(--md-code-border), inset -1px 0 0 var(--md-code-border), inset 0 -1px 0 var(--md-code-border)",
-  },
+  // One flat surface per block: no header strip, no side borders. Per-line, so every line keeps its height.
+  ".cm-md-code-line": { backgroundColor: "color-mix(in srgb, var(--fg-1, #dcd7ba) 5%, transparent)" },
+  ".cm-md-code-top": { borderRadius: "8px 8px 0 0" },
+  ".cm-md-code-bottom": { borderRadius: "0 0 8px 8px" },
   ".cm-md-lang": { font: "11px var(--font-ui)", color: "var(--fg-3)", textTransform: "lowercase" },
-  ".cm-md-quote": { borderLeft: "3px solid var(--bg-3, #3a3a3d)", paddingLeft: "8px", color: "#c8c093" },
+  ".cm-md-quote": { borderLeft: "3px solid var(--bg-3, #3a3a3d)", paddingLeft: "8px", color: "var(--fg-2, #c8c093)" },
   ".cm-md-table": { overflowX: "auto", padding: "4px 0" },
   ".cm-md-table table": { borderCollapse: "collapse" },
   // CodeMirror's wrapping lines break "anywhere", which lets a table squeeze a column to one letter
   ".cm-md-table th, .cm-md-table td": {
-    border: "1px solid var(--bg-3, #3a3a3d)",
+    border: "none",
+    borderBottom: "1px solid var(--bg-3, #3a3a3d)",
     padding: "2px 10px",
     overflowWrap: "break-word",
     wordBreak: "normal",
   },
-  ".cm-md-table th": { backgroundColor: "rgb(255 255 255 / 0.04)", fontWeight: "bold" },
-  ".cm-md-table code": { backgroundColor: "rgb(255 255 255 / 0.08)", borderRadius: "5px", padding: "1px 5px" },
+  ".cm-md-table th": { fontSize: "0.8em", fontWeight: "normal", color: "var(--fg-3)", textAlign: "left" },
+  ".cm-md-table code": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.9em",
+    backgroundColor: "color-mix(in srgb, var(--fg-1, #dcd7ba) 10%, transparent)",
+    borderRadius: "5px",
+    padding: "1px 5px",
+  },
   ".cm-md-table a": { color: "var(--accent, #0a84ff)" },
   ".cm-md-check": { margin: "0 4px 0 0", verticalAlign: "middle", accentColor: "var(--accent, #0a84ff)" },
   ".cm-md-hr": { background: "linear-gradient(var(--bg-3, #3a3a3d), var(--bg-3, #3a3a3d)) center / 100% 1px no-repeat" },
@@ -657,24 +702,22 @@ const theme = EditorView.baseTheme({
     transform: "translateY(-50%)",
     font: "11px/18px var(--font-ui)",
     color: "var(--fg-3)",
-    background: "var(--bg-3)",
+    background: "transparent",
     border: "none",
-    borderRadius: "5px",
-    padding: "0 7px",
+    padding: "0 4px",
     cursor: "default",
   },
+  // Icon only: the state is told by the icon and the aria-label.
   ".cm-md-copy::before": {
     content: '""',
     display: "inline-block",
-    width: "11px",
-    height: "11px",
-    marginRight: "5px",
+    width: "12px",
+    height: "12px",
     verticalAlign: "-1px",
     backgroundColor: "currentColor",
     mask: `${copyIcon} center / contain no-repeat`,
   },
   ".cm-md-copy[data-label=Copied]::before": { mask: `${checkIcon} center / contain no-repeat` },
-  ".cm-md-copy::after": { content: "attr(data-label)" },
   ".cm-md-copy:hover": { color: "var(--fg-1)" },
   "&.cm-reading .cm-activeLine, &.cm-reading.cm-focused .cm-activeLine": {
     backgroundColor: "transparent",
@@ -685,6 +728,8 @@ const theme = EditorView.baseTheme({
 // Hidden markers are atomic, so the mouse and CM's own motions step over them.
 export const mdlive = [
   reading,
+  EditorView.editorAttributes.of({ class: "cm-md" }),
+  paleSyntax,
   tables,
   enterTables,
   live,

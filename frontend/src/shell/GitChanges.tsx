@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type { FileStatus, LogCommit } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import { ContextMenu, type MenuItem } from "../ui/ui";
+import { GitHistory } from "./GitHistory";
 import { Glyph } from "./Tree";
 
 export interface GitItem {
@@ -32,7 +33,23 @@ interface Props {
   onFetch?(): Promise<void> | void;
   onBranch?(): void; // the branch picker: lists the branches and offers a new one
   onRebase?(): Promise<void> | void;
+  // the History section: `git log`, and a counter that changes on every `git:changed`
+  loadLog?(all: boolean): Promise<LogCommit[]>;
+  gitRev?: number;
 }
+
+const HISTORY_KEY = "ayaz.gitHistory";
+
+const readHistoryOpen = (): boolean => {
+  try {
+    return localStorage.getItem(HISTORY_KEY) !== "closed";
+  } catch {
+    return true;
+  }
+};
+
+// Keys that act on a change; on a commit row they do nothing.
+const CHANGE_KEYS = ["s", "+", "a", "-", "u", "x", "X"];
 
 const GIT_BADGE: Record<string, string> = {
   M: "M",
@@ -72,6 +89,8 @@ export const GitChanges: React.FC<Props> = ({
   onFetch,
   onBranch,
   onRebase,
+  loadLog,
+  gitRev = 0,
 }) => {
   const el = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(0);
@@ -81,6 +100,9 @@ export const GitChanges: React.FC<Props> = ({
   const [committing, setCommitting] = useState(false);
   const [busyRemote, setBusyRemote] = useState<string | null>(null);
   const commitInputRef = useRef<HTMLTextAreaElement>(null);
+  const [histOpen, setHistOpen] = useState(readHistoryOpen);
+  const [histAll, setHistAll] = useState(false);
+  const [commits, setCommits] = useState<LogCommit[]>([]);
 
   // Group items into Staged and Unstaged
   let stagedItems: GitItem[] = [];
@@ -126,13 +148,43 @@ export const GitChanges: React.FC<Props> = ({
   }
 
   const allItems: GitItem[] = [...stagedItems, ...unstagedItems];
-  const cur = Math.max(0, Math.min(cursor, allItems.length - 1));
+  // The cursor runs over the changes, then on into the history rows.
+  const histRows = histOpen ? commits : [];
+  const total = allItems.length + histRows.length;
+  const cur = Math.max(0, Math.min(cursor, total - 1));
+  const inHist = histRows.length > 0 && cur >= allItems.length;
+  const showHist = !!loadLog && !!branch && (!histOpen || commits.length > 0);
   const stagedAdded = stagedItems.reduce((n, item) => n + item.added, 0);
   const stagedRemoved = stagedItems.reduce((n, item) => n + item.removed, 0);
 
   useEffect(() => {
     el.current?.focus();
   }, []);
+
+  // Closed: no `git log` runs at all.
+  useEffect(() => {
+    if (!loadLog || !histOpen || !branch) {
+      return;
+    }
+    let stale = false;
+    loadLog(histAll).then(
+      (c) => !stale && setCommits(c),
+      () => !stale && setCommits([]),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [loadLog, histOpen, histAll, gitRev, branch]);
+
+  const toggleHistory = () => {
+    const next = !histOpen;
+    setHistOpen(next);
+    try {
+      localStorage.setItem(HISTORY_KEY, next ? "open" : "closed");
+    } catch {
+      // storage unavailable: the state lasts until the panel closes
+    }
+  };
 
   const openItem = (path: string) => {
     onOpen(path);
@@ -197,20 +249,33 @@ export const GitChanges: React.FC<Props> = ({
       return;
     }
 
+    if (inHist && CHANGE_KEYS.includes(e.key)) {
+      e.preventDefault();
+      return;
+    }
+
     switch (e.key) {
+      case "H":
+        toggleHistory();
+        break;
+      case "A":
+        if (histOpen) {
+          setHistAll((v) => !v);
+        }
+        break;
       case "j":
       case "ArrowDown":
-        setCursor((c) => Math.min(allItems.length - 1, c + 1));
+        setCursor(Math.max(0, Math.min(total - 1, cur + 1)));
         break;
       case "k":
       case "ArrowUp":
-        setCursor((c) => Math.max(0, c - 1));
+        setCursor(Math.max(0, cur - 1));
         break;
       case "g":
         setCursor(0);
         break;
       case "G":
-        setCursor(allItems.length - 1);
+        setCursor(Math.max(0, total - 1));
         break;
       case "Enter":
         if (e.target === e.currentTarget && allItems[cur]) {
@@ -523,7 +588,7 @@ export const GitChanges: React.FC<Props> = ({
       )}
 
       {allItems.length === 0 ? (
-        <div className="git-changes-empty">
+        <div className={`git-changes-empty${showHist ? " compact" : ""}`}>
           <div className="empty-icon">✓</div>
           <div className="empty-title">Working tree clean</div>
           <div className="empty-sub">No staged or unstaged changes</div>
@@ -533,6 +598,22 @@ export const GitChanges: React.FC<Props> = ({
           {renderSection("Staged", stagedItems, 0, true)}
           {renderSection("Changes", unstagedItems, stagedItems.length, false)}
         </div>
+      )}
+
+      {showHist && (
+        <GitHistory
+          commits={histRows}
+          open={histOpen}
+          all={histAll}
+          cursor={inHist ? cur - allItems.length : -1}
+          alone={allItems.length === 0}
+          onToggle={toggleHistory}
+          onAll={() => setHistAll((v) => !v)}
+          onCursor={(i) => {
+            setCursor(allItems.length + i);
+            el.current?.focus();
+          }}
+        />
       )}
 
       {onCommit && (
