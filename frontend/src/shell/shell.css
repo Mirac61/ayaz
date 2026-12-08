@@ -442,6 +442,10 @@
 .workbench:not(.single-pane) .pane:has(.html-preview) > .render-toggle {
   top: 34px;
 }
+/* It would sit on the search bar's close button. */
+.pane:has(.cm-search) > .render-toggle {
+  display: none;
+}
 /* An SVG mask, not a font glyph: glyphs carry side bearing and sit off center. */
 .render-toggle::before {
   content: "";
