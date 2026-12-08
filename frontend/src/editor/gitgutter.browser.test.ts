@@ -162,3 +162,23 @@ test("in Markdown a change is a stroke with a gap above and below, in code it is
   expect(ts.style.paddingBottom).toBe("0px");
   expect(ts.style.backgroundClip).not.toBe("content-box");
 });
+
+test("a wrapped Markdown line gets a taller stroke with the same gaps, and hunk preview still opens", async () => {
+  const el = document.createElement("div");
+  el.style.cssText = "height:300px;width:220px";
+  document.body.append(el);
+  const { createState } = await import("./editor");
+  view = new EditorView({ parent: el, state: await createState("note.md", HEAD) });
+  view.dispatch({ effects: setHead.of(Text.of(HEAD.split("\n"))) });
+  const single = view.lineBlockAt(view.state.doc.line(2).from).height;
+  view.dispatch({
+    changes: { from: view.state.doc.line(2).from, to: view.state.doc.line(2).to, insert: "word ".repeat(30) },
+    selection: { anchor: view.state.doc.line(2).from },
+  });
+  const sign = view.dom.querySelector<HTMLElement>(".cm-git .cm-git-mod")!;
+  const wrapped = view.lineBlockAt(view.state.doc.line(2).from).height;
+  expect(wrapped).toBeGreaterThan(single * 1.5);
+  expect(sign.getBoundingClientRect().height).toBeCloseTo(wrapped, 0);
+  expect(previewHunk(view)).toBe(true);
+  expect(view.dom.querySelector(".cm-git-preview")?.textContent).toContain("-two");
+});

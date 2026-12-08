@@ -625,11 +625,11 @@ const theme = EditorView.baseTheme({
   "&.cm-md": { "--md-scale": "1.15" },
   "&.cm-md .cm-scroller": { justifyContent: "safe center" },
   "&.cm-md .cm-content": {
-    maxWidth: "72ch",
     fontFamily: "var(--font-ui)",
     fontSize: "calc(1em * var(--md-scale))",
     lineHeight: "1.6",
   },
+  "&.cm-md .cm-content.cm-lineWrapping": { maxWidth: "72ch" },
   "&.cm-md .cm-md-syn": { color: "var(--fg-4, #727169)" },
   [heading("")]: { fontWeight: "600", paddingTop: "0.6em" },
   // the highlighter's own bold sits on an inner span
