@@ -13,6 +13,7 @@ export interface Toast {
   duration: number; // ms, 0 = sticky
   timestamp: number;
   action?: ToastAction;
+  key?: string; // optional slot key (e.g. "settings.json") so updates replace in place and clear when fixed
 }
 
 type Listener = () => void;
@@ -57,24 +58,55 @@ export const notify = {
   warn(text: string, duration = 4500, action?: ToastAction) {
     return this.add({ text, kind: "warning", duration, action });
   },
-  fail(text: string, duration = 5500, action?: ToastAction) {
-    return this.add({ text, kind: "error", duration, action });
+  fail(text: string, duration = 5500, action?: ToastAction, key?: string) {
+    return this.add({ text, kind: "error", duration, action, key });
   },
-  add(t: { text: string; kind: ToastKind; duration?: number; action?: ToastAction }): string {
+  add(t: { text: string; kind: ToastKind; duration?: number; action?: ToastAction; key?: string }): string {
+    const nextDuration = t.duration ?? 3200;
+    // A keyed slot (config/swap error) or the same message again updates in place instead of stacking copies.
+    const same = toasts.find((x) => (t.key ? x.key === t.key : x.text === t.text && x.kind === t.kind));
+    if (same) {
+      same.text = t.text;
+      same.kind = t.kind;
+      same.duration = t.key ? nextDuration : same.duration === 0 || nextDuration === 0 ? 0 : nextDuration;
+      same.timestamp = Date.now();
+      same.action = t.action;
+      if (same.duration === 0) {
+        clearTimer(same.id);
+      } else {
+        const prev = timers.get(same.id);
+        if (prev && prev.handle === null) {
+          prev.remaining = same.duration;
+          prev.startedAt = Date.now();
+        } else {
+          clearTimer(same.id);
+          scheduleTimer(same.id, same.duration);
+        }
+      }
+      emit();
+      return same.id;
+    }
     const id = `toast-${++nextId}`;
     const toast: Toast = {
       id,
       text: t.text,
       kind: t.kind,
-      duration: t.duration ?? 3200,
+      duration: nextDuration,
       timestamp: Date.now(),
       action: t.action,
+      key: t.key,
     };
-    // Evict oldest if over cap of 5
-    for (const dropped of toasts.slice(0, Math.max(0, toasts.length - 4))) {
-      clearTimer(dropped.id);
+    // Over the cap of 5 the oldest timed toast goes; sticky ones stay, they are the important ones.
+    let next = [...toasts, toast];
+    while (next.length > 5) {
+      const drop = next.find((x) => x.duration > 0 && x.id !== id);
+      if (!drop) {
+        break;
+      }
+      clearTimer(drop.id);
+      next = next.filter((x) => x !== drop);
     }
-    toasts = [...toasts.slice(-4), toast];
+    toasts = next;
     emit();
     if (toast.duration > 0) {
       scheduleTimer(id, toast.duration);
@@ -104,6 +136,12 @@ export const notify = {
     toasts = toasts.filter((t) => t.id !== id);
     if (toasts.length !== before) {
       emit();
+    }
+  },
+  dismissKey(key: string) {
+    const found = toasts.find((t) => t.key === key);
+    if (found) {
+      this.dismiss(found.id);
     }
   },
   clear() {

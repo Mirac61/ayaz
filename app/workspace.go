@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/Mirac61/ayaz/internal/git"
 	"github.com/Mirac61/ayaz/internal/index"
@@ -267,6 +268,35 @@ func (s *WorkspaceService) CloseWindow(ctx context.Context) {
 func (s *WorkspaceService) SetAppearance(ctx context.Context, light bool) {
 	if win, _ := ctx.Value(application.WindowKey).(application.Window); win != nil {
 		setWindowLight(win, light)
+	}
+}
+
+const maxWindowTitleRunes = 256
+
+func sanitizeWindowTitle(title string) string {
+	var b strings.Builder
+	b.Grow(min(len(title), maxWindowTitleRunes*4))
+	n := 0
+	for _, r := range strings.ToValidUTF8(title, "") {
+		if unicode.IsControl(r) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) || r == 0x200e || r == 0x200f || r == 0x061c {
+			continue
+		}
+		b.WriteRune(r)
+		if n++; n >= maxWindowTitleRunes {
+			break
+		}
+	}
+	cleaned := strings.TrimSpace(b.String())
+	if cleaned == "" {
+		return "Ayaz"
+	}
+	return cleaned
+}
+
+// SetTitle sets the calling window's title (Mission Control, the Window menu, Alt-Tab). Without a window (server build) it does nothing.
+func (s *WorkspaceService) SetTitle(ctx context.Context, title string) {
+	if win, _ := ctx.Value(application.WindowKey).(application.Window); win != nil {
+		win.SetTitle(sanitizeWindowTitle(title))
 	}
 }
 

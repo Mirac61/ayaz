@@ -148,7 +148,7 @@ test("diagnostic text after the line, <Space>ud toggles it", async ({ page }) =>
   await page.locator(".cm-content").click();
   await page.keyboard.type(" ud");
   await expect(text).toBeHidden();
-  await expect(page.locator(".statusline")).toContainText("Diagnostic text off");
+  await expect(page.locator(".notification-toast", { hasText: "Diagnostic text off" })).toBeVisible();
   await page.keyboard.type(" ud");
   await expect(text).toBeVisible();
 });

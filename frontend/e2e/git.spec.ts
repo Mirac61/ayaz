@@ -19,7 +19,7 @@ test("git gutter, hunk keys, branch and a commit from outside", async ({ page })
   commit(file);
   await page.goto("/");
   const status = page.locator(".statusline");
-  await expect(page.locator(".titlebar .branch")).toContainText("main");
+  await expect(page.locator(".statusline .branch")).toContainText("main");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: file }).click();
   await expect(page.locator(".cm-content")).toContainText("four");
 
@@ -144,13 +144,13 @@ test("stage and unstage a hunk", async ({ page }) => {
   await expect(page.locator(".cm-git-mod")).toHaveCount(2);
 
   await page.keyboard.type("gg hs");
-  await expect(page.locator(".statusline")).toContainText("Hunk staged");
+  await expect(page.locator(".notification-toast", { hasText: "Hunk staged" })).toBeVisible();
   await expect(page.locator(".cm-git-staged")).toHaveCount(1, { timeout: 5000 });
   expect(cached()).toContain("+oneX");
   expect(cached()).not.toContain("fiveY"); // the other hunk and the unsaved text stay out of it
 
   await page.keyboard.type(" hu");
-  await expect(page.locator(".statusline")).toContainText("Hunk unstaged");
+  await expect(page.locator(".notification-toast", { hasText: "Hunk unstaged" })).toBeVisible();
   await expect(page.locator(".cm-git-staged")).toHaveCount(0, { timeout: 5000 });
   expect(cached()).toBe("");
   await page.keyboard.type("5G hs"); // the second one, on its own
@@ -273,4 +273,17 @@ test("git panel: the branch opens the branch picker, remote icons have no box", 
 
   await page.keyboard.type("e2e/brand-new");
   await expect(picker.getByRole("option", { name: "Create branch e2e/brand-new", exact: true })).toBeVisible();
+});
+
+// The branch in the status line switches branches: a click and the shortcut open the same picker.
+test("status line: the branch opens the branch picker", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  await page.locator(".statusline .branch").dispatchEvent("mousedown");
+  const picker = page.getByRole("dialog", { name: "Switch or create branch" });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+g" : "Control+Shift+g");
+  await expect(picker).toBeVisible();
 });

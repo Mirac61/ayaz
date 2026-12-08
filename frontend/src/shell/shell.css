@@ -59,6 +59,41 @@
   flex: none;
   display: block;
 }
+/* With a sidebar the picker stops at its edge: the vertical line runs on through the top line and the tabs start behind it. */
+.workbench.sidebar-left .titlebar-project {
+  width: calc(var(--sidebar-w) - 14px - 12px);
+  min-width: 0;
+  max-width: none;
+}
+:root[data-mac] .workbench.sidebar-left .titlebar-project {
+  width: calc(var(--sidebar-w) - 80px - 12px);
+}
+.workbench.sidebar-left .titlebar-project::after {
+  margin-left: auto;
+}
+.workbench:not(.nosidebar, .zen) .titlebar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--edge);
+  pointer-events: none;
+}
+.workbench.sidebar-left .titlebar::after {
+  left: calc(var(--sidebar-w) - 1px);
+}
+.workbench.sidebar-right .titlebar::after {
+  right: calc(var(--sidebar-w) - 1px);
+}
+.workbench.sidebar-right.dock-right:has(> .panel:not([hidden])) .titlebar::after {
+  content: none;
+}
+.workbench.sidebar-right:not(.dock-right) .titlebar-tools,
+.workbench.sidebar-right.dock-right:not(:has(> .panel:not([hidden]))) .titlebar-tools {
+  width: calc(var(--sidebar-w) - 10px - 12px);
+  justify-content: flex-end;
+}
 .titlebar-project-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -90,8 +125,11 @@
   box-shadow: 0 0 0 1px var(--accent);
   outline: none;
 }
-.titlebar .branch {
-  flex: none;
+.statusline .branch {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 28ch;
+  overflow: hidden;
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
@@ -103,10 +141,10 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.titlebar .branch:hover {
+.statusline .branch:hover {
   color: var(--fg-1);
 }
-.titlebar .changes {
+.statusline .changes {
   color: var(--fg-4);
 }
 .titlebar-tabs {
@@ -216,7 +254,6 @@
 .workbench.zen .panel,
 .workbench.zen .statusline,
 .workbench.zen .titlebar-tools,
-.workbench.zen .titlebar .branch,
 .workbench.zen .titlebar-project {
   display: none !important;
 }
@@ -285,7 +322,6 @@
   gap: 2px;
   margin-left: auto;
   padding-right: 4px;
-  background: var(--bg-tabs);
 }
 /* The panel docks to the right or the top of the editor area; maximized, it falls back to the bottom layout. */
 .workbench.dock-top {
@@ -425,15 +461,14 @@
   padding: 2px 0 0 16px;
   background: var(--term-bg, var(--bg-1));
 }
-.pane:not(:focus-within) .pane-term .xterm-screen {
-  opacity: 0.72;
-}
 .pane-term > .xterm {
   height: 100%;
 }
 /* xterm paints its viewport black; it is a few pixels taller than the rows, and that strip must have the terminal's color. */
-.pane-term .xterm .xterm-viewport {
-  background-color: transparent;
+.pane-term .xterm .xterm-viewport,
+.pane-term .xterm .xterm-scrollable-element {
+  /* xterm sets the theme colour inline */
+  background-color: transparent !important;
 }
 /* A window with no file open: the keys to start with, over the empty buffer; it goes with the first typed character. */
 .pane-empty {
@@ -560,24 +595,6 @@
     animation: none;
   }
 }
-.drawer-keys {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px 10px;
-  font-size: var(--text-sm);
-  color: var(--fg-4);
-}
-.drawer-keys kbd {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--status-terminal);
-}
-.drawer-keys kbd:not(:first-child) {
-  margin-left: 10px;
-}
 /* opacity, not visibility: Esc focuses the pane while the preview is still on screen */
 .pane.covered {
   opacity: 0;
@@ -597,10 +614,6 @@
 }
 .peek-preview > .cm-editor {
   height: 100%;
-}
-/* The editor fades text without focus; the preview is what you are looking at */
-.peek-preview > .cm-editor:not(.cm-focused) .cm-content {
-  opacity: 1;
 }
 /* The editors' scroll bars wait for the pointer, so nothing lies across the corners at rest */
 .pane .cm-scroller {
@@ -684,7 +697,7 @@
 }
 /* The tab you are on takes a colour; the others stay grey. */
 .sidebar-tab.active {
-  background: var(--hover);
+  background: none;
 }
 .sidebar-tab.files.active {
   color: var(--warning);
@@ -1425,19 +1438,6 @@
   border-radius: 50%;
   background: var(--status-terminal);
 }
-.statusline .msg {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--fg-2);
-}
-.statusline .msg.error {
-  color: var(--status-error);
-}
-.statusline .msg.warning {
-  color: var(--status-warning);
-}
 .statusline .meta {
   flex: none;
   margin-left: auto;
@@ -1825,7 +1825,7 @@ nav .start-row:not(.more) {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 58px 16px 0;
+  padding: 18vh 16px 0;
   background: rgb(0 0 0 / 0.4);
   z-index: 10;
 }
@@ -1849,7 +1849,7 @@ nav .start-row:not(.more) {
   width: min(560px, 100%);
   display: flex;
   flex-direction: column;
-  max-height: 60vh;
+  max-height: 64vh;
   overflow: hidden;
 }
 .picker-head {
@@ -2434,7 +2434,7 @@ body.dragging {
   height: min(540px, 78vh);
   display: flex;
   flex-direction: column;
-  background: var(--bg-1);
+  background: var(--term-solid, var(--bg-1));
   border: 1px solid var(--edge-overlay);
   border-radius: var(--radius-sm);
   box-shadow: 0 20px 50px rgb(0 0 0 / 50%);
@@ -2467,11 +2467,15 @@ body.dragging {
   flex: 1;
   min-height: 0;
   padding: 6px 10px;
-  background: var(--term-bg, var(--bg-1));
+  background: var(--term-solid, var(--bg-1));
   overflow: hidden;
 }
 .float-term-body .xterm {
   height: 100%;
+}
+.float-term-body .xterm .xterm-viewport,
+.float-term-body .xterm .xterm-scrollable-element {
+  background-color: transparent !important;
 }
 
 /* Update Dialog & Statusline Pills */

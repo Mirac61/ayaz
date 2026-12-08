@@ -2,24 +2,16 @@
 
 Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 
-## Offene PRs (warten auf manuellen Test, dann Merge nach `dev`)
-
-- [ ] #138 Branch in der Statuszeile, Titelleiste mit Rahmen, flache Icon-Buttons
-- [ ] #139 Sidebar standardmäßig angepinnt, Toast bei Pin/Unpin
-- [ ] #140 Terminal durchsichtig, kein Abdunkeln ohne Fokus
-- [ ] #141 Alle Meldungen als Toasts (gestapelt auf #138)
-- [ ] e2e wieder grün (dieser PR)
-
 ## Offen
 
-- [ ] Dev-Bug-Hunt (15 Fixes), PR `dev` nach `main`, nur mit ausdrücklicher Freigabe
-- [ ] Branch-Wechsel als globaler Shortcut (heute `<Space>gw`)
-- [ ] Klick auf den Branch öffnet die Branch-Liste statt den Git-Viewer
 - [ ] Screenshots der PRs mit dem WebGL-Renderer der Desktop-App wiederholen (jetzt DOM-Renderer)
 
 ## Erledigt
 
 - [x] HTML im Browser öffnen (Tree-Aktion, Kontextmenü, `p`, `:browse`)
+- [x] Branch in der Statuszeile, Titelleiste, angepinnte Sidebar, Terminal durchsichtig, Toasts (#138–#141)
+- [x] Branch-Wechsel per Klick und Shortcut, Fenstertitel mit Datei und Ordner (#145)
+- [x] Vim-Muster in `:s`, `:g`, `:v` (#146)
 
 ## Roadmap: geplant (docs/05-roadmap.md, Plan-Dokumente in `docs/plans/`)
 
@@ -34,15 +26,13 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [ ] Embedded-Basics (Pico-SDK, ESP32 später)
 - [ ] Agent (ACP)
 - [ ] Breadcrumb
-- [ ] Vim-Treue (`:s`/`:g` mit Vim-Mustern, `:retab`)
+- [ ] Vim-Treue (`:retab`)
 - [ ] Quality of Life (8 kleine Features, einige schon in M82)
 
 ## Roadmap: offen aus fertigen Teilen
 
 - [ ] E4 Statuszeile: Encoding, Powerline-Formen
-- [ ] E5 Meldungen: Toasts blenden aus (läuft über #141)
 - [ ] E6 Scrollen: Smooth Scrolling, animierter Einrückungs-Scope
-- [ ] E8 Fenstertitel mit Ordner und Datei
 - [ ] E9 Theme folgt dem Desktop (caelestia)
 - [ ] E10 Details: Scrollbar, Cursorzeile, Abstände, Hover
 - [ ] M84 Prose-Check: eigener Client, kein Wörterbuch, kein LaTeX

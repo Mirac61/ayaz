@@ -386,6 +386,13 @@ export function SetAppearance(light: boolean): $CancellablePromise<void> {
 }
 
 /**
+ * SetTitle sets the calling window's title (Mission Control, the Window menu, Alt-Tab). Without a window (server build) it does nothing.
+ */
+export function SetTitle(title: string): $CancellablePromise<void> {
+    return $Call.ByID(755302175, title);
+}
+
+/**
  * ShouldQuit runs on Cmd+Q. It quits only once no window is left; otherwise each window with a workspace gets the
  * same "app:close-request" as its close button (unsaved buffers stop it), the others close right away.
  * The app then quits after the last window (ApplicationShouldTerminateAfterLastWindowClosed).

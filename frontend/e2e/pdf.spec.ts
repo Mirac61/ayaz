@@ -113,8 +113,7 @@ test("pdf: pages come from the render worker", async ({ page }) => {
   for (let i = 0; i < 5; i++) {
     await page.keyboard.press("J");
   }
-  // the command palette
-  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+p" : "Control+Shift+p");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+P" : "Control+Shift+P");
   await page.keyboard.type("close tab");
   await page.keyboard.press("Enter");
   await expect(page.locator(".pdf-viewer")).toHaveCount(0);

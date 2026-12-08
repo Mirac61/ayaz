@@ -199,16 +199,17 @@ export function startDrag(
       dropInTree(path, dir, isDir);
     }
   };
-  // The window's own blur: with capture on, a field losing focus to the mousedown that starts the drag would end it too.
-  const onBlur = (e: FocusEvent) => {
-    if (e.target === window) {
-      cancel();
-    }
-  };
   const cancel = () => {
     hit = null;
     setDropEl(null);
     end();
+  };
+  // Only the window losing focus cancels: capturing, this also sees every element that blurs, such as the terminal
+  // the press just took the focus from.
+  const onBlur = (e: FocusEvent) => {
+    if (e.target === window) {
+      cancel();
+    }
   };
   const key = (e: KeyboardEvent) => {
     if (e.key === "Escape") {

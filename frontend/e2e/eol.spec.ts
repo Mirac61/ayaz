@@ -31,14 +31,14 @@ test("CRLF survives :w, binary is refused", async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.keyboard.type(":w");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".statusline")).toContainText("written");
+  await expect(page.locator(".notification-toast", { hasText: "written" })).toBeVisible();
   const saved = readFileSync(crlf, "utf8");
   expect(saved).toContain("x");
   expect(saved.replace(/\r\n/g, "")).not.toMatch(/\n/); // no bare LF left
 
   await page.keyboard.type(":e eolspec/blob.dat");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".statusline")).toContainText("not a text file");
+  await expect(page.locator(".notification-toast", { hasText: "not a text file" })).toBeVisible();
 });
 
 // .editorconfig in the folder root sets the indent: a Tab key in a *.txt file gives 3 spaces.

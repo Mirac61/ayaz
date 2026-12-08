@@ -1,22 +1,21 @@
 import { expect, test } from "./test";
 
-// The docs are a dialog with a topic list on the left and the rendered topic on the right.
-test("F1 opens the docs, topics switch, Esc closes", async ({ page }) => {
+// The docs are a page over the workbench: categories on the left, the article on the right, Esc goes back.
+test("F1 opens the docs, categories open topics, Esc closes", async ({ page }) => {
   await page.goto("/?renderer=dom");
   await expect(page.getByRole("tree", { name: "Files" })).toBeFocused(); // the app is ready for keys
   await page.keyboard.press("F1");
   const docs = page.getByRole("dialog", { name: "Ayaz Docs" });
-  await expect(docs).toBeVisible();
-  await expect(docs.getByRole("region", { name: "Getting Started & Overview" })).toBeVisible();
+  await expect(docs.getByRole("article")).toContainText("A code editor that feels like Neovim");
 
-  await docs.getByRole("button", { name: /Git Suite & Remote Operations/ }).click();
-  await expect(docs.getByRole("region", { name: "Git Suite & Remote Operations" })).toBeVisible();
+  await docs.getByRole("button", { name: /Git Suite/ }).click();
+  await expect(docs.getByRole("article")).toContainText("Git Remote Suite in Ayaz");
 
   await page.keyboard.press("Escape");
-  await expect(docs).toBeHidden();
+  await expect(docs).toHaveCount(0);
 });
 
-// The start page's ? opens the same dialog.
+// The start page's ? opens the docs.
 test("start page ? opens the docs", async ({ page }) => {
   await page.goto("/?new&renderer=dom");
   await expect(page.locator(".welcome")).toBeFocused(); // ready for single keys
