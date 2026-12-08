@@ -228,3 +228,16 @@ func TestInvalidRevisionsAreRejectedBeforeGit(t *testing.T) {
 		}
 	}
 }
+
+func TestLogKeepsControlCharsAndUTF8(t *testing.T) {
+	root := repo(t)
+	gitIn(t, root, "config", "i18n.logOutputEncoding", "ISO-8859-1")
+	commitFile(t, root, "x", "1", "café \x1f unit \x1e record")
+	cs, err := Log(root, false, 0)
+	if err != nil || !slices.Equal(subjects(cs), []string{"café \x1f unit \x1e record", "init"}) {
+		t.Fatalf("Log = %q, %v", subjects(cs), err)
+	}
+	if len(cs[0].Parents) != 1 || cs[0].Parents[0] != cs[1].Hash {
+		t.Errorf("parents = %v", cs[0].Parents)
+	}
+}

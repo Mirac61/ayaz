@@ -148,6 +148,13 @@ func TestGitFileAtInDeletedFolder(t *testing.T) {
 	if err != nil || !got.Tracked || got.Text != "before\n" {
 		t.Fatalf("GitFileAt deleted folder = %+v, %v; want Tracked with text", got, err)
 	}
+	// the folder is now a regular file
+	if err := os.WriteFile(filepath.Join(root, "old"), []byte("file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.GitFileAt(w.ID, "old/sub/gone.txt", first); err != nil || got.Text != "before\n" {
+		t.Fatalf("GitFileAt folder replaced by file = %+v, %v", got, err)
+	}
 	for _, bad := range []string{"../secret", "escape/missing/secret"} {
 		if _, err := s.GitFileAt(w.ID, bad, first); !errors.Is(err, workspace.ErrOutside) {
 			t.Errorf("GitFileAt(%q) = %v, want ErrOutside", bad, err)

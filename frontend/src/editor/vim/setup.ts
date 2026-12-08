@@ -10,7 +10,7 @@ import { installEx } from "./ex";
 import { isError, rewriteEx } from "./pattern";
 import { installStructural } from "./structural";
 import { installChangeJumps } from "./changes";
-import { numbers, wrapFor } from "../editor";
+import { isWrapped, numbers, wrapFor } from "../editor";
 
 // Shows `msg` in red at the bottom, the way the library shows its own ex errors.
 function showError(cm: CodeMirror, msg: string) {
@@ -372,16 +372,16 @@ export function installVim(r: Run, normal: Binding[], p: Prime) {
 
 // :set nu / rnu / wrap. Case is not here: the library always searches with smartcase.
 function installOptions() {
-  const flags: [name: string, alias: string, command: string, get: () => boolean][] = [
+  const flags: [name: string, alias: string, command: string, get: (cm?: CodeMirror) => boolean][] = [
     ["number", "nu", "view.number", () => numbers().number],
     ["relativenumber", "rnu", "view.relativeNumber", () => numbers().relative],
-    ["wrap", "wrap", "view.wrap", () => wrapFor(null)],
+    ["wrap", "wrap", "view.wrap", (cm) => (cm?.cm6 ? isWrapped(cm.cm6.state) : wrapFor(null))],
   ];
   for (const [name, alias, command, get] of flags) {
     // The library calls this once globally and once with the editor; without a value it asks (":set nu?").
     Vim.defineOption(name, undefined, "boolean", alias === name ? [] : [alias], (value, cm) => {
       if (value === undefined) {
-        return get();
+        return get(cm as CodeMirror | undefined);
       }
       if (!cm) {
         run(command, value ? "on" : "off");

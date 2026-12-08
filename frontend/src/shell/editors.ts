@@ -929,7 +929,12 @@ export class Editors {
   // From a terminal pane, the file opens in the editor pane used last. Images and the like open in a viewer.
   async open(path: string, id = this.active, source = false, focus = true): Promise<number | null> {
     if (path.startsWith("term://")) {
-      return this.unhide(path.slice("term://".length), id, focus);
+      const before = this.currentTab(id);
+      const at = this.unhide(path.slice("term://".length), id, focus);
+      if (before && before !== path) {
+        this.alternates.set(at, before);
+      }
+      return at;
     }
     const usable = (p?: Pane) => !!(p?.view || p?.viewer);
     // A terminal in a pane with file tabs gives way to the file; one in a pane of its own sends it to the editor used last.
@@ -1551,6 +1556,7 @@ export class Editors {
         list.map(map).filter((p): p is string => p !== null),
       );
     }
+    const alternates = [...this.alternates];
     this.mru = this.mru.map(map).filter((p): p is string => p !== null);
     try {
       localStorage.setItem(
@@ -1610,6 +1616,8 @@ export class Editors {
       }
       this.renderTabs(id);
     }
+    // Set last: the reopen above recorded the old name as the alternate.
+    this.alternates = new Map(alternates.flatMap(([id, p]) => (map(p) === null ? [] : [[id, map(p)!]])));
     for (const b of this.buffers.list()) {
       if (map(b.path) !== b.path) {
         this.buffers.drop(b.path);

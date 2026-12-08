@@ -60,7 +60,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<C-w>w\` | \`pane.next\` | Go to the next pane |
 | \`<C-w>o\` / \`:only\` | \`pane.only\` | Close all other panes |
 | \`ZZ\` / \`ZQ\` | \`file.saveClose\` / \`pane.close\` | Save and close / close without saving |
-| \`:ls\` \`:b name\` \`:bn\` \`:bp\` \`:bd\` | \`find.buffers\`, \`tab.*\` | List, switch and close buffers |
+| \`:ls\` \`:b name\` \`:bn\` \`:bp\` \`:bd\` | \`find.buffers\`, \`buffer.open\`, \`tab.*\` | List, switch and close buffers |
 | \`<C-^>\` | \`tab.alternate\` | Back to the alternate file |
 | \`:set nu\` \`rnu\` \`wrap\` | \`view.*\` | Line numbers and wrap (\`nonu\`, \`nowrap\` turn off) |
 | \`<C-w>=\` | \`pane.equal\` | Equalize split pane proportions |

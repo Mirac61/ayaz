@@ -419,6 +419,23 @@ describe("History section", () => {
     root.unmount();
   });
 
+  test("a failed load keeps the section with a retry", async () => {
+    const loadLog = vi.fn(async () => LOG).mockRejectedValueOnce(new Error("boom"));
+    const host = mount({ loadLog });
+    await vi.waitFor(() => expect(host.querySelector("[role=alert]")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>("[role=alert] button")!.click();
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(host.querySelector("[role=alert]")).toBeNull();
+  });
+
+  test("Enter on a history button is left to the button", async () => {
+    const host = mount({ loadLog: async () => LOG });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    host.querySelector(".git-history-title")!.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
   test("no repository or no commits: no section", async () => {
     const loadLog = vi.fn(async () => []);
     const none = mount({ loadLog, branch: "" });

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -720,11 +721,11 @@ func (s *WorkspaceService) GitCommitFiles(ws, rev string) ([]git.CommitFile, err
 	return git.Files(w.Root, rev)
 }
 
-// resolveGitPath checks rel with w.Resolve, walking up missing folders for files deleted in the working tree.
+// resolveGitPath checks rel with w.Resolve, walking up folders that are gone from the working tree or are now files.
 func resolveGitPath(w *workspace.Workspace, rel string) error {
 	for cur := rel; ; cur = path.Dir(filepath.ToSlash(cur)) {
 		_, err := w.Resolve(cur)
-		if !errors.Is(err, fs.ErrNotExist) || cur == "." || cur == "/" {
+		if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) || cur == "." || cur == "/" {
 			return err
 		}
 	}
