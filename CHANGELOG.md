@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.17.0](https://github.com/Mirac61/ayaz/compare/v0.16.0...v0.17.0) (2026-12-08)
+
+
+### Features
+
+* branch click and shortcut open the branch picker, window title names file and folder ([18a4aa3](https://github.com/Mirac61/ayaz/commit/18a4aa335437f8a57a38b2cf24b3cb18dd697ad7))
+* branch shortcut is Cmd/Ctrl+Shift+G on every platform; test it ([7a973e5](https://github.com/Mirac61/ayaz/commit/7a973e50cadf711fc4bc32571a2434d0d9e3e437))
+* **ui:** all messages as toasts ([7c010c2](https://github.com/Mirac61/ayaz/commit/7c010c2df3c9fa5174dc164a72b67734b3ec061f))
+* **ui:** branch in the status line, framed titlebar, flat icon buttons ([3db44e1](https://github.com/Mirac61/ayaz/commit/3db44e19db292cae9ca29ebb7ac98bc397ec86ed))
+* **ui:** one overlay for the palette and the ":" line ([34efeb4](https://github.com/Mirac61/ayaz/commit/34efeb4b11ffa536204e9cb96e8d9e618ca9e07f))
+* **ui:** picker sits lower, 8-row starter list for the palette ([2be9267](https://github.com/Mirac61/ayaz/commit/2be92676912a07ad338272c4a3bb44690ae12d0d))
+* **ui:** recent ex lines at the top of the bare ':' list ([ff516bd](https://github.com/Mirac61/ayaz/commit/ff516bdebca958d57a2173191e803c6f0bfe863a))
+* **ui:** see-through terminal, no dimming of the pane without focus ([dd4dc21](https://github.com/Mirac61/ayaz/commit/dd4dc211e256fbe0f1cae1c1abbb4ee858a124e4))
+* **ui:** short list when the palette opens empty ([02d7b2a](https://github.com/Mirac61/ayaz/commit/02d7b2a1ecd4a1dd0cae72b53b40349693ba0820))
+* **ui:** sidebar pinned by default, toast on pin and unpin ([af96914](https://github.com/Mirac61/ayaz/commit/af96914086ae5a202ddeab33f90d68ec261a2a24))
+* **vim:** read Vim patterns in :s, :g and :v ([a17bb09](https://github.com/Mirac61/ayaz/commit/a17bb0901c2953d4607be0c7d7749a3219d872de))
+
+
+### Bug Fixes
+
+* CI und e2e auf dev wieder grün ([#144](https://github.com/Mirac61/ayaz/issues/144)) ([5c1ab70](https://github.com/Mirac61/ayaz/commit/5c1ab70a6d2fbf268e79b00ba028675b8fb67888))
+* CodeRabbit findings on [#148](https://github.com/Mirac61/ayaz/issues/148) ([d06eda0](https://github.com/Mirac61/ayaz/commit/d06eda09960e66648b2d0dd878f58a940035dbcd))
+* keep :s/a/$$&/ literal and the floating shell opaque ([9e3da8a](https://github.com/Mirac61/ayaz/commit/9e3da8aef33a5b87deb221b8bb9c9918e002b365))
+* panel terminal drag survives the blur of the shell; update stale e2e ([0d28562](https://github.com/Mirac61/ayaz/commit/0d28562dd351a2b5cff9b5b66c612eff64466beb))
+* **ui:** ':' in the palette also matches commands again ([f487fc5](https://github.com/Mirac61/ayaz/commit/f487fc52399ecf4b9f069246fb7cd0b2d2bf9ba6))
+* **ui:** clear keyed config/swap error toasts when fixed and preserve pause on duplicates ([3eb946f](https://github.com/Mirac61/ayaz/commit/3eb946f7800850c522e2e92c65ad7d1cd820635e))
+* **ui:** clear xterm viewport background in floating shell; drop stray binding ([6cbcade](https://github.com/Mirac61/ayaz/commit/6cbcadea0d9a9ce25adadb7810711a7d1e6e6d34))
+* **ui:** fill incomplete ex templates in picker and use cross-platform palette shortcut ([72e6321](https://github.com/Mirac61/ayaz/commit/72e632150c46508d45c14ef4fcb3abf7c88e55d3))
+* **ui:** flat active tab, hover keeps its background ([a1e4444](https://github.com/Mirac61/ayaz/commit/a1e444425ca5b6a81ca9c0d42916f0a4f4385414))
+* **ui:** keep right-sidebar titlebar line clear of tabs and panel ([58db7a4](https://github.com/Mirac61/ayaz/commit/58db7a4e594a85c1c8813eaf2eaf1dab38a853f4))
+* **ui:** terminal transparency only under glass, opaque floating shell, drop dead peek rule; tests ([322d6ea](https://github.com/Mirac61/ayaz/commit/322d6ea3cd49f9bddc164516356d13aec5951e04))
+* **ui:** toast after the storage write, not inside its try ([a0d1cbd](https://github.com/Mirac61/ayaz/commit/a0d1cbdfb8e54ce17fdd696e5ffb56fd5f9ad7dd))
+* **ui:** toast sidebar pin state only when it changes; test pinning ([fd7e6d8](https://github.com/Mirac61/ayaz/commit/fd7e6d861778558814d8ee8a9d79eca7c5afd83a))
+* **ui:** toasts top right, same message restarts, sticky toasts stay, branch can shrink; e2e read toasts ([b39ce3a](https://github.com/Mirac61/ayaz/commit/b39ce3ae550198e250852c95add6e8bc1fcaea36))
+* **ui:** xterm sets its scrollable element's colour inline, override it ([1d2a29f](https://github.com/Mirac61/ayaz/commit/1d2a29f2ecc38c63ba8ea6662d4f95c8b14fee12))
+* **ui:** xterm's scrollable element keeps its own opaque colour under glass ([811af48](https://github.com/Mirac61/ayaz/commit/811af48158c9a23cabb3c2ef413281d3b0532219))
+* **vim:** honor \C and \l case rules, :g/\c, literal $ and unsupported escapes ([c4dc794](https://github.com/Mirac61/ayaz/commit/c4dc7947b77ea7eea161e66e6351b4b48517a3a4))
+* **window:** sanitize SetTitle input and reset title on start page ([b2df991](https://github.com/Mirac61/ayaz/commit/b2df99125c22f365f398c1edc43ad7ce985bc009))
+
 ## [0.16.0](https://github.com/Mirac61/ayaz/compare/v0.15.1...v0.16.0) (2026-12-06)
 
 
