@@ -245,3 +245,46 @@ test("a live table keeps every column readable next to a long one, also with lin
   const th = tableEl()!.querySelector<HTMLElement>("th")!;
   expect(th.getBoundingClientRect().height).toBeLessThan(40); // "Area" on one line
 });
+
+// The theme tokens (tokens.css) are not loaded in tests, so the two fonts are set on the wrapper.
+async function mountWide(path: string, doc: string, width: number) {
+  const el = document.createElement("div");
+  el.style.cssText = `height:400px;width:${width}px;--font-ui:Arial,sans-serif;--font-mono:Courier,monospace`;
+  document.body.append(el);
+  view = new EditorView({ parent: el, state: await createState(path, doc) });
+  return view;
+}
+const fontOf = (sel: string) => getComputedStyle(view!.contentDOM.querySelector(sel)!).fontFamily;
+
+test("Markdown reads in the UI font, code in monospace, in a column narrower than a wide pane", async () => {
+  await mountWide("note.md", "# Title\ntext\n\n```go\nx := 1\n```\n\n| a |\n|---|\n| 1 |\n", 1400);
+  // the cursor in the table shows its raw rows
+  view!.dispatch({ selection: { anchor: view!.state.doc.length - 3 } });
+  expect(fontOf(".cm-md-h1")).toContain("Arial");
+  expect(fontOf(".cm-line:nth-child(2)")).toContain("Arial");
+  expect(fontOf(".cm-md-code-line")).toContain("Courier");
+  expect(fontOf(".cm-md-table-src")).toContain("Courier");
+  expect(getComputedStyle(view!.contentDOM.querySelector(".cm-md-h1")!).fontWeight).toBe("600");
+  const content = view!.contentDOM.getBoundingClientRect(),
+    gutters = view!.dom.querySelector(".cm-gutters")!.getBoundingClientRect();
+  expect(content.width).toBeLessThan(1000);
+  // centered, and the gutters sit right beside the column rather than at the pane's edge
+  expect(gutters.right).toBeGreaterThan(200);
+  expect(content.left - gutters.right).toBeLessThan(8);
+  expect(content.right).toBeLessThan(1400);
+});
+
+test("a narrow Markdown pane uses its full width", async () => {
+  await mountWide("note.md", "text", 400);
+  const content = view!.contentDOM.getBoundingClientRect(),
+    gutters = view!.dom.querySelector(".cm-gutters")!.getBoundingClientRect();
+  expect(gutters.left).toBeLessThan(40);
+  expect(content.right).toBeGreaterThan(380);
+});
+
+test("a .ts buffer keeps the code font and the full width", async () => {
+  await mountWide("a.ts", "const x = 1;", 1400);
+  expect(view!.dom.classList.contains("cm-md")).toBe(false);
+  expect(getComputedStyle(view!.contentDOM).fontFamily).not.toContain("Arial");
+  expect(view!.contentDOM.getBoundingClientRect().width).toBeGreaterThan(1000);
+});

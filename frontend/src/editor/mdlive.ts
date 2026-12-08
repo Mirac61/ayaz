@@ -1,6 +1,7 @@
 import { EditorSelection, EditorState, Facet, StateEffect, StateField, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { HighlightStyle, ensureSyntaxTree, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { tags as t } from "@lezer/highlight";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import MarkdownIt from "markdown-it";
 import DOMPurify from "dompurify";
@@ -143,6 +144,9 @@ export function mdDecorations(state: EditorState, from = 0, to = state.doc.lengt
           hideQuote(q.from, q.to);
         } // quoted code: the marks sit inside it
         return false;
+      } else if (name === "Table") {
+        // raw rows (a table under the cursor) stay monospace
+        eachLine(n, (at) => out.lines.push({ at, cls: "cm-md-table-src" }));
       } else if (name === "Blockquote") {
         if (n.node.parent?.name !== "Blockquote") {
           eachLine(n, (at) => out.lines.push({ at, cls: "cm-md-quote" }));
@@ -413,7 +417,7 @@ class Check extends WidgetType {
     return i;
   }
 }
-const LINE_H = 20; // 13 px font × 1.5, see the theme
+const LINE_H = 28; // 13 px × 1.15 font × 1.6 line height plus the cell's padding, see the theme
 
 class TableWidget extends WidgetType {
   constructor(readonly t: MdTable) {
@@ -610,12 +614,43 @@ const copyIcon = svg(
 );
 const checkIcon = svg("<path d='M3 8.5l3 3 7-7'/>");
 
+// Visible syntax characters (#, **, backticks, link targets) sit pale beside the text.
+const paleSyntax = syntaxHighlighting(HighlightStyle.define([{ tag: [t.processingInstruction, t.url], class: "cm-md-syn" }]));
+
+const headings = [1, 2, 3, 4, 5, 6].map((n) => `.cm-md-h${n}`);
+const heading = (rest: string) => headings.map((h) => h + rest).join(", ");
+
 const theme = EditorView.baseTheme({
+  // Prose in the UI font on a column of at most 72ch, centered with its gutters right beside it.
+  "&.cm-md": { "--md-scale": "1.15" },
+  "&.cm-md .cm-scroller": { justifyContent: "safe center" },
+  "&.cm-md .cm-content": {
+    maxWidth: "72ch",
+    fontFamily: "var(--font-ui)",
+    fontSize: "calc(1em * var(--md-scale))",
+    lineHeight: "1.6",
+  },
+  "&.cm-md .cm-md-syn": { color: "var(--fg-4, #727169)" },
+  [heading("")]: { fontWeight: "600", paddingTop: "0.6em" },
+  // the highlighter's own bold sits on an inner span
+  [heading(" span")]: { fontWeight: "600" },
   ".cm-md-h1": { fontSize: "1.6em" },
   ".cm-md-h2": { fontSize: "1.4em" },
   ".cm-md-h3": { fontSize: "1.2em" },
   ".cm-md-h4, .cm-md-h5, .cm-md-h6": { fontSize: "1.05em" },
-  ".cm-md-code": { backgroundColor: "rgb(255 255 255 / 0.08)", borderRadius: "5px", padding: "1px 5px" },
+  ".cm-md-code": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.9em",
+    backgroundColor: "rgb(255 255 255 / 0.08)",
+    borderRadius: "5px",
+    padding: "1px 5px",
+  },
+  // Code and raw table rows keep the editor's font at its own size and the prose's line height.
+  ".cm-md-code-line, .cm-md-table-src": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "calc(1em / var(--md-scale, 1))",
+    lineHeight: "calc(1em * var(--md-scale, 1) * 1.6)",
+  },
   ".cm-md-link": { color: "var(--accent, #0a84ff)", textDecoration: "underline" },
   // A card like GitHub's: the borders are drawn per line, so every line keeps its height.
   ".cm-md-code-line": {
@@ -644,7 +679,13 @@ const theme = EditorView.baseTheme({
     wordBreak: "normal",
   },
   ".cm-md-table th": { backgroundColor: "rgb(255 255 255 / 0.04)", fontWeight: "bold" },
-  ".cm-md-table code": { backgroundColor: "rgb(255 255 255 / 0.08)", borderRadius: "5px", padding: "1px 5px" },
+  ".cm-md-table code": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.9em",
+    backgroundColor: "rgb(255 255 255 / 0.08)",
+    borderRadius: "5px",
+    padding: "1px 5px",
+  },
   ".cm-md-table a": { color: "var(--accent, #0a84ff)" },
   ".cm-md-check": { margin: "0 4px 0 0", verticalAlign: "middle", accentColor: "var(--accent, #0a84ff)" },
   ".cm-md-hr": { background: "linear-gradient(var(--bg-3, #3a3a3d), var(--bg-3, #3a3a3d)) center / 100% 1px no-repeat" },
@@ -685,6 +726,8 @@ const theme = EditorView.baseTheme({
 // Hidden markers are atomic, so the mouse and CM's own motions step over them.
 export const mdlive = [
   reading,
+  EditorView.editorAttributes.of({ class: "cm-md" }),
+  paleSyntax,
   tables,
   enterTables,
   live,
