@@ -175,8 +175,8 @@ export function GitFetch(ws: string): $CancellablePromise<void> {
 /**
  * GitFileAt is a file's text at a commit; Tracked is false when the file did not exist there.
  */
-export function GitFileAt(ws: string, path: string, rev: string): $CancellablePromise<$models.HeadFile> {
-    return $Call.ByID(2444026124, ws, path, rev);
+export function GitFileAt(ws: string, rel: string, rev: string): $CancellablePromise<$models.HeadFile> {
+    return $Call.ByID(2444026124, ws, rel, rev);
 }
 
 export function GitHead(ws: string, path: string): $CancellablePromise<$models.HeadFile> {
