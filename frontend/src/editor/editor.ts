@@ -100,7 +100,7 @@ export const editorExtensions = (): Extension[] => [
   }),
   indentOnInput(),
   closeBrackets(),
-  search(),
+  search({ top: true }),
   keymap.of([...closeBracketsKeymap, ...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
   cmTheme,
   stickyScroll,
