@@ -1123,6 +1123,8 @@ export function applyTheme(theme: Theme, glass = false, root = document.document
     root.setProperty(v, share === undefined ? theme.ui[k] : glassed(theme.ui[k], share));
   }
   root.setProperty("--night", theme.ui.bg0); // opaque even with glass: the start page's ground
+  // opaque even with glass, for editor tooltips: at a low glassOpacity the code underneath makes them unreadable
+  root.setProperty("--overlay-solid", theme.ui.overlay);
   for (const k of SYNTAX_KEYS) {
     root.setProperty(synVar(k), theme.syntax[k]);
   }

@@ -1,6 +1,8 @@
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
-import { Editors } from "./editors";
+import { Editors, PANEL } from "./editors";
+import { UndoSteps } from "./undoSteps";
+import { Waits } from "./waits";
 
 function fakeEditors(
   paneId: number,
@@ -97,7 +99,6 @@ test("Editors.open shows only the newest file when two opens for one pane overla
     sourceOpened: new Set<string>(),
     opens: new Map(),
     jumps: new Map(),
-    alternates: new Map(),
     shownResults: new Map(),
     bps: {},
     cursors: {},
@@ -162,7 +163,6 @@ test("a file opened twice for one pane keeps the first-display work (here: the s
     sourceOpened: new Set<string>(),
     opens: new Map(),
     jumps: new Map(),
-    alternates: new Map(),
     shownResults: new Map(),
     bps: {},
     cursors: { "a.ts": 3 },
@@ -201,7 +201,6 @@ test("superseded open returns null so openAt does not move the newer file's curs
     sourceOpened: new Set<string>(),
     opens: new Map(),
     jumps: new Map(),
-    alternates: new Map(),
     shownResults: new Map(),
     bps: {},
     cursors: {},
@@ -268,7 +267,6 @@ test("open returns null if superseded while awaiting HEAD for a markdown file", 
     sourceOpened: new Set<string>(),
     opens: new Map(),
     jumps: new Map(),
-    alternates: new Map(),
     shownResults: new Map(),
     bps: {},
     cursors: {},
@@ -349,6 +347,117 @@ test("bufferList includes loaded hidden/restored buffers absent from mru without
     },
   });
   expect(ed.bufferList().map((b) => b.path)).toEqual(["b.ts", "a.ts"]);
+});
+
+function panelExitSetup(initialActive: number) {
+  const ed = Object.create(Editors.prototype) as Editors;
+  let focusEditor = 0;
+  let focusA = 0;
+  let focusB = 0;
+  let disposedA = 0;
+  const makeEl = () => ({
+    append: () => {},
+    querySelector: () => ({ remove: () => {} }),
+    addEventListener: () => {},
+  });
+  const termA = {
+    focus: () => void focusA++,
+    gpu: () => {},
+    dispose: () => void disposedA++,
+  };
+  const termB = {
+    focus: () => void focusB++,
+    gpu: () => {},
+    dispose: () => {},
+  };
+  let hiddenB: { term: typeof termB; box: { dataset: Record<string, string> }; title: string; cmd: string } | undefined = {
+    term: termB,
+    box: { dataset: { mode: "terminal" } },
+    title: "shell 2",
+    cmd: "",
+  };
+  let latestPanelTabs: { list: string[]; cur?: string } = { list: [] };
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: initialActive,
+    lastEditor: 1,
+    tabsOn: true,
+    tabHost: null,
+    dirtyTabs: "",
+    mru: ["main.ts"],
+    recentKey: "k",
+    waits: new Waits(),
+    steps: new UndoSteps(),
+    jumps: new Map(),
+    opens: new Map(),
+    buffers: { dirty: () => [] },
+    onStatus: () => {},
+    onTermExit: () => {},
+    onPanelTabs: (list: string[], cur: string | undefined) => {
+      latestPanelTabs = { list, cur };
+    },
+    hidden: {
+      end: () => null,
+      has: (title: string) => hiddenB?.title === title,
+      take: (title: string) => {
+        if (hiddenB?.title !== title) {
+          return undefined;
+        }
+        const taken = hiddenB;
+        hiddenB = undefined;
+        return taken;
+      },
+    },
+    panes: new Map<number, Record<string, unknown>>([
+      [
+        1,
+        {
+          el: makeEl(),
+          view: { state: EditorState.create({ doc: "hello\n" }), focus: () => void focusEditor++ },
+          buf: { path: "main.ts", state: EditorState.create({ doc: "hello\n" }) },
+          mode: "normal",
+        },
+      ],
+      [PANEL, { el: makeEl(), term: termA, buf: null, mode: "terminal", title: "shell 1", cmd: "" }],
+    ]),
+    tabs: new Map<number, string[]>([
+      [1, ["main.ts"]],
+      [PANEL, ["term://shell 1", "term://shell 2"]],
+    ]),
+  });
+  return {
+    ed,
+    termA,
+    counts: () => ({ focusEditor, focusA, focusB, disposedA, latestPanelTabs }),
+  };
+}
+
+test("panel shell exit preserves split editor focus when another panel shell remains, while explicit tab open focuses it", async () => {
+  const { ed, termA, counts } = panelExitSetup(1);
+
+  (ed as unknown as { termExited(t: unknown): void }).termExited(termA);
+  await new Promise((r) => setTimeout(r, 0));
+
+  expect(counts().disposedA).toBe(1);
+  expect(ed.currentTab(PANEL)).toBe("term://shell 2");
+  expect(counts().latestPanelTabs).toEqual({ list: ["term://shell 2"], cur: "term://shell 2" });
+  expect(ed.active).toBe(1);
+  expect(counts().focusB).toBe(0);
+
+  await ed.open("term://shell 2", PANEL);
+  expect(ed.active).toBe(PANEL);
+  expect(counts().focusB).toBe(1);
+});
+
+test("panel shell exit focuses the remaining neighbor shell when the panel already had focus", async () => {
+  const { ed, termA, counts } = panelExitSetup(PANEL);
+
+  (ed as unknown as { termExited(t: unknown): void }).termExited(termA);
+  await new Promise((r) => setTimeout(r, 0));
+
+  expect(counts().disposedA).toBe(1);
+  expect(ed.currentTab(PANEL)).toBe("term://shell 2");
+  expect(ed.active).toBe(PANEL);
+  expect(counts().focusB).toBe(1);
 });
 
 test("alternateTab switches back and forth and keeps the prior alternate when an open fails", async () => {

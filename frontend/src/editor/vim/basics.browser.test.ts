@@ -111,14 +111,19 @@ describe("vim basics", () => {
       [...view.dom.querySelectorAll(".cm-lineNumbers .cm-gutterElement")]
         .filter((e) => !e.parentElement?.classList.contains("cm-gutter-spacer"))
         .map((e) => e.textContent)
-        .slice(1); // skip CodeMirror's sizing spacer
+        // skip CodeMirror's sizing spacer
+        .slice(1);
 
-    expect(nums()).toEqual(["1", "2", "1"]); // hybrid default
+    // hybrid default
+    expect(nums()).toEqual(["1", "2", "1"]);
     view.dispatch({ effects: setNumbers("number", false) });
-    expect(nums()).toEqual(["1", "0", "1"]); // nonu + rnu: 0 on cursor line
+    // nonu + rnu: 0 on cursor line
+    expect(nums()).toEqual(["1", "0", "1"]);
     view.dispatch({ effects: setNumbers("relative", false) });
-    expect(view.dom.querySelector(".cm-lineNumbers")).toBeNull(); // nonu + nornu
+    // nonu + nornu
+    expect(view.dom.querySelector(".cm-lineNumbers")).toBeNull();
     view.dispatch({ effects: setNumbers("number", true) });
-    expect(nums()).toEqual(["1", "2", "3"]); // nu + nornu: absolute
+    // nu + nornu: absolute
+    expect(nums()).toEqual(["1", "2", "3"]);
   });
 });

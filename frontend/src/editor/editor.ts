@@ -14,7 +14,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching, codeFolding, indentOnInput, indentUnit } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { vim } from "@replit/codemirror-vim";
+import { CodeMirror, getCM, vim } from "@replit/codemirror-vim";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import { cmTheme } from "../theme/cm-theme";
 import { inlineBlame } from "./blame";
@@ -99,6 +99,16 @@ export function lineNumbersExtension(vimOn = isVim()): Extension {
   return vimOn && relative ? (number ? hybridNumbers : relativeOnly) : number ? absolute : [];
 }
 
+// Puts a saved state back into a view. The state remembers that a Vim message or prompt was open, but the text lived
+// in the old plugin: without the signal the panel comes back as an empty box.
+export function swapState(view: EditorView, state: EditorState) {
+  view.setState(state);
+  const cm = getCM(view);
+  if (cm) {
+    CodeMirror.signal(cm, "dialog");
+  }
+}
+
 // Theme-derived indent guides so light themes (paper, dawn) do not paint dark lines.
 export const INDENT_COLOR = "color-mix(in srgb, var(--fg-4, #7d879a) 22%, transparent)";
 export const INDENT_ACTIVE_COLOR = "color-mix(in srgb, var(--fg-3, #939db0) 55%, transparent)";
@@ -129,7 +139,7 @@ export const editorExtensions = (): Extension[] => [
   }),
   indentOnInput(),
   closeBrackets(),
-  search(),
+  search({ top: true }),
   keymap.of([...closeBracketsKeymap, ...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
   cmTheme,
   stickyScroll,
