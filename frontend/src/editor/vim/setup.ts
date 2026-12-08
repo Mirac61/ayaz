@@ -9,6 +9,8 @@ import { installSurround } from "./surround";
 import { installEx } from "./ex";
 import { isError, rewriteEx } from "./pattern";
 import { installStructural } from "./structural";
+import { installChangeJumps } from "./changes";
+import { numbers, wrapFor } from "../editor";
 
 // Shows `msg` in red at the bottom, the way the library shows its own ex errors.
 function showError(cm: CodeMirror, msg: string) {
@@ -110,6 +112,13 @@ const EX: [name: string, prefix: string, command: string][] = [
   ["Gfetch", "Gf", "git.fetch"],
   ["Grebase", "Greb", "git.rebase"],
   ["Gbranch", "Gbr", "git.branch"],
+  ["buffer", "b", "buffer.open"],
+  ["buffers", "buffers", "find.buffers"],
+  ["ls", "ls", "find.buffers"],
+  ["bnext", "bn", "tab.next"],
+  ["bprevious", "bp", "tab.prev"],
+  ["bdelete", "bd", "tab.close"],
+  ["only", "on", "pane.only"],
   ["help", "h", "app.docs"],
   ["docs", "docs", "app.docs"],
 ];
@@ -149,7 +158,7 @@ const EX_WORDS = new Set([
   "r",
   "read",
 ]);
-const EX_WITH_ARGS = new Set(["edit", "write", "read", "browse", "sort", "norm", "normal", "marks", "join"]);
+const EX_WITH_ARGS = new Set(["buffer", "bdelete", "edit", "write", "read", "browse", "sort", "norm", "normal", "marks", "join"]);
 export function isEx(q: string): boolean {
   if (/^[\d%.,$'<>+-]/.test(q) || /[!/]/.test(q)) {
     return true;
@@ -224,8 +233,16 @@ export function installVim(r: Run, normal: Binding[], p: Prime) {
     Vim.mapCommand(keys, "action", keys, {}, { context: "normal" });
   }
 
+  for (const [keys, command, arg] of [
+    ["ZZ", "file.saveClose", ""],
+    ["ZQ", "pane.close", "!"],
+  ]) {
+    Vim.defineAction(keys, () => run(command, arg));
+    Vim.mapCommand(keys, "action", keys, {}, { context: "normal" });
+  }
+
   // LSP: gd, gI (implementation) and gy (type) are no-ops in files without a server; gr fills the quickfix list.
-  const jumps = { gd: jumpToDefinition, gI: jumpToImplementation, gy: jumpToTypeDefinition };
+  const jumps = { "<C-]>": jumpToDefinition, gd: jumpToDefinition, gI: jumpToImplementation, gy: jumpToTypeDefinition };
   for (const [keys, cmd] of Object.entries(jumps)) {
     Vim.defineAction(keys, (cm: CodeMirror) => void cmd(cm.cm6!));
     Vim.mapCommand(keys, "action", keys, {}, { context: "normal" });
@@ -324,6 +341,9 @@ export function installVim(r: Run, normal: Binding[], p: Prime) {
     Vim.mapCommand("`" + L, "action", "jumpMarkChar_" + L, {}, { context: "normal" });
   }
 
+  installOptions();
+  installRepeats();
+  installChangeJumps();
   installSurround();
   installStructural();
   installEx();
@@ -350,6 +370,67 @@ export function installVim(r: Run, normal: Binding[], p: Prime) {
   Vim.mapCommand("gk", "motion", "screenLine", { forward: false }, {});
 }
 
+// :set nu / rnu / wrap. Case is not here: the library always searches with smartcase.
+function installOptions() {
+  const flags: [name: string, alias: string, command: string, get: () => boolean][] = [
+    ["number", "nu", "view.number", () => numbers().number],
+    ["relativenumber", "rnu", "view.relativeNumber", () => numbers().relative],
+    ["wrap", "wrap", "view.wrap", () => wrapFor(null)],
+  ];
+  for (const [name, alias, command, get] of flags) {
+    // The library calls this once globally and once with the editor; without a value it asks (":set nu?").
+    Vim.defineOption(name, undefined, "boolean", alias === name ? [] : [alias], (value, cm) => {
+      if (value === undefined) {
+        return get();
+      }
+      if (!cm) {
+        run(command, value ? "on" : "off");
+      }
+    });
+  }
+}
+
+// & repeats the last substitute on this line, gp / gP put and leave the cursor after the text.
+function installRepeats() {
+  // The ":" register keeps the user's last line, so @: after & still repeats that one.
+  Vim.defineAction("repeatSubstitute", (cm: CodeMirror) => {
+    const last = Vim.getRegisterController().getRegister(":");
+    const line = last.toString();
+    Vim.handleEx(cm as never, "s");
+    last.setText(line);
+  });
+  Vim.mapCommand("&", "action", "repeatSubstitute", {}, { context: "normal" });
+
+  // shortcut: reads the doc right after p, so the async "+ register leaves the cursor where p does; no "." repeat.
+  Vim.defineAction("putAfterText", (cm: CodeMirror, args) => {
+    const view = cm.cm6!;
+    const { doc, selection } = view.state;
+    const head = selection.main.head;
+    const after = !!(args as { after?: boolean }).after;
+    const register = args.registerName ?? '"';
+    const linewise = Vim.getRegisterController().getRegister(register).linewise;
+    for (const key of ['"', register, ...String(args.repeat ?? 1), after ? "p" : "P"]) {
+      Vim.handleKey(cm as never, key, "mapping");
+    }
+    const next = view.state.doc;
+    if (next === doc) {
+      return;
+    }
+    let pos: number;
+    if (linewise) {
+      const first = next.lineAt(view.state.selection.main.head).number;
+      pos = next.line(Math.min(first + next.lines - doc.lines, next.lines)).from;
+    } else {
+      const start = after && doc.lineAt(head).length ? head + 1 : head;
+      const line = next.lineAt(start + next.length - doc.length);
+      pos = Math.min(start + next.length - doc.length, Math.max(line.from, line.to - 1));
+    }
+    view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+  });
+  Vim.mapCommand("gp", "action", "putAfterText", { after: true } as never, { context: "normal" });
+  Vim.mapCommand("gP", "action", "putAfterText", { after: false } as never, { context: "normal" });
+}
+
 function mapBindings(normal: Binding[]) {
   for (const keys of mapped) {
     Vim.unmap(keys, "normal");
@@ -357,7 +438,12 @@ function mapBindings(normal: Binding[]) {
   mapped = normal.map((b) => b.keys);
   normal.forEach((b, i) => {
     const action = `ayaz${i}`;
-    const isPrefix = normal.some((o) => o.keys !== b.keys && parseKeys(o.keys).join("").startsWith(parseKeys(b.keys).join("")));
+    // by key, not by string: "<C-w><" is not a prefix of "<C-w><C-w>"
+    const own = parseKeys(b.keys);
+    const isPrefix = normal.some((o) => {
+      const other = parseKeys(o.keys);
+      return other.length > own.length && own.every((k, i) => other[i] === k);
+    });
     Vim.defineAction(action, () => (isPrefix ? prime(b.keys) : run(b.command, b.arg)));
     Vim.mapCommand(b.keys, "action", action, {}, { context: "normal" });
   });

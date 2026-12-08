@@ -1017,6 +1017,31 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       { id: "pane.close", title: "Close pane (:q)", run: (a) => closePane(bang(a).force) },
       { id: "pane.splitDown", title: "Split pane down (:split)", run: () => splitPane("col") },
       { id: "pane.splitRight", title: "Split pane right (:vsplit)", run: () => splitPane("row") },
+      {
+        id: "pane.next",
+        title: "Go to next pane (<C-w>w)",
+        run() {
+          const ids = panes(lay.current);
+          ed.focus(ids[(ids.indexOf(ed.active) + 1) % ids.length]);
+        },
+      },
+      {
+        id: "pane.only",
+        title: "Close all other panes (:only, <C-w>o)",
+        run() {
+          const ids = panes(lay.current);
+          const keep = ids.includes(ed.active) ? ed.active : ids.includes(lastSplit.current) ? lastSplit.current : ids[0];
+          // One layout update: lay.current only follows after a render, so closePane in a loop would undo itself.
+          let next = lay.current;
+          for (const id of ids) {
+            if (id !== keep) {
+              next = close(next, id) ?? next;
+            }
+          }
+          ed.focus(keep);
+          setLayout(next);
+        },
+      },
       { id: "pane.left", title: "Go to left pane", run: () => move("left") },
       { id: "pane.down", title: "Go to pane below", run: () => move("down") },
       { id: "pane.up", title: "Go to pane above", run: () => move("up") },

@@ -1,5 +1,5 @@
 import { startDrag } from "./dnd";
-import { EditorState, Transaction, Annotation, Text } from "@codemirror/state";
+import { EditorState, Transaction, Annotation, Text, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { testResults, type FileResults } from "../core/testResults";
 import { setTestResults } from "../editor/testgutter";
@@ -15,6 +15,7 @@ import {
   editorExtensions,
   isProse,
   isWrapped,
+  setNumbers,
   setWrap,
   settingsEffects,
   spellchecking,
@@ -126,6 +127,7 @@ export class Editors {
   private recentKey: string;
   private lastEditor = 0; // where files open while a terminal pane is active
   private tabs = new Map<number, string[]>(); // per pane: files shown in it, in the order first shown
+  private alternates = new Map<number, string>();
   private recording: string | undefined; // what the last status said about macro recording
   private dirtyTabs = ""; // the dirty buffers' paths when the tabs were last drawn
   tabsOn = true; // set through setTabs
@@ -307,6 +309,7 @@ export class Editors {
       this.pushClosed(...(this.tabs.get(id) ?? []).filter((t) => !isTermTab(t)));
       this.tabs.delete(id);
       this.jumps.delete(id);
+      this.alternates.delete(id);
     }
     this.checkWaits();
   }
@@ -395,8 +398,18 @@ export class Editors {
     await this.open(list[(i + d + list.length) % list.length]);
   }
 
-  tabPaths(id: number): string[] {
+  tabPaths(id = this.active): string[] {
     return [...(this.tabs.get(id) ?? [])];
+  }
+
+  // <C-^>: the file the active pane showed before this one.
+  async alternateTab(): Promise<boolean> {
+    const path = this.alternates.get(this.active);
+    if (!path) {
+      return false;
+    }
+    await this.open(path);
+    return true;
   }
 
   // Drops a file (default: the current one) from the pane's tabs and shows its neighbor. Its buffer stays loaded
@@ -928,6 +941,12 @@ export class Editors {
     if (!usable(this.panes.get(id)) && !this.isTerm(id)) {
       throw new Error("No editor pane, split one off with :vsplit");
     }
+    const shown = this.currentTab(id);
+    const rememberAlternate = () => {
+      if (shown && shown !== path) {
+        this.alternates.set(id, shown);
+      }
+    };
     const from = this.spot(id);
     if (from && from.path !== path && !this.navigating) {
       if (!this.jumps.has(id)) {
@@ -949,6 +968,7 @@ export class Editors {
           return null;
         }
       }
+      rememberAlternate();
       this.showViewer(id, path, focus);
       return id;
     }
@@ -980,6 +1000,7 @@ export class Editors {
     if (this.panes.get(id)!.viewer || this.isTerm(id)) {
       this.replace(id, undefined, true);
     } // back to an editor
+    rememberAlternate();
     this.show(id, b, focus);
     const at = this.cursors[path],
       v = this.panes.get(id)!.view!;
@@ -1319,7 +1340,11 @@ export class Editors {
 
   // Line wrap on or off in every pane and loaded buffer (and for files opened later).
   setWrap(on: boolean) {
-    const effects = setWrap(on);
+    this.reconfigureAll(setWrap(on));
+  }
+
+  // Shown buffers get the effect through their view only, so buffer and view states don't fork.
+  private reconfigureAll(effects: StateEffect<unknown>) {
     const shown = new Set<Buffer>();
     for (const p of this.panes.values()) {
       if (!p.view) {
@@ -1335,6 +1360,11 @@ export class Editors {
         b.state = b.state.update({ effects }).state;
       }
     }
+  }
+
+  // :set nu / rnu for every pane and loaded buffer.
+  setNumbers(which: "number" | "relative", on: boolean) {
+    this.reconfigureAll(setNumbers(which, on));
   }
 
   // settings.json was saved: indent and wrap for every loaded buffer, font for every terminal (hidden ones too).

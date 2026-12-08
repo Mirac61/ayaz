@@ -74,3 +74,28 @@ test("the outline says it is for Markdown files", async () => {
   run();
   expect(fails).toEqual(["The outline is for Markdown files"]);
 });
+
+test("tab.close closes the current tab without an argument, or the named tab for :bd <name>", async () => {
+  const closed: (string | undefined)[] = [];
+  const fails: string[] = [];
+  const c = {
+    ed: {
+      tabPaths: () => ["src/a.ts", "src/b.ts", "docs/b.md"],
+      tabClose: async (p?: string) => void closed.push(p),
+    },
+    say: () => {},
+    fail: (m: string) => void fails.push(m),
+    setPicker: () => {},
+  } as unknown as Ctx;
+  const cmd = viewCommands(c).find((x) => x.id === "tab.close")!;
+
+  await cmd.run();
+  await cmd.run("!");
+  await cmd.run("b.ts");
+  await cmd.run("! b.md");
+  await cmd.run("b.");
+  await cmd.run("missing.ts");
+
+  expect(closed).toEqual([undefined, undefined, "src/b.ts", "docs/b.md"]);
+  expect(fails).toEqual(["More than one tab matches b.", "No tab matches missing.ts"]);
+});

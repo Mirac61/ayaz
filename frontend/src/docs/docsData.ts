@@ -57,6 +57,12 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<C-w>s\` / \`:split\` | \`pane.splitDown\` | Split current pane horizontally |
 | \`<C-w>v\` / \`:vsplit\` | \`pane.splitRight\` | Split current pane vertically |
 | \`<C-w>c\` / \`:q\` | \`pane.close\` | Close active pane (or exit if last) |
+| \`<C-w>w\` | \`pane.next\` | Go to the next pane |
+| \`<C-w>o\` / \`:only\` | \`pane.only\` | Close all other panes |
+| \`ZZ\` / \`ZQ\` | \`file.saveClose\` / \`pane.close\` | Save and close / close without saving |
+| \`:ls\` \`:b name\` \`:bn\` \`:bp\` \`:bd\` | \`find.buffers\`, \`tab.*\` | List, switch and close buffers |
+| \`<C-^>\` | \`tab.alternate\` | Back to the alternate file |
+| \`:set nu\` \`rnu\` \`wrap\` | \`view.*\` | Line numbers and wrap (\`nonu\`, \`nowrap\` turn off) |
 | \`<C-w>=\` | \`pane.equal\` | Equalize split pane proportions |
 | \`<C-w>+\` / \`<C-w>-\` | \`pane.taller\` / \`shorter\` | Adjust split heights |
 | \`<C-w>>\` / \`<C-w><\` | \`pane.wider\` / \`narrower\` | Adjust split widths |
