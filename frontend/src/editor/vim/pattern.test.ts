@@ -18,6 +18,11 @@ describe("vimPattern", () => {
     ["^\\(a\\)$", "^(a)$"],
     ["a^b\\+", "a\\^b+"],
     ["[(]\\+", "[(]+"],
+    ["\\bfoo\\+", "\\bfoo+"],
+    ["\\u\\+", "[A-Z]+"],
+    ["\\u0041\\+", "\\u0041+"],
+    ["\\V^foo$", "\\^foo\\$"],
+    ["\\V\\^foo\\$", "^foo$"],
     ["a\\/b\\+", "a\\/b+"],
     ["a\\{2}", "a{2}"],
     ["a\\{,3\\}", "a{0,3}"],
@@ -38,9 +43,12 @@ describe("vimPattern", () => {
   });
 
   // Without a Vim construct the JavaScript spelling is kept: the existing tests and habits depend on it.
-  test.each(["(a)(b)", "a+", "a|b", "a{2}", "a.*b", "foo", "\\d+", "[\\d]", ""])("unchanged: %s", (src) => {
-    expect(vimPattern(src)).toEqual({ pattern: src, flags: "" });
-  });
+  test.each(["(a)(b)", "a+", "a|b", "a{2}", "a.*b", "foo", "\\d+", "[\\d]", "\\bfoo\\B", "(\\u0041)+", ""])(
+    "unchanged: %s",
+    (src) => {
+      expect(vimPattern(src)).toEqual({ pattern: src, flags: "" });
+    },
+  );
 
   test.each([
     "\\zs",
@@ -73,6 +81,8 @@ describe("vimReplacement", () => {
     ["cost$&", "cost$$$\\&"],
     ["\\0x", "$\\&x"],
     ["a\\1&\\&", "a$1$\\&\\&"],
+    ["$1&", "$1$\\&"],
+    ["$$1&", "$$1$\\&"],
     ["&\\", "$\\&\\"],
   ])("%s", (src, out) => {
     expect(vimReplacement(src)).toBe(out);
@@ -111,16 +121,27 @@ describe("rewriteEx", () => {
     ["%s/\\(x\\)/$100/g", "%s/(x)/$$100/g"],
     ["g!/\\d\\+/d", "g!/\\d+/d"],
     ["%s/a/\\1/", "%s/a/$1/"],
+    ["s/(a)/$1&/", "s/(a)/$1$\\&/"],
   ])("%s", (line, out) => {
     expect(rewriteEx(line)).toBe(out);
   });
 
-  test.each(["w", "set nu", "1,5d", "sort", "%s/(a)(b)/$2$1/g", "g/a/d", "s/a/b/g", "vs", "g!/^$/d", "s"])(
-    "unchanged: %s",
-    (line) => {
-      expect(rewriteEx(line)).toBe(line);
-    },
-  );
+  test.each([
+    "w",
+    "set nu",
+    "1,5d",
+    "sort",
+    "%s/(a)(b)/$2$1/g",
+    "g/a/d",
+    "s/a/b/g",
+    "vs",
+    "g!/^$/d",
+    "s",
+    "s/\\bfoo\\b/X/g",
+    "s/\\u0041/X/g",
+  ])("unchanged: %s", (line) => {
+    expect(rewriteEx(line)).toBe(line);
+  });
 
   test.each(["s/\\zs/x/", "g/a\\zeb/d", "s/\\(a\\)/\\U&/", "g/a/s/\\zs/x/"])("error: %s", (line) => {
     expect(isError(rewriteEx(line))).toBe(true);

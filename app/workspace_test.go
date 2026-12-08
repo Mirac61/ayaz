@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/Mirac61/ayaz/internal/workspace"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // Every workspace method answers an unknown workspace ID with ErrUnknown instead of a panic or a zero value.
@@ -51,6 +53,27 @@ func TestUnknownWorkspaceIsAnError(t *testing.T) {
 		if err := call(); !errors.Is(err, workspace.ErrUnknown) {
 			t.Errorf("%s(%q) = %v, want ErrUnknown", name, ws, err)
 		}
+	}
+}
+
+type titleWindow struct {
+	application.Window
+	title string
+}
+
+func (w *titleWindow) SetTitle(title string) application.Window {
+	w.title = title
+	return w
+}
+
+func TestSetTitle(t *testing.T) {
+	s := NewWorkspaceService(nil)
+	// no window (server build): nothing happens
+	s.SetTitle(context.Background(), "x")
+	w := &titleWindow{}
+	s.SetTitle(context.WithValue(context.Background(), application.WindowKey, application.Window(w)), "a\x00b")
+	if w.title != "ab" {
+		t.Errorf("title = %q, want %q", w.title, "ab")
 	}
 }
 

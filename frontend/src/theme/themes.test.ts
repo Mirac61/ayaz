@@ -109,13 +109,17 @@ test("applyTheme sets the variables; with glass the surfaces are the theme's own
   );
   expect(set.get("--fg-1")).toBe(BUILTIN_THEMES.kanagawa.ui.fg1);
   // glass: the terminal cells are see-through, the translucent pane shows
-  expect(terminalTheme().background).toBe("#00000000");
+  expect(terminalTheme().background).toBe(`${BUILTIN_THEMES.kanagawa.terminal.background ?? BUILTIN_THEMES.kanagawa.ui.bg1}00`);
   expect(set.get("--term-bg")).toBe("transparent");
   expect(set.get("--term-solid")).toBe(BUILTIN_THEMES.kanagawa.terminal.background ?? BUILTIN_THEMES.kanagawa.ui.bg1);
   expect(terminalTransparent()).toBe(true);
   applyTheme(BUILTIN_THEMES.kanagawa, false, root);
   expect(terminalTheme().background).toBe(BUILTIN_THEMES.kanagawa.terminal.background ?? BUILTIN_THEMES.kanagawa.ui.bg1);
   applyTheme(BUILTIN_THEMES.kanagawa, true, root);
+  for (const [name, theme] of Object.entries(BUILTIN_THEMES)) {
+    applyTheme(theme, true, root);
+    expect(terminalTransparent(), name).toBe(true);
+  }
   applyTheme(BUILTIN_THEMES.graphite, true, root);
   expect(set.get("--tab")).toBe("transparent"); // an inactive tab stays see-through, not a solid box
 });

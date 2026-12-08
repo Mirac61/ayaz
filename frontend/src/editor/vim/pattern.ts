@@ -11,7 +11,9 @@ const unsupported = (what: string, where = "pattern") => ({ error: `unsupported 
 // Escapes that only mean something in Vim: groups, alternation, counts, word edges, case flags, classes.
 const VIM_ESCAPE = /^[()|+?={}<>vVcCalu]$/;
 const UNSUPPORTED_ESCAPE = /^[z%@_]$/;
-const JS_LETTER_ESCAPE = "dDsSwWntr";
+const JS_LETTER_ESCAPE = "dDsSwWntrbB";
+// JavaScript's \uXXXX, not Vim's \u (an uppercase letter).
+const UNICODE_ESCAPE = /^u[0-9a-fA-F]{4}/;
 
 // The end of a [...] collection starting at `i`, or -1 when it never closes (then "[" is a plain character).
 function collectionEnd(src: string, i: number): number {
@@ -45,6 +47,10 @@ function hasVimConstruct(src: string): boolean {
     const c = src[i];
     if (c === "\\") {
       const n = src[i + 1] ?? "";
+      if (UNICODE_ESCAPE.test(src.slice(i + 1))) {
+        i += 5;
+        continue;
+      }
       if (VIM_ESCAPE.test(n) || UNSUPPORTED_ESCAPE.test(n) || (/[A-Za-z]/.test(n) && !JS_LETTER_ESCAPE.includes(n))) {
         return true;
       }
@@ -92,6 +98,9 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
         out += "[A-Za-z]";
       } else if (n === "l") {
         out += caseMode === "ignore" ? "[a-z]" : "(?-i:[a-z])";
+      } else if (UNICODE_ESCAPE.test(src.slice(i))) {
+        out += `\\${src.slice(i, i + 5)}`;
+        i += 4;
       } else if (n === "u") {
         out += "[A-Z]";
       } else if (UNSUPPORTED_ESCAPE.test(n)) {
@@ -120,7 +129,7 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
         atStart = n === "(" || n === "|";
       } else if (n === "<" || n === ">") {
         out += "\\b";
-      } else if (mode === "nomagic" && (n === "." || n === "*")) {
+      } else if (mode === "nomagic" && ".*^$".includes(n)) {
         out += n;
       } else {
         out += `\\${n}`;
@@ -146,10 +155,11 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
         out += c;
       }
     } else if (c === "^") {
-      out += wasStart ? "^" : "\\^";
+      out += wasStart && mode !== "nomagic" ? "^" : "\\^";
     } else if (c === "$") {
       const next = src.slice(i + 1, i + 3);
-      out += i === src.length - 1 || next === "\\)" || next === "\\|" ? "$" : "\\$";
+      const atEnd = i === src.length - 1 || next === "\\)" || next === "\\|";
+      out += atEnd && mode !== "nomagic" ? "$" : "\\$";
     } else if ("()|+?{}]".includes(c)) {
       out += `\\${c}`;
     } else if (mode === "nomagic" && (c === "." || c === "*" || c === "[")) {
@@ -189,6 +199,9 @@ export function vimReplacement(src: string, vimMode = false): Result<string> {
       } else {
         out += `\\${n}`;
       }
+    } else if (c === "$" && !vimMode && /[\d$]/.test(src[i + 1] ?? "")) {
+      // The JavaScript spelling stays: $1 is a group, $$ a dollar sign.
+      out += c + src[++i];
     } else {
       out += c === "$" ? "$$" : c === "&" ? "$\\&" : c;
     }

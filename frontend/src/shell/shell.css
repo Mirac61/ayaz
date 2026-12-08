@@ -2434,7 +2434,8 @@ body.dragging {
   height: min(540px, 78vh);
   display: flex;
   flex-direction: column;
-  background: var(--term-solid, var(--bg-1));
+  /* --night backs a see-through terminal.background: no code may show through. */
+  background: linear-gradient(var(--term-solid, var(--bg-1)) 0 0), var(--night);
   border: 1px solid var(--edge-overlay);
   border-radius: var(--radius-sm);
   box-shadow: 0 20px 50px rgb(0 0 0 / 50%);

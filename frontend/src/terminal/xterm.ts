@@ -315,6 +315,12 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
     ws.onerror = () => reject(new Error("pty stream failed"));
   });
 
+  const paint = () => {
+    term.options.allowTransparency = terminalTransparent();
+    term.options.theme = terminalTheme();
+  };
+  document.addEventListener("ayaz:theme", paint);
+
   return {
     term,
     ws,
@@ -325,8 +331,6 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
     focus: () => term.focus(),
     gpu,
     setFont() {
-      term.options.allowTransparency = terminalTransparent();
-      term.options.theme = terminalTheme(); // a changed theme in settings.json reaches open terminals here too
       term.options.fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--font-mono");
       term.options.fontSize = termFontSize();
       if (el.clientWidth && el.clientHeight) {
@@ -339,6 +343,7 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
         clearTimeout(liveTimer);
       }
       ro.disconnect();
+      document.removeEventListener("ayaz:theme", paint);
       ws.close(); // Go hangs up the shell's process group
       term.dispose();
       delete el.dataset.term;
