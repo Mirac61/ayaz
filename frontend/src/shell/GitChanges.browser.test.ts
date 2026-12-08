@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import "../theme/tokens.css";
 import { GitChanges } from "./GitChanges";
@@ -318,4 +318,149 @@ test("closing the discard prompt restores focus to the panel for shortcuts", asy
 
   (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
   await vi.waitFor(() => expect(onStageFile).toHaveBeenCalledWith("src/a.ts"));
+});
+
+const commit = (hash: string, parents: string[], subject: string, refs: string[] = []) => ({
+  hash,
+  short: hash.slice(0, 7),
+  author: "Ada",
+  time: 1_700_000_000,
+  subject,
+  parents,
+  refs,
+});
+
+const LOG = [
+  commit("c3c3c3c3", ["b2b2b2b2"], "Third", ["HEAD -> main"]),
+  commit("b2b2b2b2", ["a1a1a1a1"], "Second", ["origin/main"]),
+  commit("a1a1a1a1", [], "First"),
+];
+
+const press = (el: HTMLElement, key: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+const unstaged: FileStatus[] = [
+  {
+    path: "src/a.ts",
+    status: "M",
+    staged: false,
+    unstaged: true,
+    stagedAdditions: 0,
+    stagedDeletions: 0,
+    unstagedAdditions: 2,
+    unstagedDeletions: 1,
+  },
+];
+
+describe("History section", () => {
+  beforeEach(() => localStorage.removeItem("ayaz.gitHistory"));
+  afterEach(() => localStorage.removeItem("ayaz.gitHistory"));
+
+  const rows = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>(".git-history-row"));
+
+  test("shows commit rows with refs and a title, and loads only while open", async () => {
+    const loadLog = vi.fn(async () => LOG);
+    const host = mount({ loadLog });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(loadLog).toHaveBeenCalledWith(false);
+    expect(rows(host)[0].textContent).toContain("Third");
+    expect(rows(host)[0].textContent).toContain("HEAD -> main");
+    expect(rows(host)[1].textContent).toContain("origin/main");
+    expect(rows(host)[0].title).toContain("Ada");
+    expect(rows(host)[0].title).toContain("c3c3c3c");
+    expect(rows(host)[0].querySelector("svg circle")).not.toBeNull();
+
+    // H folds the section and keeps that for the next mount.
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "H");
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(0));
+    expect(localStorage.getItem("ayaz.gitHistory")).toBe("closed");
+    expect(host.querySelector(".git-history-title")).not.toBeNull();
+
+    const calls = loadLog.mock.calls.length;
+    const closed = mount({ loadLog });
+    await vi.waitFor(() => expect(closed.querySelector(".git-history-title")).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(loadLog.mock.calls.length).toBe(calls);
+    expect(rows(closed)).toHaveLength(0);
+  });
+
+  test("A loads all branches", async () => {
+    const loadLog = vi.fn(async (all: boolean) => (all ? LOG : LOG.slice(0, 1)));
+    const host = mount({ loadLog });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(1));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "A");
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(loadLog).toHaveBeenLastCalledWith(true);
+  });
+
+  test("reloads when gitRev changes", async () => {
+    const loadLog = vi.fn(async () => LOG);
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    const render = (gitRev: number) =>
+      root.render(
+        createElement(GitChanges, {
+          status: {},
+          branch: "main",
+          onOpen() {},
+          onDiff() {},
+          onLeave() {},
+          onLazygit() {},
+          loadLog,
+          gitRev,
+        }),
+      );
+    render(0);
+    await vi.waitFor(() => expect(loadLog).toHaveBeenCalledTimes(1));
+    render(1);
+    await vi.waitFor(() => expect(loadLog).toHaveBeenCalledTimes(2));
+    root.unmount();
+  });
+
+  test("no repository or no commits: no section", async () => {
+    const loadLog = vi.fn(async () => []);
+    const none = mount({ loadLog, branch: "" });
+    const empty = mount({ loadLog });
+    await vi.waitFor(() => expect(loadLog).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(none.querySelector(".git-history")).toBeNull();
+    expect(empty.querySelector(".git-history")).toBeNull();
+  });
+
+  test("j moves from the changes into the history; x, s, a, u do nothing on a commit row", async () => {
+    const onDiscardFile = vi.fn();
+    const onStageFile = vi.fn();
+    const onStageAll = vi.fn();
+    const onUnstageAll = vi.fn();
+    const host = mount({
+      loadLog: async () => LOG,
+      detailedFiles: unstaged,
+      onDiscardFile,
+      onStageFile,
+      onStageAll,
+      onUnstageAll,
+    });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "j");
+    await vi.waitFor(() => expect(rows(host)[0].classList.contains("cursor")).toBe(true));
+    for (const key of ["x", "X", "s", "a", "+", "u", "-"]) {
+      press(panel, key);
+    }
+    await new Promise((r) => setTimeout(r, 0));
+    expect(host.querySelector(".git-confirm-discard")).toBeNull();
+    expect(onDiscardFile).not.toHaveBeenCalled();
+    expect(onStageFile).not.toHaveBeenCalled();
+    expect(onStageAll).not.toHaveBeenCalled();
+    expect(onUnstageAll).not.toHaveBeenCalled();
+
+    // k goes back to the change, where x asks as before.
+    press(panel, "k");
+    await vi.waitFor(() => expect(rows(host)[0].classList.contains("cursor")).toBe(false));
+    press(panel, "x");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+  });
 });

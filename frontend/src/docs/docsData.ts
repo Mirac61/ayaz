@@ -80,6 +80,8 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>gc\` | \`:Gcommit\` / \`:Gc\` | Commit staged changes |
 | \`<Space>gD\` | \`:Gvdiffsplit\` | Split diff view against HEAD |
 | \`<Space>gg\` | \`term.lazygit\` | Open Lazygit terminal interface |
+
+In the Git tab, the **History** section lists the latest commits with their branch lanes. \`j\`/\`k\` move on from the changes into it, \`H\` folds it (the state is kept), \`A\` switches between the current branch with its upstream and all branches.
 `;
 
 const VIM_DOC = `# Neovim Motions & Text Objects in Ayaz

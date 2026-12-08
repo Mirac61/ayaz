@@ -205,6 +205,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [changes, setChanges] = useState(0); // paths git reports as changed, untracked or conflicted
   const [gitStatus, setGitStatus] = useState<Record<string, string>>({});
   const [gitDetailed, setGitDetailed] = useState<FileStatus[]>([]);
+  // Bumped on every git:changed, so the History section reloads.
+  const [gitRev, setGitRev] = useState(0);
   const [sideTab, setSideTab] = useState<"files" | "git">("files");
   const [lspMissing, setLspMissing] = useState<ReadonlySet<string>>(new Set()); // servers not found in PATH
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
@@ -1423,6 +1425,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     load();
     return backend.onGitChanged(ws.id, () => {
       load();
+      setGitRev((r) => r + 1);
       ed.gitChanged();
     });
   }, [ed, ws.id]);
@@ -2013,6 +2016,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onFetch={() => run("git.fetch")}
             onBranch={() => run("git.branch")}
             onRebase={() => run("git.rebase")}
+            loadLog={files.gitLog}
+            gitRev={gitRev}
             onStageFile={async (p) => {
               try {
                 await files.gitStageFile(p);
