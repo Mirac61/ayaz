@@ -76,6 +76,7 @@ ayaz/
 | `core/backend.ts` | the only import of bindings/runtime; knows its workspace ID and adds it to every call |
 | `core/viewers` | provider registry, picks a provider per file |
 | `core/buffers` | buffer store (EditorState, path, mtime, dirty) |
+| `core/gitGraph` | `layout(commits)`: lane per commit and line segments per row for the history graph (pure) |
 | `core/quickfix` | one list for search hits, LSP references, later build errors; `:cn`/`:cp` |
 | `core/tests`, `core/testResults` | test adapters (command per scope, parser of the runner's text) and the last result per file; `shell/commands/tests.ts` runs them as tasks (`<Space>rn/rf/ra/rt`) |
 | `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette, status line |
