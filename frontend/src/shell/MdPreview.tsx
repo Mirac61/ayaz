@@ -3,7 +3,6 @@ import { StateEffect } from "@codemirror/state";
 import { useEffect, useRef } from "react";
 import type { MdElement } from "../core/settings";
 import { createState, setHybrid } from "../editor/editor";
-import { toggleReading } from "../editor/mdlive";
 
 // What each element looks like. images has none: a picture needs a file in the workspace, which the page has not.
 export const PREVIEW: Partial<Record<MdElement, string>> = {
@@ -15,8 +14,9 @@ export const PREVIEW: Partial<Record<MdElement, string>> = {
   tables: "| Name | Value |\n| ---- | ----- |\n| a    | 1     |\n",
 };
 
-// A read-only Markdown buffer drawn by the live view itself. It runs in the reading state, where no line is the
-// cursor's, so every element shows as it does away from the cursor. `on` is the form's choice, not settings().
+// A read-only Markdown buffer drawn by the live view itself. The cursor sits on the empty last line, so every element
+// shows as it does away from the cursor. Not the reading view: that lays rendered HTML over the editor.
+// `on` is the form's choice, not settings().
 export function MdPreview({ element, on, label }: { element: MdElement; on: boolean; label: string }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -30,8 +30,8 @@ export function MdPreview({ element, on, label }: { element: MdElement; on: bool
         return;
       }
       const v = new EditorView({ state, parent: host.current });
-      toggleReading(v);
       v.dispatch({
+        selection: { anchor: v.state.doc.length },
         effects: [StateEffect.appendConfig.of(EditorView.editable.of(false)), setHybrid(latest.current ? [element] : [])],
       });
       view.current = v;

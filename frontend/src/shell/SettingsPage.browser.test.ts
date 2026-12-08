@@ -272,6 +272,18 @@ test("Markdown: switching Tables redraws its preview from the form and writes th
   expect((writeText.mock.calls[0] as [string, string])[1]).toMatch(/"markdownHybrid": \[\s*"code"\s*\]/);
 });
 
+test("Markdown: a preview set to Editor shows the source marks, not rendered HTML", async () => {
+  const host = mount();
+  (await category(host, "Markdown")).click();
+  const select = await find<HTMLSelectElement>(host, 'select[aria-label="Headings"]', "headings choice");
+  const preview = await find<HTMLElement>(host, '.set-preview[data-element="headings"]', "headings preview");
+  await userEvent.selectOptions(select, "Editor");
+  await vi.waitFor(() => expect(preview.querySelector(".cm-content")?.textContent).toContain("## A heading"));
+  expect(preview.querySelector(".cm-reading")).toBeNull();
+  await userEvent.selectOptions(select, "Hybrid");
+  await vi.waitFor(() => expect(preview.querySelector(".cm-content")?.textContent).not.toContain("#"));
+});
+
 test("Markdown: every element has a labelled choice, and the preview wraps under the row in a narrow window", async () => {
   const host = mount();
   host.style.width = "420px";
