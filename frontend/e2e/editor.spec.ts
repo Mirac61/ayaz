@@ -32,7 +32,7 @@ test("open, edit, save, and conflict on external change", async ({ page }) => {
   await expect(page.locator(".notification-toast.toast-error", { hasText: "changed on disk" })).toBeVisible();
   await page.keyboard.type(":w");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".notification-toast.toast-error", { hasText: "changed on disk" })).toBeVisible();
+  await expect(page.locator(".notification-toast.toast-error", { hasText: "since it was read" })).toBeVisible();
   expect(readFileSync(readme, "utf8")).toBe("theirs\n");
   writeFileSync(readme, "# E2E workspace\n\nUsed by frontend/e2e.\n");
 });
