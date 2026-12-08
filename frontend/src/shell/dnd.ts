@@ -114,9 +114,9 @@ export function startDrag(
       const r = el.getBoundingClientRect();
       const effectiveRect = { left: r.left, top: r.top, width: r.width, height: r.height };
 
-      // When dragging from the bottom/docked panel, the panel will close on drop,
+      // Dragging the panel's only terminal closes the panel on drop,
       // so expand the preview rectangle to show the full final layout of the pane.
-      if (fromPane === -1 || path === "__panel_term__") {
+      if (fromPane === -1 && document.querySelectorAll(".panel-head .tab").length < 2) {
         const panelEl = document.querySelector(".panel:not([hidden])") as HTMLElement | null;
         if (panelEl && paneId !== -1) {
           const pr = panelEl.getBoundingClientRect();
@@ -159,13 +159,7 @@ export function startDrag(
       if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < THRESHOLD) {
         return;
       }
-      const title = termTitle
-        ? termTitle
-        : path.startsWith("term://")
-          ? path.slice(7)
-          : path === "__panel_term__"
-            ? "terminal"
-            : path.slice(path.lastIndexOf("/") + 1);
+      const title = termTitle ? termTitle : path.startsWith("term://") ? path.slice(7) : path.slice(path.lastIndexOf("/") + 1);
       ghost = Object.assign(document.createElement("div"), { className: "drag-ghost", textContent: title });
       mark = Object.assign(document.createElement("div"), { className: "drop-zone" });
       document.body.append(ghost, mark);

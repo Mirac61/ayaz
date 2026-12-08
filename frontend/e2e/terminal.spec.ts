@@ -202,3 +202,46 @@ test("panel terminal dragged to a split", async ({ page }) => {
   const editor = (await empty.locator(":scope > .cm-editor").boundingBox())!;
   expect(strip.y).toBeLessThan(editor.y);
 });
+
+test("panel holds several terminals as tabs", async ({ page }) => {
+  await page.goto("/?renderer=dom");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  await page.keyboard.type(" t");
+  const rows = page.locator(".panel .xterm-rows");
+  const tabs = page.locator(".panel-head .tab");
+  await expect(rows).toBeVisible();
+  await page.keyboard.type("echo one$((1+1))\n");
+  await expect(rows).toContainText("one2", { timeout: 10_000 });
+
+  await page.getByRole("button", { name: "New terminal" }).dispatchEvent("mousedown");
+  await expect(tabs).toHaveCount(2);
+  await expect(rows).not.toContainText("one2");
+  await page.keyboard.type("echo two$((2+2))\n");
+  await expect(rows).toContainText("two4", { timeout: 10_000 });
+
+  // the first shell ran on meanwhile
+  await tabs.first().click();
+  await expect(rows).toContainText("one2");
+
+  // its tab goes, the other one stays
+  await page.keyboard.type("exit\n");
+  await expect(tabs).toHaveCount(1);
+  await expect(rows).toContainText("two4");
+
+  await tabs.first().hover();
+  await tabs.first().locator(".tab-close").click();
+  await expect(page.locator(".panel")).toHaveCount(0);
+});
+
+test("a split terminal moved to the closed panel arrives alone", async ({ page }) => {
+  await page.goto("/?renderer=dom");
+  await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.type(":Terminal in a tab\n");
+  await expect(page.locator(".panes [data-term]")).toHaveCount(1);
+  await page.locator(".titlebar .tab").nth(1).dispatchEvent("contextmenu");
+  await page.getByRole("menuitem", { name: "Move to bottom panel" }).dispatchEvent("mousedown");
+  await expect(page.locator(".panes [data-term]")).toHaveCount(0);
+  await expect(page.locator(".panel .xterm-rows")).toBeVisible();
+  await expect(page.locator(".panel-head .tab")).toHaveCount(1);
+});
