@@ -3,12 +3,14 @@ import { EditorSelection, EditorState, StateEffect } from "@codemirror/state";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { codeLanguages } from "../lang/registry";
+import type { MdElement } from "../core/settings";
 import { LanguageDescription } from "@codemirror/language";
 import {
   browsable,
   imageSrc,
   linkAt,
   mdDecorations,
+  mdHybrid,
   mdOutline,
   mdTables,
   mdlive,
@@ -18,12 +20,16 @@ import {
 } from "./mdlive";
 
 // "|" marks the cursor; "«" and "»" a selection instead. No marker: cursor at the very end.
-function state(src: string) {
+function state(src: string, hybrid?: readonly MdElement[]) {
   const s = src.indexOf("«"),
     at = src.indexOf("|");
   const doc = src.replace(/[|«»]/g, "");
   const sel = s >= 0 ? EditorSelection.single(s, src.indexOf("»") - 1) : EditorSelection.cursor(at >= 0 ? at : doc.length);
-  const st = EditorState.create({ doc, selection: sel, extensions: markdown({ base: markdownLanguage }) });
+  const st = EditorState.create({
+    doc,
+    selection: sel,
+    extensions: [markdown({ base: markdownLanguage }), hybrid ? mdHybrid.of(hybrid) : []],
+  });
   ensureSyntaxTree(st, doc.length, 5000);
   return st;
 }
@@ -356,6 +362,46 @@ test("a rule gets a line class only while it is hidden", () => {
       .map((l) => l.at);
   expect(rules("a\n\n---\n|")).toEqual([3]);
   expect(rules("a\n\n|---")).toEqual([]);
+});
+
+// Per element: a source element hides and replaces nothing, a hybrid one does, as before.
+const SRC: [MdElement, string][] = [
+  ["headings", "# Title\n\nx\n|"],
+  ["text", "**b** ~~s~~ `c`\n\n> q\n\n---\n\n|"],
+  ["links", "[l](https://x.org)\n\n|"],
+  ["lists", "- a\n- [x] t\n\n|"],
+  ["code", "```ts\nx\n```\n\n    indented\n\n|"],
+  ["images", "![a](p.png)\n\n|"],
+];
+
+test.each(SRC)("%s: hybrid hides or replaces, editor does not", (el, src) => {
+  const on = mdDecorations(state(src, [el])),
+    off = mdDecorations(state(src, []));
+  expect(on.hide.length + on.widgets.filter((w) => w.kind !== "copy").length).toBeGreaterThan(0);
+  expect(off.hide).toEqual([]);
+  expect(off.widgets.filter((w) => w.kind !== "copy")).toEqual([]);
+  // nothing of el hides while every other element is on
+  const others = SRC.map(([e]) => e).filter((e) => e !== el);
+  const rest = mdDecorations(state(src, others));
+  expect(rest.hide).toEqual([]);
+  expect(rest.widgets.filter((w) => w.kind !== "copy")).toEqual([]);
+});
+
+test("an element in editor mode keeps its line classes, marks and the copy button", () => {
+  const off = mdDecorations(state("# H\n\n`c`\n\n```ts\nx\n```\n\n|", []));
+  expect(off.lines.map((l) => l.cls)).toEqual(
+    expect.arrayContaining([
+      "cm-md-h1",
+      "cm-md-code-line cm-md-fence cm-md-code-top",
+      "cm-md-code-line cm-md-fence cm-md-code-bottom",
+    ]),
+  );
+  expect(off.marks.map((m) => m.cls)).toEqual(expect.arrayContaining(["cm-md-code", "cm-md-lang"]));
+  expect(off.widgets.map((w) => w.kind)).toEqual(["copy"]);
+});
+
+test("a rule in editor mode gets no rule class", () => {
+  expect(mdDecorations(state("a\n\n---\n|", [])).lines.filter((l) => l.cls === "cm-md-hr")).toEqual([]);
 });
 
 test("imageSrc maps a relative target next to the file onto /fs/", () => {

@@ -1,8 +1,9 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { EditorView } from "@codemirror/view";
 import { StateEffect } from "@codemirror/state";
-import { createState } from "./editor";
+import { createState, settingsEffects } from "./editor";
+import { loadSettings, MD_ELEMENTS } from "../core/settings";
 import { isMarkdown, mdOutline, toggleReading } from "./mdlive";
 import { revealHeading } from "./mdrender";
 import { installVim } from "./vim/setup";
@@ -15,8 +16,13 @@ installVim(
   () => {},
 );
 
+// These tests look at rendered markup, so every element is hybrid (the default is tables and code only).
+const ALL = JSON.stringify({ markdownHybrid: MD_ELEMENTS });
+beforeEach(() => loadSettings(ALL));
+
 let view: EditorView | null = null;
 afterEach(() => {
+  loadSettings("");
   const box = view?.dom.parentElement;
   view?.destroy();
   box?.remove();
@@ -344,4 +350,37 @@ test("a live table has no side borders, no zebra stripes and a pale head", async
   const rows = [...tableEl()!.querySelectorAll("tbody tr")].map((r) => getComputedStyle(r).backgroundColor);
   expect(new Set(rows).size).toBe(1);
   expect(getComputedStyle(tableEl()!.querySelector("th")!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+});
+
+const reapply = () => view!.dispatch({ effects: settingsEffects("note.md", view!.state.doc) });
+
+test("a settings change turns a table between widget and source without reopening", async () => {
+  await mount(doc3);
+  expect(tableEl()).not.toBeNull();
+  loadSettings('{"markdownHybrid": []}');
+  reapply();
+  expect(tableEl()).toBeNull();
+  expect(lines()).toContain("| a | b |");
+  loadSettings(ALL);
+  reapply();
+  expect(tableEl()).not.toBeNull();
+});
+
+test("a settings change shows and hides the markers of the other elements too", async () => {
+  await mount("# Title\n\nplain\n");
+  await userEvent.keyboard("jj");
+  expect(lines()[0]).toBe("Title");
+  loadSettings('{"markdownHybrid": ["tables"]}');
+  reapply();
+  expect(lines()[0]).toBe("# Title");
+  expect(view!.contentDOM.querySelector(".cm-md-h1")).not.toBeNull(); // the look stays
+});
+
+test("the docs always show every element", async () => {
+  loadSettings('{"markdownHybrid": []}');
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({ parent: el, state: await createState("docs://a.md", "# Title\n\nplain\n") });
+  view.dispatch({ effects: settingsEffects("docs://a.md", view.state.doc), selection: { anchor: view.state.doc.length } });
+  expect(lines()[0]).toBe("Title");
 });
