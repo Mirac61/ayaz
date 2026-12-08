@@ -157,7 +157,8 @@ const theme = EditorView.theme(
       overflow: "hidden",
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",
-      margin: "0 0 0 3ch",
+      // padding, not margin: the cursor at the line's end is measured at this box's left edge.
+      padding: "0 0 0 3ch",
       verticalAlign: "bottom",
       fontSize: "0.9em",
       opacity: 0.85,
