@@ -80,6 +80,7 @@ ayaz/
 | `core/quickfix` | one list for search hits, LSP references, later build errors; `:cn`/`:cp` |
 | `core/tests`, `core/testResults` | test adapters (command per scope, parser of the runner's text) and the last result per file; `shell/commands/tests.ts` runs them as tasks (`<Space>rn/rf/ra/rt`) |
 | `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette, status line |
+| `shell/GitHistory` | History section of the Git tab: commit rows with the SVG lanes from `core/gitGraph`; loading, cursor and keys live in `GitChanges` |
 | `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |
 | `lang` | table extension/filename → language package (lazy) + LSP server ID |
 | `terminal` | xterm.js provider, renderer choice, terminal normal mode. `terminal.ts` is in the start chunk and must not import xterm at run time; everything that does goes in `xterm.ts`, loaded with the first terminal |
