@@ -274,6 +274,17 @@ test("Markdown reads in the UI font, code in monospace, in a column narrower tha
   expect(content.right).toBeLessThan(1400);
 });
 
+test("turning line wrap off lets long Markdown code lines fill the width without clipping their background", async () => {
+  const { setWrap } = await import("./editor");
+  const long = "x".repeat(140);
+  await mountWide("note.md", `\`\`\`go\n${long}\n\`\`\`\n`, 1400);
+  view!.dispatch({ effects: setWrap(false) });
+  const line = view!.contentDOM.querySelector<HTMLElement>(".cm-md-code-line:nth-child(2)")!;
+  expect(view!.contentDOM.classList.contains("cm-lineWrapping")).toBe(false);
+  expect(line.getBoundingClientRect().width).toBeGreaterThan(900);
+  expect(view!.contentDOM.getBoundingClientRect().width).toBeGreaterThanOrEqual(line.getBoundingClientRect().width);
+});
+
 test("a narrow Markdown pane uses its full width", async () => {
   await mountWide("note.md", "text", 400);
   const content = view!.contentDOM.getBoundingClientRect(),
