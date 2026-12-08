@@ -33,6 +33,7 @@ export interface Settings extends FileSettings {
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
   prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
   sidebar: "left" | "right"; // the file tree's side of the window
+  gitHistory: boolean; // the Git tab's History page
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
   markdownHybrid: MdElement[]; // the elements the live view renders; the rest stays source
   markdownReadingMode: "smart" | "always" | "never"; // how markdown files open: "smart" (edit if newly created/modified, read if opened after inactivity), "always" (always reading mode), "never" (always edit mode)
@@ -73,6 +74,7 @@ export const DEFAULTS: Settings = {
   stickyScroll: true,
   prose: false,
   sidebar: "left",
+  gitHistory: true,
   markdownSkin: "github",
   markdownHybrid: ["tables", "code"],
   markdownReadingMode: "smart",
@@ -185,6 +187,7 @@ export function parseSettings(json: string): Settings {
     stickyScroll,
     prose,
     sidebar,
+    gitHistory,
     // read by earlier versions; the corners replaced the status line
     statusline: _oldStatusline,
     markdownSkin,
@@ -209,7 +212,7 @@ export function parseSettings(json: string): Settings {
   if (inlayHints !== undefined && typeof inlayHints !== "boolean") {
     throw new Error('settings.json: "inlayHints" must be a boolean');
   }
-  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, prose, glass, vim })) {
+  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, prose, glass, vim, gitHistory })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
     }
@@ -348,6 +351,7 @@ export function parseSettings(json: string): Settings {
     ...(fontSize !== undefined && { fontSize: fontSize as number }), // checked above
     ...(terminalFontSize !== undefined && { terminalFontSize: terminalFontSize as number }),
     ...(ligatures !== undefined && { ligatures: ligatures as boolean }), // checked above
+    ...(gitHistory !== undefined && { gitHistory: gitHistory as boolean }), // checked above
     ...(inlayHints !== undefined && { inlayHints }),
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),

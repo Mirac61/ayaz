@@ -1,7 +1,7 @@
 import { expect, test } from "./test";
-import { e2eConfig } from "../playwright.config";
+import { e2eConfig, e2eWorkspace } from "../playwright.config";
 import { execSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // M34: a saved settings.json or keymap.json applies without a restart; a broken one keeps the last good values.
@@ -145,4 +145,23 @@ test("task: go vet on broken.go fills the quickfix list, <Space>rl runs it again
   await expect(page.locator("[data-term]")).toHaveCount(2);
   await expect(page.locator("[data-term]").nth(1)).toContainText("undefinedThing", { timeout: 15_000 });
   rmSync(join(e2eConfig, "settings.json"));
+});
+
+// "Hide history" writes the user's settings.json, never one in the opened folder.
+test("hiding the git history is saved in the config folder", async ({ page }) => {
+  const file = join(e2eConfig, "settings.json");
+  rmSync(file, { force: true });
+  await page.goto("/");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Space");
+  await page.keyboard.type("gs");
+  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("button", { name: "History view options" }).click();
+  await page.getByRole("menuitem", { name: "Hide history" }).click();
+  await expect(page.getByRole("tab", { name: "History" })).toHaveCount(0);
+  expect(readFileSync(file, "utf8")).toContain('"gitHistory": false');
+  expect(existsSync(join(e2eWorkspace, "settings.json"))).toBe(false);
+  rmSync(file);
+  await expect(page.getByRole("tab", { name: "History" })).toBeVisible();
 });

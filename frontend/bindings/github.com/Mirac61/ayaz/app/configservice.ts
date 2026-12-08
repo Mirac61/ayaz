@@ -62,6 +62,13 @@ export function RemoveBackground(): $CancellablePromise<void> {
 }
 
 /**
+ * SaveSettings replaces settings.json (the Git panel's "Hide history"). The frontend edits and checks the text.
+ */
+export function SaveSettings(text: string): $CancellablePromise<void> {
+    return $Call.ByID(1042826028, text);
+}
+
+/**
  * Settings returns settings.json as text, "" if there is none. The frontend parses and checks it.
  */
 export function Settings(): $CancellablePromise<string> {
