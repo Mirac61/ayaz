@@ -142,7 +142,9 @@ export class Editors {
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
   private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
-  onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes (the panel passes its own onExit)
+  onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes
+  // the bottom panel's terminals changed: its header draws them
+  onPanelTabs: (tabs: string[], current: string | undefined) => void = () => {};
   onPlus: (at: DOMRect, id: number) => void = () => {}; // the + in pane id's tab bar, at the button
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
   // the +N behind the files of the top line
@@ -291,7 +293,7 @@ export class Editors {
       this.steps.forget(id, p.buf);
     }
     p?.view?.destroy();
-    if (p?.term && (closing || keepShell) && id > 0) {
+    if (p?.term && (keepShell || (closing && id > 0))) {
       this.hide(p);
     } else {
       p?.term?.dispose();
@@ -407,7 +409,11 @@ export class Editors {
     }
     const i = list.indexOf(target);
     list.splice(i, 1);
-    if (isTermTab(target)) {
+    if (id === PANEL && target === cur) {
+      // the panel never turns into an editor: the neighbor takes the ended shell's place
+      this.killTerm(id);
+      this.panes.get(id)!.el.querySelector(":scope > .pane-term")?.remove();
+    } else if (isTermTab(target)) {
       // A terminal's tab ends its shell: the shown one with its pane's content, a hidden one with its box.
       if (target === cur) {
         this.replace(id);
@@ -484,6 +490,9 @@ export class Editors {
     const p = this.panes.get(id);
     if (!p) {
       return;
+    }
+    if (id === PANEL) {
+      this.onPanelTabs(this.tabPaths(id), this.currentTab(id));
     }
     this.renderToggle(id, p);
     this.renderPaneName(id, p);
@@ -1132,7 +1141,9 @@ export class Editors {
     return {
       panes,
       terms,
-      tabs: Object.fromEntries([...this.tabs].map(([id, l]) => [id, l.filter((t) => !isTermTab(t) && !isVirtual(t))])),
+      tabs: Object.fromEntries(
+        [...this.tabs].filter(([id]) => id > 0).map(([id, l]) => [id, l.filter((t) => !isTermTab(t) && !isVirtual(t))]),
+      ),
       active: this.active,
       cursors,
       breakpoints,
@@ -1778,8 +1789,14 @@ export class Editors {
             this.replace(fromId);
           }
         } else if (fromId === PANEL) {
-          this.panes.delete(PANEL);
-          this.tabs.delete(PANEL);
+          this.dropTermTab(h.title);
+          const next = this.tabPaths(PANEL).pop();
+          if (next) {
+            this.unhide(next.slice(TERM.length), PANEL);
+          } else {
+            this.panes.delete(PANEL);
+            this.tabs.delete(PANEL);
+          }
         }
       }
     } else if (title && this.hidden.has(title)) {
@@ -1825,12 +1842,7 @@ export class Editors {
     h.term.gpu(true);
     const mode = h.box.dataset.mode ?? "terminal";
     this.panes.set(id, { el, term: h.term, buf: null, mode, title: h.title, cmd: h.cmd });
-    if (id > 0) {
-      this.addTab(id, `${TERM}${h.title}`);
-    } // the panel has no tabs
-    else {
-      this.renderTabs(id);
-    }
+    this.addTab(id, `${TERM}${h.title}`);
     el.addEventListener("focusin", () => this.panes.get(id)?.term === h.term && this.setActive(id));
     this.focus(id);
   }
@@ -1854,6 +1866,14 @@ export class Editors {
       throw new Error("No pane to show it in");
     }
     const h = this.hidden.take(title)!;
+    // a shell moving between the panel and a split takes its tab with it
+    for (const [other, list] of this.tabs) {
+      const i = list.indexOf(`${TERM}${title}`);
+      if (i >= 0 && other !== id && (other === PANEL || id === PANEL)) {
+        list.splice(i, 1);
+        this.renderTabs(other);
+      }
+    }
     this.detach(id, false, !!p.term);
     this.showTerm(id, p.el, h);
     return id;
@@ -1874,7 +1894,8 @@ export class Editors {
     }
   }
 
-  // A shell ended: a hidden one leaves the list; a shown one closes its pane (or the panel, through its own onExit).
+  // A shell ended: a hidden one leaves the list; a shown one closes its tab, or its pane when it was alone.
+  // A caller's own onExit replaces that (a task keeps its output).
   private termExited(t: TermHandle, onExit?: () => void) {
     const gone = this.hidden.end(t);
     if (gone) {
@@ -1888,7 +1909,7 @@ export class Editors {
       return;
     }
     // With other tabs in its pane, only its tab closes; alone, the pane does.
-    if ((this.tabs.get(id) ?? []).length > 1) {
+    if (id === PANEL || (this.tabs.get(id) ?? []).length > 1) {
       void this.tabClose(this.currentTab(id), id);
     } else {
       this.onTermExit(id);

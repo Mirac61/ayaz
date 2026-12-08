@@ -316,6 +316,26 @@
   z-index: 1;
   display: flex;
 }
+/* Many terminals scroll, the + and the tools stay. The padding is the room of the last tab's close box. */
+.panel-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 22px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-right: 18px;
+  scroll-padding-inline: 18px;
+}
+.panel-head .panel-tabs .tab {
+  flex-shrink: 0;
+  position: relative;
+}
+/* always there, unlike the title bar's: it says that more terminals are possible */
+.tabbar.panel-head .tab-plus {
+  margin-left: -22px;
+  opacity: 1;
+}
 .panel-tools {
   display: flex;
   align-items: center;
