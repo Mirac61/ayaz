@@ -248,3 +248,42 @@ test("Revert restores unsaved form changes from disk", async () => {
   await vi.waitFor(() => expect(wrap.getAttribute("aria-checked")).toBe("false"));
   expect(host.querySelector(".dirty")).toBeNull();
 });
+
+test("Markdown: switching Tables redraws its preview from the form and writes the list", async () => {
+  const host = mount();
+  (await category(host, "Markdown")).click();
+  const select = await find<HTMLSelectElement>(host, 'select[aria-label="Tables"]', "tables choice");
+  expect(select.value).toBe("Hybrid");
+  const preview = await find<HTMLElement>(host, '.set-preview[data-element="tables"]', "tables preview");
+  await find(preview, ".cm-md-table table", "the table drawn by the live view");
+
+  await userEvent.selectOptions(select, "Editor");
+  await vi.waitFor(() => {
+    expect(preview.querySelector(".cm-md-table")).toBeNull();
+    expect(preview.querySelector(".cm-md-table-src")).not.toBeNull();
+  });
+  // The form drives the preview, not settings(): nothing is saved yet
+  expect(writeText).not.toHaveBeenCalled();
+
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  expect((writeText.mock.calls[0] as [string, string])[1]).toMatch(/"markdownHybrid": \[\s*"code"\s*\]/);
+});
+
+test("Markdown: every element has a labelled choice, and the preview wraps under the row in a narrow window", async () => {
+  const host = mount();
+  host.style.width = "420px";
+  (await category(host, "Markdown")).click();
+  for (const name of ["Headings", "Text styles", "Links", "Lists", "Code blocks", "Tables", "Images"]) {
+    await find(host, `select[aria-label="${name}"]`, name);
+  }
+  const preview = await find<HTMLElement>(host, '.set-preview[data-element="headings"]', "headings preview");
+  const row = preview.closest<HTMLElement>(".set-row")!;
+  const control = row.querySelector(".set-control")!;
+  await vi.waitFor(() =>
+    expect(preview.getBoundingClientRect().top).toBeGreaterThanOrEqual(control.getBoundingClientRect().bottom),
+  );
+  expect(preview.getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
+});

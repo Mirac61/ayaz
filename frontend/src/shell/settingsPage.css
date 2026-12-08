@@ -194,6 +194,31 @@
   font: var(--text-sm) / 1.5 var(--font-ui);
   color: var(--fg-4);
 }
+/* A row with a preview wraps: the preview drops under the row when the window is too narrow for all three. */
+.set-row.has-preview {
+  flex-wrap: wrap;
+}
+.has-preview .set-copy {
+  flex-basis: 180px;
+}
+.set-preview {
+  flex: 1 1 260px;
+  max-width: 360px;
+  min-width: 0;
+  max-height: 120px;
+  overflow: hidden;
+  background: var(--bg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.set-preview .cm-editor {
+  font-size: var(--text-sm);
+}
+.set-preview .cm-gutters,
+.set-preview .cm-cursor {
+  display: none;
+}
 .set-control {
   flex: none;
   display: flex;

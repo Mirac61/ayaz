@@ -1,6 +1,6 @@
 // The values the settings page's form edits, and the settings.json keys they stand for.
 // Numbers are kept as text, so a half-typed value stays visible instead of snapping to 0.
-import { DEFAULTS, type Settings } from "./settings";
+import { DEFAULTS, MD_ELEMENTS, type MdElement, type Settings } from "./settings";
 
 // The skins settings.json accepts, in the order the picker shows them.
 export const MARKDOWN_SKINS: readonly Settings["markdownSkin"][] = ["github", "kairo"];
@@ -24,6 +24,7 @@ export interface FormValues {
   markdownSkin: Settings["markdownSkin"];
   markdownReadingMode: Settings["markdownReadingMode"];
   markdownReadingTimeout: string;
+  markdownHybrid: MdElement[];
   vim: boolean;
 }
 
@@ -47,6 +48,7 @@ export function fromSettings(s: Settings): FormValues {
     markdownSkin: s.markdownSkin,
     markdownReadingMode: s.markdownReadingMode,
     markdownReadingTimeout: String(s.markdownReadingTimeout),
+    markdownHybrid: [...s.markdownHybrid],
     vim: s.vim,
   };
 }
@@ -68,6 +70,9 @@ export function changedValues(
   }
   return out;
 }
+
+// The list in the order of MD_ELEMENTS, so the same choice always writes the same line.
+const hybridList = (on: readonly MdElement[]) => MD_ELEMENTS.filter((e) => on.includes(e));
 
 // The top-level keys to write: undefined means "the default", which drops the line instead of spelling it out.
 export function toChanges(f: FormValues): Record<string, unknown | undefined> {
@@ -94,6 +99,11 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
     markdownSkin: f.markdownSkin === DEFAULTS.markdownSkin ? undefined : f.markdownSkin,
     markdownReadingMode: f.markdownReadingMode === DEFAULTS.markdownReadingMode ? undefined : f.markdownReadingMode,
     markdownReadingTimeout: timeout === DEFAULTS.markdownReadingTimeout ? undefined : timeout,
+    // [] is a choice (all source), so it stays; only the default set drops the line
+    markdownHybrid:
+      JSON.stringify(hybridList(f.markdownHybrid)) === JSON.stringify(hybridList(DEFAULTS.markdownHybrid))
+        ? undefined
+        : hybridList(f.markdownHybrid),
     vim: f.vim === DEFAULTS.vim ? undefined : f.vim,
   };
 }

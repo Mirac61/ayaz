@@ -37,7 +37,7 @@ import { diagnosticText } from "./diagtext";
 import { editorConfigIndent } from "../core/editorconfig";
 import { detectIndent, INDENT_SAMPLE } from "../core/indent";
 import { hasLongLine, isVirtual, LONG_LINE } from "../core/buffers";
-import { fileSettings, isVim, proseOn, settings } from "../core/settings";
+import { fileSettings, isVim, proseOn, settings, type MdElement } from "../core/settings";
 
 class Num extends GutterMarker {
   constructor(readonly text: string) {
@@ -151,6 +151,9 @@ const recheckProse = StateEffect.define<null>();
 const hybrid = new Compartment();
 const isLiveMd = (path: string | null) => !!path && extOf(path) === "md" && !path.startsWith("docs://");
 const hybridFor = () => mdHybrid.of(settings().markdownHybrid);
+
+// A buffer's rendered Markdown elements set from outside settings.json: the settings page's preview.
+export const setHybrid = (on: readonly MdElement[]) => hybrid.reconfigure(mdHybrid.of(on));
 
 export const settingsEffects = (path: string | null, doc?: Text) => [
   ...(isLiveMd(path) ? [hybrid.reconfigure(hybridFor())] : []),

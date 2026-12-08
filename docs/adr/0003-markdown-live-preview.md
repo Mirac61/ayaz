@@ -21,3 +21,4 @@ Option 1. Inline decorations as a `ViewPlugin` over `visibleRanges`, block widge
 - − We write the HTML rendering for the separate preview ourselves (lists, tables, escaping).
 - − CommonMark edge cases depend on `@lezer/markdown`, not on us.
 - Block widgets change line heights, so scroll jumps are a known risk. Widgets need `estimatedHeight`; images reserve space once their size is known.
+- Per-element choice (`markdownHybrid`): an element left out stays source, as on a cursor line. The settings page sets it per row and previews it with a read-only `mdlive` buffer in the reading state (`shell/MdPreview.tsx`), so the preview is the real renderer, not copied HTML. Images have no preview: they need a workspace file.
