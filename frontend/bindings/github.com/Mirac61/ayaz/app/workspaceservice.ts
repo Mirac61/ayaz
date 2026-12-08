@@ -131,6 +131,13 @@ export function GitCommit(ws: string, msg: string): $CancellablePromise<void> {
 }
 
 /**
+ * GitCommitFiles is the files a commit touched (rev: a hash, optionally with ^ or ~N).
+ */
+export function GitCommitFiles(ws: string, rev: string): $CancellablePromise<git$0.CommitFile[] | null> {
+    return $Call.ByID(1006005465, ws, rev);
+}
+
+/**
  * GitCreateBranch creates a branch at HEAD and switches to it.
  */
 export function GitCreateBranch(ws: string, name: string): $CancellablePromise<void> {
@@ -165,6 +172,13 @@ export function GitFetch(ws: string): $CancellablePromise<void> {
     return $Call.ByID(4045243897, ws);
 }
 
+/**
+ * GitFileAt is a file's text at a commit; Tracked is false when the file did not exist there.
+ */
+export function GitFileAt(ws: string, rel: string, rev: string): $CancellablePromise<$models.HeadFile> {
+    return $Call.ByID(2444026124, ws, rel, rev);
+}
+
 export function GitHead(ws: string, path: string): $CancellablePromise<$models.HeadFile> {
     return $Call.ByID(1952299173, ws, path);
 }
@@ -174,6 +188,13 @@ export function GitHead(ws: string, path: string): $CancellablePromise<$models.H
  */
 export function GitIndex(ws: string, path: string): $CancellablePromise<$models.HeadFile> {
     return $Call.ByID(1084272005, ws, path);
+}
+
+/**
+ * GitLog is the newest commits for the History section: HEAD and its upstream, or with all every branch.
+ */
+export function GitLog(ws: string, all: boolean, limit: number): $CancellablePromise<git$0.LogCommit[] | null> {
+    return $Call.ByID(1526595279, ws, all, limit);
 }
 
 /**

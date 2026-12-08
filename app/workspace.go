@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -697,6 +700,47 @@ func (s *WorkspaceService) GitHead(ws, path string) (HeadFile, error) {
 	}
 	text, tracked, err := git.Head(w.Root, path)
 	return HeadFile{Text: text, Tracked: tracked}, err
+}
+
+// GitLog is the newest commits for the History section: HEAD and its upstream, or with all every branch.
+func (s *WorkspaceService) GitLog(ws string, all bool, limit int) ([]git.LogCommit, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.Log(w.Root, all, limit)
+}
+
+// GitCommitFiles is the files a commit touched (rev: a hash, optionally with ^ or ~N).
+func (s *WorkspaceService) GitCommitFiles(ws, rev string) ([]git.CommitFile, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.Files(w.Root, rev)
+}
+
+// resolveGitPath checks rel with w.Resolve, walking up missing folders for files deleted in the working tree.
+func resolveGitPath(w *workspace.Workspace, rel string) error {
+	for cur := rel; ; cur = path.Dir(filepath.ToSlash(cur)) {
+		_, err := w.Resolve(cur)
+		if !errors.Is(err, fs.ErrNotExist) || cur == "." || cur == "/" {
+			return err
+		}
+	}
+}
+
+// GitFileAt is a file's text at a commit; Tracked is false when the file did not exist there.
+func (s *WorkspaceService) GitFileAt(ws, rel, rev string) (HeadFile, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return HeadFile{}, err
+	}
+	if err := resolveGitPath(w, rel); err != nil {
+		return HeadFile{}, err
+	}
+	text, ok, err := git.FileAt(w.Root, rel, rev)
+	return HeadFile{Text: text, Tracked: ok}, err
 }
 
 // GitIndex is a file's text in the index (staged); Tracked is false when it isn't in the index.
