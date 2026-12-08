@@ -6,10 +6,12 @@ import { availableThemes, setThemeOverride, themeName, toggleGlass, toggleProse 
 import { LIMIT } from "./context";
 import { previewSkin, revealHeading, SKINS, setSkin, skin, type Skin } from "../../editor/mdrender";
 import { isMarkdown, mdOutline } from "../../editor/mdlive";
+import { numbers } from "../../editor/editor";
 import { BROWSER, PREVIEW } from "../../core/viewers";
 import { localUrl } from "../../viewers/browser";
 import { toggleDiagText } from "../diagText";
 import { setZoom, zoomLevel, ZOOM_STEP } from "../zoom";
+import { matchBuffer } from "./find";
 import type { Ctx } from "./context";
 
 const TABS_KEY = "ayaz.tabs";
@@ -81,11 +83,21 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
     {
       id: "view.wrap",
       title: "Toggle line wrap",
-      run() {
-        const on = !ed.wrapped();
+      run(arg) {
+        const on = arg ? arg === "on" : !ed.wrapped();
         ed.setWrap(on);
         say(on ? "Line wrap on" : "Line wrap off");
       },
+    },
+    {
+      id: "view.number",
+      title: "Toggle line numbers (:set nu)",
+      run: (arg) => ed.setNumbers("number", arg ? arg === "on" : !numbers().number),
+    },
+    {
+      id: "view.relativeNumber",
+      title: "Toggle relative line numbers (:set rnu)",
+      run: (arg) => ed.setNumbers("relative", arg ? arg === "on" : !numbers().relative),
     },
     {
       id: "view.spellcheck",
@@ -156,7 +168,30 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
     },
     { id: "tab.next", title: "Next tab (gt)", run: () => ed.tabMove(1) },
     { id: "tab.prev", title: "Previous tab (gT)", run: () => ed.tabMove(-1) },
-    { id: "tab.close", title: "Close tab", run: () => ed.tabClose() },
+    {
+      id: "tab.close",
+      title: "Close tab (:bd)",
+      async run(arg) {
+        const name = arg?.replace(/^!\s*/, "").trim();
+        if (!name) {
+          return ed.tabClose();
+        }
+        const found = matchBuffer(ed.tabPaths(), name);
+        if (typeof found !== "string") {
+          return fail(found.length ? `More than one tab matches ${name}` : `No tab matches ${name}`);
+        }
+        await ed.tabClose(found);
+      },
+    },
+    {
+      id: "tab.alternate",
+      title: "Switch to the alternate file (<C-^>)",
+      run: async () => {
+        if (!(await ed.alternateTab())) {
+          fail("No alternate file");
+        }
+      },
+    },
     {
       id: "tab.reopen",
       title: "Reopen closed tab",

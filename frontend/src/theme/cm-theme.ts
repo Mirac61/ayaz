@@ -10,6 +10,23 @@ const c = Object.fromEntries(
   SYNTAX_KEYS.map((k) => [k, `var(${synVar(k)}, ${BUILTIN_THEMES[DEFAULT_THEME].syntax[k]})`]),
 ) as SyntaxColors;
 
+// A Lucide shape as a mask, so CSS can put the app's icons into CodeMirror's own buttons. Lucide draws them at 15px.
+const icon = (shape: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>${shape}</svg>`,
+  )}") center / contain no-repeat`;
+const SEARCH_ICONS = {
+  "[name=next]": "<path d='M12 5v14'/><path d='m19 12-7 7-7-7'/>",
+  "[name=prev]": "<path d='m5 12 7-7 7 7'/><path d='M12 19V5'/>",
+  "label:has([name=case])":
+    "<path d='m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16'/><path d='M22 9v7'/><path d='M3.304 13h6.392'/><circle cx='18.5' cy='12.5' r='3.5'/>",
+  "label:has([name=re])":
+    "<path d='M17 3v10'/><path d='m12.67 5.5 8.66 5'/><path d='m12.67 10.5 8.66-5'/><path d='M9 17a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2z'/>",
+  "label:has([name=word])":
+    "<circle cx='7' cy='12' r='3'/><path d='M10 9v6'/><circle cx='17' cy='12' r='3'/><path d='M14 7v8'/><path d='M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1'/>",
+  "[name=close]": "<path d='M18 6 6 18'/><path d='m6 6 12 12'/>",
+};
+
 // Surfaces come from the pane (shell.css: bg-1, bg-2 with focus), so the editor itself is transparent.
 const theme = EditorView.theme(
   {
@@ -62,7 +79,7 @@ const theme = EditorView.theme(
     ".cm-searchMatch-selected": { backgroundColor: "rgb(255 255 255 / 0.22)" },
     // Tooltips (hover, completion, signature) look like the picker overlay.
     ".cm-tooltip": {
-      backgroundColor: "var(--overlay)",
+      backgroundColor: "var(--overlay-solid, var(--overlay))",
       color: "var(--fg-2)",
       border: "1px solid var(--edge-overlay)",
       borderRadius: "2px",
@@ -108,6 +125,86 @@ const theme = EditorView.theme(
       transform: "translateY(-50%)",
       right: "8px",
     },
+    // Cmd+F: CodeMirror's own panel as a flat bar like the dialogs above. Two inline rows, split by its <br>.
+    ".cm-panel.cm-search": {
+      padding: "6px 40px 6px 16px",
+      borderBottom: "1px solid var(--edge-overlay)",
+      fontFamily: "var(--font-ui)",
+      fontSize: "var(--text-sm, 12px)",
+      lineHeight: "30px",
+    },
+    ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label": {
+      margin: "0 4px 0 0",
+      verticalAlign: "middle",
+      fontSize: "var(--text-sm, 12px)",
+    },
+    ".cm-panel.cm-search .cm-textfield": {
+      boxSizing: "border-box",
+      width: "clamp(96px, 100% - 240px, 280px)",
+      height: "var(--row-sm, 24px)",
+      marginRight: "8px",
+      padding: "0 8px",
+      font: "var(--text-sm, 12px) var(--font-mono)",
+      color: "var(--fg-1)",
+      background: "var(--hover)",
+      border: "1px solid var(--edge)",
+      borderRadius: "var(--radius-sm, 2px)",
+      outline: "none",
+    },
+    ".cm-panel.cm-search .cm-textfield:focus": { borderColor: "var(--accent)" },
+    ".cm-panel.cm-search .cm-button, .cm-panel.cm-search label": {
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      boxSizing: "border-box",
+      minWidth: "var(--row, 28px)",
+      height: "var(--row-sm, 24px)",
+      padding: "0 6px",
+      lineHeight: "1",
+      textTransform: "capitalize",
+      color: "var(--fg-3)",
+      background: "none",
+      border: "1px solid transparent",
+      borderRadius: "var(--radius-sm, 2px)",
+      cursor: "pointer",
+    },
+    ".cm-panel.cm-search .cm-button:hover, .cm-panel.cm-search label:hover": {
+      color: "var(--fg-1)",
+      backgroundColor: "var(--hover)",
+    },
+    ".cm-panel.cm-search :is(.cm-button:focus-visible, label:focus-within)": { borderColor: "var(--accent)" },
+    // Icons: the words stay in the DOM as the accessible names, only their size goes.
+    ...Object.fromEntries(
+      Object.entries(SEARCH_ICONS).flatMap(([sel, shape]) => [
+        [`.cm-panel.cm-search ${sel}`, { fontSize: "0" }],
+        [
+          `.cm-panel.cm-search ${sel}::after`,
+          { content: '""', width: "15px", height: "15px", backgroundColor: "currentcolor", mask: icon(shape) },
+        ],
+      ]),
+    ),
+    ".cm-panel.cm-search label input": { position: "absolute", opacity: 0, width: 0, height: 0, margin: 0 },
+    ".cm-panel.cm-search label:has(input:checked)": { color: "var(--accent)", backgroundColor: "var(--hover)" },
+    ".cm-panel.cm-search [name=close]": {
+      position: "absolute",
+      top: "10px",
+      right: "12px",
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      width: "var(--row, 28px)",
+      height: "var(--row-sm, 24px)",
+      margin: 0,
+      padding: 0,
+      // this key replaces the one from the icon list, so it hides the text itself
+      fontSize: "0",
+      color: "var(--fg-3)",
+      background: "none",
+      border: "none",
+      borderRadius: "var(--radius-sm, 2px)",
+      cursor: "pointer",
+    },
+    ".cm-panel.cm-search [name=close]:hover": { color: "var(--fg-1)", backgroundColor: "var(--hover)" },
     ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--bg-3)", color: "var(--fg-1)" },
     // Vim search "/" and prompt bar floats as a Noice-style overlay over the window.
     ".cm-panels": { backgroundColor: "transparent", color: c.fg, border: "none" },
@@ -157,7 +254,8 @@ const theme = EditorView.theme(
       overflow: "hidden",
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",
-      margin: "0 0 0 3ch",
+      // padding, not margin: the cursor at the line's end is measured at this box's left edge.
+      padding: "0 0 0 3ch",
       verticalAlign: "bottom",
       fontSize: "0.9em",
       opacity: 0.85,

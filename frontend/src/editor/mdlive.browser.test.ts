@@ -1,8 +1,9 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { EditorView } from "@codemirror/view";
 import { StateEffect } from "@codemirror/state";
-import { createState } from "./editor";
+import { createState, settingsEffects } from "./editor";
+import { loadSettings, MD_ELEMENTS } from "../core/settings";
 import { isMarkdown, mdOutline, toggleReading } from "./mdlive";
 import { revealHeading } from "./mdrender";
 import { installVim } from "./vim/setup";
@@ -15,8 +16,13 @@ installVim(
   () => {},
 );
 
+// These tests look at rendered markup, so every element is hybrid (the default is tables and code only).
+const ALL = JSON.stringify({ markdownHybrid: MD_ELEMENTS });
+beforeEach(() => loadSettings(ALL));
+
 let view: EditorView | null = null;
 afterEach(() => {
+  loadSettings("");
   const box = view?.dom.parentElement;
   view?.destroy();
   box?.remove();
@@ -244,4 +250,137 @@ test("a live table keeps every column readable next to a long one, also with lin
   view!.dispatch({ effects: StateEffect.appendConfig.of(EditorView.lineWrapping) });
   const th = tableEl()!.querySelector<HTMLElement>("th")!;
   expect(th.getBoundingClientRect().height).toBeLessThan(40); // "Area" on one line
+});
+
+// The theme tokens (tokens.css) are not loaded in tests, so the two fonts are set on the wrapper.
+async function mountWide(path: string, doc: string, width: number) {
+  const el = document.createElement("div");
+  el.style.cssText = `height:400px;width:${width}px;--font-ui:Arial,sans-serif;--font-mono:Courier,monospace`;
+  document.body.append(el);
+  view = new EditorView({ parent: el, state: await createState(path, doc) });
+  return view;
+}
+const fontOf = (sel: string) => getComputedStyle(view!.contentDOM.querySelector(sel)!).fontFamily;
+
+test("Markdown reads in the UI font, code in monospace, in a column narrower than a wide pane", async () => {
+  await mountWide("note.md", "# Title\ntext\n\n```go\nx := 1\n```\n\n| a |\n|---|\n| 1 |\n", 1400);
+  // the cursor in the table shows its raw rows
+  view!.dispatch({ selection: { anchor: view!.state.doc.length - 3 } });
+  expect(fontOf(".cm-md-h1")).toContain("Arial");
+  expect(fontOf(".cm-line:nth-child(2)")).toContain("Arial");
+  expect(fontOf(".cm-md-code-line")).toContain("Courier");
+  expect(fontOf(".cm-md-table-src")).toContain("Courier");
+  expect(getComputedStyle(view!.contentDOM.querySelector(".cm-md-h1")!).fontWeight).toBe("600");
+  const content = view!.contentDOM.getBoundingClientRect(),
+    gutters = view!.dom.querySelector(".cm-gutters")!.getBoundingClientRect();
+  expect(content.width).toBeLessThan(1000);
+  // centered, and the gutters sit right beside the column rather than at the pane's edge
+  expect(gutters.right).toBeGreaterThan(200);
+  expect(content.left - gutters.right).toBeLessThan(8);
+  expect(content.right).toBeLessThan(1400);
+});
+
+test("turning line wrap off lets long Markdown code lines fill the width without clipping their background", async () => {
+  const { setWrap } = await import("./editor");
+  const long = "x".repeat(140);
+  await mountWide("note.md", `\`\`\`go\n${long}\n\`\`\`\n`, 1400);
+  view!.dispatch({ effects: setWrap(false) });
+  const line = view!.contentDOM.querySelector<HTMLElement>(".cm-md-code-line:nth-child(2)")!;
+  expect(view!.contentDOM.classList.contains("cm-lineWrapping")).toBe(false);
+  expect(line.getBoundingClientRect().width).toBeGreaterThan(900);
+  expect(view!.contentDOM.getBoundingClientRect().width).toBeGreaterThanOrEqual(line.getBoundingClientRect().width);
+});
+
+test("a narrow Markdown pane uses its full width", async () => {
+  await mountWide("note.md", "text", 400);
+  const content = view!.contentDOM.getBoundingClientRect(),
+    gutters = view!.dom.querySelector(".cm-gutters")!.getBoundingClientRect();
+  expect(gutters.left).toBeLessThan(40);
+  expect(content.right).toBeGreaterThan(380);
+});
+
+test("a .ts buffer keeps the code font and the full width", async () => {
+  await mountWide("a.ts", "const x = 1;", 1400);
+  expect(view!.dom.classList.contains("cm-md")).toBe(false);
+  expect(getComputedStyle(view!.contentDOM).fontFamily).not.toContain("Arial");
+  expect(view!.contentDOM.getBoundingClientRect().width).toBeGreaterThan(1000);
+});
+
+test("a code block is one flat surface and its copy button is an icon without background", async () => {
+  await mountWide("note.md", "text\n\n```go\nx := 1\n```\n", 800);
+  const top = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code-top")!),
+    mid = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code-line:nth-child(4)")!);
+  expect(top.backgroundColor).toBe(mid.backgroundColor);
+  expect(top.boxShadow).toBe("none");
+  expect(mid.boxShadow).toBe("none");
+  const btn = view!.contentDOM.querySelector<HTMLElement>(".cm-md-copy")!;
+  expect(getComputedStyle(btn).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(btn.getAttribute("aria-label")).toBe("Copy");
+  expect(getComputedStyle(btn, "::after").content).toBe("none");
+  const write = vi.fn(() => Promise.resolve());
+  vi.stubGlobal("navigator", { clipboard: { writeText: write } });
+  btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  vi.unstubAllGlobals();
+  expect(write).toHaveBeenCalledWith("x := 1");
+});
+
+test("on a light theme, code blocks and quotes keep visible contrast instead of white-on-white", async () => {
+  await mountWide("note.md", "> quote\n\n`inline`\n\n```go\nx := 1\n```\n", 800);
+  const box = view!.dom.parentElement!;
+  box.style.backgroundColor = "#ffffff";
+  box.style.setProperty("--fg-1", "#1f2328");
+  box.style.setProperty("--fg-2", "#424a53");
+  const codeBg = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code-line")!).backgroundColor;
+  const inlineBg = getComputedStyle(view!.contentDOM.querySelector(".cm-md-code")!).backgroundColor;
+  const quoteColor = getComputedStyle(view!.contentDOM.querySelector(".cm-md-quote")!).color;
+  // Tinted with dark --fg-1, not pure white (255, 255, 255) and not transparent.
+  expect(codeBg).not.toBe("rgba(0, 0, 0, 0)");
+  expect(codeBg).not.toContain("255, 255, 255");
+  expect(inlineBg).not.toContain("255, 255, 255");
+  expect(quoteColor).toBe("rgb(66, 74, 83)");
+});
+
+test("a live table has no side borders, no zebra stripes and a pale head", async () => {
+  await mount("above\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nbelow");
+  for (const c of tableEl()!.querySelectorAll("th, td")) {
+    const s = getComputedStyle(c);
+    expect([s.borderLeftWidth, s.borderRightWidth, s.borderTopWidth]).toEqual(["0px", "0px", "0px"]);
+    expect(s.borderBottomWidth).toBe("1px");
+  }
+  const rows = [...tableEl()!.querySelectorAll("tbody tr")].map((r) => getComputedStyle(r).backgroundColor);
+  expect(new Set(rows).size).toBe(1);
+  expect(getComputedStyle(tableEl()!.querySelector("th")!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+});
+
+const reapply = () => view!.dispatch({ effects: settingsEffects("note.md", view!.state.doc) });
+
+test("a settings change turns a table between widget and source without reopening", async () => {
+  await mount(doc3);
+  expect(tableEl()).not.toBeNull();
+  loadSettings('{"markdownHybrid": []}');
+  reapply();
+  expect(tableEl()).toBeNull();
+  expect(lines()).toContain("| a | b |");
+  loadSettings(ALL);
+  reapply();
+  expect(tableEl()).not.toBeNull();
+});
+
+test("a settings change shows and hides the markers of the other elements too", async () => {
+  await mount("# Title\n\nplain\n");
+  await userEvent.keyboard("jj");
+  expect(lines()[0]).toBe("Title");
+  loadSettings('{"markdownHybrid": ["tables"]}');
+  reapply();
+  expect(lines()[0]).toBe("# Title");
+  expect(view!.contentDOM.querySelector(".cm-md-h1")).not.toBeNull(); // the look stays
+});
+
+test("the docs always show every element", async () => {
+  loadSettings('{"markdownHybrid": []}');
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({ parent: el, state: await createState("docs://a.md", "# Title\n\nplain\n") });
+  view.dispatch({ effects: settingsEffects("docs://a.md", view.state.doc), selection: { anchor: view.state.doc.length } });
+  expect(lines()[0]).toBe("Title");
 });

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Files } from "../../core/backend";
 import type { PickerSource } from "../Picker";
 import type { Ctx } from "./context";
-import { findCommands } from "./find";
+import { findCommands, matchBuffer } from "./find";
 import { forget, remember } from "../resume";
 import type { QuickfixTools } from "./quickfix";
 
@@ -70,4 +70,13 @@ test("find.resume reopens the last search with its text and its own regex; with 
   expect(pickers[1]).toMatchObject({ title: pickers[0].title, initial: "FIXME" });
   void pickers[1].query("FIXME", () => {});
   expect(greps[0]).toEqual({ query: "FIXME", regex: true });
+});
+
+test("matchBuffer prefers the exact file name, else a unique part", () => {
+  const paths = ["src/main.ts", "src/main.test.ts", "docs/readme.md"];
+  expect(matchBuffer(paths, "main.ts")).toBe("src/main.ts");
+  expect(matchBuffer(paths, "read")).toBe("docs/readme.md");
+  expect(matchBuffer(paths, "main")).toEqual(["src/main.ts", "src/main.test.ts"]);
+  expect(matchBuffer(paths, "nope")).toEqual([]);
+  expect(matchBuffer(["main.ts", "src/main.ts"], "main.ts")).toBe("main.ts");
 });

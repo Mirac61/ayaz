@@ -3,6 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -30,6 +33,9 @@ func TestUnknownWorkspaceIsAnError(t *testing.T) {
 		"GitFetch":          func() error { return s.GitFetch(ws) },
 		"GitRebase":         func() error { return s.GitRebase(ws) },
 		"GitHead":           func() error { _, err := s.GitHead(ws, "a"); return err },
+		"GitLog":            func() error { _, err := s.GitLog(ws, false, 0); return err },
+		"GitCommitFiles":    func() error { _, err := s.GitCommitFiles(ws, "abcd"); return err },
+		"GitFileAt":         func() error { _, err := s.GitFileAt(ws, "a", "abcd"); return err },
 		"GitIndex":          func() error { _, err := s.GitIndex(ws, "a"); return err },
 		"GitApplyHunk":      func() error { return s.GitApplyHunk(ws, "a", "", false) },
 		"GitBlame":          func() error { _, err := s.GitBlame(ws, "a", "", 1); return err },
@@ -92,6 +98,66 @@ func TestSanitizeWindowTitle(t *testing.T) {
 		got := sanitizeWindowTitle(tc.in)
 		if got != tc.want {
 			t.Errorf("sanitizeWindowTitle(%q) = %q (len %d runes), want %q", tc.in, got, utf8.RuneCountInString(got), tc.want)
+		}
+	}
+}
+
+func TestGitFileAtInDeletedFolder(t *testing.T) {
+	root := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run("init", "-q")
+	run("config", "user.name", "t")
+	run("config", "user.email", "t@t")
+	if err := os.MkdirAll(filepath.Join(root, "old", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "old", "sub", "gone.txt"), []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", ".")
+	run("commit", "-q", "-m", "add")
+	first := run("rev-parse", "HEAD")
+
+	run("rm", "-qr", "old")
+	if err := os.WriteFile(filepath.Join(root, "keep.txt"), []byte("k\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", ".")
+	run("commit", "-q", "-m", "remove folder")
+
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "escape")); err != nil {
+		t.Fatal(err)
+	}
+
+	s := NewWorkspaceService(nil)
+	w, err := s.reg.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.GitFileAt(w.ID, "old/sub/gone.txt", first)
+	if err != nil || !got.Tracked || got.Text != "before\n" {
+		t.Fatalf("GitFileAt deleted folder = %+v, %v; want Tracked with text", got, err)
+	}
+	// the folder is now a regular file
+	if err := os.WriteFile(filepath.Join(root, "old"), []byte("file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.GitFileAt(w.ID, "old/sub/gone.txt", first); err != nil || got.Text != "before\n" {
+		t.Fatalf("GitFileAt folder replaced by file = %+v, %v", got, err)
+	}
+	for _, bad := range []string{"../secret", "escape/missing/secret"} {
+		if _, err := s.GitFileAt(w.ID, bad, first); !errors.Is(err, workspace.ErrOutside) {
+			t.Errorf("GitFileAt(%q) = %v, want ErrOutside", bad, err)
 		}
 	}
 }

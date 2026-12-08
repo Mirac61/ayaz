@@ -11,6 +11,10 @@ import { applyTheme, DEFAULT_THEME, parseThemeSpecs, resolveTheme, themeNames, t
 export const MD_SKINS = ["github", "kairo", "document", "compact", "wide"] as const;
 const isSkin = (v: unknown): v is (typeof MD_SKINS)[number] => (MD_SKINS as readonly unknown[]).includes(v);
 
+// The Markdown elements the live view can show rendered ("hybrid"); the others stay source ("editor").
+export const MD_ELEMENTS = ["headings", "text", "links", "lists", "code", "tables", "images"] as const;
+export type MdElement = (typeof MD_ELEMENTS)[number];
+
 export interface FileSettings {
   tabWidth: number; // shown width of a tab, and the indent unless tabs is on
   tabs: boolean; // indent with tabs
@@ -30,6 +34,7 @@ export interface Settings extends FileSettings {
   prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
   sidebar: "left" | "right"; // the file tree's side of the window
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
+  markdownHybrid: MdElement[]; // the elements the live view renders; the rest stays source
   markdownReadingMode: "smart" | "always" | "never"; // how markdown files open: "smart" (edit if newly created/modified, read if opened after inactivity), "always" (always reading mode), "never" (always edit mode)
   markdownReadingTimeout: number; // in seconds, default 300 (5 minutes): if a markdown file hasn't been edited/created within this time, open in reading mode
   vim: boolean; // enable Neovim modal editing; when false, uses standard modeless editing
@@ -69,6 +74,7 @@ export const DEFAULTS: Settings = {
   prose: false,
   sidebar: "left",
   markdownSkin: "github",
+  markdownHybrid: ["tables", "code"],
   markdownReadingMode: "smart",
   markdownReadingTimeout: 300,
   vim: true,
@@ -182,6 +188,7 @@ export function parseSettings(json: string): Settings {
     // read by earlier versions; the corners replaced the status line
     statusline: _oldStatusline,
     markdownSkin,
+    markdownHybrid,
     markdownReadingMode,
     markdownReadingTimeout,
     vim,
@@ -215,6 +222,12 @@ export function parseSettings(json: string): Settings {
   }
   if (markdownSkin !== undefined && !isSkin(markdownSkin)) {
     throw new Error(`settings.json: "markdownSkin" must be one of ${MD_SKINS.join(", ")}`);
+  }
+  if (
+    markdownHybrid !== undefined &&
+    (!Array.isArray(markdownHybrid) || markdownHybrid.some((e) => !(MD_ELEMENTS as readonly unknown[]).includes(e)))
+  ) {
+    throw new Error(`settings.json: "markdownHybrid" must be a list of ${MD_ELEMENTS.join(", ")}`);
   }
   if (
     markdownReadingMode !== undefined &&
@@ -341,6 +354,7 @@ export function parseSettings(json: string): Settings {
     ...(prose !== undefined && { prose: prose as boolean }),
     ...(sidebar !== undefined && { sidebar }),
     ...(markdownSkin !== undefined && { markdownSkin }),
+    ...(markdownHybrid !== undefined && { markdownHybrid: [...new Set(markdownHybrid as MdElement[])] }), // checked above
     ...(markdownReadingMode !== undefined && { markdownReadingMode: markdownReadingMode as "smart" | "always" | "never" }),
     ...(markdownReadingTimeout !== undefined && { markdownReadingTimeout: markdownReadingTimeout as number }),
     ...(vim !== undefined && { vim: vim as boolean }),

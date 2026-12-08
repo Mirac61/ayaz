@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { EditorState, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
@@ -134,4 +134,52 @@ test("staged changes are dimmed, and the hunk to stage or unstage is the one on 
   expect(hunkPatch(v, true)).toBe("@@ -2 +2 @@\n-b\n+B\n");
   v.destroy();
   el.remove();
+});
+
+// A changed line's sign: padded top and bottom in Markdown (a stroke with gaps), flush in code.
+async function modSign(path: string) {
+  const el = document.createElement("div");
+  el.style.height = "300px";
+  document.body.append(el);
+  const { createState } = await import("./editor");
+  view = new EditorView({ parent: el, state: await createState(path, HEAD) });
+  view.dispatch({ effects: setHead.of(Text.of(HEAD.split("\n"))) });
+  view.dispatch({ changes: { from: view.state.doc.line(2).from, insert: "X" } });
+  const sign = view.dom.querySelector<HTMLElement>(".cm-git .cm-git-mod")!;
+  return { sign, style: getComputedStyle(sign), line: view.lineBlockAt(view.state.doc.line(2).from) };
+}
+
+test("in Markdown a change is a stroke with a gap above and below, in code it is not", async () => {
+  const md = await modSign("note.md");
+  expect(md.style.paddingTop).toBe("3px");
+  expect(md.style.paddingBottom).toBe("3px");
+  expect(md.style.backgroundClip).toBe("content-box");
+  // the gutter element, which takes the click, still covers the whole line
+  expect(md.sign.getBoundingClientRect().height).toBeCloseTo(md.line.height, 0);
+  view!.destroy();
+  const ts = await modSign("a.ts");
+  expect(ts.style.paddingTop).toBe("0px");
+  expect(ts.style.paddingBottom).toBe("0px");
+  expect(ts.style.backgroundClip).not.toBe("content-box");
+});
+
+test("a wrapped Markdown line gets a taller stroke with the same gaps, and hunk preview still opens", async () => {
+  const el = document.createElement("div");
+  el.style.cssText = "height:300px;width:220px";
+  document.body.append(el);
+  const { createState } = await import("./editor");
+  view = new EditorView({ parent: el, state: await createState("note.md", HEAD) });
+  view.dispatch({ effects: setHead.of(Text.of(HEAD.split("\n"))) });
+  const single = view.lineBlockAt(view.state.doc.line(2).from).height;
+  view.dispatch({
+    changes: { from: view.state.doc.line(2).from, to: view.state.doc.line(2).to, insert: "word ".repeat(30) },
+    selection: { anchor: view.state.doc.line(2).from },
+  });
+  const sign = view.dom.querySelector<HTMLElement>(".cm-git .cm-git-mod")!;
+  const wrapped = view.lineBlockAt(view.state.doc.line(2).from).height;
+  expect(wrapped).toBeGreaterThan(single * 1.5);
+  // the gutter is re-laid out in a later measure pass
+  await vi.waitFor(() => expect(sign.getBoundingClientRect().height).toBeCloseTo(wrapped, 0));
+  expect(previewHunk(view)).toBe(true);
+  expect(view.dom.querySelector(".cm-git-preview")?.textContent).toContain("-two");
 });
