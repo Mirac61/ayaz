@@ -22,6 +22,8 @@ export type DebugStatus = "idle" | DebugState;
 export class Debugger {
   private session: DebugSession | null = null;
   private watches: string[] = [];
+  // set once the workbench is gone: a build that ends after that must neither start nor say anything
+  disposed = false;
 
   constructor(
     private root: string,
@@ -76,6 +78,9 @@ export class Debugger {
   // With `test`, only that test of the package runs (Go; <Space>rd). With `config`, what launch.json says runs instead.
   // `fileEnv` is what the configuration's envFile held; the configuration's own `env` wins over it.
   async start({ test, config, fileEnv }: { test?: string; config?: LaunchConfig; fileEnv?: Record<string, string> } = {}) {
+    if (this.disposed) {
+      return;
+    }
     if (this.session && this.session.state !== "ended") {
       return this.say("Already debugging: <Space>dq stops it");
     }
@@ -218,8 +223,14 @@ export class Debugger {
     return s ? toggle(row, (ref) => s.variables(ref)) : Promise.resolve();
   }
 
+  // The workbench is (again) there.
+  attach() {
+    this.disposed = false;
+  }
+
   // The workbench goes away (another folder, a closed window): end the session without a word.
   dispose() {
+    this.disposed = true;
     void this.session?.stop();
   }
 

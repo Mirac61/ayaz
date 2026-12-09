@@ -1,6 +1,7 @@
 // The debugger (M48, M70): breakpoints, starting, stepping, stopping and the variables of the stopped program.
 import { notFound } from "../../core/buffers";
 import type { Command } from "../../core/commands";
+import { expandTask, parseProblems } from "../../core/tasks";
 import { pickAdapter } from "../../debug/adapters";
 import { adapterForType, mergeConfigs, parseEnvFile, parseLaunch, substitute, type LaunchConfig } from "../../debug/launchConfig";
 import { loadLast, saveLast } from "../../debug/launchStore";
@@ -48,6 +49,42 @@ async function readEnvFile(c: Ctx, { name, type, request, envFile }: LaunchConfi
   } catch (e) {
     throw new Error(`Can't read envFile ${path}: ${errText(e)}`);
   }
+}
+
+// Runs the configuration's preLaunchTask as its own process (a terminal split gives no exit code) and says whether to
+// go on. Its output goes to debug://output, its file:line lines to the quickfix list when it fails.
+async function preLaunch(c: Ctx, name: string): Promise<boolean> {
+  const task = (await c.tasks()).find((t) => t.name === name);
+  if (!task) {
+    c.fail(`preLaunchTask "${name}" is not a task (settings.json tasks, Makefile, Taskfile.yml)`);
+    return false;
+  }
+  const path = c.ed.current()?.path;
+  const at = { file: path && !path.startsWith("/") ? path : undefined, line: c.ed.cursorLine() ?? undefined };
+  let cmd: string | null;
+  try {
+    cmd = expandTask(task.cmd, at);
+  } catch (e) {
+    c.fail(`Task "${name}": ${errText(e)}`);
+    return false;
+  }
+  if (cmd === null) {
+    c.fail(`Task "${name}" needs an open file`);
+    return false;
+  }
+  c.say(`preLaunchTask "${name}": ${cmd}`);
+  const res = await c.files.runCommand(cmd);
+  if (c.dbg.disposed) {
+    return false;
+  }
+  // the next debugger output must not stick to the last line
+  await c.ed.appendOutput(res.output && !res.output.endsWith("\n") ? `${res.output}\n` : res.output);
+  if (res.code === 0 && !res.timedOut) {
+    return true;
+  }
+  c.qf.set(`preLaunchTask ${name}`, parseProblems(res.output, c.ws.root), false, false);
+  c.fail(`preLaunchTask "${name}" ${res.timedOut ? "timed out" : `failed (exit ${res.code})`}`);
+  return false;
 }
 
 export function debugCommands(c: Ctx): Command[] {
@@ -110,10 +147,28 @@ export function debugCommands(c: Ctx): Command[] {
     const { adapter } = pickAdapter(c.ed.activePath());
     return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
   };
-  const startConfig = (config: LaunchConfig) => {
+  const launchNow = (config: LaunchConfig) => {
     const start = (fileEnv?: Record<string, string>) =>
       c.dbg.start({ config, fileEnv }).catch((e) => startFailed(e, adapterForType(config.type)?.binary));
     return config.envFile === undefined ? start() : readEnvFile(c, config).then(start, (e) => c.fail(errText(e)));
+  };
+  // a second <Space>dd while the build runs must not start another one
+  let building = false;
+  const startConfig = (config: LaunchConfig) => {
+    // while debugging, launchNow says "Already debugging" without building first
+    if (config.preLaunchTask === undefined || c.dbg.status !== "idle") {
+      return launchNow(config);
+    }
+    if (building) {
+      return c.say("preLaunchTask is still running");
+    }
+    building = true;
+    return preLaunch(c, config.preLaunchTask)
+      .finally(() => (building = false))
+      .then(
+        (ok) => (ok ? launchNow(config) : undefined),
+        (e) => (c.dbg.disposed ? undefined : c.fail(errText(e))),
+      );
   };
   // The configuration chosen last in this folder, while it still exists; otherwise the active file.
   const startLast = () => {

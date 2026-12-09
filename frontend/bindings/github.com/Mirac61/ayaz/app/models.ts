@@ -41,6 +41,15 @@ export interface OpenEvent {
 }
 
 /**
+ * RunResult is how a command ended: its exit code and what it printed.
+ */
+export interface RunResult {
+    "code": number;
+    "output": string;
+    "timedOut": boolean;
+}
+
+/**
  * Swap is the unsaved text of one buffer (hot exit, M49): written every few seconds while the buffer is dirty,
  * offered back when the folder opens again, removed once the buffer is clean.
  */

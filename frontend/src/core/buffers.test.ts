@@ -13,6 +13,7 @@ function fakeFiles(init: Record<string, string>) {
     find: async () => [],
     grep: () => ({ done: Promise.resolve(null), cancel() {} }),
     create: async () => {},
+    runCommand: async () => ({ code: 0, output: "", timedOut: false }),
     writeNew: async () => {},
     rename: async () => {},
     duplicate: async () => {},

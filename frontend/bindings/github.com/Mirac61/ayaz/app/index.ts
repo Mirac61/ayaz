@@ -17,6 +17,7 @@ export type {
     Info,
     Match,
     OpenEvent,
+    RunResult,
     Swap,
     UpdateInfo,
     Version

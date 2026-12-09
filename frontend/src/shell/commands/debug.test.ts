@@ -90,7 +90,15 @@ test("debug.test: unsaved Go files of the test's package stop it; other packages
 
 // A folder with these launch.json files and a localStorage of its own.
 // `broken` paths fail to read with that text instead.
-function launchSetup(tree: Record<string, string>, broken: Record<string, string> = {}) {
+// `run` is how the preLaunchTask's command ends; `log` records the order of command and start.
+function launchSetup(
+  tree: Record<string, string>,
+  broken: Record<string, string> = {},
+  run = { code: 0, output: "", timedOut: false },
+  { status = "idle", file: open = "main.go" as string | null } = {},
+) {
+  const log: string[] = [];
+  const located: unknown[] = [];
   const stored = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => stored.get(k) ?? null,
@@ -111,22 +119,44 @@ function launchSetup(tree: Record<string, string>, broken: Record<string, string
         }
         return { content: tree[path] };
       },
+      runCommand: async (cmd: string) => {
+        log.push(`run ${cmd}`);
+        if (run.code === -2) {
+          throw new Error("boom");
+        }
+        return run;
+      },
     },
-    ed: { activePath: () => "main.go" },
-    dbg: { status: "idle", start: async (o?: object) => void started.push(o) },
+    tasks: async () => [
+      { name: "build", cmd: "go build ${file}" },
+      { name: "sub", cmd: "echo $(cat ${file})" },
+    ],
+    qf: { set: (title: string, items: unknown[]) => located.push(title, ...items) },
+    ed: {
+      activePath: () => "main.go",
+      current: () => (open === null ? null : { path: open }),
+      cursorLine: () => 1,
+      appendOutput: async (text: string) => void log.push(`out ${text}`),
+    },
+    dbg: { status, start: async (o?: object) => void (started.push(o), log.push("start")) },
     say: (m: string) => said.push(m),
     fail: (m: string) => said.push(m),
     setPicker: (p: PickerSource) => (picker = p),
   } as unknown as Ctx;
   const cmds = debugCommands(c);
-  const run = async (id: string) => await cmds.find((x) => x.id === id)!.run();
+  const runCmd = async (id: string) => await cmds.find((x) => x.id === id)!.run();
   const items = () => picker!.query("", () => {});
   const pick = async (label: string) =>
     picker!.pick(
       (await items()).find((i) => i.label === label)!,
       0,
     );
-  return { tree, started, said, run, items, pick, picker: () => picker };
+  const choose = async (name: string) => {
+    await runCmd("debug.configs");
+    await pick(name);
+    await tick();
+  };
+  return { tree, c, started, said, log, located, run: runCmd, items, pick, choose, picker: () => picker };
 }
 const file = (...configurations: object[]) => JSON.stringify({ configurations });
 const conf = (name: string, from?: string) => ({ name, type: "go", request: "launch", from });
@@ -216,4 +246,83 @@ test("a missing envFile or one outside the folder starts nothing and names the p
     "envFile is outside the folder: sub\\..\\x.env",
     'Unknown variable "${env:HOME}" in "envFile"',
   ]);
+});
+
+const pre = (preLaunchTask: string) => ({ ".vscode/launch.json": file({ ...conf("A"), preLaunchTask }) });
+
+test("preLaunchTask runs first, with ${file} filled in, and the start follows exit 0", async () => {
+  const w = launchSetup(pre("build"), {}, { code: 0, output: "ok\n", timedOut: false });
+  await w.choose("A");
+  expect(w.log).toEqual(["run go build 'main.go'", "out ok\n", "start"]);
+  expect(w.located).toEqual([]);
+});
+
+test("a failed or timed out preLaunchTask starts nothing and lists the lines", async () => {
+  const failed = launchSetup(pre("build"), {}, { code: 2, output: "main.go:3:5: undefined: x\n", timedOut: false });
+  await failed.choose("A");
+  expect(failed.started).toEqual([]);
+  expect(failed.located).toEqual(["preLaunchTask build", { path: "main.go", line: 3, col: 4, len: 0, text: "undefined: x" }]);
+  expect(failed.said[failed.said.length - 1]).toBe('preLaunchTask "build" failed (exit 2)');
+
+  const slow = launchSetup(pre("build"), {}, { code: -1, output: "", timedOut: true });
+  await slow.choose("A");
+  expect(slow.started).toEqual([]);
+  expect(slow.said[slow.said.length - 1]).toBe('preLaunchTask "build" timed out');
+});
+
+test("an unknown preLaunchTask runs nothing", async () => {
+  const w = launchSetup(pre("nope"));
+  await w.choose("A");
+  expect(w.log).toEqual([]);
+  expect(w.said).toEqual(['preLaunchTask "nope" is not a task (settings.json tasks, Makefile, Taskfile.yml)']);
+});
+
+test("a configuration without preLaunchTask starts at once, and one build runs at a time", async () => {
+  const plain = launchSetup({ ".vscode/launch.json": file(conf("A")) });
+  await plain.choose("A");
+  expect(plain.log).toEqual(["start"]);
+
+  const w = launchSetup(pre("build"));
+  await w.run("debug.configs");
+  await Promise.all([w.pick("A"), w.pick("A")]);
+  await tick();
+  expect(w.log.filter((l) => l.startsWith("run"))).toHaveLength(1);
+  expect(w.said).toContain("preLaunchTask is still running");
+});
+
+test("after a build ended, also with an error, the next one runs", async () => {
+  for (const code of [0, -2]) {
+    const w = launchSetup(pre("build"), {}, { code, output: "", timedOut: false });
+    await w.choose("A");
+    await w.choose("A");
+    expect(w.log.filter((l) => l.startsWith("run"))).toHaveLength(2);
+  }
+});
+
+test("while debugging nothing is built; the debugger says it is busy", async () => {
+  const w = launchSetup(pre("build"), {}, undefined, { status: "running" });
+  await w.choose("A");
+  expect(w.log).toEqual(["start"]);
+});
+
+test("a preLaunchTask whose variables cannot be filled runs nothing and says why", async () => {
+  const noFile = launchSetup(pre("build"), {}, undefined, { file: null });
+  await noFile.choose("A");
+  expect(noFile.said).toEqual(['Task "build" needs an open file']);
+  const inSub = launchSetup(pre("sub"));
+  await inSub.choose("A");
+  expect(inSub.said).toHaveLength(1);
+  expect(inSub.said[0]).toMatch(/^Task "sub": /);
+  expect([...noFile.log, ...inSub.log]).toEqual([]);
+});
+
+test("a build that ends after the folder was left starts nothing and says nothing", async () => {
+  const w = launchSetup(pre("build"), {}, { code: 1, output: "x\n", timedOut: false });
+  w.c.files.runCommand = async () => {
+    (w.c.dbg as { disposed: boolean }).disposed = true;
+    return { code: 1, output: "x\n", timedOut: false };
+  };
+  await w.choose("A");
+  expect(w.log).toEqual([]);
+  expect(w.said).toEqual(["preLaunchTask \"build\": go build 'main.go'"]);
 });
