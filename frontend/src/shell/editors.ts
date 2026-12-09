@@ -703,8 +703,10 @@ export class Editors {
     }
     bar.querySelector(":scope > .tab-plus")?.remove();
     bar.append(plus);
-    if (cur !== this.stripAt) {
-      this.stripAt = cur;
+    // two panes can show the same file, each with its own row
+    const at = `${id}\0${cur}`;
+    if (at !== this.stripAt) {
+      this.stripAt = at;
       strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }

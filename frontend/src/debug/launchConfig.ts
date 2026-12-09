@@ -64,8 +64,11 @@ export function adapterForType(type: string): DebugAdapter | null {
   return Object.prototype.hasOwnProperty.call(byType, type) ? byType[type] : null;
 }
 
+// a drive or UNC path; elsewhere a backslash is part of a file name
+export const isWindowsPath = (p: string) => /^([a-z]:|\\\\)/i.test(p);
+
 function dirname(p: string) {
-  const at = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+  const at = Math.max(p.lastIndexOf("/"), isWindowsPath(p) ? p.lastIndexOf("\\") : -1);
   const dir = p.slice(0, at) || "/";
   // "C:" would mean the drive's current folder, not its root
   return /^[a-z]:$/i.test(dir) ? p.slice(0, at + 1) : dir;

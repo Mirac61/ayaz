@@ -227,6 +227,18 @@ test("envFile is read from the folder before the start", async () => {
   expect(w.started.map((o) => o?.fileEnv)).toEqual([{ MADE_UP: "1" }, { MADE_UP: "1" }]);
 });
 
+test("envFile under a Windows folder may use backslashes", async () => {
+  const w = launchSetup({
+    ".vscode/launch.json": file({ ...conf("A"), envFile: "${workspaceFolder}\\debug.env" }),
+    "debug.env": "MADE_UP=1",
+  });
+  w.c.ws.root = "C:\\p";
+  await w.run("debug.configs");
+  await w.pick("A");
+  await tick();
+  expect(w.started.map((o) => o?.fileEnv)).toEqual([{ MADE_UP: "1" }]);
+});
+
 test("a missing envFile or one outside the folder starts nothing and names the path", async () => {
   const bad = ["${workspaceFolder}/gone.env", "/etc/x.env", "../x.env", "${workspaceFolder}/../x.env", ["a.env"]];
   bad.push("C:/x.env", "\\\\host\\x.env", "sub\\..\\x.env", "${env:HOME}/x.env");

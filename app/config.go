@@ -30,13 +30,14 @@ func (ConfigService) Keymap() (string, error) { return readConfig("keymap.json")
 // Settings returns settings.json as text, "" if there is none. The frontend parses and checks it.
 func (ConfigService) Settings() (string, error) { return readConfig("settings.json") }
 
-var saveSettingsMu sync.Mutex
+// textWriteMu makes check-then-replace one step: SaveSettings and WriteText write the same settings.json.
+var textWriteMu sync.Mutex
 
 // SaveSettings replaces settings.json (the Git panel's "Hide history"). The frontend edits and checks the text;
 // was is what it read, so a save made meanwhile is not overwritten.
 func (c ConfigService) SaveSettings(was, text string) error {
-	saveSettingsMu.Lock()
-	defer saveSettingsMu.Unlock()
+	textWriteMu.Lock()
+	defer textWriteMu.Unlock()
 	dir, err := c.Folder()
 	if err != nil {
 		return err
