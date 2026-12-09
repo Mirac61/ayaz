@@ -135,15 +135,14 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 
 | Group | Plan | What it is about |
 |:--|:--|:--|
-| Git and review | Git log | History of the project, a file and a line selection; open commits and compare a file at an old commit, all by keyboard. |
+| Git and review | Git log | The project history is a page (#167); the history of a file and of a line selection, and comparing a file at an old commit, are still missing. |
 | Git and review | Diff and merge view | Side-by-side diff that marks changes and scrolls in step, comparison against the index, help with merge conflicts. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
-| Languages | Formatters | External formatters (shfmt, ruff, stylua, prettier) for `:w` and manual formatting where the language server does not format. |
+| Languages | Formatters | shfmt, ruff and stylua are built in (PR #188); prettier is still missing. |
 | Languages | C#/.NET | C#, Avalonia and ASP.NET: Roslyn language server, dotnet tasks, debugging. |
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
 | Editor | Agent (ACP) | A coding agent (Claude, Codex, Gemini, OpenCode) runs as a subprocess and talks to Ayaz over the Agent Client Protocol: thread, prompt, edits reviewed before they are saved. Replaces E11. |
 | Editor | Vim fidelity | Vim patterns instead of JavaScript patterns in `:s` and `:g`, `:retab`, and the text-object details that differ from Vim. |
-| Editor | Quality of life | Eight small everyday features, one PR each; some are done (M82). |
 
 ## Open
 
@@ -152,9 +151,7 @@ Small UI items from the old "Extended" list that are not done, and what is still
 | | What | Notes |
 |:--|:--|:--|
 | E4 Status line | Encoding and powerline shapes like lualine bubbles | Git branch and diagnostics came with M19 and M21. |
-| E5 Cmdline and messages | Messages as a floating box, notifications that fade out | The `:` line is the command palette in ex mode (`exList.ts`); the rest is not checked. |
 | E6 Scrolling and motion | Smooth scrolling, animated indent scope | Check that 120 fps holds. |
-| E8 Window | Window title with folder and file | The macOS title bar is hidden with native traffic lights; the title names the open file and folder. |
 | E9 Theme | Follow the desktop theme (caelestia) | More themes are done (M79). |
 | E11 Agent | Inline agent at the cursor like Zed | Removed in 2026-11 (canned answers only); the Agent (ACP) plan replaces it. |
 | Prose check (M84) | Separate client, not in diagnostic lists, full sync, no restart, no dictionary, no LaTeX | `ProseClient` (`editor/prose.ts`, `proseCheck`, `proseLanguage`, `proseActions`) runs beside `@codemirror/lsp-client` rather than adding multi-server support to `LSPPlugin`, so `K`, `<Space>ca` and `<Space>fd`/`]d` do not include `harper-ls` hits. Synchronisation sends the full document text without crash restart, command-only dictionary actions ("Add to dictionary") and `ltex-ls` are not supported, LaTeX (`.tex`) is excluded, and `prose` is off by default until enabled in `settings.json` or per session with `prose.toggle` (`<Space>up`). |
