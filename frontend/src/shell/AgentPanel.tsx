@@ -9,7 +9,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Square,
   Terminal,
   X,
@@ -211,7 +210,6 @@ export function AgentPanel(props: {
   return (
     <aside className="agent-panel" aria-label="Agent">
       <header className="agent-head">
-        <Sparkles className="agent-mark" />
         <span className="agent-title">{title}</span>
         {props.status === "working" && <span className="agent-state">working…</span>}
         {(props.status === "error" || props.status === "missing") && <span className="agent-state bad">{props.status}</span>}

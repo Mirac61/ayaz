@@ -3287,13 +3287,11 @@ body.dragging {
   gap: 16px;
   user-select: text;
 }
-/* what you asked: a quiet box, the answer below it is plain text */
+/* what you asked: muted with a thin accent line, no box; the answer below it is plain text in the full colour */
 .agent-user {
-  padding: 10px 12px;
-  background: var(--bg-2);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-  color: var(--fg-1);
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
+  color: var(--fg-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -3303,7 +3301,13 @@ body.dragging {
 .agent-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 6px;
+  margin-top: 2px;
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease);
+}
+.agent-text:hover .agent-actions,
+.agent-actions:focus-within {
+  opacity: 1;
 }
 .agent-actions button {
   display: grid;
@@ -3334,10 +3338,7 @@ body.dragging {
 }
 .agent-text code {
   font: var(--text-sm) var(--font-mono);
-  color: var(--fg-1);
-  background: var(--bg-2);
-  padding: 1px 4px;
-  border-radius: var(--radius-sm);
+  color: var(--fg-2);
 }
 .agent-thought {
   font-size: var(--text-sm);
