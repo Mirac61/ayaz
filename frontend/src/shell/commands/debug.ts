@@ -1,12 +1,34 @@
 // The debugger (M48, M70): breakpoints, starting, stepping, stopping and the variables of the stopped program.
+import { notFound } from "../../core/buffers";
 import type { Command } from "../../core/commands";
 import { pickAdapter } from "../../debug/adapters";
+import { adapterForType, mergeConfigs, parseLaunch, type LaunchConfig } from "../../debug/launchConfig";
+import { loadLast, saveLast } from "../../debug/launchStore";
 import { formatBreakpointPrompt, parseBreakpointPrompt } from "../../editor/breakpoints";
 import { lines, type Row } from "../../debug/variables";
 import { installHint } from "../../editor/lsp";
 import type { Item, PickerSource } from "../Picker";
 import { cursorTest } from "./tests";
 import { errText, type Ctx } from "./context";
+
+// The configurations of .ayaz/launch.json and .vscode/launch.json, the former winning. A missing file is fine.
+export async function loadLaunchConfigs(c: Ctx): Promise<LaunchConfig[]> {
+  const [own, vscode] = await Promise.all(
+    [".ayaz/launch.json", ".vscode/launch.json"].map(async (path) => {
+      try {
+        const { configs, errors } = parseLaunch((await c.files.readText(path)).content, path);
+        errors.forEach((e) => c.say(e));
+        return configs;
+      } catch (e) {
+        if (!notFound(errText(e))) {
+          c.say(`${path}: ${errText(e)}`);
+        }
+        return [];
+      }
+    }),
+  );
+  return mergeConfigs(own, vscode);
+}
 
 export function debugCommands(c: Ctx): Command[] {
   // The variables as a list: Enter opens a variable that has something below it (the list comes back with it open),
@@ -64,6 +86,24 @@ export function debugCommands(c: Ctx): Command[] {
     c.fail(text.includes("ended") ? `${text}. Is ${binary} installed? ${installHint(binary)}` : text);
   };
 
+  const startFile = () => {
+    const { adapter } = pickAdapter(c.ed.activePath());
+    return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
+  };
+  const startConfig = (config: LaunchConfig) =>
+    c.dbg.start({ config }).catch((e) => startFailed(e, adapterForType(config.type)?.binary));
+  // The configuration chosen last in this folder, while it still exists; otherwise the active file.
+  const startLast = () => {
+    const last = loadLast(c.ws.root);
+    if (last === null) {
+      return startFile();
+    }
+    return loadLaunchConfigs(c).then((configs) => {
+      const config = configs.find((x) => x.name === last);
+      return config ? startConfig(config) : startFile();
+    });
+  };
+
   return [
     {
       id: "debug.toggleBreakpoint",
@@ -107,11 +147,30 @@ export function debugCommands(c: Ctx): Command[] {
     },
     {
       id: "debug.start",
-      title: "Debug the active file or Go package (<Space>dd)",
-      run: () => {
-        const { adapter } = pickAdapter(c.ed.activePath());
-        return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
-      },
+      title: "Debug: the chosen configuration or the active file (<Space>dd)",
+      run: startLast,
+    },
+    {
+      id: "debug.configs",
+      title: "Debug: choose a launch configuration (<Space>dD)",
+      run: () =>
+        loadLaunchConfigs(c).then((configs) => {
+          if (!configs.length) {
+            return c.say("No launch configurations (.ayaz/launch.json or .vscode/launch.json)");
+          }
+          const items = configs.map((x): Item => ({ label: x.name, hint: `${x.type} · ${x.request}` }));
+          c.setPicker({
+            title: "Launch configurations",
+            query: async (q) => items.filter((i) => i.label.toLowerCase().includes(q.toLowerCase())),
+            pick(item) {
+              const config = configs.find((x) => x.name === item.label);
+              if (config) {
+                saveLast(c.ws.root, config.name);
+                void startConfig(config);
+              }
+            },
+          });
+        }),
     },
     {
       id: "debug.test",
@@ -141,8 +200,7 @@ export function debugCommands(c: Ctx): Command[] {
       title: "Debug: continue, or start (F5, <Space>dc)",
       run: () => {
         if (c.dbg.status === "idle") {
-          const { adapter } = pickAdapter(c.ed.activePath());
-          return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
+          return startLast();
         }
         return c.dbg.step("continue");
       },

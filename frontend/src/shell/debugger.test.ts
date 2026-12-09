@@ -357,3 +357,44 @@ test("start({ test }) with an adapter that can't debug a test fails before the a
   expect(t.connects()).toBe(0);
   expect(t.f.got).toEqual([]);
 });
+
+const launched = (f: ReturnType<typeof fakeAdapter>) => f.requests.find((r) => r.command === "launch")?.arguments;
+
+test("start with a launch configuration sends its program, args, env and cwd with the variables filled in", async () => {
+  const { f, dbg } = setup({}, "cmd/main.go");
+  await dbg.start({
+    config: {
+      name: "Server",
+      type: "go",
+      request: "launch",
+      program: "${fileDirname}",
+      args: ["--root", "${workspaceFolder}"],
+      env: { FILE: "${fileBasename}" },
+      cwd: "${workspaceFolder}/run",
+    },
+  });
+  expect(launched(f)).toEqual({
+    mode: "debug",
+    program: "/p/cmd",
+    cwd: "/p/run",
+    console: "integratedTerminal",
+    args: ["--root", "/p"],
+    env: { FILE: "main.go" },
+  });
+});
+
+test("start without a configuration still sends the adapter's own arguments", async () => {
+  const { f, dbg } = setup({}, "cmd/main.go");
+  await dbg.start();
+  expect(launched(f)).toEqual({ mode: "debug", program: "/p/cmd", cwd: "/p", console: "integratedTerminal" });
+});
+
+test("a configuration that cannot work starts no adapter", async () => {
+  const { dbg, connects } = setup();
+  const base = { name: "n", type: "go", request: "launch" as const };
+  await expect(dbg.start({ config: { ...base, args: ["${env:HOME}"] } })).rejects.toThrow("${env:HOME}");
+  await expect(dbg.start({ config: { ...base, type: "coreclr" } })).rejects.toThrow('No debug adapter for type "coreclr"');
+  await expect(dbg.start({ config: { ...base, request: "attach" } })).rejects.toThrow("Attach is not supported yet");
+  expect(connects()).toBe(0);
+  expect(dbg.status).toBe("idle");
+});

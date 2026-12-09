@@ -1,6 +1,7 @@
 import type { Breakpoint } from "../editor/breakpoints";
 import { pickAdapter } from "../debug/adapters";
 import { DapClient, type RunInTerminalArgs, type Transport } from "../debug/dap";
+import { adapterForType, launchArgs, substitute, type LaunchConfig } from "../debug/launchConfig";
 import { DebugSession, type DebugState, type Step } from "../debug/session";
 import { scopeRow, toggle, type Row } from "../debug/variables";
 
@@ -72,12 +73,13 @@ export class Debugger {
 
   // Starts debugging what the active file's adapter debugs (a Go file: its package) with the breakpoints of every loaded
   // buffer.
-  // With `test`, only that test of the package runs (Go; <Space>rd).
-  async start({ test }: { test?: string } = {}) {
+  // With `test`, only that test of the package runs (Go; <Space>rd). With `config`, what launch.json says runs instead.
+  async start({ test, config }: { test?: string; config?: LaunchConfig } = {}) {
     if (this.session && this.session.state !== "ended") {
       return this.say("Already debugging: <Space>dq stops it");
     }
-    const { adapter, target } = pickAdapter(this.ed.activePath());
+    // a configuration is filled in completely before an adapter is started, so a mistake in it starts nothing
+    const { adapter, program, args } = config ? this.configured(config) : this.activeFile();
     if (test !== undefined && !adapter.launchTest) {
       throw new Error(`No debug-test support for ${adapter.id}`); // before the adapter is started
     }
@@ -110,13 +112,31 @@ export class Debugger {
     try {
       await session.start({
         breakpoints: this.ed.breakpoints(),
-        program: target ? `${this.root}/${target}` : undefined,
+        program,
+        launchArgs: args,
         adapter,
         test,
       });
     } catch (e) {
       throw e instanceof Error ? e : new Error(String(e));
     }
+  }
+
+  private activeFile() {
+    const { adapter, target } = pickAdapter(this.ed.activePath());
+    return { adapter, program: target ? `${this.root}/${target}` : undefined, args: undefined };
+  }
+
+  private configured(config: LaunchConfig) {
+    if (config.request === "attach") {
+      throw new Error("Attach is not supported yet");
+    }
+    const adapter = adapterForType(config.type);
+    if (!adapter) {
+      throw new Error(`No debug adapter for type "${config.type}"`);
+    }
+    const filled = substitute(config, { root: this.root, file: this.ed.activePath() ?? undefined });
+    return { adapter, ...launchArgs(filled, adapter, this.root) };
   }
 
   async step(kind: Step) {
