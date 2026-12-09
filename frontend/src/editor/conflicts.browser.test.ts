@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { undo } from "@codemirror/commands";
 import { editorExtensions } from "./editor";
 import { moveConflict, resolveConflict } from "./conflicts";
 
@@ -110,4 +111,23 @@ test("a read-only editor does not resolve from the buttons", () => {
   });
   (el.querySelector(".cm-conflict-action") as HTMLElement).click();
   expect(view.state.doc.toString()).toBe(SRC);
+});
+
+test("resolving the upper block first leaves the lower block's buttons working on the lower block", () => {
+  const el = mount();
+  // the first block, ours: the second block moves up by three lines and keeps its widget
+  (el.querySelectorAll(".cm-conflict-actions")[0].querySelectorAll("button")[0] as HTMLElement).click();
+  expect(view!.state.doc.toString()).toBe(
+    ["top", "ours", "mid", "<<<<<<< HEAD", "x", "=======", "y", ">>>>>>> f", "end"].join("\n"),
+  );
+  (el.querySelectorAll(".cm-conflict-actions")[0].querySelectorAll("button")[1] as HTMLElement).click();
+  expect(view!.state.doc.toString()).toBe(["top", "ours", "mid", "y", "end"].join("\n"));
+});
+
+test("a click is one undo step", () => {
+  const el = mount();
+  (el.querySelectorAll(".cm-conflict-actions")[1].querySelectorAll("button")[0] as HTMLElement).click();
+  expect(view!.state.doc.toString()).not.toBe(SRC);
+  undo(view!);
+  expect(view!.state.doc.toString()).toBe(SRC);
 });
