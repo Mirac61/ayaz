@@ -88,6 +88,23 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>gg\` | \`term.lazygit\` | Open Lazygit terminal interface |
 
 In the Git tab, the **History** section lists the latest commits with their branch lanes. \`j\`/\`k\` move on from the changes into it, \`H\` folds it (the state is kept), \`A\` switches between the current branch with its upstream and all branches.
+
+---
+
+## Tests and Debug Configurations
+
+| Command | Ex Alias | Action |
+|---|---|---|
+| \`<Space>rn\` | \`:TestNearest\` | Run the test at the cursor |
+| \`<Space>rf\` | \`:TestFile\` | Run the tests of this file |
+| \`<Space>ra\` | \`:TestAll\` | Run all tests |
+| \`<Space>rt\` | \`test.last\` | Run the last test again |
+| \`<Space>rd\` | \`:DebugTest\` | Debug the Go test at the cursor |
+| \`<Space>dD\` | \`:DebugConfig\` | Choose a launch configuration |
+
+Launch configurations come from \`.ayaz/launch.json\` or \`.vscode/launch.json\` in VS Code's format; \`<Space>dd\` repeats the last choice.
+The \`tests\` key in \`settings.json\` replaces a runner's command per adapter (\`go\`, \`js\`, \`py\`) with \`\${file}\`, \`\${dir}\` and \`\${name}\`.
+A command with \`\${name}\` is used for \`<Space>rn\` only, one without it for \`<Space>rf\` only (\`<Space>rn\` then says there is no \`\${name}\`); \`<Space>ra\` always runs the built-in command.
 `;
 
 const VIM_DOC = `# Neovim Motions & Text Objects in Ayaz
