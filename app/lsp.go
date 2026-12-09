@@ -26,6 +26,7 @@ var lspServers = map[string]string{
 	"json":                "vscode-json-language-server --stdio",
 	"jdtls":               "jdtls",
 	"pyright":             "pyright-langserver --stdio",
+	"roslyn":              "roslyn-language-server --stdio --autoLoadProjects",
 	"rust-analyzer":       "rust-analyzer",
 	"yaml":                "yaml-language-server --stdio",
 	"taplo":               "taplo lsp stdio",
