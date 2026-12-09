@@ -28,7 +28,8 @@ function composeRunnables(text: string): Runnable[] {
   let inServices = false;
   let indent = 0;
   text.split("\n").forEach((l, i) => {
-    if (/^\S/.test(l)) {
+    // a comment in column 0 does not end the block
+    if (/^[^\s#]/.test(l)) {
       inServices = /^services:\s*(#.*)?$/.test(l);
       indent = 0;
       return;

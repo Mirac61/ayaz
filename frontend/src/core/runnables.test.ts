@@ -18,6 +18,11 @@ test("Compose services only, not their keys", () => {
   ]);
 });
 
+test("a comment in column 0 between services does not end the block", () => {
+  const src = "services:\n  db:\n    image: x\n# the app\n  backend:\n    build: .\n";
+  expect(runnables("compose.yaml", src).map((r) => r.name)).toEqual(["db", "backend"]);
+});
+
 test("other files have nothing to run", () => {
   expect(runnables("main.go", "all:\n")).toEqual([]);
 });
