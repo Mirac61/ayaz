@@ -2476,6 +2476,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             entries={agent.entries}
             status={agentStatus}
             agent={agentName(settings().agent.command)}
+            looking={
+              status.path && !status.path.startsWith("/") && !status.path.includes("://")
+                ? `${status.path.slice(status.path.lastIndexOf("/") + 1)}:${status.line}`
+                : ""
+            }
             input={agentInput}
             onAsk={(t) => run("agent.ask", t)}
             onStop={() => agent.cancel()}

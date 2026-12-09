@@ -3192,7 +3192,7 @@ body.dragging {
   cursor: not-allowed;
 }
 
-/* The agent panel: beside the panes, in the same ground, one edge between them */
+/* The agent panel: beside the panes, like the sidebar on the other side: the sidebar's ground, one hairline, a quiet transcript */
 .stage {
   display: flex;
   min-width: 0;
@@ -3212,9 +3212,9 @@ body.dragging {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--bg-1);
-  border-left: 1px solid var(--edge-split);
-  font: var(--text-md) / 1.5 var(--font-ui);
+  background: var(--bg-sidebar);
+  border-left: 1px solid var(--edge);
+  font: var(--text-md) / 1.55 var(--font-ui);
   color: var(--fg-2);
 }
 .agent-head {
@@ -3222,104 +3222,172 @@ body.dragging {
   align-items: center;
   gap: 8px;
   height: var(--head);
-  padding: 0 8px 0 14px;
-  border-bottom: 1px solid var(--edge);
+  box-sizing: border-box;
   flex: none;
-}
-.agent-name {
-  all: unset;
-  cursor: pointer;
-  color: var(--fg-1);
-  font-weight: 500;
-}
-.agent-name:hover {
-  color: var(--accent);
-}
-.agent-state {
-  font-size: var(--text-xs);
+  padding: 0 8px 0 14px;
   color: var(--fg-3);
 }
-.agent-state.working {
-  color: var(--accent);
-}
-.agent-state.error,
-.agent-state.missing {
-  color: var(--error);
-}
-.agent-tools {
+.agent-head .sidebar-tools {
   margin-left: auto;
   display: flex;
   gap: 2px;
 }
-.agent-tools button {
-  all: unset;
-  cursor: pointer;
-  width: var(--row-sm);
-  height: var(--row-sm);
-  display: grid;
-  place-items: center;
-  color: var(--fg-3);
-  border-radius: var(--radius-sm);
-}
-.agent-tools button:hover {
-  background: var(--hover);
+.agent-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: 500 var(--text-md) var(--font-ui);
   color: var(--fg-1);
+  cursor: pointer;
+}
+.agent-name svg {
+  width: 13px;
+  height: 13px;
+  color: var(--fg-4);
+}
+.agent-name:hover svg {
+  color: var(--fg-2);
+}
+.agent-state {
+  font-size: var(--text-sm);
+  color: var(--fg-4);
+}
+.agent-state.bad {
+  color: var(--error);
 }
 .agent-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 14px;
+  padding: 4px 16px 16px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
   user-select: text;
 }
-.agent-msg p {
-  margin: 0 0 6px;
+/* what you asked: the same text size, set off by a rule at its side, no box */
+.agent-user {
+  padding-left: 10px;
+  border-left: 2px solid var(--edge-overlay);
+  color: var(--fg-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.agent-msg.user {
+.agent-text p {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-text p:last-child {
+  margin-bottom: 0;
+}
+.agent-text code {
+  font: var(--text-sm) var(--font-mono);
   color: var(--fg-1);
   background: var(--bg-2);
-  padding: 6px 10px;
+  padding: 1px 4px;
   border-radius: var(--radius-sm);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
-.agent-msg.thought {
+.agent-thought {
+  font-size: var(--text-sm);
   color: var(--fg-4);
-  font-style: italic;
   white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
+/* a code block as the Markdown view draws it: the language and a copy button above, the code in the editor's font */
 .agent-code {
-  margin: 4px 0 8px;
-  padding: 8px 10px;
+  margin: 6px 0 10px;
   background: var(--bg-2);
   border-radius: var(--radius-sm);
-  font: var(--text-sm) / 1.5 var(--font-mono);
+  overflow: hidden;
+}
+.agent-code figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--row-sm);
+  padding: 0 4px 0 10px;
+  font-size: var(--text-xs);
+  color: var(--fg-4);
+}
+.agent-code figcaption button {
+  display: grid;
+  place-items: center;
+  width: var(--row-sm);
+  height: var(--row-sm);
+  background: none;
+  border: 0;
+  color: var(--fg-4);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease);
+}
+.agent-code:hover figcaption button,
+.agent-code figcaption button:focus-visible {
+  opacity: 1;
+}
+.agent-code figcaption button:hover {
+  color: var(--fg-1);
+}
+.agent-code svg,
+.agent-send svg,
+.agent-tool svg {
+  width: 13px;
+  height: 13px;
+}
+.agent-code pre {
+  margin: 0;
+  padding: 2px 10px 10px;
+  font: var(--editor-font-size) / 1.5 var(--font-mono);
   color: var(--fg-1);
   overflow-x: auto;
 }
+/* tool calls: one quiet line each, what it touches and how it went */
 .agent-tool {
   display: flex;
+  align-items: center;
   gap: 8px;
-  align-items: baseline;
+  min-width: 0;
   font-size: var(--text-sm);
   color: var(--fg-3);
 }
-.agent-tool.completed .agent-tool-glyph {
+.agent-tool-kind {
+  flex: none;
+  display: grid;
+  color: var(--fg-4);
+}
+.agent-tool-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-tool-state {
+  flex: none;
+  display: grid;
+  color: var(--fg-4);
+}
+.agent-tool.completed .agent-tool-state {
   color: var(--insert);
 }
-.agent-tool.failed .agent-tool-glyph {
+.agent-tool.failed .agent-tool-state {
   color: var(--error);
 }
-.agent-tool.in_progress .agent-tool-glyph {
+.agent-tool.in_progress .agent-tool-state svg {
   color: var(--accent);
+  animation: agent-spin 1s linear infinite;
 }
-.agent-tool-glyph {
-  font-family: var(--font-mono);
+@keyframes agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .agent-plan {
   margin: 0;
@@ -3330,45 +3398,95 @@ body.dragging {
   color: var(--fg-4);
   text-decoration: line-through;
 }
+/* empty: the keys, as on an empty pane */
 .agent-empty {
   margin: auto 0;
-  text-align: center;
+  padding: 0 4px;
   color: var(--fg-3);
 }
-.agent-hint {
-  font-size: var(--text-xs);
-  color: var(--fg-4);
+.agent-empty p {
+  margin: 0 0 10px;
 }
-.agent-ask {
-  position: relative;
+.agent-empty-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  color: var(--fg-3);
+}
+.agent-empty-row kbd {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg-2);
+}
+.agent-composer {
   flex: none;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--edge);
+  padding: 0 10px 10px;
 }
-.agent-ask textarea {
-  box-sizing: border-box;
-  width: 100%;
-  resize: none;
+.agent-box {
   background: var(--bg-2);
-  color: var(--fg-1);
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  padding: 8px 10px;
-  font: var(--text-md) / 1.5 var(--font-ui);
+  transition: border-color var(--t-fast) var(--ease);
 }
-.agent-ask textarea:focus {
-  outline: none;
+.agent-box:focus-within {
   border-color: var(--edge-overlay);
 }
-.agent-stop {
-  position: absolute;
-  right: 18px;
-  bottom: 18px;
-  cursor: pointer;
+.agent-box textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 24px;
+  resize: none;
+  background: none;
+  color: var(--fg-1);
+  border: 0;
+  outline: none;
+  padding: 8px 10px 2px;
+  font: var(--text-md) / 1.5 var(--font-ui);
+}
+.agent-box textarea::placeholder {
+  color: var(--fg-4);
+}
+.agent-box-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--row);
+  padding: 0 4px 0 10px;
+}
+.agent-looking {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-4);
+}
+.agent-send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--row-sm);
+  height: var(--row-sm);
   background: var(--bg-3);
   color: var(--fg-1);
   border: 0;
   border-radius: var(--radius-sm);
-  padding: 2px 10px;
-  font-size: var(--text-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease);
+}
+.agent-send:disabled {
+  background: none;
+  color: var(--fg-4);
+  cursor: default;
+}
+.agent-send.stop svg {
+  fill: currentColor;
 }

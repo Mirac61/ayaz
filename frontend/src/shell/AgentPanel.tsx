@@ -1,14 +1,23 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  Circle,
+  Copy,
+  FileText,
+  Loader,
+  Pencil,
+  Plus,
+  Search,
+  Square,
+  Terminal,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
+import { IconButton } from "../ui/ui";
 import type { AgentStatus } from "./agent";
-
-const GLYPH: Record<ToolStatus, string> = {
-  pending: "\u{f111}",
-  in_progress: "\u{f021}",
-  completed: "\u{f00c}",
-  failed: "\u{f00d}",
-};
 
 // The agent's words with their code blocks: ```lang … ``` becomes a block, the rest stays text.
 export function segments(text: string): { code: boolean; lang: string; body: string }[] {
@@ -28,19 +37,72 @@ export function segments(text: string): { code: boolean; lang: string; body: str
   return out;
 }
 
+// `code` in a line of text
+function Inline({ text }: { text: string }) {
+  return (
+    <>
+      {text
+        .split(/(`[^`\n]+`)/)
+        .map((p, i) => (p.startsWith("`") && p.endsWith("`") && p.length > 2 ? <code key={i}>{p.slice(1, -1)}</code> : p))}
+    </>
+  );
+}
+
+function Code({ lang, body }: { lang: string; body: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <figure className="agent-code">
+      <figcaption>
+        <span>{lang}</span>
+        <button
+          type="button"
+          title="Copy"
+          aria-label="Copy"
+          tabIndex={-1}
+          onClick={() => {
+            void navigator.clipboard.writeText(body);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1200);
+          }}
+        >
+          {copied ? <Check /> : <Copy />}
+        </button>
+      </figcaption>
+      <pre>{body}</pre>
+    </figure>
+  );
+}
+
+const KIND: Record<string, ReactNode> = {
+  read: <FileText />,
+  edit: <Pencil />,
+  execute: <Terminal />,
+  search: <Search />,
+};
+
+const STATE: Record<ToolStatus, ReactNode> = {
+  pending: <Circle />,
+  in_progress: <Loader />,
+  completed: <Check />,
+  failed: <X />,
+};
+
 function Row({ e }: { e: Entry }) {
   switch (e.kind) {
     case "user":
-      return <div className="agent-msg user">{e.text}</div>;
+      return <div className="agent-user">{e.text}</div>;
     case "thought":
-      return <div className="agent-msg thought">{e.text}</div>;
-    case "tool":
+      return <div className="agent-thought">{e.text}</div>;
+    case "tool": {
+      const status = e.call.status ?? "pending";
       return (
-        <div className={`agent-tool ${e.call.status ?? "pending"}`}>
-          <span className="agent-tool-glyph">{GLYPH[e.call.status ?? "pending"]}</span>
+        <div className={`agent-tool ${status}`}>
+          <span className="agent-tool-kind">{KIND[e.call.kind ?? ""] ?? <Terminal />}</span>
           <span className="agent-tool-title">{e.call.title ?? e.call.kind ?? "tool"}</span>
+          <span className="agent-tool-state">{STATE[status]}</span>
         </div>
       );
+    }
     case "plan":
       return (
         <ul className="agent-plan">
@@ -53,14 +115,20 @@ function Row({ e }: { e: Entry }) {
       );
     default:
       return (
-        <div className="agent-msg">
+        <div className="agent-text">
           {segments(e.text).map((s, n) =>
             s.code ? (
-              <pre key={n} className="agent-code" data-lang={s.lang || undefined}>
-                {s.body}
-              </pre>
+              <Code key={n} lang={s.lang} body={s.body} />
             ) : (
-              <p key={n}>{s.body.trim()}</p>
+              s.body
+                .trim()
+                .split(/\n{2,}/)
+                .filter(Boolean)
+                .map((p, i) => (
+                  <p key={`${n}.${i}`}>
+                    <Inline text={p} />
+                  </p>
+                ))
             ),
           )}
         </div>
@@ -68,12 +136,14 @@ function Row({ e }: { e: Entry }) {
   }
 }
 
-// The agent beside the code, like Zed's: the conversation on top, the question below. Enter sends, Shift+Enter breaks the
-// line, Esc goes back to the code.
+// The agent beside the code, like Zed's: a quiet transcript on top, the question below. Enter sends, Shift+Enter breaks
+// the line, Esc goes back to the code.
 export function AgentPanel(props: {
   entries: readonly Entry[];
   status: AgentStatus;
   agent: string;
+  // the file and line the answer will be about, "" when there is none
+  looking: string;
   input: RefObject<HTMLTextAreaElement | null>;
   onAsk(text: string): void;
   onStop(): void;
@@ -93,6 +163,14 @@ export function AgentPanel(props: {
       el.scrollTop = el.scrollHeight;
     }
   });
+  // the field grows with the text, up to a few lines
+  useEffect(() => {
+    const el = props.input.current;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    }
+  }, [text, props.input]);
   const send = () => {
     const t = text.trim();
     if (t && !working) {
@@ -106,15 +184,13 @@ export function AgentPanel(props: {
       <header className="agent-head">
         <button type="button" className="agent-name" title="Choose the agent (<Space>Ia)" tabIndex={-1} onClick={props.onSelect}>
           {props.agent}
+          <ChevronDown />
         </button>
-        {props.status !== "idle" && <span className={`agent-state ${props.status}`}>{props.status}</span>}
-        <span className="agent-tools">
-          <button type="button" title="New conversation (<Space>In)" tabIndex={-1} onClick={props.onNew}>
-            {""}
-          </button>
-          <button type="button" title="Close (<Space>It)" tabIndex={-1} onClick={props.onClose}>
-            {""}
-          </button>
+        {props.status === "working" && <span className="agent-state">working…</span>}
+        {(props.status === "error" || props.status === "missing") && <span className="agent-state bad">{props.status}</span>}
+        <span className="sidebar-tools">
+          <IconButton icon={<Plus />} label="New conversation (<Space>In)" onPress={props.onNew} />
+          <IconButton icon={<X />} label="Close (<Space>It)" onPress={props.onClose} />
         </span>
       </header>
       <div
@@ -127,35 +203,72 @@ export function AgentPanel(props: {
       >
         {props.entries.length === 0 ? (
           <div className="agent-empty">
-            <p>Ask about the file you are in, or select code first.</p>
-            <p className="agent-hint">Enter sends · Shift+Enter breaks the line · Esc goes back to the code</p>
+            <p>Ask about the code you are looking at.</p>
+            <div className="agent-empty-row">
+              <span>Ask</span>
+              <kbd>{"<Space>I"}</kbd>
+            </div>
+            <div className="agent-empty-row">
+              <span>Choose the agent</span>
+              <kbd>{"<Space>Ia"}</kbd>
+            </div>
+            <div className="agent-empty-row">
+              <span>Hide the panel</span>
+              <kbd>{"<Space>It"}</kbd>
+            </div>
           </div>
         ) : (
           props.entries.map((e, n) => <Row key={n} e={e} />)
         )}
       </div>
-      <div className="agent-ask">
-        <textarea
-          ref={props.input}
-          rows={3}
-          value={text}
-          placeholder={working ? "The agent is answering…" : "Ask the agent"}
-          spellCheck={false}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            } else if (e.key === "Escape") {
-              props.onBack();
-            }
-          }}
-        />
-        {working && (
-          <button type="button" className="agent-stop" tabIndex={-1} onClick={props.onStop}>
-            Stop
-          </button>
-        )}
+      <div className="agent-composer">
+        <div className="agent-box">
+          <textarea
+            ref={props.input}
+            rows={1}
+            value={text}
+            placeholder={working ? "Answering…" : "Ask the agent"}
+            spellCheck={false}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              } else if (e.key === "Escape") {
+                props.onBack();
+              }
+            }}
+          />
+          <div className="agent-box-foot">
+            <span className="agent-looking" title="What the question is about">
+              {props.looking}
+            </span>
+            {working ? (
+              <button
+                type="button"
+                className="agent-send stop"
+                title="Stop (<Space>Ix)"
+                aria-label="Stop"
+                tabIndex={-1}
+                onClick={props.onStop}
+              >
+                <Square />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="agent-send"
+                title="Send (Enter)"
+                aria-label="Send"
+                tabIndex={-1}
+                disabled={!text.trim()}
+                onClick={send}
+              >
+                <ArrowUp />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </aside>
   );
