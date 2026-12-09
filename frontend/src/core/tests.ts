@@ -232,14 +232,18 @@ export const pyAdapter: TestAdapter = {
 
 export const adapters = [goAdapter, jsAdapter, pyAdapter];
 
+// Whether testCommand takes the adapter's own command, which is when `detect` has to run first.
+export function usesBuiltin(scope: Scope, template?: string): boolean {
+  return template === undefined || scope === "all" || (scope === "file" && template.includes("${name}"));
+}
+
 // The shell line for a scope: the adapter's own, or the user's `tests` template from settings.json.
 // A template with ${name} is for "nearest" only and one without it for "file"; "all" is always the adapter's own.
 export function testCommand(a: TestAdapter, scope: Scope, at: TestAt, template?: string): string {
-  const named = template?.includes("${name}") ?? false;
-  if (template === undefined || scope === "all" || (named && scope !== "nearest")) {
+  if (template === undefined || usesBuiltin(scope, template)) {
     return a.command(scope, at);
   }
-  if (scope === "nearest" && !named) {
+  if (scope === "nearest" && !template.includes("${name}")) {
     throw new Error(`No \${name} in your tests.${a.id} command`);
   }
   return expandTask(template, { file: at.file, name: at.name }) ?? template;
