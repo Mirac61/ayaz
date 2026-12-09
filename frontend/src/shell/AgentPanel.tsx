@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Square,
   Terminal,
   X,
@@ -87,7 +88,28 @@ const STATE: Record<ToolStatus, ReactNode> = {
   failed: <X />,
 };
 
-function Row({ e }: { e: Entry }) {
+function CopyText({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="agent-actions">
+      <button
+        type="button"
+        title="Copy the answer"
+        aria-label="Copy the answer"
+        tabIndex={-1}
+        onClick={() => {
+          void navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        }}
+      >
+        {copied ? <Check /> : <Copy />}
+      </button>
+    </div>
+  );
+}
+
+function Row({ e, done }: { e: Entry; done: boolean }) {
   switch (e.kind) {
     case "user":
       return <div className="agent-user">{e.text}</div>;
@@ -131,6 +153,7 @@ function Row({ e }: { e: Entry }) {
                 ))
             ),
           )}
+          {done && <CopyText text={e.text} />}
         </div>
       );
   }
@@ -155,6 +178,9 @@ export function AgentPanel(props: {
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const working = props.status === "working";
+  const lastAgent = props.entries.reduce((at, e, n) => (e.kind === "agent" ? n : at), -1);
+  const first = props.entries.find((e) => e.kind === "user");
+  const title = first?.kind === "user" ? first.text.split("\n")[0] : "New conversation";
   // follow the answer while it grows, unless the reader scrolled up
   const stick = useRef(true);
   useEffect(() => {
@@ -182,10 +208,8 @@ export function AgentPanel(props: {
   return (
     <aside className="agent-panel" aria-label="Agent">
       <header className="agent-head">
-        <button type="button" className="agent-name" title="Choose the agent (<Space>Ia)" tabIndex={-1} onClick={props.onSelect}>
-          {props.agent}
-          <ChevronDown />
-        </button>
+        <Sparkles className="agent-mark" />
+        <span className="agent-title">{title}</span>
         {props.status === "working" && <span className="agent-state">working…</span>}
         {(props.status === "error" || props.status === "missing") && <span className="agent-state bad">{props.status}</span>}
         <span className="sidebar-tools">
@@ -218,16 +242,16 @@ export function AgentPanel(props: {
             </div>
           </div>
         ) : (
-          props.entries.map((e, n) => <Row key={n} e={e} />)
+          props.entries.map((e, n) => <Row key={n} e={e} done={!working && n === lastAgent} />)
         )}
       </div>
       <div className="agent-composer">
         <div className="agent-box">
           <textarea
             ref={props.input}
-            rows={1}
+            rows={2}
             value={text}
-            placeholder={working ? "Answering…" : "Ask the agent"}
+            placeholder={working ? "Answering…" : "Ask about your code, Enter sends"}
             spellCheck={false}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -243,6 +267,16 @@ export function AgentPanel(props: {
             <span className="agent-looking" title="What the question is about">
               {props.looking}
             </span>
+            <button
+              type="button"
+              className="agent-name"
+              title="Choose the agent (<Space>Ia)"
+              tabIndex={-1}
+              onClick={props.onSelect}
+            >
+              {props.agent}
+              <ChevronDown />
+            </button>
             {working ? (
               <button
                 type="button"
