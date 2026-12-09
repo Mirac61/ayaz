@@ -132,4 +132,60 @@ describe("diff split in a pane pair", () => {
     expect(bar(1).querySelector(".tab.active .tab-name")!.textContent).toBe("WORKINGa.txt");
     expect(tabHost.querySelector(".tab-plus")).toBeNull();
   });
+
+  test("the merge view marks ours and theirs against the file in the middle", async () => {
+    // ours changes line 5 and adds ten lines after line 20, theirs changes line 8
+    const OURS = [...lines(20), ...Array.from({ length: 10 }, (_, i) => `extra ${i + 1}`), ...lines(40, 21)]
+      .join("\n")
+      .replace("line 5", "ours 5");
+    const THEIRS = lines(60).join("\n").replace("line 8", "theirs 8");
+    const MID = lines(60).join("\n");
+    const host = document.createElement("div");
+    host.style.cssText = "display:flex;width:900px;height:260px";
+    const els = [1, 2, 3].map((id) => {
+      const el = document.createElement("div");
+      el.className = id === 1 ? "pane active" : "pane";
+      el.style.cssText = "position:relative;width:300px;height:260px";
+      host.append(el);
+      return el;
+    });
+    document.body.append(host);
+    const files = {
+      list: async () => [],
+      readText: async () => ({ content: MID, mtime: 1000 }),
+      gitHead: async () => ({ tracked: false, text: "" }),
+      gitIndex: async () => ({ tracked: false, text: "" }),
+      gitStage: async (_: string, n: number) => ({ tracked: true, text: n === 2 ? OURS : THEIRS }),
+      gitBlame: async () => null,
+      write: async () => ({ mtime: 2000 }),
+    } as unknown as Files;
+    const ed = new Editors(files, "/ws", "", () => {});
+    els.forEach((el, i) => ed.attach(i + 1, el));
+    cleanup.push(() => {
+      [1, 2, 3].forEach((id) => ed.detach(id, true));
+      host.remove();
+    });
+    await ed.open("a.txt", 1);
+    await ed.open("stage://2/a.txt", 2);
+    await ed.open("stage://3/a.txt", 3);
+    await vi.waitFor(() => expect(marked(els[1], "cm-diff-del")).toContain("ours 5"));
+    await vi.waitFor(() => expect(marked(els[2], "cm-diff-del")).toEqual(["theirs 8"]));
+    // the file in the middle is marked against ours only (not theirs: line 8), and its tab says RESULT
+    expect(marked(els[0], "cm-diff-mod")).toEqual(["line 5"]);
+    const tabHost = document.createElement("div");
+    document.body.append(tabHost);
+    cleanup.push(() => tabHost.remove());
+    ed.setTabHost(tabHost);
+    ed.setStrips([1, 2, 3].map((id) => ({ id, w: 300 })));
+    await vi.waitFor(() => expect(tabHost.querySelectorAll(".tabbar")).toHaveLength(3));
+    expect(tabHost.querySelector('.tabbar[data-group="1"] .tab.active .tab-name')!.textContent).toBe("RESULTa.txt");
+    expect(tabHost.querySelector('.tabbar[data-group="2"] .tab-name')!.textContent).toBe("OURS");
+    expect(tabHost.querySelector('.tabbar[data-group="3"] .tab-name')!.textContent).toBe("THEIRS");
+
+    // scrolling ours moves theirs too, through the file in the middle: ours line 50 is file line 40 behind the ten extra lines
+    const view = (el: HTMLElement) => EditorView.findFromDOM(el)!;
+    await scrollToLine(view(els[1]), 50);
+    ed.syncScroll(2);
+    await vi.waitFor(() => expect(view(els[2]).state.doc.lineAt(topBlock(view(els[2])).from).number).toBe(40));
+  });
 });

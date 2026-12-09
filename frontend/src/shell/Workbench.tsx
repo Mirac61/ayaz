@@ -49,6 +49,7 @@ import { commandIcon, folderIcon } from "../theme/icons";
 import { bang, errText, inTree, LIMIT, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
+import { pickFilePane, toggleMergeView } from "./mergeView";
 import { debugCommands } from "./commands/debug";
 import { dapStream } from "../debug/transport";
 import { Debugger, type DebugStatus } from "./debugger";
@@ -516,6 +517,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (id === ed.active) {
         ed.focus(target);
       } // panes are siblings, so target stays mounted
+      lay.current = next; // a second close in the same tick builds on this one, like splitPane
       setLayout(next);
     };
 
@@ -528,7 +530,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       } else {
         splitFrom.current.set(nid, from);
       }
-      setLayout(split(lay.current, from, dir, nid, before));
+      // lay.current is only updated by the next render; a second split in the same tick must build on this one
+      lay.current = split(lay.current, from, dir, nid, before);
+      setLayout(lay.current);
       return nid;
     };
 
@@ -681,7 +685,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
 
     // One comparison of a file at a time (the file pane has one set of marks): opening another kind closes the open one.
     const closeSides = async (path: string) => {
-      for (const p of [`head://${path}`, `idx://${path}`]) {
+      for (const p of [`head://${path}`, `idx://${path}`, `stage://2/${path}`, `stage://3/${path}`]) {
         const id = ed.findPaneWithPath(p);
         if (id !== null && panes(lay.current).includes(id) && panes(lay.current).length > 1) {
           await closePane(true, id);
@@ -714,6 +718,31 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
     ed.onDiffSplit = (path) => diffSplit("head", path);
     ed.onDiffIndex = (path) => diffSplit("idx", path);
+
+    ed.onMergeView = (path) => {
+      // the file's pane, found once the old sides (and a HEAD or index split with the focus) are closed
+      let mergeFile = ed.active;
+      return toggleMergeView(path, {
+        isOpen: () => [2, 3].some((n) => ed.findPaneWithPath(`stage://${n}/${path}`) !== null),
+        closeSides: async () => {
+          await closeSides(path);
+          mergeFile = pickFilePane(
+            panes(lay.current),
+            ed.active,
+            (id) => ed.pathOf(id) === path,
+            (id) => ed.tabPaths(id).includes(path),
+          );
+        },
+        stage: (n) => files.gitStage(path, n),
+        fail,
+        openSide: (sidePath, before) => {
+          if (ed.isReading()) {
+            ed.toggleReading(); // it would hide this side
+          }
+          openNext.current.set(splitPane("row", undefined, mergeFile, before), sidePath);
+        },
+      });
+    };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
     const termTab = (cmd?: string) => {

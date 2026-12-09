@@ -119,7 +119,10 @@ export function syncMarks(pairs: [head: EditorView, file: EditorView][], views: 
   for (const [h, f] of pairs) {
     const m = diffMarks(h.state.doc, f.state.doc);
     h.dispatch({ effects: m.a });
-    f.dispatch({ effects: m.b });
+    // a file with two sides (the merge view) is marked against the first; the sides are what shows the difference
+    if (!paired.has(f)) {
+      f.dispatch({ effects: m.b });
+    }
     paired.add(h).add(f);
   }
   for (const v of views) {

@@ -80,6 +80,41 @@ func TestHead(t *testing.T) {
 	}
 }
 
+func TestStage(t *testing.T) {
+	root := repo(t)
+	write(t, filepath.Join(root, "sub", "c.txt"), "1\n2\n3\n")
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "c")
+	gitIn(t, root, "checkout", "-q", "-b", "other")
+	write(t, filepath.Join(root, "sub", "c.txt"), "1\ntheirs\n3\n")
+	gitIn(t, root, "commit", "-qam", "theirs")
+	gitIn(t, root, "checkout", "-q", "main")
+	write(t, filepath.Join(root, "sub", "c.txt"), "1\nours\n3\n")
+	gitIn(t, root, "commit", "-qam", "ours")
+	// the merge stops on the conflict, which is what we want
+	_ = exec.Command("git", "-C", root, "merge", "other").Run()
+	for n, want := range map[int]string{1: "1\n2\n3\n", 2: "1\nours\n3\n", 3: "1\ntheirs\n3\n"} {
+		for _, dir := range []string{root, filepath.Join(root, "sub")} {
+			rel := "sub/c.txt"
+			if dir != root {
+				rel = "c.txt"
+			}
+			if text, ok, err := Stage(dir, rel, n); err != nil || !ok || text != want {
+				t.Errorf("Stage(%s, %s, %d) = %q, %v, %v; want %q", dir, rel, n, text, ok, err, want)
+			}
+		}
+	}
+	// a file that is not in conflict has no stages
+	if _, ok, err := Stage(root, "a.txt", 2); err != nil || ok {
+		t.Errorf("Stage of a clean file: ok=%v err=%v, want ok=false", ok, err)
+	}
+	for _, n := range []int{0, 4} {
+		if _, _, err := Stage(root, "a.txt", n); err == nil {
+			t.Errorf("Stage(n=%d) gave no error", n)
+		}
+	}
+}
+
 func TestWatch(t *testing.T) {
 	root := repo(t)
 	hit := make(chan struct{}, 1)

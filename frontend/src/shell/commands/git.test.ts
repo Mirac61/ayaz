@@ -68,19 +68,20 @@ test("file history refuses library files and reports a file without commits", as
   expect(none.log).toEqual(["log new.txt", 'fail No commits for "new.txt" yet']);
 });
 
-// A Ctx with just what git.diffIndex touches.
-function ctx(path: string | null) {
+// A Ctx with just what git.diffIndex and git.mergeView touch.
+function ctx(path: string | null, id = "git.diffIndex") {
   const log: string[] = [];
   const c = {
     ed: {
       current: () => (path ? ({ path } as Buffer) : null),
       diffIndex: async (p: string) => void log.push(`index ${p}`),
+      mergeView: async (p: string) => void log.push(`merge ${p}`),
     },
     fail: (t: string) => void log.push(`fail ${t}`),
   } as unknown as Ctx;
   const run = () =>
     gitCommands(c)
-      .find((x) => x.id === "git.diffIndex")!
+      .find((x) => x.id === id)!
       .run();
   return { log, run };
 }
@@ -105,4 +106,16 @@ test("git.diffIndex from a snapshot side uses the real file; absolute paths are 
   const abs = ctx("/etc/hosts");
   await abs.run();
   expect(abs.log).toEqual(["fail Cannot diff absolute paths"]);
+});
+
+test("git.mergeView opens the merge view for the real file, from any of its sides", async () => {
+  const f = ctx("src/a.go", "git.mergeView");
+  await f.run();
+  expect(f.log).toEqual(["merge src/a.go"]);
+  const side = ctx("stage://2/src/a.go", "git.mergeView");
+  await side.run();
+  expect(side.log).toEqual(["merge src/a.go"]);
+  const none = ctx(null, "git.mergeView");
+  await none.run();
+  expect(none.log).toEqual(["fail No file open"]);
 });

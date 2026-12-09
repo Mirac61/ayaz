@@ -35,16 +35,30 @@ export const lf = (text: string) => text.replace(/\r\n/g, "\n");
 // Buffers with no file: the debugger's output, git HEAD snapshots, or the in-app docs.
 // The scheme of the in-app docs; here, not in docs/docsData.ts, so asking "is this a docs path" doesn't load all the text.
 export const DOCS = "docs://";
-export const isVirtual = (path: string) => /^(debug|head|idx|docs):\/\//.test(path);
+export const isVirtual = (path: string) => /^(debug|head|idx|stage|docs):\/\//.test(path);
 
-// The two read-only sides of a diff split: the file at HEAD, and the file as staged.
-// → the real path and which side, or null for any other path.
-export function diffSide(path: string): { real: string; side: "HEAD" | "INDEX" } | null {
-  const m = /^(head|idx):\/\/(.*)$/.exec(path);
-  return m ? { real: m[2], side: m[1] === "head" ? "HEAD" : "INDEX" } : null;
+export type Side = "HEAD" | "INDEX" | "BASE" | "OURS" | "THEIRS";
+const STAGE_SIDE: Side[] = ["BASE", "OURS", "THEIRS"];
+
+// The read-only sides of a comparison: the file at HEAD, as staged, or in merge stage 1 to 3 (stage://2/<path>).
+// → the real path, which side and, for a merge stage, its number; null for any other path.
+export function diffSide(path: string): { real: string; side: Side; stage?: number } | null {
+  const m = /^(?:(head|idx):\/\/|stage:\/\/([123])\/)(.*)$/.exec(path);
+  if (!m) {
+    return null;
+  }
+  return m[2]
+    ? { real: m[3], side: STAGE_SIDE[+m[2] - 1], stage: +m[2] }
+    : { real: m[3], side: m[1] === "head" ? "HEAD" : "INDEX" };
 }
 
-// head://<path> or idx://<path> and <path> are the two sides of a diff split.
+// head://<path>, idx://<path> or stage://<n>/<path> and <path> are the sides of a comparison.
+// Two different sides of the same file (ours and theirs in the merge view).
+export const isSiblingSides = (a: string, b: string) => {
+  const x = diffSide(a),
+    y = diffSide(b);
+  return !!x && !!y && x.real === y.real && a !== b;
+};
 export const isDiffPair = (a: string, b: string) => diffSide(a)?.real === b || diffSide(b)?.real === a;
 
 export const isDirty = (b: Buffer) => !b.state.doc.eq(b.saved);
@@ -142,8 +156,12 @@ export class Buffers {
 
   // The text of a diff side as git has it now; empty when the file is not there (new, or not staged).
   async sideText(path: string): Promise<string> {
-    const { real, side } = diffSide(path)!;
-    const snap = await (side === "HEAD" ? this.files.gitHead(real) : this.files.gitIndex(real));
+    const { real, side, stage } = diffSide(path)!;
+    const snap = await (stage
+      ? this.files.gitStage(real, stage)
+      : side === "HEAD"
+        ? this.files.gitHead(real)
+        : this.files.gitIndex(real));
     return snap.tracked ? lf(snap.text) : "";
   }
 

@@ -38,6 +38,7 @@ func TestUnknownWorkspaceIsAnError(t *testing.T) {
 		"GitCommitFiles":    func() error { _, err := s.GitCommitFiles(ws, "abcd"); return err },
 		"GitFileAt":         func() error { _, err := s.GitFileAt(ws, "a", "abcd"); return err },
 		"GitIndex":          func() error { _, err := s.GitIndex(ws, "a"); return err },
+		"GitStage":          func() error { _, err := s.GitStage(ws, "a", 2); return err },
 		"GitApplyHunk":      func() error { return s.GitApplyHunk(ws, "a", "", false) },
 		"GitBlame":          func() error { _, err := s.GitBlame(ws, "a", "", 1); return err },
 		"List":              func() error { _, err := s.List(ws, ""); return err },

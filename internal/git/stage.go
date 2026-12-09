@@ -20,6 +20,19 @@ func Index(root, rel string) (text string, tracked bool, err error) {
 	return string(out), true, nil
 }
 
+// Stage is the file's text in merge stage n (1 the common base, 2 ours, 3 theirs), ok=false when that stage is missing
+// (a side deleted the file) or the file isn't in conflict.
+func Stage(root, rel string, n int) (text string, ok bool, err error) {
+	if n < 1 || n > 3 {
+		return "", false, fmt.Errorf("bad stage %d", n)
+	}
+	out, ok, err := run(root, "show", fmt.Sprintf(":%d:./%s", n, filepath.ToSlash(rel)))
+	if !ok {
+		return "", false, err
+	}
+	return string(out), true, nil
+}
+
 // ApplyHunk stages (or, with reverse, unstages) one hunk of the file at rel in the index; the working tree isn't
 // touched. hunk is "@@ -a,b +c,d @@" and its lines without context, written against the index (the staged side)
 // or, for reverse, the way the index looks now.
