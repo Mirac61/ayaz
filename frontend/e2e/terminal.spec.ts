@@ -173,7 +173,7 @@ test("title bar: palette and sidebar buttons, the path of the open file", async 
   await page.keyboard.press("Escape");
   const sidebar = page.locator(".sidebar");
   await expect(sidebar).toBeVisible();
-  await page.getByRole("button", { name: "Sidebar" }).dispatchEvent("mousedown");
+  await page.keyboard.press("ControlOrMeta+b");
   await expect(sidebar).toBeHidden();
 });
 

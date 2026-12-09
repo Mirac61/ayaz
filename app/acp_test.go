@@ -51,3 +51,23 @@ func TestStreamCloseFreesBlockedSendAndEndsAgent(t *testing.T) {
 		t.Fatal("agent still running: Recv stays blocked")
 	}
 }
+
+func TestAgentEnv(t *testing.T) {
+	if o := agentEnv(""); len(o.Env)+len(o.Unset) != 0 {
+		t.Fatalf("no choice must leave the environment alone, got %+v", o)
+	}
+	if o := agentEnv("login"); len(o.Unset) != 2 || len(o.Env) != 0 {
+		t.Fatalf("login must remove the keys of the environment, got %+v", o)
+	}
+	if o := agentEnv("apikey"); len(o.Env) > 0 && !strings.HasPrefix(o.Env[0], "ANTHROPIC_API_KEY=") {
+		t.Fatalf("apikey must set ANTHROPIC_API_KEY, got %+v", o)
+	}
+}
+
+func TestAgentKeyIsChecked(t *testing.T) {
+	for _, bad := range []string{"", "short", "has space in it 123", "quote\"inside123", "line\nbreak12345"} {
+		if err := (ConfigService{}).AgentKeySet(bad); err == nil {
+			t.Fatalf("%q must be refused", bad)
+		}
+	}
+}

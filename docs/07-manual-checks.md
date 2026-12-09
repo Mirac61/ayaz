@@ -1,6 +1,6 @@
 # 07 – Manual checks
 
-Updated 2026-11-28
+Updated 2026-12-09
 
 What no automated test reaches: the native window, system dialogs, the real clipboard, other shells and servers, and the Hyprland machine. Tick them off here; a finding goes to the milestone's "Still open" in `05-roadmap.md`.
 
@@ -50,6 +50,9 @@ What no automated test reaches: the native window, system dialogs, the real clip
 | `"preLaunchTask": "build"` with `"tasks": { "build": "go build ./..." }`: the build output is in `<Space>dl`, then the debugger starts; with a syntax error it does not start and picking the entry in `:copen` jumps to the line; try it in `wails3 dev` too | M87 |
 | A `preLaunchTask` of `sleep 30`: `<Space>dd` again says it is still running; switching the folder or quitting leaves no `sleep` process and no message | M87 |
 | Breadcrumb panel: 1. Open a Go and a TS file, cursor in a method: top line shows `path › Type › method`, `j`/`k` follows without flicker. 2. Click on the type: cursor jumps to its declaration. 3. Scroll in a long function: sticky scroll appears below the breadcrumb. 4. `"breadcrumb": false` in `settings.json` hides it immediately, `true` brings it back. 5. Markdown file shows only the path; `head://` diff window shows no panel and no error. | M89 |
+| Agent (ACP), with `@agentclientprotocol/claude-agent-acp` (needs Node and `claude /login`; start Ayaz from a normal terminal, not from inside a Claude Code session, which the adapter refuses): 1. `<Space>It` opens the panel on the right; model, mode and effort show in the foot and the `/` list shows the commands and skills. 2. Ask to rename a function: the permission list appears, pick "Allow once". The file shows the change as a diff and `git status` in a terminal shows nothing changed yet. 3. Click undo on one block and keep on another, then `:w`: only the kept part is in the file. 4. Ask for another edit, press `<Space>Il`: the file is as before. 5. Pick Plan in the mode list and ask for a change: nothing is edited. 6. Pick Auto: no permission question, edits still wait. 7. The conversation gets a title of a few words after the first answer; `<Space>Ih` lists it. 8. Drag the panel's left edge; a double click resets it. | M90 |
+| Agent, `opencode acp` picked with `<Space>Ia`: start, a question, an edit through the diff, model and mode in the foot (not checked yet). | M90 |
+| Settings > Agent: "API key", type a key, Save: macOS asks nothing and the hint says "in the system keychain"; Remove deletes it. On Windows and on Linux without `secret-tool` the hint says "in a file in the config folder that only you can read", and `agent-key` in the config folder is the file (on Linux `ls -l` shows `-rw-------`). With "Login" the agent ignores a `ANTHROPIC_API_KEY` set in the shell. | M90 |
 
 ## Hyprland (Arch, Intel UHD)
 

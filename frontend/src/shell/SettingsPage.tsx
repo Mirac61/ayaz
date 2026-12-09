@@ -1,4 +1,5 @@
 import { EditorView } from "@codemirror/view";
+import { Check, ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { backend, type Info } from "../core/backend";
 import { isMac, parseUserKeymap } from "../core/keymap";
@@ -10,7 +11,15 @@ import {
   settings as currentSettings,
   type MdElement,
 } from "../core/settings";
-import { changedValues, fromSettings, MARKDOWN_SKINS, toChanges, WHICH_KEY_LAYOUTS, type FormValues } from "../core/settingsForm";
+import {
+  AUTH_LABELS,
+  changedValues,
+  fromSettings,
+  MARKDOWN_SKINS,
+  toChanges,
+  WHICH_KEY_LAYOUTS,
+  type FormValues,
+} from "../core/settingsForm";
 import { writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
 import { AyazLogo } from "./AyazLogo";
@@ -33,6 +42,7 @@ const SECTIONS = [
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
+  { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
   {
     id: "keymaps",
     title: "Keymaps",
@@ -132,6 +142,8 @@ function Num({
   );
 }
 
+// The choice of one value: a button with the value and, open, a small list in the app's own style (the browser's native
+// list is light and sits over the row below). Up and Down move, Enter picks, Esc and a click elsewhere close.
 function Select<T extends string>({
   label,
   value,
@@ -143,14 +155,84 @@ function Select<T extends string>({
   options: readonly T[];
   onChange(v: T): void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [cur, setCur] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", off);
+    document.addEventListener("keydown", off);
+    return () => {
+      document.removeEventListener("mousedown", off);
+      document.removeEventListener("keydown", off);
+    };
+  }, [open]);
+  const show = () => {
+    setCur(Math.max(0, options.indexOf(value)));
+    setOpen(true);
+  };
+  const choose = (o: T) => {
+    setOpen(false);
+    onChange(o);
+  };
   return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
-      {options.map((o) => (
-        <option key={o} value={o}>
-          {o}
-        </option>
-      ))}
-    </select>
+    <div className="set-select" ref={box}>
+      <button
+        type="button"
+        role="combobox"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!open) {
+              return show();
+            }
+            setCur((c) => (c + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+          } else if (open && e.key === "Enter") {
+            e.preventDefault();
+            choose(options[cur]);
+          }
+        }}
+      >
+        <span>{value}</span>
+        <ChevronDown />
+      </button>
+      {open && (
+        <ul className="ui-menu set-select-list" role="listbox" aria-label={label}>
+          {options.map((o, n) => (
+            <li
+              key={o}
+              role="option"
+              aria-selected={o === value}
+              className={n === cur ? "cursor" : undefined}
+              ref={(el) => {
+                if (n === cur) {
+                  el?.scrollIntoView({ block: "nearest" });
+                }
+              }}
+              onMouseEnter={() => setCur(n)}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(o);
+              }}
+            >
+              <span>{o}</span>
+              {o === value && <Check />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -223,6 +305,34 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // the agent's API key: whether one is in the keychain, what is being typed, what the keychain answered
+  const [hasKey, setHasKey] = useState(false);
+  const [keyInput, setKeyInput] = useState("");
+  const [keyNote, setKeyNote] = useState("");
+  const [keyPlace, setKeyPlace] = useState<"keychain" | "file">("keychain");
+  useEffect(() => {
+    backend.agentKeyHas().then(setHasKey, () => setHasKey(false));
+    backend.agentKeyPlace().then(setKeyPlace, () => {});
+  }, []);
+  const saveKey = async () => {
+    try {
+      await backend.agentKeySet(keyInput.trim());
+      setKeyInput("");
+      setHasKey(true);
+      setKeyNote("");
+    } catch (e) {
+      setKeyNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const removeKey = async () => {
+    try {
+      await backend.agentKeyClear();
+      setHasKey(false);
+      setKeyNote("");
+    } catch (e) {
+      setKeyNote(e instanceof Error ? e.message : String(e));
+    }
+  };
   const [sidebarW, setSidebarW] = useSidebarWidth(); // the same width as the file tree, dragged the same way
 
   // Only the keys this session moved are written; a switch that is back where it was leaves its line alone.
@@ -653,6 +763,43 @@ export function SettingsPage({ ws }: { ws: Info }) {
               <div className="settings-group" aria-label="Editing">
                 <Row label="Vim mode" hint="Off gives modeless typing. <Space>uv switches for this session.">
                   <Switch label="Vim mode" on={form.vim} onChange={(v) => set("vim", v)} />
+                </Row>
+              </div>
+            )}
+
+            {panel === "agent" && (
+              <div className="settings-group" aria-label="Agent">
+                <Row
+                  label="Sign in"
+                  hint="Automatic uses what the environment has. Login uses the agent's own account (claude /login). API key uses the key below."
+                >
+                  <Select label="Sign in" value={form.agentAuth} options={AUTH_LABELS} onChange={(v) => set("agentAuth", v)} />
+                </Row>
+                <Row
+                  label="API key"
+                  hint={
+                    keyNote ||
+                    `${hasKey ? "Kept" : "Goes"} ${keyPlace === "keychain" ? "in the system keychain" : "in a file in the config folder that only you can read"}, never in settings.json.`
+                  }
+                >
+                  <input
+                    type="password"
+                    aria-label="API key"
+                    value={keyInput}
+                    placeholder={hasKey ? "••••••••••••" : "sk-ant-…"}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => setKeyInput(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && keyInput.trim() && void saveKey()}
+                  />
+                  <button type="button" className="set-button" disabled={!keyInput.trim()} onClick={() => void saveKey()}>
+                    Save
+                  </button>
+                  {hasKey && (
+                    <button type="button" className="set-button" onClick={() => void removeKey()}>
+                      Remove
+                    </button>
+                  )}
                 </Row>
               </div>
             )}

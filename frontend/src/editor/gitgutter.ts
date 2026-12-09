@@ -145,6 +145,32 @@ export function diffWith(view: EditorView, original: Text) {
   view.dispatch({ effects: diffing.reconfigure(diffView(original)) });
 }
 
+// One block of the agent's edit: an icon button, like the editor's other small controls.
+const ICONS = {
+  accept: '<path d="M20 6 9 17l-5-5"/>',
+  reject: '<path d="M18 6 6 18M6 6l12 12"/>',
+};
+function blockButton(type: "accept" | "reject", action: (e: MouseEvent) => void) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.name = type;
+  b.title = type === "accept" ? "Keep this change" : "Undo this change";
+  b.setAttribute("aria-label", b.title);
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[type]}</svg>`;
+  b.onmousedown = action;
+  return b;
+}
+
+// An edit by the agent: the file's text from before, inline, a keep and an undo button on every block; the agent panel
+// decides for all files at once.
+export function agentDiff(view: EditorView, original: Text) {
+  view.dispatch({ effects: diffing.reconfigure(unifiedMergeView({ original, gutter: false, mergeControls: blockButton })) });
+}
+
+export function closeDiff(view: EditorView) {
+  view.dispatch({ effects: diffing.reconfigure([]) });
+}
+
 // With a new HEAD, an open diff against HEAD compares against it (or closes when the file left HEAD).
 // A diff against a history version stays.
 export function headEffects(s: EditorState, head: Text | null, index: Text | null = null): StateEffect<unknown>[] {

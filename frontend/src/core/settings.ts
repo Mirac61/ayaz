@@ -26,6 +26,11 @@ export interface FileSettings {
   formatter?: string; // external formatter command (stdin -> stdout), ${file} expands to the file path
 }
 
+// How the agent signs in: "auto" leaves the environment as it is, "login" uses the agent's own account login, "apikey"
+// the key in the system keychain.
+export const AGENT_AUTH = ["auto", "login", "apikey"] as const;
+export type AgentAuth = (typeof AGENT_AUTH)[number];
+
 export interface Settings extends FileSettings {
   font: string; // put in front of the built-in monospace fonts, which stay as fallbacks (Nerd Font glyphs)
   fontSize: number; // editor and terminal, in px
@@ -53,7 +58,7 @@ export interface Settings extends FileSettings {
   tasks: Record<string, string>; // name → shell command, run with <Space>rr in the folder
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
   servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
-  agent: { command: string }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
+  agent: { command: string; auth: AgentAuth }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -96,7 +101,7 @@ export const DEFAULTS: Settings = {
   tasks: {},
   tests: {},
   servers: {},
-  agent: { command: "npx -y @zed-industries/claude-code-acp" },
+  agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto" },
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -326,6 +331,10 @@ export function parseSettings(json: string): Settings {
     if (typeof cmd !== "string" || !cmd.trim()) {
       throw new Error('settings.json: "agent": must be { "command": "<a shell command>" }');
     }
+    const auth = (agent as { auth?: unknown }).auth;
+    if (auth !== undefined && !AGENT_AUTH.includes(auth as AgentAuth)) {
+      throw new Error(`settings.json: "agent.auth" must be one of ${AGENT_AUTH.map((a) => `"${a}"`).join(", ")}`);
+    }
   }
   if (servers !== undefined && (!servers || typeof servers !== "object" || Array.isArray(servers))) {
     throw new Error('settings.json: "servers" must be an object');
@@ -412,7 +421,12 @@ export function parseSettings(json: string): Settings {
     ...(tasks !== undefined && { tasks: tasks as Settings["tasks"] }), // checked above
     ...(tests !== undefined && { tests: tests as Settings["tests"] }), // checked above
     servers: userServers,
-    ...(agent !== undefined && { agent: { command: (agent as { command: string }).command.trim() } }), // checked above
+    ...(agent !== undefined && {
+      agent: {
+        command: (agent as { command: string }).command.trim(),
+        auth: ((agent as { auth?: AgentAuth }).auth ?? DEFAULTS.agent.auth) as AgentAuth,
+      },
+    }), // checked above
     languages: langs,
   };
 }

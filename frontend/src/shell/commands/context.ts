@@ -3,6 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import type { Files, Info } from "../../core/backend";
 import type { ProjectTask } from "../../core/projectTasks";
 import type { Quickfix } from "../../core/quickfix";
+import type { AgentSession } from "../agent";
 import type { Debugger } from "../debugger";
 import type { Editors } from "../editors";
 import type { PickerSource } from "../Picker";
@@ -13,6 +14,8 @@ export interface Ctx {
   files: Files;
   ed: Editors;
   dbg: Debugger;
+  agent: AgentSession;
+  agentPanel: { show(): void; toggle(): void };
   qf: Quickfix;
   tree: { current: TreeHandle | null };
   run(id: string, arg?: string): void;

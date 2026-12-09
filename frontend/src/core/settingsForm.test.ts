@@ -66,3 +66,17 @@ test("an empty number is never valid, so the save is refused with the setting's 
   const text = `{ "fontSize": ${JSON.parse(written).fontSize} }`;
   expect(() => parseSettings(text)).toThrow('"fontSize" must be a number from 6 to 48');
 });
+
+test("the agent line is written whole, and not at all for the defaults", () => {
+  const f = fromSettings(DEFAULTS);
+  expect(toChanges(f).agent).toBeUndefined();
+  expect(toChanges({ ...f, agentAuth: "API key" }).agent).toEqual({ command: DEFAULTS.agent.command, auth: "apikey" });
+  expect(toChanges({ ...f, agentAuth: "Login", agentCommand: "opencode acp" }).agent).toEqual({
+    command: "opencode acp",
+    auth: "login",
+  });
+  // a custom command alone is a line, without an auth
+  expect(toChanges({ ...f, agentCommand: "opencode acp" }).agent).toEqual({ command: "opencode acp" });
+  const back = fromSettings(parseSettings('{"agent": {"command": "opencode acp", "auth": "login"}}'));
+  expect([back.agentCommand, back.agentAuth]).toEqual(["opencode acp", "Login"]);
+});

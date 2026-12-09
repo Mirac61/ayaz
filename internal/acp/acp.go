@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -37,11 +38,34 @@ type Agent struct {
 // Start runs `shell -l -c "exec <command>"` in dir, in its own process group. The login shell finds the agent in the
 // user's PATH even for a Finder-started app. The agent's stderr goes to the log, not to the message stream.
 func Start(dir, shell, command string) (*Agent, error) {
+	return StartWith(dir, shell, command, Options{})
+}
+
+// Options change the agent's environment: Env adds variables, Unset removes variables that the shell or the app
+// would pass on (on Windows only Env applies).
+type Options struct {
+	Env   []string // "NAME=value"
+	Unset []string // names
+}
+
+// StartWith is Start with changes to the agent's environment.
+func StartWith(dir, shell, command string, o Options) (*Agent, error) {
 	if !proc.Available(dir, shell, command) {
 		return nil, ErrNotFound
 	}
-	cmd := proc.Command(shell, command)
+	run := command
+	if len(o.Unset) > 0 && runtime.GOOS != "windows" {
+		run = "env"
+		for _, n := range o.Unset {
+			run += " -u " + n
+		}
+		run += " " + command
+	}
+	cmd := proc.Command(shell, run)
 	cmd.Dir = dir
+	if len(o.Env) > 0 {
+		cmd.Env = append(os.Environ(), o.Env...)
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

@@ -8,9 +8,9 @@ export interface Transport {
   close(): void;
 }
 
-// The "acp" stream: the first frame says which command runs in which workspace's root, then every frame is one
+// The "acp" stream: the first frame says which command runs in which workspace's root and how it signs in, then every frame is one
 // JSON-RPC message (Go adds and strips the newline framing, internal/acp). Messages sent before the stream is open wait.
-export function agentStream(ws: string, command: string): Transport {
+export function agentStream(ws: string, command: string, auth = "auto"): Transport {
   const sock = backend.stream("acp");
   sock.binaryType = "arraybuffer";
   const enc = new TextEncoder(),
@@ -21,7 +21,7 @@ export function agentStream(ws: string, command: string): Transport {
   let onClose: () => void = () => {};
   sock.onopen = () => {
     open = true;
-    sock.send(enc.encode(JSON.stringify({ ws, command })));
+    sock.send(enc.encode(JSON.stringify({ ws, command, auth })));
     for (const m of queue.splice(0)) {
       sock.send(enc.encode(m));
     }

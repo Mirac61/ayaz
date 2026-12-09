@@ -2,13 +2,14 @@ import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
 import { StartHub } from "./StartHub";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
+import { Bot, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
 import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
+import { AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
@@ -39,6 +40,7 @@ import { DEFAULTS, isVim, loadSettings, parseSettings, proseOn, settings, settin
 import { writeSettings } from "../core/settingsJsonc";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type Item, type PickerSource } from "./Picker";
+import { fileIcon } from "../theme/icons";
 import { Tree, type TreeHandle } from "./Tree";
 import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
@@ -51,6 +53,9 @@ import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
 import { debugCommands } from "./commands/debug";
 import { dapStream } from "../debug/transport";
+import { AgentSession, type AgentStatus } from "./agent";
+import { agentStream } from "../agent/transport";
+import { agentCommands, agentName } from "./commands/agent";
 import { Debugger, type DebugStatus } from "./debugger";
 import { gitCommands } from "./commands/git";
 import { lspCommands } from "./commands/lsp";
@@ -259,6 +264,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     return () => clearTimeout(t);
   }, []);
   const [picker, setPicker] = useState<PickerSource | null>(null);
+  const setPickerRef = useRef(setPicker);
   const [bindings, setBindings] = useState<Binding[] | null>(null);
   const tree = useRef<TreeHandle>(null);
   const quitRef = useRef<(force: boolean) => Promise<unknown>>(() => Promise.resolve());
@@ -452,6 +458,77 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       ),
     [ed],
   );
+  const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
+  const [, setAgentTick] = useState(0);
+  // the panel beside the panes: shown or not is kept for the next start
+  const [agentOpen, setAgentOpen] = useState(() => localStorage.getItem("ayaz.agentPanel") === "1");
+  const agentInput = useRef<HTMLTextAreaElement>(null);
+  const agentOpenRef = useRef(agentOpen);
+  agentOpenRef.current = agentOpen;
+  const [agentFocus, setAgentFocus] = useState(0);
+  const showAgent = (on: boolean, focus = on) => {
+    setAgentOpen(on);
+    localStorage.setItem("ayaz.agentPanel", on ? "1" : "0");
+    if (focus) {
+      setAgentFocus((n) => n + 1);
+    }
+    if (on) {
+      void agent.prepare();
+    }
+  };
+  useEffect(() => {
+    if (agentFocus && agentOpen) {
+      agentInput.current?.focus();
+    }
+  }, [agentFocus]);
+  const agent = useMemo(
+    () =>
+      new AgentSession(
+        ws.root,
+        { changed: () => setAgentTick((n) => n + 1) },
+        (command) => agentStream(ws.id, command, settings().agent.auth),
+        () => settings().agent.command,
+        async (p) => (await files.readText(p)).content,
+        setAgentStatus,
+        (t, error) => (error ? fail(t) : sayRef.current(t)),
+        {
+          buffer: (p) => ed.bufferText(p),
+          write: (p, text) => ed.agentWrite(p, text),
+          accept: () => ed.agentAccept(),
+          reject: () => ed.agentReject(),
+          choose: (title, answers) =>
+            new Promise((resolve) => {
+              let done = false;
+              const finish = (i?: number) => {
+                if (!done) {
+                  done = true;
+                  resolve(i);
+                }
+              };
+              setPickerRef.current({
+                title,
+                query: async (q) =>
+                  answers.map((label) => ({ label })).filter((i) => i.label.toLowerCase().includes(q.toLowerCase())),
+                pick: (item) => finish(answers.indexOf(item.label)),
+                close: () => finish(undefined),
+              });
+            }),
+        },
+      ),
+    [ed],
+  );
+  useEffect(() => {
+    agent.attach();
+    if (agentOpenRef.current) {
+      void agent.prepare();
+    }
+    // the agent's command isn't in PATH: the Go side says so on the lsp channel
+    const off = backend.onLspStatus(ws.id, (s) => s.lang === "agent" && s.state === "missing" && agent.missingCommand(s.command));
+    return () => {
+      off();
+      agent.dispose();
+    };
+  }, [agent]);
   useEffect(() => {
     ed.onBreakpointsChanged = (path, bps) => {
       dbg.breakpointsChanged(path, bps);
@@ -776,6 +853,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       files,
       ed,
       dbg,
+      agent,
+      agentPanel: {
+        show: () => showAgent(true),
+        toggle: () => showAgent(!agentOpenRef.current),
+      },
       qf,
       tree,
       run,
@@ -882,6 +964,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       ...lspCommands(c, q),
       ...gitCommands(c),
       ...debugCommands(c),
+      ...agentCommands(c),
       ...viewCommands(c),
       {
         id: "ayaz.checkForUpdates",
@@ -1669,6 +1752,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
+        if (s.lang === "agent") {
+          return; // the agent session tells it itself
+        }
         if (s.state === "missing") {
           setLspMissing((m) => new Set(m).add(s.lang));
           // once per server: every further file of that language only shows the status line hint
@@ -1888,6 +1974,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             DEBUG {debug}
           </span>
         )}
+        {agentStatus !== "idle" && (
+          <Seg className="lsp" onPress={go("agent.thread")} title="Agent: <Space>Ix stops it, <Space>It shows the thread">
+            agent {agentStatus === "working" ? "working…" : agentStatus}
+          </Seg>
+        )}
         {server && missing && (
           <Seg className="lsp missing" onPress={palette} title={`${server} not found in PATH`}>
             {server} missing
@@ -2010,7 +2101,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         <span className="titlebar-tools">
           {tool("find.commands", "Command palette", "\uf11c")}
           {tool("term.panel", "Terminal panel", "\uf120")}
-          {tool("view.sidebar", "Sidebar", "\uf0c9")}
+          <IconButton icon={<Bot />} label="Agent" tip={tip("Agent", "agent.thread")} onPress={go("agent.thread")} />
           {tool("settings.open", "Settings", "\uf013")}
         </span>
       </header>
@@ -2194,221 +2285,269 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           />
         )}
       </aside>
-      <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer}>
-        {debug !== "idle" && (
-          <div className="debug-toolbar" role="toolbar" aria-label="Debug step controls">
-            <span className="debug-toolbar-status">{debug}</span>
-            <button
-              type="button"
-              className="debug-toolbar-btn continue"
-              title={debug === "paused" ? "Continue (F5, <Space>dc)" : "Pause (<Space>dc)"}
-              aria-label="Continue"
-              tabIndex={-1}
-              onClick={() => run("debug.continue")}
-            >
-              {debug === "paused" ? "▶" : "⏸"}
-            </button>
-            <button
-              type="button"
-              className="debug-toolbar-btn next"
-              title="Step Over (F10, <Space>dn)"
-              aria-label="Step Over"
-              tabIndex={-1}
-              disabled={debug !== "paused"}
-              onClick={() => run("debug.next")}
-            >
-              ↷
-            </button>
-            <button
-              type="button"
-              className="debug-toolbar-btn step-in"
-              title="Step Into (F11, <Space>ds)"
-              aria-label="Step Into"
-              tabIndex={-1}
-              disabled={debug !== "paused"}
-              onClick={() => run("debug.stepIn")}
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              className="debug-toolbar-btn step-out"
-              title="Step Out (Shift+F11, <Space>do)"
-              aria-label="Step Out"
-              tabIndex={-1}
-              disabled={debug !== "paused"}
-              onClick={() => run("debug.stepOut")}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              className="debug-toolbar-btn callstack"
-              title="Call Stack (<Space>dk)"
-              aria-label="Call Stack"
-              tabIndex={-1}
-              disabled={debug !== "paused"}
-              onClick={() => run("debug.callstack")}
-            >
-              ≡
-            </button>
-            <button
-              type="button"
-              className="debug-toolbar-btn variables"
-              title="Variables (<Space>dv)"
-              aria-label="Variables"
-              tabIndex={-1}
-              disabled={debug !== "paused"}
-              onClick={() => run("debug.variables")}
-            >
-              {"{x}"}
-            </button>
-            <button
-              type="button"
-              className="debug-toolbar-btn stop"
-              title="Stop (<Space>dq)"
-              aria-label="Stop"
-              tabIndex={-1}
-              onClick={() => run("debug.stop")}
-            >
-              ■
-            </button>
-          </div>
-        )}
-        {[...rs].map(([id, r]) => (
-          <Pane
-            key={id}
-            id={id}
-            active={id === status.pane}
-            covered={peekShown !== null && id === peekPane}
-            style={paneStyle(r)}
-            edge={{ left: r.x > 0, top: r.y > 0 }}
-            mount={(el) => {
-              const termMove = moveTermNext.current.get(id);
-              moveTermNext.current.delete(id);
+      <div className="stage">
+        <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer}>
+          {debug !== "idle" && (
+            <div className="debug-toolbar" role="toolbar" aria-label="Debug step controls">
+              <span className="debug-toolbar-status">{debug}</span>
+              <button
+                type="button"
+                className="debug-toolbar-btn continue"
+                title={debug === "paused" ? "Continue (F5, <Space>dc)" : "Pause (<Space>dc)"}
+                aria-label="Continue"
+                tabIndex={-1}
+                onClick={() => run("debug.continue")}
+              >
+                {debug === "paused" ? "▶" : "⏸"}
+              </button>
+              <button
+                type="button"
+                className="debug-toolbar-btn next"
+                title="Step Over (F10, <Space>dn)"
+                aria-label="Step Over"
+                tabIndex={-1}
+                disabled={debug !== "paused"}
+                onClick={() => run("debug.next")}
+              >
+                ↷
+              </button>
+              <button
+                type="button"
+                className="debug-toolbar-btn step-in"
+                title="Step Into (F11, <Space>ds)"
+                aria-label="Step Into"
+                tabIndex={-1}
+                disabled={debug !== "paused"}
+                onClick={() => run("debug.stepIn")}
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                className="debug-toolbar-btn step-out"
+                title="Step Out (Shift+F11, <Space>do)"
+                aria-label="Step Out"
+                tabIndex={-1}
+                disabled={debug !== "paused"}
+                onClick={() => run("debug.stepOut")}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="debug-toolbar-btn callstack"
+                title="Call Stack (<Space>dk)"
+                aria-label="Call Stack"
+                tabIndex={-1}
+                disabled={debug !== "paused"}
+                onClick={() => run("debug.callstack")}
+              >
+                ≡
+              </button>
+              <button
+                type="button"
+                className="debug-toolbar-btn variables"
+                title="Variables (<Space>dv)"
+                aria-label="Variables"
+                tabIndex={-1}
+                disabled={debug !== "paused"}
+                onClick={() => run("debug.variables")}
+              >
+                {"{x}"}
+              </button>
+              <button
+                type="button"
+                className="debug-toolbar-btn stop"
+                title="Stop (<Space>dq)"
+                aria-label="Stop"
+                tabIndex={-1}
+                onClick={() => run("debug.stop")}
+              >
+                ■
+              </button>
+            </div>
+          )}
+          {[...rs].map(([id, r]) => (
+            <Pane
+              key={id}
+              id={id}
+              active={id === status.pane}
+              covered={peekShown !== null && id === peekPane}
+              style={paneStyle(r)}
+              edge={{ left: r.x > 0, top: r.y > 0 }}
+              mount={(el) => {
+                const termMove = moveTermNext.current.get(id);
+                moveTermNext.current.delete(id);
 
-              if (termMove) {
+                if (termMove) {
+                  splitFrom.current.delete(id);
+                  termFor.current.delete(id);
+                  ed.attach(id, el);
+                  if (ed.moveTerminal(termMove.fromId, id, termMove.title)) {
+                    if (termMove.fromId === PANEL && !ed.tabPaths(PANEL).length) {
+                      setPanel(null);
+                      setMax(false);
+                    }
+                    ed.focus(id);
+                    say("Moved terminal to editor tab");
+                  } else {
+                    fail("The terminal could not be moved");
+                  }
+                  return () => {
+                    previews.current.delete(id);
+                    ed.detach(id, true);
+                  };
+                }
+
+                const from = splitFrom.current.get(id);
+                const cmd = unrestored.current.has(id) ? session?.terms[id] : undefined; // a terminal from the session
+                ed.attach(
+                  id,
+                  el,
+                  from,
+                  termFor.current.get(id) ?? (cmd === undefined ? undefined : { ws: ws.id, cmd: cmd || undefined }),
+                );
                 splitFrom.current.delete(id);
                 termFor.current.delete(id);
-                ed.attach(id, el);
-                if (ed.moveTerminal(termMove.fromId, id, termMove.title)) {
-                  if (termMove.fromId === PANEL && !ed.tabPaths(PANEL).length) {
-                    setPanel(null);
-                    setMax(false);
+                if (previewNext.current.delete(id)) {
+                  const fromPath = from !== undefined ? ed.pathOf(from) : undefined;
+                  const kind = previewKindForPath(fromPath);
+                  if (kind === "svg" && fromPath) {
+                    ed.showViewer(id, fromPath);
+                  } else if (kind === "html" && fromPath) {
+                    ed.showViewer(id, PREVIEW + fromPath);
+                  } else {
+                    ed.toggleReading(); // the new pane is active; keep typing in the source
                   }
-                  ed.focus(id);
-                  say("Moved terminal to editor tab");
-                } else {
-                  fail("The terminal could not be moved");
+                  previews.current.add(id);
+                  if (from !== undefined) {
+                    ed.focus(from);
+                    ed.syncScroll(from);
+                  }
+                }
+                const side = openNext.current.get(id);
+                openNext.current.delete(id);
+                if (side) {
+                  void ed.open(side, id).then(
+                    (opened) => {
+                      if (opened === null) {
+                        return;
+                      }
+                      ed.focus(id);
+                      ed.syncScroll(id);
+                    },
+                    (e) => fail(errText(e)),
+                  );
+                }
+                let ready: Promise<unknown> = Promise.resolve();
+                if (id === 1 && initial) {
+                  ready = restore(id)
+                    .then(() => ed.open(initial, 1))
+                    .catch(() => {});
+                } else if (session) {
+                  ready = restore(id);
+                } else if (id === 1) {
+                  tree.current?.focus();
+                } // no file open yet, so start in the tree
+                // `ayaz file` started this window: its file opens on top of the restored session.
+                if (id === 1) {
+                  void ready
+                    .catch(() => {})
+                    .then(() => backend.takeOpen())
+                    .then(
+                      (e) => e && openFile(e),
+                      () => {},
+                    );
                 }
                 return () => {
                   previews.current.delete(id);
                   ed.detach(id, true);
                 };
-              }
-
-              const from = splitFrom.current.get(id);
-              const cmd = unrestored.current.has(id) ? session?.terms[id] : undefined; // a terminal from the session
-              ed.attach(
-                id,
-                el,
-                from,
-                termFor.current.get(id) ?? (cmd === undefined ? undefined : { ws: ws.id, cmd: cmd || undefined }),
-              );
-              splitFrom.current.delete(id);
-              termFor.current.delete(id);
-              if (previewNext.current.delete(id)) {
-                const fromPath = from !== undefined ? ed.pathOf(from) : undefined;
-                const kind = previewKindForPath(fromPath);
-                if (kind === "svg" && fromPath) {
-                  ed.showViewer(id, fromPath);
-                } else if (kind === "html" && fromPath) {
-                  ed.showViewer(id, PREVIEW + fromPath);
-                } else {
-                  ed.toggleReading(); // the new pane is active; keep typing in the source
-                }
-                previews.current.add(id);
-                if (from !== undefined) {
-                  ed.focus(from);
-                  ed.syncScroll(from);
-                }
-              }
-              const side = openNext.current.get(id);
-              openNext.current.delete(id);
-              if (side) {
-                void ed.open(side, id).then(
-                  (opened) => {
-                    if (opened === null) {
-                      return;
-                    }
-                    ed.focus(id);
-                    ed.syncScroll(id);
-                  },
-                  (e) => fail(errText(e)),
-                );
-              }
-              let ready: Promise<unknown> = Promise.resolve();
-              if (id === 1 && initial) {
-                ready = restore(id)
-                  .then(() => ed.open(initial, 1))
-                  .catch(() => {});
-              } else if (session) {
-                ready = restore(id);
-              } else if (id === 1) {
-                tree.current?.focus();
-              } // no file open yet, so start in the tree
-              // `ayaz file` started this window: its file opens on top of the restored session.
-              if (id === 1) {
-                void ready
-                  .catch(() => {})
-                  .then(() => backend.takeOpen())
-                  .then(
-                    (e) => e && openFile(e),
-                    () => {},
-                  );
-              }
-              return () => {
-                previews.current.delete(id);
-                ed.detach(id, true);
-              };
-            }}
-          />
-        ))}
-        {status.path === null && status.lines === 1 && status.col === 1 && panes(layout).length === 1 && (
-          <StartHub
-            name={ws.name}
-            root={ws.root}
-            branch={branch}
-            changes={changes}
-            files={ed.recent().slice(0, 5)}
-            covered={peekShown !== null}
-            keys={(id) => bindings?.find((b) => b.command === id)?.keys}
-            run={run}
-            switchTo={switchProject}
-          />
-        )}
-        {peek && sideTab === "files" && peekFile && peekFile !== status.path && rs.has(peekPane) && (
-          <PeekPreview files={files} path={peekFile} style={paneStyle(rs.get(peekPane)!)} onShown={setPeekShown} />
-        )}
-        {borders(layout).map((b) => (
-          <Handle
-            key={`${b.path.join(".")}:${b.i}`}
-            dir={b.dir}
-            style={
-              b.dir === "row"
-                ? { left: `${b.at.x * 100}%`, top: `${b.at.y * 100}%`, height: `${b.at.h * 100}%` }
-                : { top: `${b.at.y * 100}%`, left: `${b.at.x * 100}%`, width: `${b.at.w * 100}%` }
-            }
-            onDrag={(e) => {
-              const box = panesEl.current!.getBoundingClientRect();
-              const at =
+              }}
+            />
+          ))}
+          {status.path === null && status.lines === 1 && status.col === 1 && panes(layout).length === 1 && (
+            <StartHub
+              name={ws.name}
+              root={ws.root}
+              branch={branch}
+              changes={changes}
+              files={ed.recent().slice(0, 5)}
+              covered={peekShown !== null}
+              keys={(id) => bindings?.find((b) => b.command === id)?.keys}
+              run={run}
+              switchTo={switchProject}
+            />
+          )}
+          {peek && sideTab === "files" && peekFile && peekFile !== status.path && rs.has(peekPane) && (
+            <PeekPreview files={files} path={peekFile} style={paneStyle(rs.get(peekPane)!)} onShown={setPeekShown} />
+          )}
+          {borders(layout).map((b) => (
+            <Handle
+              key={`${b.path.join(".")}:${b.i}`}
+              dir={b.dir}
+              style={
                 b.dir === "row"
-                  ? ((e.clientX - box.left) / box.width - b.r.x) / b.r.w
-                  : ((e.clientY - box.top) / box.height - b.r.y) / b.r.h;
-              setLayout((l) => setBorder(l, b.path, b.i, at));
+                  ? { left: `${b.at.x * 100}%`, top: `${b.at.y * 100}%`, height: `${b.at.h * 100}%` }
+                  : { top: `${b.at.y * 100}%`, left: `${b.at.x * 100}%`, width: `${b.at.w * 100}%` }
+              }
+              onDrag={(e) => {
+                const box = panesEl.current!.getBoundingClientRect();
+                const at =
+                  b.dir === "row"
+                    ? ((e.clientX - box.left) / box.width - b.r.x) / b.r.w
+                    : ((e.clientY - box.top) / box.height - b.r.y) / b.r.h;
+                setLayout((l) => setBorder(l, b.path, b.i, at));
+              }}
+            />
+          ))}
+        </div>
+        {agentOpen && (
+          <AgentPanel
+            entries={agent.entries}
+            status={agentStatus}
+            agent={agentName(settings().agent.command)}
+            options={agent.options}
+            usage={agent.usage}
+            onSet={(id, v) => void agent.setOption(id, v)}
+            onOption={(id) => run("agent.option", id)}
+            looking={
+              status.path && !status.path.startsWith("/") && !status.path.includes("://")
+                ? `${status.path.slice(status.path.lastIndexOf("/") + 1)}:${status.line}`
+                : ""
+            }
+            input={agentInput}
+            onAsk={(t) => run("agent.ask", t)}
+            onStop={() => agent.cancel()}
+            onNew={() => void agent.reset()}
+            onSelect={() => run("agent.select")}
+            onHistory={() => run("agent.history")}
+            commands={agent.commands}
+            find={async (q) =>
+              (await files.find(q, 5, false)).map((m) => ({
+                label: m.path,
+                positions: m.positions ?? [],
+                icon: fileIcon(m.path),
+                dim: Array.from(m.path.slice(0, m.path.lastIndexOf("/") + 1)).length,
+                dir: true,
+              }))
+            }
+            selected={status.selected ?? ""}
+            changed={agent.changed}
+            heading={agent.title}
+            mode={agent.mode}
+            modes={agent.modes}
+            onMode={(m) => void agent.setMode(m as "ask" | "auto" | "plan")}
+            onKeep={() => agent.keep()}
+            onUndo={() => agent.undo()}
+            onClearSelection={() => {
+              const v = ed.activeView();
+              v?.dispatch({ selection: { anchor: v.state.selection.main.head } });
             }}
+            onClose={() => showAgent(false, false)}
+            onBack={() => ed.focus(ed.active)}
           />
-        ))}
+        )}
       </div>
       {panel && (
         <div

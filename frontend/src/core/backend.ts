@@ -96,6 +96,11 @@ export interface Backend {
   background(): Promise<string>; // the start page's own picture as a data URL, "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
   removeBackground(): Promise<void>;
+  // The agent's API key lives in the system keychain, or a file of its own; it can be set, asked for and removed, never read here.
+  agentKeySet(key: string): Promise<void>;
+  agentKeyHas(): Promise<boolean>;
+  agentKeyClear(): Promise<void>;
+  agentKeyPlace(): Promise<"keychain" | "file">; // where it is kept: the system keychain, or a file only the user can read
   // Fuzzy-ranks a short list (recent files, buffers, commands) with the Go matcher.
   rank(items: string[], query: string, limit: number): Promise<FileMatch[]>;
   // Calls fn for changes on disk in workspace ws, also our own saves. Returns the unsubscribe function.
@@ -237,6 +242,10 @@ export const backend: Backend = {
   background: () => ConfigService.Background(),
   chooseBackground: () => ConfigService.ChooseBackground(),
   removeBackground: () => ConfigService.RemoveBackground(),
+  agentKeySet: (key) => ConfigService.AgentKeySet(key),
+  agentKeyHas: () => ConfigService.AgentKeyHas(),
+  agentKeyClear: () => ConfigService.AgentKeyClear(),
+  agentKeyPlace: async () => ((await ConfigService.AgentKeyPlace()) === "keychain" ? "keychain" : "file"),
   rank: async (items, q, limit) => (await WorkspaceService.Rank(items, q, limit)) ?? [],
   openURL: (url) => Browser.OpenURL(url),
   copy: (text) => Clipboard.SetText(text),

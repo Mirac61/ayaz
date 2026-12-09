@@ -292,7 +292,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
   );
 }
 
-function highlight({ label, positions, dim }: Item) {
+export function highlight({ label, positions, dim }: Item) {
   if (!positions?.length && !dim) {
     return label;
   }

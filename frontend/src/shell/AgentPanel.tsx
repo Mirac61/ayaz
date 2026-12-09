@@ -1,0 +1,692 @@
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  Circle,
+  Copy,
+  FileText,
+  History,
+  Loader,
+  Pencil,
+  Plus,
+  Search,
+  Square,
+  Terminal,
+  X,
+} from "lucide-react";
+import { colorLines, type Span } from "./preview";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
+import type { Entry } from "../agent/thread";
+import { IconButton } from "../ui/ui";
+import { highlight, type Item } from "./Picker";
+import { Handle } from "./parts";
+import { Glyph } from "./Tree";
+import type { AgentStatus } from "./agent";
+
+interface MenuItem {
+  value: string;
+  label: string;
+  hint?: string;
+  now: boolean;
+  // a mode's colour: auto is warm (it acts alone), plan is cool (nothing changes)
+  tone?: string;
+}
+
+const MODE_HINTS: Record<string, string> = { ask: "asks first", auto: "no questions", plan: "plan only" };
+
+const WIDTH_KEY = "ayaz.agentWidth";
+export const AGENT_W = 380;
+export const clampAgent = (w: number) => (Number.isFinite(w) ? Math.round(Math.min(720, Math.max(340, w))) : AGENT_W);
+
+// The panel's width, dragged by its left edge, reset by a double click, remembered like the sidebar's.
+function useAgentWidth(): [number, (w: number) => void] {
+  const [w, setW] = useState(() => {
+    try {
+      return clampAgent(Number(localStorage.getItem(WIDTH_KEY)) || AGENT_W);
+    } catch {
+      return AGENT_W;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(WIDTH_KEY, String(w));
+    } catch {
+      /* a convenience */
+    }
+  }, [w]);
+  return [w, setW];
+}
+
+// The agent's words with their code blocks: ```lang … ``` becomes a block, the rest stays text.
+export function segments(text: string): { code: boolean; lang: string; body: string }[] {
+  const out: { code: boolean; lang: string; body: string }[] = [];
+  const re = /```([\w+-]*)\n([\s\S]*?)(```|$)/g;
+  let at = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (m.index > at) {
+      out.push({ code: false, lang: "", body: text.slice(at, m.index) });
+    }
+    out.push({ code: true, lang: m[1], body: m[2].replace(/\n$/, "") });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) {
+    out.push({ code: false, lang: "", body: text.slice(at) });
+  }
+  return out;
+}
+
+// One turn per question: the question, then what the agent looked at, then its answer. Each item keeps its index.
+export function turns(entries: readonly Entry[]): { e: Entry; n: number }[][] {
+  const out: { e: Entry; n: number }[][] = [];
+  entries.forEach((e, n) => {
+    if (e.kind === "user" || out.length === 0) {
+      out.push([]);
+    }
+    out[out.length - 1].push({ e, n });
+  });
+  // a stable sort: the question stays first, tool calls come before the text
+  const rank = (e: Entry) => (e.kind === "user" ? 0 : e.kind === "tool" ? 1 : 2);
+  return out.map((t) => t.sort((a, b) => rank(a.e) - rank(b.e) || a.n - b.n));
+}
+
+// `code` in a line of text
+function Inline({ text }: { text: string }) {
+  return (
+    <>
+      {text
+        .split(/(`[^`\n]+`)/)
+        .map((p, i) => (p.startsWith("`") && p.endsWith("`") && p.length > 2 ? <code key={i}>{p.slice(1, -1)}</code> : p))}
+    </>
+  );
+}
+
+// the names a fence uses, as the file extension the editor knows the language by
+const EXT: Record<string, string> = {
+  golang: "go",
+  python: "py",
+  typescript: "ts",
+  javascript: "js",
+  rust: "rs",
+  bash: "sh",
+  shell: "sh",
+  zsh: "sh",
+  yaml: "yml",
+  markdown: "md",
+  csharp: "cs",
+  ruby: "rb",
+};
+
+function Code({ lang, body }: { lang: string; body: string }) {
+  const [copied, setCopied] = useState(false);
+  const [spans, setSpans] = useState<Span[][] | null>(null);
+  // the editor's own colors; plain text until they are there, and for a language it doesn't know
+  useEffect(() => {
+    let live = true;
+    const ext = EXT[lang.toLowerCase()] ?? lang.toLowerCase();
+    if (ext && /^[a-z0-9+#-]+$/.test(ext)) {
+      void colorLines(`code.${ext}`, body).then((s) => live && setSpans(s));
+    }
+    return () => {
+      live = false;
+    };
+  }, [lang, body]);
+  return (
+    <figure className="agent-code">
+      <figcaption>
+        <span>{lang}</span>
+        <button
+          type="button"
+          title="Copy"
+          aria-label="Copy"
+          tabIndex={-1}
+          onClick={() => {
+            void navigator.clipboard.writeText(body);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1200);
+          }}
+        >
+          {copied ? <Check /> : <Copy />}
+        </button>
+      </figcaption>
+      <pre>
+        {spans
+          ? spans.map((l, i) => (
+              <div key={i}>
+                {l.map(([text, cls], j) => (
+                  <span key={j} className={cls || undefined}>
+                    {text}
+                  </span>
+                ))}
+                {!l.length && " "}
+              </div>
+            ))
+          : body}
+      </pre>
+    </figure>
+  );
+}
+
+const KIND: Record<string, ReactNode> = {
+  read: <FileText />,
+  edit: <Pencil />,
+  execute: <Terminal />,
+  search: <Search />,
+};
+
+const STATE: Record<ToolStatus, ReactNode> = {
+  pending: <Circle />,
+  in_progress: <Loader />,
+  completed: <Check />,
+  failed: <X />,
+};
+
+function CopyText({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="agent-actions">
+      <button
+        type="button"
+        title="Copy the answer"
+        aria-label="Copy the answer"
+        tabIndex={-1}
+        onClick={() => {
+          void navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        }}
+      >
+        {copied ? <Check /> : <Copy />}
+      </button>
+    </div>
+  );
+}
+
+function Row({ e, done }: { e: Entry; done: boolean }) {
+  switch (e.kind) {
+    case "user":
+      // code the user pasted between ``` fences is drawn like code in an answer
+      return (
+        <div className="agent-user">
+          {segments(e.text).map((s, n) =>
+            s.code ? <Code key={n} lang={s.lang} body={s.body} /> : <span key={n}>{s.body.trim()}</span>,
+          )}
+        </div>
+      );
+    case "thought":
+      return <div className="agent-thought">{e.text}</div>;
+    case "tool": {
+      const status = e.call.status ?? "pending";
+      return (
+        <div className={`agent-tool ${status}`}>
+          <span className="agent-tool-kind">{KIND[e.call.kind ?? ""] ?? <Terminal />}</span>
+          <span className="agent-tool-title">{e.call.title ?? e.call.kind ?? "tool"}</span>
+          <span className="agent-tool-state">{STATE[status]}</span>
+        </div>
+      );
+    }
+    case "plan":
+      return (
+        <ul className="agent-plan">
+          {e.items.map((i, n) => (
+            <li key={n} className={i.status}>
+              {i.content}
+            </li>
+          ))}
+        </ul>
+      );
+    default:
+      return (
+        <div className="agent-text">
+          {segments(e.text).map((s, n) =>
+            s.code ? (
+              <Code key={n} lang={s.lang} body={s.body} />
+            ) : (
+              s.body
+                .trim()
+                .split(/\n{2,}/)
+                .filter(Boolean)
+                .map((p, i) => (
+                  <p key={`${n}.${i}`}>
+                    <Inline text={p} />
+                  </p>
+                ))
+            ),
+          )}
+          {done && <CopyText text={e.text} />}
+        </div>
+      );
+  }
+}
+
+// The agent beside the code, like Zed's: a quiet transcript on top, the question below. Enter sends, Shift+Enter breaks
+// the line, Esc goes back to the code.
+const LONG_LIST = 8;
+
+// 34200 → "34k", 1000000 → "1M"
+const tokens = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+
+export function AgentPanel(props: {
+  entries: readonly Entry[];
+  status: AgentStatus;
+  agent: string;
+  // the agent's own choices: model, effort, mode
+  options: readonly ConfigOption[];
+  usage?: { used: number; size: number } | null;
+  onSet(id: string, value: string): void;
+  // a long list (OpenCode has dozens of models) is searched in the picker
+  onOption(id: string): void;
+  // the file and line the answer will be about, "" when there is none
+  looking: string;
+  input: RefObject<HTMLTextAreaElement | null>;
+  onAsk(text: string): void;
+  onStop(): void;
+  onNew(): void;
+  onSelect(): void;
+  onHistory(): void;
+  onClose(): void;
+  onBack(): void;
+  // files whose name matches what follows an @ in the question
+  find(query: string): Promise<Item[]>;
+  // the agent's own commands and skills, listed after a / at the start of the question
+  commands: readonly AgentCommand[];
+  // the editor's selection ("3 lines") the question will carry, and a way to drop it
+  selected: string;
+  onClearSelection(): void;
+  // files the agent changed that wait for a decision
+  changed: string[];
+  // the conversation's title as the agent wrote it ("" before it has one), and how the user chose to ask
+  heading: string;
+  mode: string;
+  modes: string[];
+  onMode(m: string): void;
+  onKeep(): void;
+  onUndo(): void;
+}) {
+  const [text, setText] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  // @name at the end of the question: a short list of matching files above the field, like fzf
+  const mention = /(?:^|\s)@(\S*)$/.exec(text)?.[1];
+  const [hits, setHits] = useState<Item[]>([]);
+  const [cur, setCur] = useState(0);
+  const [hidden, setHidden] = useState(false);
+  // the field grows with its text, up to a limit; it never scrolls sideways
+  useLayoutEffect(() => {
+    const t = props.input.current;
+    if (t) {
+      t.style.height = "auto";
+      t.style.height = `${Math.min(t.scrollHeight, 200)}px`;
+    }
+  }, [text, props.input]);
+  // a small list of choices above the foot (mode, model, effort), closed by a pick, Esc or a click elsewhere
+  const [menu, setMenu] = useState<{ items: MenuItem[]; pick(value: string): void } | null>(null);
+  const openMenu = (items: MenuItem[], pick: (value: string) => void) => setMenu(menu ? null : { items, pick });
+  useEffect(() => {
+    if (!menu) {
+      return;
+    }
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as Element).closest?.(".agent-menu, .agent-name")) {
+        setMenu(null);
+      }
+    };
+    document.addEventListener("mousedown", off);
+    document.addEventListener("keydown", off);
+    return () => {
+      document.removeEventListener("mousedown", off);
+      document.removeEventListener("keydown", off);
+    };
+  }, [menu]);
+  useEffect(() => {
+    let stale = false;
+    if (mention === undefined) {
+      setHits([]);
+    } else {
+      void props.find(mention).then((h) => {
+        if (!stale) {
+          setHits(h);
+          setCur(0);
+        }
+      });
+    }
+    return () => {
+      stale = true;
+    };
+  }, [mention]);
+  const slash = /^\/(\S*)$/.exec(text)?.[1];
+  const cmdHits: Item[] =
+    slash === undefined
+      ? []
+      : props.commands
+          .filter((c) => c.name.toLowerCase().includes(slash.toLowerCase()))
+          .sort((a, b) => Number(b.name.startsWith(slash)) - Number(a.name.startsWith(slash)))
+          .map((c) => {
+            const at = c.name.toLowerCase().indexOf(slash.toLowerCase());
+            return {
+              label: `/${c.name}`,
+              positions: Array.from({ length: slash.length }, (_, i) => at + 1 + i),
+              hint: c.hint ? `${c.hint}  ${c.description}` : c.description,
+            };
+          });
+  const shown = slash !== undefined ? cmdHits : mention !== undefined ? hits : [];
+  const listing = !hidden && shown.length > 0;
+  const accept = (path: string) => {
+    setText((t) => (slash !== undefined ? `${path} ` : t.replace(/@\S*$/, `@${path} `)));
+    setHidden(false);
+  };
+  const [width, setWidth] = useAgentWidth();
+  const root = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const w = root.current?.closest<HTMLElement>(".workbench");
+    w?.style.setProperty("--agent-w", `${width}px`);
+    return () => {
+      w?.style.removeProperty("--agent-w");
+    };
+  }, [width]);
+  const working = props.status === "working";
+  const lastAgent = props.entries.reduce((at, e, n) => (e.kind === "agent" ? n : at), -1);
+  const first = props.entries.find((e) => e.kind === "user");
+  const title = props.heading || (first?.kind === "user" ? first.text.split("\n")[0] : "New conversation");
+  // follow the answer while it grows, unless the reader scrolled up
+  const stick = useRef(true);
+  useEffect(() => {
+    const el = list.current;
+    if (el && stick.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  });
+  // the field grows with the text, up to a few lines
+  useEffect(() => {
+    const el = props.input.current;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    }
+  }, [text, props.input]);
+  const send = () => {
+    const t = text.trim();
+    if (t && !working) {
+      stick.current = true;
+      props.onAsk(t);
+      setText("");
+    }
+  };
+  return (
+    <aside
+      ref={root}
+      className="agent-panel"
+      aria-label="Agent"
+      style={{ "--agent-w": `${width}px` } as React.CSSProperties}
+      onDoubleClick={(e) => (e.target as HTMLElement).classList.contains("resize") && setWidth(AGENT_W)}
+    >
+      <Handle
+        dir="row"
+        style={{ left: 0, top: 0, bottom: 0 }}
+        onDrag={(e) => {
+          const box = (e.currentTarget as HTMLElement).closest(".agent-panel")!.getBoundingClientRect();
+          setWidth(clampAgent(box.right - e.clientX));
+        }}
+      />
+      <header className="agent-head">
+        <span className="agent-title">{title}</span>
+        {props.usage && (
+          <span
+            className={`agent-state ${props.usage.used / props.usage.size >= 0.9 ? "bad" : props.usage.used / props.usage.size >= 0.7 ? "warn" : ""}`}
+            title={`Context: ${props.usage.used} of ${props.usage.size} tokens`}
+          >
+            {tokens(props.usage.used)} / {tokens(props.usage.size)}
+          </span>
+        )}
+        {props.status === "working" && <span className="agent-state">working…</span>}
+        {(props.status === "error" || props.status === "missing") && <span className="agent-state bad">{props.status}</span>}
+        <span className="sidebar-tools">
+          <IconButton icon={<History />} label="Earlier conversations (<Space>Ih)" onPress={props.onHistory} />
+          <IconButton icon={<Plus />} label="New conversation (<Space>In)" onPress={props.onNew} />
+          <IconButton icon={<X />} label="Close (<Space>It)" onPress={props.onClose} />
+        </span>
+      </header>
+      <div
+        className="agent-list"
+        ref={list}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        }}
+      >
+        {props.entries.length === 0 ? (
+          <div className="agent-empty">
+            <p>Ask about the code you are looking at.</p>
+            <div className="agent-empty-row">
+              <span>Ask</span>
+              <kbd>{"<Space>I"}</kbd>
+            </div>
+            <div className="agent-empty-row">
+              <span>Choose the agent</span>
+              <kbd>{"<Space>Ia"}</kbd>
+            </div>
+            <div className="agent-empty-row">
+              <span>Hide the panel</span>
+              <kbd>{"<Space>It"}</kbd>
+            </div>
+          </div>
+        ) : (
+          turns(props.entries).map((t, i) => (
+            <section key={i} className="agent-turn">
+              {t.map(({ e, n }) => (
+                <Row key={n} e={e} done={!working && n === lastAgent} />
+              ))}
+            </section>
+          ))
+        )}
+      </div>
+      <div className="agent-composer">
+        {props.changed.length > 0 && (
+          <div className="agent-selected agent-changed">
+            <span>{props.changed.length === 1 ? props.changed[0] : `${props.changed.length} files`}</span>
+            <span>changed</span>
+            <button
+              type="button"
+              className="agent-name"
+              title="Keep the changes, :w saves them (<Space>Iy)"
+              aria-label="Keep the changes"
+              tabIndex={-1}
+              onClick={props.onKeep}
+            >
+              <Check />
+            </button>
+            <button
+              type="button"
+              className="agent-name"
+              title="Put the files back (<Space>Il)"
+              aria-label="Put the files back"
+              tabIndex={-1}
+              onClick={props.onUndo}
+            >
+              <X />
+            </button>
+          </div>
+        )}
+        {props.selected && (
+          <div className="agent-selected">
+            <span>{props.looking.split(":")[0]}</span>
+            <span>{props.selected} selected</span>
+            <button
+              type="button"
+              title="Leave the selection out"
+              aria-label="Leave the selection out"
+              tabIndex={-1}
+              onClick={props.onClearSelection}
+            >
+              <X />
+            </button>
+          </div>
+        )}
+        {menu && (
+          <ul className="picker agent-mentions agent-menu" role="listbox">
+            {menu.items.map((it) => (
+              <li
+                key={it.value}
+                role="option"
+                aria-selected={it.now}
+                className={`picker-item ${it.now ? "now" : ""} ${it.tone ?? ""}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setMenu(null);
+                  menu.pick(it.value);
+                }}
+              >
+                <span className="picker-label">{it.label}</span>
+                {it.hint && <span className="picker-hint">{it.hint}</span>}
+                {it.now && <Check className="agent-menu-now" />}
+              </li>
+            ))}
+          </ul>
+        )}
+        {listing && (
+          <ul className="picker agent-mentions" role="listbox">
+            {shown.map((it, n) => (
+              <li
+                key={it.label}
+                role="option"
+                aria-selected={n === cur}
+                className={n === cur && shown.length > 1 ? "picker-item cursor" : "picker-item"}
+                ref={(el) => {
+                  if (n === cur) {
+                    el?.scrollIntoView({ block: "nearest" });
+                  }
+                }}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  accept(it.label);
+                }}
+              >
+                {it.icon && <Glyph icon={it.icon} />}
+                <span className="picker-label split">{highlight(it)}</span>
+                {it.hint && <span className="picker-hint">{it.hint}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="agent-box">
+          <textarea
+            ref={props.input}
+            rows={2}
+            value={text}
+            placeholder={working ? "Answering…" : "Ask about your code, Enter sends"}
+            spellCheck={false}
+            onChange={(e) => {
+              setText(e.target.value);
+              setHidden(false);
+            }}
+            onKeyDown={(e) => {
+              if (listing && (e.key === "ArrowDown" || e.key === "ArrowUp" || (e.ctrlKey && (e.key === "n" || e.key === "p")))) {
+                e.preventDefault();
+                const down = e.key === "ArrowDown" || e.key === "n";
+                setCur((c) => (c + (down ? 1 : shown.length - 1)) % shown.length);
+              } else if (listing && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
+                e.preventDefault();
+                accept(shown[Math.min(cur, shown.length - 1)].label);
+              } else if (listing && e.key === "Escape") {
+                setHidden(true);
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              } else if (e.key === "Escape") {
+                props.onBack();
+              }
+            }}
+          />
+          <div className="agent-box-foot">
+            <span className="agent-looking" title="What the question is about">
+              {props.looking}
+            </span>
+            <button
+              type="button"
+              className={`agent-name mode-${props.mode}`}
+              title="Ask, Auto (no questions, edits still wait for review) or Plan (<Space>Ie)"
+              tabIndex={-1}
+              onClick={() =>
+                openMenu(
+                  props.modes.map((m) => ({
+                    value: m,
+                    label: m[0].toUpperCase() + m.slice(1),
+                    hint: MODE_HINTS[m],
+                    now: m === props.mode,
+                    tone: `mode-${m}`,
+                  })),
+                  props.onMode,
+                )
+              }
+            >
+              {props.mode[0].toUpperCase() + props.mode.slice(1)}
+              <ChevronDown />
+            </button>
+            <button
+              type="button"
+              className="agent-name"
+              title="Choose the agent (<Space>Ia)"
+              tabIndex={-1}
+              onClick={props.onSelect}
+            >
+              {props.agent}
+              <ChevronDown />
+            </button>
+            {props.options
+              .filter((o) => ["model", "thought_level"].includes(o.category ?? ""))
+              .map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  className="agent-name"
+                  title={o.name}
+                  tabIndex={-1}
+                  onClick={() =>
+                    o.category === "model" || o.options.length > LONG_LIST
+                      ? props.onOption(o.id)
+                      : openMenu(
+                          o.options.map((v) => ({
+                            value: v.value,
+                            label: v.name,
+                            hint: v.description,
+                            now: v.value === o.currentValue,
+                          })),
+                          (v) => props.onSet(o.id, v),
+                        )
+                  }
+                >
+                  <span className="agent-name-text">
+                    {o.options.find((v) => v.value === o.currentValue)?.name ?? o.currentValue}
+                  </span>
+                  <ChevronDown />
+                </button>
+              ))}
+            {working ? (
+              <button
+                type="button"
+                className="agent-send stop"
+                title="Stop (<Space>Ix)"
+                aria-label="Stop"
+                tabIndex={-1}
+                onClick={props.onStop}
+              >
+                <Square />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="agent-send"
+                title="Send (Enter)"
+                aria-label="Send"
+                tabIndex={-1}
+                disabled={!text.trim()}
+                onClick={send}
+              >
+                <ArrowUp />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
