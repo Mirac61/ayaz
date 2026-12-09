@@ -168,3 +168,21 @@ test("a finished run that did not build says so once, and an overtaken run says 
   w.sinks[1](out, true);
   expect(w.failed).toEqual(["Tests did not build"]);
 });
+
+test("a tests.js template still detects the runner where the built-in command runs (<Space>ra, <Space>rf)", async () => {
+  const ran: string[] = [];
+  const c = {
+    ed: { activePath: () => "a.test.ts", activeView: () => ({ state: EditorState.create({ extensions: [javascript()] }) }) },
+    files: {
+      list: async () => [{ name: "package.json", dir: false }],
+      readText: async () => ({ content: '{"devDependencies":{"vitest":"1"}}' }),
+    },
+    task: (t: { cmd: string }) => ran.push(t.cmd),
+    fail: () => {},
+  } as unknown as Ctx;
+  const cmds = new Map(testCommands(c, new TestResults(), () => ({ js: "t ${name}" })).map((x: Command) => [x.id, x]));
+  cmds.get("test.all")!.run();
+  await vi.waitFor(() => expect(ran).toEqual(["npx vitest run --reporter=verbose"]));
+  cmds.get("test.file")!.run();
+  await vi.waitFor(() => expect(ran[1]).toBe("npx vitest run --reporter=verbose a.test.ts"));
+});
