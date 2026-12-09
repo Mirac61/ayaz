@@ -22,7 +22,12 @@ export function parseProblems(output: string, root: string): Loc[] {
     if (normRoot && path.toLowerCase().startsWith(normRoot.toLowerCase() + "/")) {
       path = path.slice(normRoot.length + 1);
     }
-    out.push({ path, line: Number(m[2]), col: m[3] ? Number(m[3]) - 1 : 0, len: 0, text: m[4].trim() });
+    // MSBuild appends the project, "... [/root/Web/Web.csproj]", and repeats every error in its summary
+    const text = m[4].replace(/\s*\[[^\]]*\.csproj\]\s*$/, "").trim();
+    const loc = { path, line: Number(m[2]), col: m[3] ? Number(m[3]) - 1 : 0, len: 0, text };
+    if (!out.some((o) => o.path === loc.path && o.line === loc.line && o.col === loc.col && o.text === loc.text)) {
+      out.push(loc);
+    }
   }
   return out;
 }
