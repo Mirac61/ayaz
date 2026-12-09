@@ -351,7 +351,7 @@ export function AgentPanel(props: {
                 key={it.label}
                 role="option"
                 aria-selected={n === cur}
-                className={n === cur ? "picker-item cursor" : "picker-item"}
+                className={n === cur && shown.length > 1 ? "picker-item cursor" : "picker-item"}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   accept(it.label);
