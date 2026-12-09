@@ -147,6 +147,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<D-S-p>", "find.commands"),
           g("<D-j>", "term.panel"),
           g("<D-S-n>", "window.new"),
+          g("<D-o>", "folder.open"),
           g("<D-,>", "settings.open"),
           g("<D-b>", "view.sidebar"),
           g("<D-S-g>", "git.branch"),
@@ -176,6 +177,8 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<C-F4>", "tab.close"),
           g("<C-S-w>", "tab.close"),
           g("<C-S-t>", "tab.reopen"),
+          // Not <C-o>: Vim's jump back.
+          g("<C-S-o>", "folder.open"),
           g("<A-Left>", "nav.back"),
           g("<A-Right>", "nav.forward"),
         ]),

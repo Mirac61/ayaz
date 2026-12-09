@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { recentFolders, rememberFolder } from "./folders";
+import { recentFolders, rememberFolder, switchableFolders, typedFolder } from "./folders";
 import { availableThemes, setThemeOverride, themeName } from "../core/settings";
 
 const store = new Map<string, string>();
@@ -101,5 +101,30 @@ describe("Welcome Screen & Bento Hub", () => {
     expect(normalizeGitUrl("git@gitlab.com:group/subgroup/project.git")).toBe("git@gitlab.com:group/subgroup/project.git");
     expect(normalizeGitUrl("ssh://git@host:port/repo.git")).toBe("ssh://git@host:port/repo.git");
     expect(normalizeGitUrl("   ")).toBe("");
+  });
+});
+
+describe("folder switcher", () => {
+  it("hides hidden folders, worktrees, duplicates and the current folder", () => {
+    const f = (root: string) => ({ root, name: root.split("/").pop()! });
+    const out = switchableFolders(
+      [
+        f("/Users/a/x"),
+        f("/Users/a/.gemini/brain/1"),
+        f("/Users/a/ayaz-agent-worktrees/t1"),
+        f("/Users/a/y"),
+        f("/Users/a/y/"),
+        f("/Users/a/cur"),
+      ],
+      "/Users/a/cur",
+    );
+    expect(out.map((o) => o.root)).toEqual(["/Users/a/x", "/Users/a/y"]);
+  });
+
+  it("turns a typed path into a folder", () => {
+    const known = [{ root: "/Users/a/x", name: "x" }];
+    expect(typedFolder("~/code/p/", known)).toBe("/Users/a/code/p");
+    expect(typedFolder("/tmp/z", [])).toBe("/tmp/z");
+    expect(typedFolder("foo", known)).toBeNull();
   });
 });

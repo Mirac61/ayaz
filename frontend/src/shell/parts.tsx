@@ -42,6 +42,7 @@ const COMMAND_ICONS: Record<string, string> = {
   "find.recent": "\uf1da",
   "find.buffers": "\uf0c5",
   "folder.switch": "\uf07c",
+  "folder.open": "\uf07c",
   "theme.switch": "\uf1fc",
   "lsp.symbols": "\uf1b2",
   "lsp.workspaceSymbols": "\uf1b3",

@@ -36,6 +36,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>fo\` | \`find.recent\` | Recently opened files |
 | \`<Space>fb\` | \`find.buffers\` | List open editor buffers |
 | \`<Space>fp\` | \`folder.switch\` | Switch project: recent folders, or open another one |
+| \`Cmd+O\` / \`Ctrl+Shift+O\` | \`folder.open\` | Open folder: the folder dialog right away |
 | \`<Space>e\` | \`tree.focus\` | File drawer: \`j\`/\`k\` previews, \`Enter\` opens, \`Esc\` goes back, \`P\` pins |
 | \`Cmd+B\` | \`view.sidebar\` | Pin the file tree beside the code, or put it away |
 | \`<C-g>\` | \`file.info\` | File info: position, language, indentation, line endings, server, words |
