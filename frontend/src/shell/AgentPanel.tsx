@@ -126,7 +126,14 @@ function CopyText({ text }: { text: string }) {
 function Row({ e, done }: { e: Entry; done: boolean }) {
   switch (e.kind) {
     case "user":
-      return <div className="agent-user">{e.text}</div>;
+      // code the user pasted between ``` fences is drawn like code in an answer
+      return (
+        <div className="agent-user">
+          {segments(e.text).map((s, n) =>
+            s.code ? <Code key={n} lang={s.lang} body={s.body} /> : <span key={n}>{s.body.trim()}</span>,
+          )}
+        </div>
+      );
     case "thought":
       return <div className="agent-thought">{e.text}</div>;
     case "tool": {

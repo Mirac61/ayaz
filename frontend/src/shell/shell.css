@@ -3302,9 +3302,16 @@ body.dragging {
 .agent-user {
   align-self: flex-end;
   max-width: 80%;
-  color: var(--fg-3);
+  color: var(--fg-1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.agent-user:has(.agent-code) {
+  max-width: 100%;
 }
 .agent-text {
   color: var(--fg-1);
