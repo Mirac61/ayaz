@@ -1,12 +1,12 @@
 # ADR-0017: Coding agent over ACP, Ayaz writes the files
 
-Status: **accepted** · 2026-12-09 (checked against `@zed-industries/claude-code-acp` 0.16.2 for start, commands, model and mode; a whole prompt with the real model and `opencode acp` are not)
+Status: **accepted** · 2026-12-09 (checked against `@agentclientprotocol/claude-agent-acp` 0.16.2 for start, commands, model and mode; a whole prompt with the real model and `opencode acp` are not)
 
 ## Context
 - A coding agent should work next to the editor: ask about the code, see what it changes, decide before anything is saved.
 - Agents differ (Claude, OpenCode, Codex, Gemini). The choice should be a setting, not a build.
 - The Agent Client Protocol (ACP) is JSON-RPC over stdio, one message per line, with callbacks for files (`fs/read_text_file`, `fs/write_text_file`) and permissions (`session/request_permission`).
-- Claude does not speak ACP itself: Zed's adapter (`@zed-industries/claude-code-acp`, needs Node) does. OpenCode speaks it with `opencode acp`.
+- Claude does not speak ACP itself: Zed's adapter (`@agentclientprotocol/claude-agent-acp`, needs Node) does. OpenCode speaks it with `opencode acp`.
 
 ## Options
 1. **ACP client in Ayaz**, the agent as a subprocess from `settings.json`.

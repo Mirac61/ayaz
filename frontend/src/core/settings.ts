@@ -101,7 +101,7 @@ export const DEFAULTS: Settings = {
   tasks: {},
   tests: {},
   servers: {},
-  agent: { command: "npx -y @zed-industries/claude-code-acp", auth: "auto" },
+  agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto" },
   tabWidth: 4,
   tabs: false,
   wrap: false,
