@@ -199,3 +199,8 @@ test("a Go test file at a drive root keeps the root's separator", () => {
   expect(launchArgs(config, goAdapter, "C:\\p").program).toBe("C:\\");
   expect(launchArgs({ ...config, program: "C:\\pkg\\a_test.go" }, goAdapter, "C:\\p").program).toBe("C:\\pkg");
 });
+
+test("a backslash in a Unix file name is not a separator", () => {
+  const config = { name: "a", type: "go", request: "launch" as const, mode: "test", program: "pkg/a\\b_test.go" };
+  expect(launchArgs(config, goAdapter, "/w").program).toBe("/w/pkg");
+});

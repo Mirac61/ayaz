@@ -61,6 +61,8 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
         c.task(
           { name: label, cmd },
           {
+            // <Space>rl starts over: its own owner id and nothing left from this run
+            replay: run,
             onText: (text, done) => {
               if (owner.get(path) !== id) {
                 return; // a newer run of this file took over
@@ -77,11 +79,9 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
               notBuilt ||= found === NOT_BUILT;
               if (done) {
                 const problem = notBuilt ? NOT_BUILT : found;
-                notBuilt = false;
                 if (problem) {
                   c.fail(problem);
                 }
-                seen.clear(); // <Space>rl replays this callback: the next run starts empty
               }
             },
           },

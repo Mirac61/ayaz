@@ -26,10 +26,12 @@ function setup(path: string, at: string, tests: Record<string, string> = {}) {
   const failed: string[] = [];
   let onText: ((text: string, done: boolean) => void) | undefined;
   const sinks: NonNullable<typeof onText>[] = []; // every run's callback, oldest first
+  let replay: (() => void) | undefined;
   const c = {
     ed: { activePath: () => path, activeView: () => ({ state }) },
-    task: (t: { name: string; cmd: string }, o?: { onText?: typeof onText }) => {
+    task: (t: { name: string; cmd: string }, o?: { onText?: typeof onText; replay?: () => void }) => {
       ran.push(t);
+      replay = o?.replay;
       onText = o?.onText;
       sinks.push(onText!);
     },
@@ -44,6 +46,8 @@ function setup(path: string, at: string, tests: Record<string, string> = {}) {
     sinks,
     run: (id: string) => cmds.get(id)!.run(),
     text: (t: string, done = false) => onText!(t, done),
+    // the workbench's <Space>rl
+    replay: () => replay!(),
   };
 }
 
@@ -111,7 +115,9 @@ test("a run keeps results that left the scrollback, and a newer run of the file 
   const r = w.results.get("p_test.go")!.byName;
   expect([r.get("TestA")?.status, r.get("TestB")?.status]).toEqual(["fail", "pass"]);
   w.text("--- FAIL: TestA (0.00s)\n", true);
-  w.text("--- PASS: TestA (0.00s)\n"); // a replay of the same callback
+  w.replay(); // also after a run that never ended, it starts empty
+  w.replay();
+  w.text("--- PASS: TestA (0.00s)\n");
   expect(w.results.get("p_test.go")!.byName.get("TestA")?.status).toBe("pass");
   w.run("test.nearest");
   w.sinks[0]("--- PASS: TestC (0.00s)\n", false);

@@ -39,9 +39,9 @@ func (c *capped) Write(p []byte) (int, error) {
 }
 
 // running is a command of RunCommand as Close and a quit see it: the whole process group goes with its workspace.
-type running struct{ cmd *exec.Cmd }
+type running struct{ group *proc.Group }
 
-func (r *running) Close() { _ = proc.Kill(r.cmd) }
+func (r *running) Close() { _ = r.group.Kill() }
 
 // runShell builds the command in the shell the terminal tasks use: expandTask quotes with '…', which Windows'
 // cmd.exe (proc.ShellCommand there) does not know, so a file name could start another program.
@@ -74,25 +74,31 @@ func (s *WorkspaceService) RunCommand(ws, command string) (RunResult, error) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	run := &running{cmd}
+	run := &running{proc.NewGroup(cmd)}
 	if !s.trackServer(run, ws, true) {
 		// the folder closed while the command started
 		run.Close()
-		return RunResult{}, fmt.Errorf("the folder was closed: %v", <-done)
+		err := <-done
+		run.group.Release()
+		return RunResult{}, fmt.Errorf("the folder was closed: %v", err)
 	}
 	defer func() {
 		// the entry must not keep the output
 		cmd.Stdout, cmd.Stderr = nil, nil
-		if !proc.GroupAlive(cmd) {
+		untrack := func() {
 			s.trackServer(run, ws, false)
+			run.group.Release()
+		}
+		if !run.group.Alive() {
+			untrack()
 			return
 		}
 		// children left in the background ("server &") stay tracked until they end, so closing the folder ends them
 		go func() {
-			for proc.GroupAlive(cmd) {
+			for run.group.Alive() {
 				time.Sleep(time.Second)
 			}
-			s.trackServer(run, ws, false)
+			untrack()
 		}()
 	}()
 	res := RunResult{}

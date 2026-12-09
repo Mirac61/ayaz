@@ -3,7 +3,15 @@ import { notFound } from "../../core/buffers";
 import type { Command } from "../../core/commands";
 import { expandTask, parseProblems } from "../../core/tasks";
 import { pickAdapter } from "../../debug/adapters";
-import { adapterForType, mergeConfigs, parseEnvFile, parseLaunch, substitute, type LaunchConfig } from "../../debug/launchConfig";
+import {
+  adapterForType,
+  isWindowsPath,
+  mergeConfigs,
+  parseEnvFile,
+  parseLaunch,
+  substitute,
+  type LaunchConfig,
+} from "../../debug/launchConfig";
 import { loadLast, saveLast } from "../../debug/launchStore";
 import { formatBreakpointPrompt, parseBreakpointPrompt } from "../../editor/breakpoints";
 import { lines, type Row } from "../../debug/variables";
@@ -43,7 +51,9 @@ async function readEnvFile(
   const root = c.ws.root;
   const at = { root, file };
   const path = substitute({ name, type, request, envFile }, at).envFile as string;
-  const rel = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+  // ${workspaceFolder}\\debug.env: Windows takes either separator
+  const slashes = (p: string) => (isWindowsPath(root) ? p.replace(/\\/g, "/") : p);
+  const rel = slashes(path).startsWith(`${slashes(root)}/`) ? slashes(path).slice(root.length + 1) : path;
   // also a Windows drive or backslash path: ReadText would take any absolute path to the library folders
   if (/^([a-z]:|[\\/])/i.test(rel) || rel.split(/[\\/]/).includes("..")) {
     throw new Error(`envFile is outside the folder: ${path}`);

@@ -860,6 +860,8 @@ func (s *WorkspaceService) WriteText(ws, path, content string, expectedMtime int
 	if err != nil {
 		return 0, err
 	}
+	textWriteMu.Lock()
+	defer textWriteMu.Unlock()
 	old, rerr := w.ReadText(path) // for the local history; a new file has none
 	mtime, err := w.WriteText(path, content, expectedMtime)
 	if err == nil && rerr == nil {

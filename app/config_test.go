@@ -122,3 +122,30 @@ func TestSaveSettingsRefusesAStaleWrite(t *testing.T) {
 		t.Fatalf("settings.json = %q, %v", b, err)
 	}
 }
+
+// SaveSettings and WorkspaceService.WriteText take turns, so neither replaces what the other just wrote.
+func TestSaveSettingsWaitsForOtherWrites(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	file := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(file, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	textWriteMu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- (ConfigService{}).SaveSettings(`{}`, `{"gitHistory": false}`) }()
+	select {
+	case err := <-done:
+		textWriteMu.Unlock()
+		t.Fatal("did not wait:", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	err := os.WriteFile(file, []byte(`{"vim": true}`), 0o644)
+	textWriteMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil {
+		t.Error("the other write was overwritten")
+	}
+}
