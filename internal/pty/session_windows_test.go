@@ -20,10 +20,12 @@ func TestStartEnvWindows(t *testing.T) {
 	var out strings.Builder
 	// an unset variable stays as written
 	const want = "[kept][set][%AYAZ_GONE%]"
+	// one call: each Output reads the console on its own
+	ch := s.Output()
 	timeout := time.After(10 * time.Second)
 	for !strings.Contains(out.String(), want) {
 		select {
-		case b, ok := <-s.Output():
+		case b, ok := <-ch:
 			if !ok {
 				t.Fatalf("shell ended: %q", out.String())
 			}
