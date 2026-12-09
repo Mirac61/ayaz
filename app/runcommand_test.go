@@ -85,6 +85,20 @@ func TestRunCommand(t *testing.T) {
 		t.Fatal("closing the folder left the command running")
 	}
 
+	// a child left in the background ends with its folder
+	third, err := s.reg.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RunCommand(third.ID, "(sleep 1; touch survived) >/dev/null 2>&1 &"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close(third.ID)
+	time.Sleep(1500 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(root, "survived")); err == nil {
+		t.Error("a background child outlived its folder")
+	}
+
 	if _, err := s.RunCommand("nope", "true"); err == nil {
 		t.Error("an unknown workspace must fail")
 	}

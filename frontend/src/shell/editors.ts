@@ -381,6 +381,8 @@ export class Editors {
   // Per pane, the files it showed; the top line names them. Click or gt/gT switch, <Space>bd drops one.
   setTabs(on: boolean) {
     this.tabsOn = on;
+    // the row is rebuilt from one tab: scroll to the current one again
+    this.stripAt = undefined;
     for (const id of this.panes.keys()) {
       this.renderTabs(id);
     }

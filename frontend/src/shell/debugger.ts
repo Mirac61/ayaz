@@ -77,7 +77,13 @@ export class Debugger {
   // buffer.
   // With `test`, only that test of the package runs (Go; <Space>rd). With `config`, what launch.json says runs instead.
   // `fileEnv` is what the configuration's envFile held; the configuration's own `env` wins over it.
-  async start({ test, config, fileEnv }: { test?: string; config?: LaunchConfig; fileEnv?: Record<string, string> } = {}) {
+  // `file` is the one that was open when the start was asked for (null: none), if the caller waited since.
+  async start({
+    test,
+    config,
+    fileEnv,
+    file,
+  }: { test?: string; config?: LaunchConfig; fileEnv?: Record<string, string>; file?: string | null } = {}) {
     if (this.disposed) {
       return;
     }
@@ -85,7 +91,9 @@ export class Debugger {
       return this.say("Already debugging: <Space>dq stops it");
     }
     // a configuration is filled in completely before an adapter is started, so a mistake in it starts nothing
-    const { adapter, program, args } = config ? this.configured(config, fileEnv) : this.activeFile();
+    const { adapter, program, args } = config
+      ? this.configured(config, fileEnv, file === undefined ? this.ed.activePath() : file)
+      : this.activeFile();
     if (test !== undefined && !adapter.launchTest) {
       throw new Error(`No debug-test support for ${adapter.id}`); // before the adapter is started
     }
@@ -133,7 +141,7 @@ export class Debugger {
     return { adapter, program: target ? `${this.root}/${target}` : undefined, args: undefined };
   }
 
-  private configured(config: LaunchConfig, fileEnv?: Record<string, string>) {
+  private configured(config: LaunchConfig, fileEnv: Record<string, string> | undefined, file: string | null) {
     if (config.request === "attach") {
       throw new Error("Attach is not supported yet");
     }
@@ -141,7 +149,7 @@ export class Debugger {
     if (!adapter) {
       throw new Error(`No debug adapter for type "${config.type}"`);
     }
-    const filled = substitute(config, { root: this.root, file: this.ed.activePath() ?? undefined });
+    const filled = substitute(config, { root: this.root, file: file ?? undefined });
     // read by the caller, so the adapter never sees envFile; merged after substitute, so the file's values stay as written
     delete filled.envFile;
     if (fileEnv) {

@@ -186,3 +186,12 @@ test("a tests.js template still detects the runner where the built-in command ru
   cmds.get("test.file")!.run();
   await vi.waitFor(() => expect(ran[1]).toBe("npx vitest run --reporter=verbose a.test.ts"));
 });
+
+test("a build failure that scrolled out of the terminal is still reported at the end", () => {
+  const w = setup("p_test.go", 't.Log("a")');
+  w.run("test.nearest");
+  w.sinks[0]("FAIL\texample/p [build failed]\n", false);
+  expect(w.failed).toEqual([]);
+  w.sinks[0]("--- PASS: TestA (0.00s)\nPASS\n", true);
+  expect(w.failed).toEqual(["Tests did not build"]);
+});

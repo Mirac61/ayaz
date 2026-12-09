@@ -96,7 +96,7 @@ func TestSaveSettingsKeepsALinkedFile(t *testing.T) {
 	if err := os.Symlink(dotfile, filepath.Join(dir, "settings.json")); err != nil {
 		t.Skip(err)
 	}
-	if err := (ConfigService{}).SaveSettings(`{"gitHistory": false}`); err != nil {
+	if err := (ConfigService{}).SaveSettings(`{"vim": false}`, `{"gitHistory": false}`); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(dotfile)
@@ -105,5 +105,20 @@ func TestSaveSettingsKeepsALinkedFile(t *testing.T) {
 	}
 	if st, err := os.Stat(dotfile); err != nil || st.Mode().Perm() != 0o640 {
 		t.Fatalf("mode changed: %v, %v", st.Mode().Perm(), err)
+	}
+}
+
+func TestSaveSettingsRefusesAStaleWrite(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	file := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(file, []byte(`{"fontSize": 15}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (ConfigService{}).SaveSettings(`{}`, `{"gitHistory": false}`); err == nil {
+		t.Fatal("overwrote a newer settings.json")
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != `{"fontSize": 15}` {
+		t.Fatalf("settings.json = %q, %v", b, err)
 	}
 }

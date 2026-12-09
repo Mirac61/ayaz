@@ -43,7 +43,7 @@ What no automated test reaches: the native window, system dialogs, the real clip
 | `<Space>rd` in a Go test with a breakpoint stops there; on a `.ts` file it says debugging a test works for Go only | M86 |
 | `.ayaz/launch.json` (example in `docs/02-architecture.md`): `<Space>dD` lists the names, a pick starts with its arguments, `<Space>dd` starts the same one again; as `.vscode/launch.json` it works the same; `${env:HOME}` in `args` names the variable and starts nothing | M87 |
 | `"envFile": "${workspaceFolder}/debug.env"` with `DEBUG=1`: the program sees it (check Go, Python and lldb); a misspelt path is named and nothing starts | M87 |
-| `"preLaunchTask": "build"` with `"tasks": { "build": "go build ./..." }`: the build output is in `<Space>dl`, then the debugger starts; with a syntax error it does not start and `:copen` jumps to the line; try it in `wails3 dev` too | M87 |
+| `"preLaunchTask": "build"` with `"tasks": { "build": "go build ./..." }`: the build output is in `<Space>dl`, then the debugger starts; with a syntax error it does not start and picking the entry in `:copen` jumps to the line; try it in `wails3 dev` too | M87 |
 | A `preLaunchTask` of `sleep 30`: `<Space>dd` again says it is still running; switching the folder or quitting leaves no `sleep` process and no message | M87 |
 
 ## Hyprland (Arch, Intel UHD)

@@ -36,6 +36,8 @@ export interface TestAdapter {
   problem?(output: string): string | null;
 }
 
+export const NOT_BUILT = "Tests did not build";
+
 // shortcut: POSIX sh quoting only, like expandTask
 const q = escape.none;
 // Paths made of plain characters stay readable in the terminal; anything else is quoted.
@@ -91,7 +93,7 @@ export const goAdapter: TestAdapter = {
     const text = output.replace(ANSI, "");
     // the package line only: a test may log these words itself
     if (/^FAIL\s+\S+ \[(?:build|setup) failed\]/m.test(text)) {
-      return "Tests did not build";
+      return NOT_BUILT;
     }
     return /^testing: warning: no tests to run\r?$/m.test(text) && !this.parse(text).length ? "No tests ran" : null;
   },

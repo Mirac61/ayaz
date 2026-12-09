@@ -20,14 +20,15 @@ interface Props {
   // there are changes to put away
   dirty: boolean;
   rev: number;
+  note: string;
+  onNote(note: string): void;
   onFocusPanel(): void;
 }
 
-export const GitStash = React.forwardRef<StashKeys, Props>(({ load, run, dirty, rev, onFocusPanel }, ref) => {
+export const GitStash = React.forwardRef<StashKeys, Props>(({ load, run, dirty, rev, note, onNote, onFocusPanel }, ref) => {
   // null until the first list is back
   const [list, setList] = useState<StashEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [note, setNote] = useState("");
   const [cursor, setCursor] = useState(0);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<StashEntry | null>(null);
@@ -68,7 +69,7 @@ export const GitStash = React.forwardRef<StashKeys, Props>(({ load, run, dirty, 
     try {
       const ok = await run(op, arg);
       if (ok && op === "push") {
-        setNote("");
+        onNote("");
       }
     } finally {
       setBusy(false);
@@ -232,7 +233,7 @@ export const GitStash = React.forwardRef<StashKeys, Props>(({ load, run, dirty, 
           aria-label="Stash note"
           placeholder="Stash note (optional)"
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => onNote(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();

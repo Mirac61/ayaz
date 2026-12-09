@@ -186,3 +186,10 @@ test("parseEnvFile reads KEY=value lines and skips the rest", () => {
     H: "${HOME}",
   });
 });
+
+test("a Windows drive or UNC program is not put under the root again", () => {
+  for (const program of ["C:\\project/cmd/server", "d:/x/y", "\\\\host\\share\\app"]) {
+    const config = { name: "a", type: "python", request: "launch" as const, program };
+    expect(launchArgs(config, pythonAdapter, "C:\\project").program).toBe(program);
+  }
+});

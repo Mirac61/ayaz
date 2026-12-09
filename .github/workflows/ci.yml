@@ -183,4 +183,6 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Go Unit Tests (process packages)
-        run: go test ./internal/proc ./internal/acp
+        run: |
+          go test ./internal/proc ./internal/acp
+          go test -run StartEnvWindows ./internal/pty
