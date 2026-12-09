@@ -80,7 +80,21 @@ func (s *WorkspaceService) RunCommand(ws, command string) (RunResult, error) {
 		run.Close()
 		return RunResult{}, fmt.Errorf("the folder was closed: %v", <-done)
 	}
-	defer s.trackServer(run, ws, false)
+	defer func() {
+		// the entry must not keep the output
+		cmd.Stdout, cmd.Stderr = nil, nil
+		if !proc.GroupAlive(cmd) {
+			s.trackServer(run, ws, false)
+			return
+		}
+		// children left in the background ("server &") stay tracked until they end, so closing the folder ends them
+		go func() {
+			for proc.GroupAlive(cmd) {
+				time.Sleep(time.Second)
+			}
+			s.trackServer(run, ws, false)
+		}()
+	}()
 	res := RunResult{}
 	select {
 	case err = <-done:

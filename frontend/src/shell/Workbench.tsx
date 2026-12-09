@@ -1100,7 +1100,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             const on = !(text.trim() ? parseSettings(text) : DEFAULTS).gitHistory;
             const next = writeSettings(text, { gitHistory: on ? undefined : false });
             parseSettings(next);
-            await backend.saveSettings(next);
+            await backend.saveSettings(text, next);
             setGitHistory(on);
             if (on) {
               showDrawer();

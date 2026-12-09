@@ -125,6 +125,8 @@ export const GitChanges: React.FC<Props> = ({
   const [page, setPage] = useState(readPage);
   const [histCursor, setHistCursor] = useState(0);
   const stashKeys = useRef<StashKeys>(null);
+  // kept here: the stash page unmounts when another page shows
+  const [stashNote, setStashNote] = useState("");
   const [histAll, setHistAll] = useState(false);
   // null until the first `git log` is back
   const [commits, setCommits] = useState<LogCommit[] | null>(null);
@@ -565,7 +567,7 @@ export const GitChanges: React.FC<Props> = ({
               type="button"
               className="git-remote-btn"
               aria-label="Stage all changes"
-              title="Stage all changes (a)"
+              title="Stage all changes"
               onClick={() => void onStageAll()}
             >
               <Plus />
@@ -702,6 +704,8 @@ export const GitChanges: React.FC<Props> = ({
       ) : onStashPage ? (
         <GitStash
           ref={stashKeys}
+          note={stashNote}
+          onNote={setStashNote}
           load={loadStashes!}
           run={onStash!}
           dirty={allItems.length > 0}

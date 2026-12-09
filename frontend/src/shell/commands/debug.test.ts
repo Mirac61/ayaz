@@ -104,7 +104,9 @@ function launchSetup(
     getItem: (k: string) => stored.get(k) ?? null,
     setItem: (k: string, v: string) => stored.set(k, v),
   });
-  const started: ({ config?: { name: string; from?: string }; fileEnv?: Record<string, string> } | undefined)[] = [];
+  const started: (
+    { config?: { name: string; from?: string }; fileEnv?: Record<string, string>; file?: string | null } | undefined
+  )[] = [];
   const said: string[] = [];
   let picker: PickerSource | null = null;
   const c = {
@@ -325,4 +327,14 @@ test("a build that ends after the folder was left starts nothing and says nothin
   await w.choose("A");
   expect(w.log).toEqual([]);
   expect(w.said).toEqual(["preLaunchTask \"build\": go build 'main.go'"]);
+});
+
+test("switching files while the build runs does not change what is launched", async () => {
+  const w = launchSetup(pre("build"), {}, { code: 0, output: "", timedOut: false });
+  w.c.files.runCommand = async () => {
+    w.c.ed.activePath = () => "other.go";
+    return { code: 0, output: "", timedOut: false };
+  };
+  await w.choose("A");
+  expect(w.started.map((o) => o?.file)).toEqual(["main.go"]);
 });

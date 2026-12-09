@@ -64,7 +64,14 @@ export function adapterForType(type: string): DebugAdapter | null {
   return Object.prototype.hasOwnProperty.call(byType, type) ? byType[type] : null;
 }
 
-const dirname = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+function dirname(p: string) {
+  const at = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+  const dir = p.slice(0, at) || "/";
+  // "C:" would mean the drive's current folder, not its root
+  return /^[a-z]:$/i.test(dir) ? p.slice(0, at + 1) : dir;
+}
+// also a Windows drive or UNC path
+const isAbsolute = (p: string) => /^([a-z]:[\\/]|[\\/])/i.test(p);
 
 // Replaces the variables in every string of the config (a new object). `file` is workspace-relative.
 // Any other ${…} throws, so nothing starts with a half-filled value.
@@ -119,7 +126,7 @@ export function launchArgs(config: LaunchConfig, adapter: DebugAdapter, root: st
   if (raw !== undefined && typeof raw !== "string") {
     throw new Error(`"program" of "${config.name}" must be a string`);
   }
-  let program = !raw ? root : raw.startsWith("/") ? raw : `${root}/${raw}`;
+  let program = !raw ? root : isAbsolute(raw) ? raw : `${root}/${raw}`;
   const rest = Object.fromEntries(Object.entries(config).filter(([k]) => !OWN.has(k)));
   // dlv dap has no "auto" (VS Code's usual value): a _test.go file means its package's tests
   if (adapter === goAdapter && rest.mode === "auto") {

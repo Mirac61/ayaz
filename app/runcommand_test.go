@@ -5,7 +5,9 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -83,6 +85,28 @@ func TestRunCommand(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("closing the folder left the command running")
+	}
+
+	// a child left in the background ends with its folder
+	third, err := s.reg.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = s.RunCommand(third.ID, "sleep 30 >/dev/null 2>&1 & echo $!")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Fields(res.Output)
+	pid, err := strconv.Atoi(fields[len(fields)-1])
+	if err != nil || syscall.Kill(pid, 0) != nil {
+		t.Fatalf("no running child: %q, %v", res.Output, err)
+	}
+	defer func() { _ = syscall.Kill(pid, syscall.SIGKILL) }()
+	s.Close(third.ID)
+	for deadline := time.Now().Add(5 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("a background child outlived its folder")
+		}
 	}
 
 	if _, err := s.RunCommand("nope", "true"); err == nil {

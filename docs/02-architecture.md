@@ -149,6 +149,8 @@ Four channels, each for one job:
 | **Streams** | both ways, bytes | PTY I/O, LSP messages, search results | ordered, no port, built for streams |
 | **HTTP `/fs/`** | FE → Go, bytes | PDFs, images, images in Markdown | Range, browser cache, no Base64 |
 
+Binding calls and streams are accepted only from the app's own page (`app.Guard`, an asset middleware): the desktop build of Wails checks no sender, and the HTML preview and browser tabs are frames that could otherwise call every binding. A new frame must never be unsandboxed or share the app's origin.
+
 ### Services (draft)
 
 ```go

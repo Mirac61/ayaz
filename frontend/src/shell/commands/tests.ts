@@ -2,7 +2,7 @@
 import type { Command } from "../../core/commands";
 import { settings } from "../../core/settings";
 import { testResults, type TestResults } from "../../core/testResults";
-import { adapterFor, testCommand, usesBuiltin, type Scope, type TestAt, type TestResult } from "../../core/tests";
+import { adapterFor, NOT_BUILT, testCommand, usesBuiltin, type Scope, type TestAt, type TestResult } from "../../core/tests";
 import { testAt, testsIn } from "../../editor/tests";
 import type { Ctx } from "./context";
 
@@ -56,6 +56,8 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
         // shortcut: keeps what scrolled out between callbacks, but the terminal's live callback is debounced, so output that
         // streams past its 10_000 lines without a pause loses its start; upgrade: throttle onLiveOutput in terminal.ts
         const seen = new Map<string, TestResult>();
+        // seen while live: later packages can push the line out of the terminal before the run ends
+        let notBuilt = false;
         c.task(
           { name: label, cmd },
           {
@@ -71,8 +73,11 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
               // shortcut: everything ran, so keep only the tests this file declares; a same-named test elsewhere still lands here
               const own = scope === "all" ? [...seen.values()].filter((r) => declared.includes(r.name)) : [...seen.values()];
               results.set(path, own, Date.now());
+              const found = adapter.problem?.(text);
+              notBuilt ||= found === NOT_BUILT;
               if (done) {
-                const problem = adapter.problem?.(text);
+                const problem = notBuilt ? NOT_BUILT : found;
+                notBuilt = false;
                 if (problem) {
                   c.fail(problem);
                 }

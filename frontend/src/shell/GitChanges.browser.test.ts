@@ -541,6 +541,19 @@ describe("Stash page", () => {
   afterEach(() => localStorage.removeItem("ayaz.gitPage"));
 
   const entry = { hash: "h1", message: "On main: first", time: 1_700_000_000 };
+  test("the note survives a look at another page", async () => {
+    const host = mount({ loadStashes: async () => [], onStash: vi.fn(async () => true) });
+    const note = () => host.querySelector<HTMLInputElement>('[aria-label="Stash note"]');
+    const tab = (name: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === name)!;
+    await vi.waitFor(() => expect(note()).not.toBeNull());
+    await userEvent.type(note()!, "half done");
+    tab("Changes").click();
+    await vi.waitFor(() => expect(note()).toBeNull());
+    tab("Stash").click();
+    await vi.waitFor(() => expect(note()?.value).toBe("half done"));
+  });
+
   const rows = (host: HTMLElement) => host.querySelectorAll(".git-stash-row");
   const open = async (props: Record<string, unknown> = {}) => {
     const onStash = vi.fn(async () => true);

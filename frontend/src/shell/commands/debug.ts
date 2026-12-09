@@ -32,12 +32,16 @@ export async function loadLaunchConfigs(c: Ctx): Promise<LaunchConfig[]> {
 }
 
 // The variables of the configuration's envFile, which must be a file of the folder. Its values appear in no message.
-async function readEnvFile(c: Ctx, { name, type, request, envFile }: LaunchConfig): Promise<Record<string, string>> {
+async function readEnvFile(
+  c: Ctx,
+  { name, type, request, envFile }: LaunchConfig,
+  file: string | undefined,
+): Promise<Record<string, string>> {
   if (typeof envFile !== "string") {
     throw new Error(`"envFile" of "${name}" must be a string`);
   }
   const root = c.ws.root;
-  const at = { root, file: c.ed.activePath() ?? undefined };
+  const at = { root, file };
   const path = substitute({ name, type, request, envFile }, at).envFile as string;
   const rel = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
   // also a Windows drive or backslash path: ReadText would take any absolute path to the library folders
@@ -53,14 +57,12 @@ async function readEnvFile(c: Ctx, { name, type, request, envFile }: LaunchConfi
 
 // Runs the configuration's preLaunchTask as its own process (a terminal split gives no exit code) and says whether to
 // go on. Its output goes to debug://output, its file:line lines to the quickfix list when it fails.
-async function preLaunch(c: Ctx, name: string): Promise<boolean> {
+async function preLaunch(c: Ctx, name: string, at: { file?: string; line?: number }): Promise<boolean> {
   const task = (await c.tasks()).find((t) => t.name === name);
   if (!task) {
     c.fail(`preLaunchTask "${name}" is not a task (settings.json tasks, Makefile, Taskfile.yml)`);
     return false;
   }
-  const path = c.ed.current()?.path;
-  const at = { file: path && !path.startsWith("/") ? path : undefined, line: c.ed.cursorLine() ?? undefined };
   let cmd: string | null;
   try {
     cmd = expandTask(task.cmd, at);
@@ -147,26 +149,35 @@ export function debugCommands(c: Ctx): Command[] {
     const { adapter } = pickAdapter(c.ed.activePath());
     return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
   };
-  const launchNow = (config: LaunchConfig) => {
+  // what was open when the start was asked for: reading envFile and building take time, and the user moves on
+  const context = () => {
+    const path = c.ed.current()?.path;
+    return {
+      file: c.ed.activePath() ?? undefined,
+      task: { file: path && !path.startsWith("/") ? path : undefined, line: c.ed.cursorLine() ?? undefined },
+    };
+  };
+  const launchNow = (config: LaunchConfig, { file }: ReturnType<typeof context>) => {
     const start = (fileEnv?: Record<string, string>) =>
-      c.dbg.start({ config, fileEnv }).catch((e) => startFailed(e, adapterForType(config.type)?.binary));
-    return config.envFile === undefined ? start() : readEnvFile(c, config).then(start, (e) => c.fail(errText(e)));
+      c.dbg.start({ config, fileEnv, file: file ?? null }).catch((e) => startFailed(e, adapterForType(config.type)?.binary));
+    return config.envFile === undefined ? start() : readEnvFile(c, config, file).then(start, (e) => c.fail(errText(e)));
   };
   // a second <Space>dd while the build runs must not start another one
   let building = false;
   const startConfig = (config: LaunchConfig) => {
+    const at = context();
     // while debugging, launchNow says "Already debugging" without building first
     if (config.preLaunchTask === undefined || c.dbg.status !== "idle") {
-      return launchNow(config);
+      return launchNow(config, at);
     }
     if (building) {
       return c.say("preLaunchTask is still running");
     }
     building = true;
-    return preLaunch(c, config.preLaunchTask)
+    return preLaunch(c, config.preLaunchTask, at.task)
       .finally(() => (building = false))
       .then(
-        (ok) => (ok ? launchNow(config) : undefined),
+        (ok) => (ok ? launchNow(config, at) : undefined),
         (e) => (c.dbg.disposed ? undefined : c.fail(errText(e))),
       );
   };
