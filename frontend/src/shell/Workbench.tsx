@@ -441,6 +441,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       dbg.breakpointsChanged(path, bps);
     };
     ed.onTestClick = () => void run("test.nearest");
+    // StrictMode runs setup, cleanup, setup on the same instance
+    dbg.attach();
     return () => {
       dbg.dispose();
     };
@@ -766,6 +768,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       prompt,
       closePane,
       task: (t, o) => runTask(t, false, o?.onText),
+      tasks: () => loadTasks(),
     };
     const q = quickfixTools(c);
 

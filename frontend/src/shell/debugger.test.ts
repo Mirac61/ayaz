@@ -415,3 +415,13 @@ test("envFile with an env that is no object starts nothing", async () => {
   await expect(dbg.start({ config, fileEnv: { B: "2" } })).rejects.toThrow('"env" of "n" must be an object');
   expect(connects()).toBe(0);
 });
+
+test("a disposed debugger starts no adapter, until it is attached again", async () => {
+  const { dbg, connects } = setup();
+  dbg.dispose();
+  await dbg.start();
+  expect(connects()).toBe(0);
+  dbg.attach();
+  await dbg.start();
+  expect(connects()).toBe(1);
+});

@@ -133,6 +133,8 @@ export interface Grep {
 export interface Files {
   list(dir: string): Promise<Entry[]>;
   readText(path: string): Promise<TextFile>;
+  // Runs a command in the folder's root through the login shell and resolves once it ended.
+  runCommand(command: string): Promise<{ code: number; output: string; timedOut: boolean }>;
   preview(path: string, maxBytes: number): Promise<Preview>; // the start of a text file; rejects for binary ones
   // Resolves to the new mtime. Rejects with "file changed on disk" if the file moved past expectedMtime.
   writeText(path: string, content: string, expectedMtime: number): Promise<number>;
@@ -295,6 +297,7 @@ export const backend: Backend = {
   files: (ws) => ({
     list: async (dir) => (await WorkspaceService.List(ws, dir)) ?? [],
     readText: (path) => WorkspaceService.ReadText(ws, path),
+    runCommand: (command) => WorkspaceService.RunCommand(ws, command),
     preview: (path, max) => WorkspaceService.Preview(ws, path, max),
     writeText: (path, content, mtime) => WorkspaceService.WriteText(ws, path, content, mtime),
     find: async (q, limit, ignored) => (await WorkspaceService.Find(ws, q, limit, ignored)) ?? [],
