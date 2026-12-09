@@ -2,7 +2,7 @@ import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
 import { StartHub } from "./StartHub";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
+import { Bot, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
 import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
@@ -2101,7 +2101,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         <span className="titlebar-tools">
           {tool("find.commands", "Command palette", "\uf11c")}
           {tool("term.panel", "Terminal panel", "\uf120")}
-          {tool("view.sidebar", "Sidebar", "\uf0c9")}
+          <IconButton icon={<Bot />} label="Agent" tip={tip("Agent", "agent.thread")} onPress={go("agent.thread")} />
           {tool("settings.open", "Settings", "\uf013")}
         </span>
       </header>
