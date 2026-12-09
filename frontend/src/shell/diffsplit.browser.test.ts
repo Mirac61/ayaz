@@ -37,6 +37,7 @@ async function split(side: "head" | "idx" = "head", staged = { text: HEAD, track
     readText: async () => ({ content: FILE, mtime: 1000 }),
     gitHead: async () => ({ tracked: false, text: "" }),
     gitIndex: async () => staged,
+    gitBlame: async () => null,
     write: async () => ({ mtime: 2000 }),
   } as unknown as Files;
   const ed = new Editors(files, "/ws", "", () => {});
@@ -112,5 +113,23 @@ describe("diff split in a pane pair", () => {
     await vi.waitFor(() => expect(marked(file, "cm-diff-mod")).toEqual([]));
     // the cursor stays on its line instead of jumping to the start
     expect(headView.state.doc.lineAt(headView.state.selection.main.head).number).toBe(3);
+  });
+
+  test("a comparison names the file once: the snapshot says only its version, and neither side has a +", async () => {
+    const { ed } = await split("idx");
+    const tabHost = document.createElement("div");
+    document.body.append(tabHost);
+    cleanup.push(() => tabHost.remove());
+    ed.setTabHost(tabHost);
+    ed.setStrips([
+      { id: 1, w: 350 },
+      { id: 2, w: 350 },
+    ]);
+    const bar = (id: number) => tabHost.querySelector<HTMLElement>(`.tabbar[data-group="${id}"]`)!;
+    await vi.waitFor(() => expect(bar(2)).not.toBeNull());
+    expect(bar(2).querySelector(".tab-name")!.textContent).toBe("INDEX");
+    expect(bar(2).querySelectorAll(".tab")).toHaveLength(1);
+    expect(bar(1).querySelector(".tab.active .tab-name")!.textContent).toBe("WORKINGa.txt");
+    expect(tabHost.querySelector(".tab-plus")).toBeNull();
   });
 });
