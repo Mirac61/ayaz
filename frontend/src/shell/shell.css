@@ -3542,6 +3542,7 @@ body.dragging {
 }
 .agent-selected span:last-of-type {
   flex: 1;
+  min-width: 0;
   color: var(--fg-4);
 }
 .agent-selected button {
@@ -3617,4 +3618,7 @@ body.dragging {
 }
 .agent-send.stop svg {
   fill: currentColor;
+}
+.agent-changed span:first-child {
+  color: var(--fg-2);
 }

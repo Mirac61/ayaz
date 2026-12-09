@@ -264,6 +264,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     return () => clearTimeout(t);
   }, []);
   const [picker, setPicker] = useState<PickerSource | null>(null);
+  const setPickerRef = useRef(setPicker);
   const [bindings, setBindings] = useState<Binding[] | null>(null);
   const tree = useRef<TreeHandle>(null);
   const quitRef = useRef<(force: boolean) => Promise<unknown>>(() => Promise.resolve());
@@ -490,6 +491,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         async (p) => (await files.readText(p)).content,
         setAgentStatus,
         (t) => sayRef.current(t),
+        {
+          buffer: (p) => ed.bufferText(p),
+          write: (p, text) => ed.agentWrite(p, text),
+          accept: () => ed.agentAccept(),
+          reject: () => ed.agentReject(),
+          choose: (title, answers) =>
+            new Promise((resolve) => {
+              let done = false;
+              const finish = (i?: number) => {
+                if (!done) {
+                  done = true;
+                  resolve(i);
+                }
+              };
+              setPickerRef.current({
+                title,
+                query: async (q) =>
+                  answers.map((label) => ({ label })).filter((i) => i.label.toLowerCase().includes(q.toLowerCase())),
+                pick: (item) => finish(answers.indexOf(item.label)),
+                close: () => finish(undefined),
+              });
+            }),
+        },
       ),
     [ed],
   );
@@ -2507,6 +2531,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }))
             }
             selected={status.selected ?? ""}
+            changed={agent.changed}
+            onKeep={() => agent.keep()}
+            onUndo={() => agent.undo()}
             onClearSelection={() => {
               const v = ed.activeView();
               v?.dispatch({ selection: { anchor: v.state.selection.main.head } });

@@ -145,6 +145,15 @@ export function diffWith(view: EditorView, original: Text) {
   view.dispatch({ effects: diffing.reconfigure(diffView(original)) });
 }
 
+// An edit by the agent: the file's text from before, inline; the agent panel keeps or undoes it.
+export function agentDiff(view: EditorView, original: Text) {
+  view.dispatch({ effects: diffing.reconfigure(unifiedMergeView({ original, gutter: false, mergeControls: false })) });
+}
+
+export function closeDiff(view: EditorView) {
+  view.dispatch({ effects: diffing.reconfigure([]) });
+}
+
 // With a new HEAD, an open diff against HEAD compares against it (or closes when the file left HEAD).
 // A diff against a history version stays.
 export function headEffects(s: EditorState, head: Text | null, index: Text | null = null): StateEffect<unknown>[] {

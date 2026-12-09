@@ -121,6 +121,24 @@ export function agentCommands(c: Ctx): Command[] {
       },
     },
     {
+      id: "agent.accept",
+      title: "Agent: keep its edits (<Space>Iy, :AgentAccept)",
+      run() {
+        const n = c.agent.changed.length;
+        c.agent.keep();
+        c.say(n ? `Kept the agent's changes in ${n} file${n === 1 ? "" : "s"}, :w saves them` : "The agent has changed nothing");
+      },
+    },
+    {
+      id: "agent.reject",
+      title: "Agent: undo its edits (<Space>Il, :AgentReject)",
+      run() {
+        const n = c.agent.changed.length;
+        c.agent.undo();
+        c.say(n ? `Put ${n} file${n === 1 ? "" : "s"} back as before the agent` : "The agent has changed nothing");
+      },
+    },
+    {
       id: "agent.history",
       title: "Agent: earlier conversations (<Space>Ih, :AgentHistory)",
       run() {

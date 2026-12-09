@@ -30,6 +30,16 @@ export interface AskContext {
   selection?: string;
 }
 
+// What the session needs from the editors: the text of an open file (also unsaved), writing a file as a reviewable edit,
+// and a question with a few answers (index, or undefined when dismissed).
+export interface AgentEdits {
+  buffer(relative: string): string | null;
+  write(relative: string, text: string): Promise<void>;
+  accept(): void;
+  reject(): void;
+  choose(title: string, answers: string[]): Promise<number | undefined>;
+}
+
 export class AgentSession {
   private client: AcpClient | null = null;
   private sessionId = "";
@@ -39,6 +49,10 @@ export class AgentSession {
   private opts: ConfigOption[] = [];
   private cmds: AgentCommand[] = [];
   private stopAsked = false;
+  // kinds of tool calls the user allowed for the rest of this session
+  private allowed = new Set<string>();
+  // files the agent wrote that still wait for keep or undo
+  private touched = new Set<string>();
   private thread = new Thread();
   private id = String(Date.now());
   // an earlier conversation is shown: the agent knows nothing of it, so the next question starts a new one
@@ -55,6 +69,7 @@ export class AgentSession {
     private readFile: (relative: string) => Promise<string>,
     private onStatus: (s: AgentStatus) => void,
     private say: (text: string) => void,
+    private edits: AgentEdits,
   ) {}
 
   // The workbench is (again) there: StrictMode runs setup, cleanup, setup on the same instance.
@@ -104,12 +119,72 @@ export class AgentSession {
 
   private show = () => this.view.changed(this.thread);
 
-  // Edits by the agent are not applied yet (the review comes with the next step): read-only for now.
+  // The agent reads open buffers (unsaved text too) and writes into buffers, never to disk: the user reviews the edit.
   private host: AgentHost = {
-    readTextFile: async (path, line, limit) => sliceLines(await this.readFile(this.relative(path)), line, limit),
-    writeTextFile: () => Promise.reject(new Error("Ayaz does not apply agent edits yet")),
-    requestPermission: async () => "cancelled",
+    readTextFile: async (path, line, limit) => {
+      const rel = this.inside(path);
+      return sliceLines(this.edits.buffer(rel) ?? (await this.readFile(rel)), line, limit);
+    },
+    writeTextFile: async (path, text) => {
+      const rel = this.inside(path);
+      await this.edits.write(rel, text);
+      this.touched.add(rel);
+      this.show();
+    },
+    requestPermission: async (call, options) => {
+      const kind = call.kind ?? "other";
+      const once = options.find((o) => o.kind === "allow_once") ?? options.find((o) => o.kind === "allow_always");
+      if (this.allowed.has(kind) && once) {
+        return once.optionId;
+      }
+      const i = await this.edits.choose(
+        (call.title ?? "Allow this?").replace(/\s+/g, " "),
+        options.map((o) => o.name),
+      );
+      const o = i === undefined ? undefined : options[i];
+      if (!o) {
+        return "cancelled";
+      }
+      if (o.kind === "allow_always") {
+        this.allowed.add(kind);
+        this.thread.apply({
+          sessionUpdate: "tool_call",
+          toolCallId: `allow-${kind}`,
+          title: `Allowed for this session: ${kind}`,
+          status: "completed",
+        });
+        this.show();
+      }
+      return o.optionId;
+    },
   };
+
+  // The files the agent changed and nobody has decided on yet.
+  get changed(): string[] {
+    return [...this.touched];
+  }
+
+  // Keeps the agent's edits (the buffers stay changed and unsaved), or puts the files back as they were.
+  keep() {
+    this.edits.accept();
+    this.touched.clear();
+    this.show();
+  }
+
+  undo() {
+    this.edits.reject();
+    this.touched.clear();
+    this.show();
+  }
+
+  // A path of the agent as a workspace-relative one; one outside the workspace is an error for the agent.
+  private inside(path: string) {
+    const rel = this.relative(path);
+    if (/^([a-zA-Z]:|[\\/])/.test(rel) || rel.split(/[\\/]/).includes("..")) {
+      throw new Error(`${path} is outside the workspace`);
+    }
+    return rel;
+  }
 
   private relative(path: string) {
     const slash = (p: string) => p.replace(/\\/g, "/");
@@ -121,6 +196,7 @@ export class AgentSession {
     this.gen++;
     this.client?.close();
     this.client = null;
+    this.allowed.clear();
     this.connecting = null;
     this.sessionId = "";
   }

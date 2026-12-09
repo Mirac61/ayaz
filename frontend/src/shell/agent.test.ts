@@ -5,12 +5,18 @@ import { AgentSession, fileUri, type AgentStatus } from "./agent";
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
-function setup(over: { agent?: ReturnType<typeof fakeAgent>; read?: (p: string) => Promise<string> } = {}) {
+function setup(
+  over: { agent?: ReturnType<typeof fakeAgent>; read?: (p: string) => Promise<string>; buffers?: Record<string, string> } = {},
+) {
   const a = over.agent ?? fakeAgent();
   const thread: string[] = [];
   const status: AgentStatus[] = [];
   const said: string[] = [];
   let connects = 0;
+  const writes: [string, string][] = [];
+  const kept: string[] = [];
+  const picks: (number | undefined)[] = [];
+  const asked: string[][] = [];
   const s = new AgentSession(
     "/ws",
     { changed: (t) => void thread.push(toMarkdown(t)) },
@@ -19,8 +25,15 @@ function setup(over: { agent?: ReturnType<typeof fakeAgent>; read?: (p: string) 
     over.read ?? (async () => "line1\nline2\nline3"),
     (st) => status.push(st),
     (t) => said.push(t),
+    {
+      buffer: (p) => over.buffers?.[p] ?? null,
+      write: async (p, t) => void writes.push([p, t]),
+      accept: () => void kept.push("keep"),
+      reject: () => void kept.push("undo"),
+      choose: async (_t, answers) => (asked.push(answers), picks.length ? picks.shift() : 0),
+    },
   );
-  return { a, s, thread, status, said, connects: () => connects };
+  return { a, s, thread, status, said, writes, kept, picks, asked, connects: () => connects };
 }
 
 test("ask connects once, streams into the thread and ends idle", async () => {
@@ -292,4 +305,75 @@ test("the agent's commands are kept (broken ones dropped) and forgotten on reset
   ]);
   await s.reset();
   expect(s.commands).toEqual([]);
+});
+
+test("a write goes to the editors by its relative path, one outside the workspace is an error", async () => {
+  const { a, s, writes } = setup();
+  await s.prepare();
+  const ok = a.request("fs/write_text_file", { sessionId: "s1", path: "/ws/src/a.txt", content: "new" });
+  const up = a.request("fs/write_text_file", { sessionId: "s1", path: "/ws/../etc/x", content: "x" });
+  const out = a.request("fs/write_text_file", { sessionId: "s1", path: "/etc/x", content: "x" });
+  const dots = a.request("fs/write_text_file", { sessionId: "s1", path: "src/../../x", content: "x" });
+  await tick();
+  expect(writes).toEqual([["src/a.txt", "new"]]);
+  expect(a.replies.find((r) => r.id === ok).error).toBeUndefined();
+  for (const id of [up, out, dots]) {
+    expect(a.replies.find((r) => r.id === id).error.message).toContain("outside the workspace");
+  }
+});
+
+test("reading an open file gives its unsaved text", async () => {
+  const { a, s } = setup({ buffers: { "src/a.go": "unsaved" } });
+  await s.prepare();
+  const id = a.request("fs/read_text_file", { sessionId: "s1", path: "/ws/src/a.go" });
+  await tick();
+  expect(a.replies.find((r) => r.id === id).result).toEqual({ content: "unsaved" });
+});
+
+test("the permission is asked as a list, a pick answers with its option, dismissing cancels", async () => {
+  const { a, s, picks, asked } = setup({ agent: fakeAgent({ edit: { path: "/ws/a.txt", text: "x" } }) });
+  picks.push(1);
+  const q = s.ask("edit");
+  await tick();
+  a.end();
+  await q;
+  expect(asked[0]).toEqual(["Allow once", "Allow always", "Reject"]);
+  expect(a.replies.find((r) => r.result?.outcome).result).toEqual({ outcome: { outcome: "selected", optionId: "always" } });
+  const b = setup({ agent: fakeAgent({ edit: { path: "/ws/a.txt", text: "x" } }) });
+  b.picks.push(undefined);
+  const q2 = b.s.ask("edit");
+  await tick();
+  b.a.end();
+  await q2;
+  expect(b.a.replies.find((r) => r.result?.outcome).result).toEqual({ outcome: { outcome: "cancelled" } });
+});
+
+test("allow always is not asked again for the same kind, and is noted in the thread", async () => {
+  const { a, s, picks, asked, thread } = setup({ agent: fakeAgent({ edit: { path: "/ws/a.txt", text: "x" } }) });
+  picks.push(1);
+  const q = s.ask("one");
+  await tick();
+  a.end();
+  await q;
+  const again = s.ask("two");
+  await tick();
+  a.end();
+  await again;
+  expect(asked).toHaveLength(1);
+  expect(a.replies.filter((r) => r.result?.outcome?.optionId === "once")).toHaveLength(1);
+  expect(thread[thread.length - 1]).toContain("Allowed for this session: edit");
+});
+
+test("a written file waits for keep or undo, which go to the editors", async () => {
+  const { a, s, kept } = setup();
+  await s.prepare();
+  a.request("fs/write_text_file", { sessionId: "s1", path: "/ws/a.txt", content: "x" });
+  a.request("fs/write_text_file", { sessionId: "s1", path: "/ws/b.txt", content: "y" });
+  await tick();
+  expect(s.changed).toEqual(["a.txt", "b.txt"]);
+  s.undo();
+  expect(s.changed).toEqual([]);
+  expect(kept).toEqual(["undo"]);
+  s.keep();
+  expect(kept).toEqual(["undo", "keep"]);
 });

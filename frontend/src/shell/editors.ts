@@ -47,7 +47,16 @@ import {
   type Breakpoint,
 } from "../editor/breakpoints";
 import { setDebugLine } from "../editor/debugline";
-import { diffWith, differsFromHead, headEffects, isDiffing, ownDiff, toggleDiff } from "../editor/gitgutter";
+import {
+  agentDiff,
+  closeDiff,
+  diffWith,
+  differsFromHead,
+  headEffects,
+  isDiffing,
+  ownDiff,
+  toggleDiff,
+} from "../editor/gitgutter";
 import { setEditorConfig } from "../core/editorconfig";
 import { countWords, selectionSize } from "../core/words";
 import { searchCount } from "../core/searchcount";
@@ -1587,6 +1596,71 @@ export class Editors {
       this.uncover(v);
     }
     return !!v;
+  }
+
+  // What the agent wrote and nobody has accepted or rejected yet: the file's text from before its first write.
+  private agentOriginals = new Map<string, Text>();
+
+  // The text of a loaded buffer, unsaved edits included; null when the file isn't open.
+  bufferText(path: string) {
+    return this.buffers.get(path)?.state.doc.toString() ?? null;
+  }
+
+  // The agent writes a file: the text goes into its buffer as one edit (undo brings it back), shown as a diff with a
+  // button per block. Nothing reaches the disk; :w saves what is left. A missing file is created empty first.
+  async agentWrite(path: string, text: string) {
+    if (!this.buffers.get(path)) {
+      await this.files.readText(path).catch(() => this.files.create(path, false));
+    }
+    const id = await this.open(path, this.active, false, false);
+    const view = id === null ? undefined : this.panes.get(id)?.view;
+    if (!view) {
+      throw new Error(`${path} could not be opened`);
+    }
+    if (!this.agentOriginals.has(path)) {
+      this.agentOriginals.set(path, view.state.doc);
+    }
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "agent.write" });
+    agentDiff(view, this.agentOriginals.get(path)!);
+    this.uncover(view);
+  }
+
+  // The view that shows a buffer, if one does.
+  private viewWith(path: string) {
+    const b = this.buffers.get(path);
+    return [...this.panes.values()].find((p) => p.buf === b && p.view)?.view;
+  }
+
+  // The files the agent changed that still wait for a decision.
+  get agentPending() {
+    return [...this.agentOriginals.keys()];
+  }
+
+  // Keeps what the agent wrote (the buffer stays changed and unsaved); returns how many files.
+  agentAccept() {
+    const n = this.agentOriginals.size;
+    for (const path of this.agentOriginals.keys()) {
+      const v = this.viewWith(path);
+      if (v) {
+        closeDiff(v);
+      }
+    }
+    this.agentOriginals.clear();
+    return n;
+  }
+
+  // Puts every file the agent wrote back to its text from before; returns how many files.
+  agentReject() {
+    const n = this.agentOriginals.size;
+    for (const [path, original] of this.agentOriginals) {
+      const v = this.viewWith(path);
+      if (v) {
+        closeDiff(v);
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: original.toString() }, userEvent: "agent.reject" });
+      }
+    }
+    this.agentOriginals.clear();
+    return n;
   }
 
   // HEAD moved (a commit, checkout): every loaded buffer compares against the new HEAD.

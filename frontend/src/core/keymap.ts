@@ -84,6 +84,8 @@ export function defaultKeymap(mac = isMac): Binding[] {
     n("<Space>It", "agent.thread"),
     n("<Space>In", "agent.reset"),
     n("<Space>Ih", "agent.history"),
+    n("<Space>Iy", "agent.accept"),
+    n("<Space>Il", "agent.reject"),
     n("<Space>dv", "debug.variables"),
     n("<Space>dk", "debug.callstack"),
     n("<Space>dw", "debug.addWatch"),

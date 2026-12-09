@@ -132,6 +132,7 @@ export function fakeAgent(opts: FakeOptions = {}) {
             toolCall: { toolCallId: "t1", title: "Edit a.txt", kind: "edit" },
             options: [
               { optionId: "once", name: "Allow once", kind: "allow_once" },
+              { optionId: "always", name: "Allow always", kind: "allow_always" },
               { optionId: "no", name: "Reject", kind: "reject_once" },
             ],
           });

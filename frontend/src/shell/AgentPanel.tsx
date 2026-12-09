@@ -232,6 +232,10 @@ export function AgentPanel(props: {
   // the editor's selection ("3 lines") the question will carry, and a way to drop it
   selected: string;
   onClearSelection(): void;
+  // files the agent changed that wait for a decision
+  changed: string[];
+  onKeep(): void;
+  onUndo(): void;
 }) {
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
@@ -366,6 +370,30 @@ export function AgentPanel(props: {
         )}
       </div>
       <div className="agent-composer">
+        {props.changed.length > 0 && (
+          <div className="agent-selected agent-changed">
+            <span>{props.changed.length === 1 ? props.changed[0] : `${props.changed.length} files`}</span>
+            <span>changed</span>
+            <button
+              type="button"
+              className="agent-name"
+              title="Keep the changes, :w saves them (<Space>Iy)"
+              tabIndex={-1}
+              onClick={props.onKeep}
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              className="agent-name"
+              title="Put the files back (<Space>Il)"
+              tabIndex={-1}
+              onClick={props.onUndo}
+            >
+              Undo
+            </button>
+          </div>
+        )}
         {props.selected && (
           <div className="agent-selected">
             <span>{props.looking.split(":")[0]}</span>

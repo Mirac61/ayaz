@@ -104,6 +104,8 @@ const EX: [name: string, prefix: string, command: string][] = [
   ["Agent", "Agent", "agent.ask"],
   ["AgentSelect", "AgentSelect", "agent.select"],
   ["AgentHistory", "AgentHistory", "agent.history"],
+  ["AgentAccept", "AgentAccept", "agent.accept"],
+  ["AgentReject", "AgentReject", "agent.reject"],
   ["Gwrite", "Gw", "git.stageFile"],
   ["Gread", "Gr", "git.discardFile"],
   ["Gcommit", "Gc", "git.commit"],
