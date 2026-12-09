@@ -40,6 +40,7 @@ import { DEFAULTS, isVim, loadSettings, parseSettings, proseOn, settings, settin
 import { writeSettings } from "../core/settingsJsonc";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type Item, type PickerSource } from "./Picker";
+import { fileIcon } from "../theme/icons";
 import { Tree, type TreeHandle } from "./Tree";
 import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
@@ -2495,7 +2496,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onNew={() => void agent.reset()}
             onSelect={() => run("agent.select")}
             onHistory={() => run("agent.history")}
-            find={async (q) => (await files.find(q, 6, false)).map((m) => m.path)}
+            find={async (q) =>
+              (await files.find(q, 5, false)).map((m) => ({
+                label: m.path,
+                positions: m.positions ?? [],
+                icon: fileIcon(m.path),
+                dim: Array.from(m.path.slice(0, m.path.lastIndexOf("/") + 1)).length,
+                dir: true,
+              }))
+            }
             selected={status.selected ?? ""}
             onClearSelection={() => {
               const v = ed.activeView();

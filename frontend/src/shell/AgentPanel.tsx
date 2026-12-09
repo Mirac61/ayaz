@@ -18,6 +18,8 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import type { ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
 import { IconButton } from "../ui/ui";
+import { highlight, type Item } from "./Picker";
+import { Glyph } from "./Tree";
 import type { AgentStatus } from "./agent";
 
 // The agent's words with their code blocks: ```lang … ``` becomes a block, the rest stays text.
@@ -200,7 +202,7 @@ export function AgentPanel(props: {
   onClose(): void;
   onBack(): void;
   // files whose name matches what follows an @ in the question
-  find(query: string): Promise<string[]>;
+  find(query: string): Promise<Item[]>;
   // the editor's selection ("3 lines") the question will carry, and a way to drop it
   selected: string;
   onClearSelection(): void;
@@ -209,7 +211,7 @@ export function AgentPanel(props: {
   const list = useRef<HTMLDivElement>(null);
   // @name at the end of the question: a short list of matching files above the field, like fzf
   const mention = /(?:^|\s)@(\S*)$/.exec(text)?.[1];
-  const [hits, setHits] = useState<string[]>([]);
+  const [hits, setHits] = useState<Item[]>([]);
   const [cur, setCur] = useState(0);
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
@@ -324,25 +326,22 @@ export function AgentPanel(props: {
           </div>
         )}
         {listing && (
-          <ul className="agent-mentions" role="listbox">
-            {hits.map((p, n) => {
-              const slash = p.lastIndexOf("/") + 1;
-              return (
-                <li
-                  key={p}
-                  role="option"
-                  aria-selected={n === cur}
-                  className={n === cur ? "on" : ""}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    accept(p);
-                  }}
-                >
-                  <span className="dir">{p.slice(0, slash)}</span>
-                  {p.slice(slash)}
-                </li>
-              );
-            })}
+          <ul className="picker agent-mentions" role="listbox">
+            {hits.map((it, n) => (
+              <li
+                key={it.label}
+                role="option"
+                aria-selected={n === cur}
+                className={n === cur ? "picker-item cursor" : "picker-item"}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  accept(it.label);
+                }}
+              >
+                {it.icon && <Glyph icon={it.icon} />}
+                <span className="picker-label split">{highlight(it)}</span>
+              </li>
+            ))}
           </ul>
         )}
         <div className="agent-box">
@@ -363,7 +362,7 @@ export function AgentPanel(props: {
                 setCur((c) => (c + (down ? 1 : hits.length - 1)) % hits.length);
               } else if (listing && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
                 e.preventDefault();
-                accept(hits[cur]);
+                accept(hits[cur].label);
               } else if (listing && e.key === "Escape") {
                 setHidden(true);
               } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
