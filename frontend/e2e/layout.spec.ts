@@ -108,9 +108,9 @@ test("terminal panel docks right and top, a split pane closes with its x", async
   await page.keyboard.press("v");
   const panes = page.locator(".panes > .pane");
   await expect(panes).toHaveCount(2);
-  await expect(panes.last().locator(".pane-name")).toBeVisible();
-  await panes.last().locator(".pane-name").hover();
-  await panes.last().locator(".pane-name .tab-close").click();
+  const groups = page.locator(".titlebar-tabs > .tabbar");
+  await groups.last().hover();
+  await groups.last().locator(".pane-close").click();
   await expect(panes).toHaveCount(1);
 
   await page.keyboard.type(" t");
@@ -121,4 +121,19 @@ test("terminal panel docks right and top, a split pane closes with its x", async
   await expect.poll(async () => (await box(panel)).x).toBeGreaterThan((await box(page.locator(".panes"))).x);
   await dock.click();
   await expect.poll(async () => (await box(panel)).y).toBeLessThan((await box(page.locator(".panes"))).y);
+});
+
+// Side by side panes each get their own group of tabs in the title bar; a single pane keeps one.
+test("a split gives the title bar one tab group per pane", async ({ page }) => {
+  await page.goto("/?renderer=dom");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  const groups = page.locator(".titlebar-tabs > .tabbar");
+  await expect(groups).toHaveCount(1);
+  await page.keyboard.press("Control+l");
+  await page.keyboard.press("Control+w");
+  await page.keyboard.press("v");
+  await expect(groups).toHaveCount(2);
+  await page.keyboard.press("Control+w");
+  await page.keyboard.press("c");
+  await expect(groups).toHaveCount(1);
 });

@@ -385,6 +385,7 @@ function panelExitSetup(initialActive: number) {
     lastEditor: 1,
     tabsOn: true,
     tabHost: null,
+    strips: [],
     dirtyTabs: "",
     mru: ["main.ts"],
     recentKey: "k",
