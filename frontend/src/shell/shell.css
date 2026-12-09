@@ -2432,7 +2432,15 @@ nav .start-row:not(.more) {
   flex: 1;
   padding: 0;
 }
+.titlebar-tabs {
+  position: relative;
+}
 .titlebar .tabbar.group {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  flex: none;
+  box-sizing: border-box;
   padding: 0 8px;
   border-left: 1px solid var(--edge-split);
 }

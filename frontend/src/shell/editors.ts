@@ -520,7 +520,36 @@ export class Editors {
 
   setTabHost(el: HTMLElement | null) {
     this.tabHost = el;
+    this.stripRO?.disconnect();
     this.renderStrip();
+  }
+
+  private stripRO?: ResizeObserver;
+  // Each group sits exactly over its pane, so the border between two panes runs up through the title bar like in VS Code.
+  private placeBars() {
+    const host = this.tabHost;
+    if (!host || this.strips.length < 2) {
+      return;
+    }
+    const h = host.getBoundingClientRect();
+    for (const bar of host.querySelectorAll<HTMLElement>(":scope > .tabbar")) {
+      const el = this.panes.get(Number(bar.dataset.group))?.el;
+      if (!el) {
+        continue;
+      }
+      const r = el.getBoundingClientRect();
+      const left = Math.max(r.left, h.left) - h.left;
+      bar.style.left = `${left}px`;
+      bar.style.width = `${Math.max(0, Math.min(r.right, h.right) - h.left - left)}px`;
+    }
+    if (typeof ResizeObserver !== "undefined" && !this.stripRO) {
+      this.stripRO = new ResizeObserver(() => this.placeBars());
+      this.stripRO.observe(host);
+      for (const id of this.strips.map((x) => x.id)) {
+        const parent = this.panes.get(id)?.el.parentElement;
+        parent && this.stripRO.observe(parent);
+      }
+    }
   }
 
   private renderTabs(id: number) {
@@ -603,9 +632,7 @@ export class Editors {
     const ids = this.stripIds().filter((id) => this.panes.has(id));
     const multi = this.strips.length > 1;
     const old = [...host.querySelectorAll<HTMLElement>(":scope > .tabbar")];
-    const kept = ids.map((id) =>
-      this.renderBar(host, id, multi ? (this.strips.find((s) => s.id === id)?.w ?? 1) : 1, old, multi),
-    );
+    const kept = ids.map((id) => this.renderBar(host, id, old, multi));
     old.filter((b) => !kept.includes(b)).forEach((b) => b.remove());
     // moving a bar that is in place would reset the scroll of its row
     kept.forEach((b, i) => host.children[i] !== b && host.insertBefore(b, host.children[i] ?? null));
@@ -613,9 +640,10 @@ export class Editors {
     for (const [id, p] of this.panes) {
       p.el.classList.toggle("strip", multi && ids.includes(id));
     }
+    this.placeBars();
   }
 
-  private renderBar(host: HTMLElement, id: number, w: number, old: HTMLElement[], multi: boolean): HTMLElement {
+  private renderBar(host: HTMLElement, id: number, old: HTMLElement[], multi: boolean): HTMLElement {
     const all = this.tabs.get(id) ?? [];
     const open = this.currentTab(id);
     // With the tab bar switched off the line still says which file this is.
@@ -628,7 +656,9 @@ export class Editors {
       bar.setAttribute("role", "tablist");
     }
     bar.dataset.group = String(id); // not data-pane: that marks the panes themselves
-    bar.style.flex = multi ? `${w} 1 0` : "";
+    if (!multi) {
+      bar.style.left = bar.style.width = "";
+    }
     bar.classList.toggle("group", multi);
     bar.classList.toggle("on", id === this.stripPane());
     const plus = Object.assign(document.createElement("button"), {
