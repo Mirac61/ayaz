@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
-import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
+import { defaultKeymap, isMac, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
@@ -59,7 +59,13 @@ import { quickfixTools } from "./commands/quickfix";
 import { restoreTabs, viewCommands } from "./commands/view";
 import { harpoonCommands } from "./commands/harpoon";
 import { testCommands } from "./commands/tests";
-import { recentFolders } from "./folders";
+import { forgetFolder, recentFolders, switchableFolders, typedFolder } from "./folders";
+
+// Rows of the folder switcher: more are reached by typing.
+const FOLDER_ROWS = 8;
+const OPEN_KEY = isMac ? "Cmd+O" : "Ctrl+Shift+O";
+const REMOVE_KEY = isMac ? "Cmd+Backspace" : "Ctrl+Delete";
+const HOME_RE = /^\/(?:Users|home)\/[^/]+/;
 import { updaterStore, type UpdateProgress, type UpdateState } from "../core/updater";
 import { applyDiagText } from "./diagText";
 import { recentCommands, rememberCommand } from "./recentCommands";
@@ -1070,30 +1076,30 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         run: () =>
           setPicker({
             title: "Switch folder",
+            footer: `Enter open · ${REMOVE_KEY} remove from list · type a path to open it`,
             async query(q) {
-              const recent = recentFolders()
-                .filter((f) => f.root !== ws.root)
-                .map((f) => {
-                  const shortened = f.root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
-                  return {
-                    label: f.name,
-                    hint: shortened,
-                    root: f.root,
-                    icon: folderIcon(false),
-                  };
-                });
-              const items = [...recent, { label: "Open folder…", hint: "dialog", icon: folderIcon(true) }];
-              return items.filter(
-                (it) =>
-                  !q ||
-                  it.label.toLowerCase().includes(q.toLowerCase()) ||
-                  ((it as { root?: string }).root && (it as { root?: string }).root!.toLowerCase().includes(q.toLowerCase())) ||
-                  (it.hint && it.hint.toLowerCase().includes(q.toLowerCase())),
-              );
+              const all = recentFolders();
+              const recent = switchableFolders(all, ws.root).map((f) => ({
+                label: f.name,
+                hint: f.root.replace(HOME_RE, "~"),
+                root: f.root,
+                icon: folderIcon(false),
+                action: { label: "✕", title: `Remove from list (${REMOVE_KEY})`, run: () => forgetFolder(f.root) },
+              }));
+              const needle = q.toLowerCase();
+              const typed = typedFolder(q, all);
+              return [
+                { label: "Open folder…", hint: OPEN_KEY, icon: folderIcon(true) },
+                ...(typed ? [{ label: `Open ${q.trim()}`, hint: "path", root: typed, icon: folderIcon(false) }] : []),
+                ...recent
+                  .filter((it) => !needle || it.label.toLowerCase().includes(needle) || it.hint.toLowerCase().includes(needle))
+                  .slice(0, FOLDER_ROWS),
+              ];
             },
-            pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === "dialog" ? null : it.label)),
+            pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === OPEN_KEY ? null : it.label)),
           }),
       },
+      { id: "folder.open", title: `Open folder… (${OPEN_KEY})`, run: () => void switchProject(null) },
       { id: "pane.close", title: "Close pane (:q)", run: (a) => closePane(bang(a).force) },
       { id: "pane.splitDown", title: "Split pane down (:split)", run: () => splitPane("col") },
       { id: "pane.splitRight", title: "Split pane right (:vsplit)", run: () => splitPane("row") },

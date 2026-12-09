@@ -180,6 +180,8 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
       } else {
         pick(a.items === items || a.cur < 0 ? cur : a.cur, a.items, e.metaKey || e.ctrlKey);
       } // not rendered yet: its first item
+    } else if (((e.key === "Backspace" && e.metaKey) || (e.key === "Delete" && e.ctrlKey)) && it?.action) {
+      void Promise.resolve(it.action.run()).then(() => setRefresh((n) => n + 1));
     } else if (ctrl && e.key === "q" && source.all) {
       onClose();
       source.all();
