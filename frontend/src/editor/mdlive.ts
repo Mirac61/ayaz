@@ -665,6 +665,8 @@ const theme = EditorView.baseTheme({
     fontSize: "calc(1em / var(--md-scale, 1))",
     lineHeight: "calc(1em * var(--md-scale, 1) * 1.6)",
   },
+  // A raw row is aligned by its padding: wrapped, its closing "|" lands alone on the next line.
+  ".cm-md-table-src": { whiteSpace: "pre" },
   ".cm-md-link": { color: "var(--accent, #0a84ff)", textDecoration: "underline" },
   // One flat surface per block: no header strip, no side borders. Per-line, so every line keeps its height.
   ".cm-md-code-line": { backgroundColor: "color-mix(in srgb, var(--fg-1, #dcd7ba) 5%, transparent)" },
