@@ -19,7 +19,7 @@ Updated 2026-12-09 · Each milestone was a vertical slice: afterwards the app st
 | Phase 3 · Viewers | M10–M12 | Images, PDFs and a separate Markdown preview. | done |
 | Phase 4 · Shipping | M13–M14 | Several windows and packaging. | done |
 | Phase 5 · Daily use | M15–M67 | Everything that came up while using it: sessions, Git, tasks, history, more languages, Vim fidelity. | done |
-| Phase 6 · Debugger and polish | M68–M88 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks. | done |
+| Phase 6 · Debugger and polish | M68–M92 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks. | done |
 | Planned | 10 plans | Agent, Git log, embedded, and more | planned |
 
 ## Done
@@ -128,6 +128,7 @@ M0–M5 have no date recorded.
 | M87 | Launch configurations | `launch.json` in VS Code's format from `.ayaz/` or `.vscode/`, picked with `<Space>dD`: program, arguments, environment, `envFile`, folder and `preLaunchTask`. | 2026-12-09 |
 | M88 | VS Code tasks | Read shell and process tasks from `.vscode/tasks.json` (`args`, `options.cwd`, `options.env`, `${workspaceFolder}`) and offer them in `<Space>rr` after `settings.json`, Makefile and Taskfile tasks. | 2026-12-09 |
 | M89 | Breadcrumb panel | The file path and the functions and classes around the cursor in a line above the editor; a click jumps to its start; "breadcrumb": false in settings.json turns it off; fulfills the M57 status line item. | 2026-11-18 |
+| M92 | Diff and merge view | The side-by-side diff marks changed lines and scrolls both sides line by line; `<Space>gI` (`:Gdiffindex`) compares with the index and follows a stage; `<Space>mv` (`:Gmerge`) opens ours, the file with its conflict markers and theirs side by side. A comparison names the file once, its sides carry only their version (HEAD, INDEX, OURS, THEIRS) and one comparison is open at a time. | 2026-12-09 |
 
 ## Planned
 
@@ -136,7 +137,6 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 | Group | Plan | What it is about |
 |:--|:--|:--|
 | Git and review | Git log | The project history is a page (#167) and the history of a file is `<Space>gH` (#193); the history of a line selection is still missing. |
-| Git and review | Diff and merge view | Side-by-side diff that marks changes and scrolls in step, comparison against the index, help with merge conflicts. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
 | Languages | Formatters | shfmt, ruff and stylua are built in (PR #188); prettier is opt-in through `formatter` in `settings.json` (#192). |
 | Languages | C#/.NET | C#, Avalonia and ASP.NET: Roslyn language server, dotnet tasks, debugging. |
@@ -160,6 +160,7 @@ Small UI items from the old "Extended" list that are not done, and what is still
 | Launch configurations (M87) | No `${env:NAME}`, attach or `compounds` | `${env:NAME}`, `${command:…}`, attach, `postDebugTask` and `compounds` are missing, and `envFile` takes one file. A running `preLaunchTask` cannot be cancelled (10 minute limit). The `type` names of the VS Code extensions are not checked against the extensions. |
 | VS Code tasks (M88) | Shell/process and `${workspaceFolder}` only, no problem matchers, `dependsOn` or platform overrides, read-only on open | Only `shell` and `process` tasks (or tasks without `type`) with a string `label` and `command` are loaded; extension task types (`npm`, `cmake`, `typescript`) and `dependsOn`-only tasks without a command are skipped. Only `${workspaceFolder}` is expanded (in `label`, `command`, `args`, `options.cwd` and `options.env`); any other `${…}` variable in `label`, `command`, `args`, `options.cwd` or `options.env` skips the task. Problem matchers, platform overrides (`windows`, `osx`, `linux`) and `dependsOn` on command tasks are ignored; output is parsed with Ayaz's own problem matcher (`core/tasks.ts`), and columnless GNU assembler errors (`main.S:12: Error: …`) still need a manual check. Background tasks (`isBackground`) run in a terminal split like any other task and do not work as a `preLaunchTask` when they never exit. `.vscode/tasks.json` is read-only (never written by Ayaz) and is read when opening `<Space>rr`, without watching the file for changes. |
 | Breadcrumb (M89) | Only four languages, text heuristics on the first line, click jumps only, no dropdown or tree | Scopes are read from the Lezer tree of Go, JavaScript/TypeScript, C/C++ and Java; all other files (Rust, Python, Markdown headings) show only the path. The name comes from a text heuristic on the line where the scope opens. A click on a scope jumps to its start and focuses the editor; there is no dropdown to pick siblings and clicking a path part does not open or reveal the tree. More than three scopes or long paths are cut with an ellipsis. |
+| Diff and merge view (M92) | No spacers, no click-to-resolve, no three-way alignment, marks against the result only | The sides line up by line (a side does not stand still on an inserted block with blank space, because `@codemirror/merge` has no public spacers) and `MergeView` is not used, since it builds its own editors while Ayaz' editors hang on buffers, panes and Vim. Conflicts are still resolved with `<Space>mo`/`mt`/`mb`; there is no click to pick a side and no three-way alignment. In the merge view ours and theirs are marked against the file in the middle, and the middle only against ours, not against the common base (stage 1 loads as `stage://1/…` but is not shown). There is no comparison with an arbitrary commit or between two branches. Marks are rebuilt for the whole file after every edit pause, which can lag on very large files. After `git add` the merge sides stay open and empty. |
 
 ---
 
