@@ -21,6 +21,7 @@ import { inlineBlame } from "./blame";
 import { breadcrumb } from "./breadcrumb";
 import { breakpointGutter } from "./breakpoints";
 import { conflictMarks } from "./conflicts";
+import { diffMarksField } from "./diffmarks";
 import { debugLine } from "./debugline";
 import { snippetCompletion } from "./snippets";
 import { stickyScroll } from "./sticky";
@@ -154,6 +155,7 @@ export const editorExtensions = (): Extension[] => [
   stickyScroll,
   inlineBlame,
   conflictMarks,
+  diffMarksField,
   debugLine,
 ];
 

@@ -1,0 +1,97 @@
+import { EditorView } from "@codemirror/view";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { Files } from "../core/backend";
+import { topBlock } from "../editor/diffmarks";
+import { Editors } from "./editors";
+import "../theme/tokens.css";
+import "../ui/ui.css";
+import "./shell.css";
+
+const lines = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `line ${from + i}`);
+// HEAD: 60 lines. The file: the same, line 1 changed, 20 lines inserted after line 20, the last line removed.
+const HEAD = lines(60).join("\n");
+const FILE = ["line 1 changed", ...lines(19, 2), ...Array.from({ length: 20 }, (_, i) => `new ${i + 1}`), ...lines(39, 21)].join(
+  "\n",
+);
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  while (cleanup.length) {
+    cleanup.pop()!();
+  }
+});
+
+async function split() {
+  const host = document.createElement("div");
+  host.style.cssText = "display:flex;width:700px;height:260px";
+  const els = [1, 2].map((id) => {
+    const el = document.createElement("div");
+    el.className = id === 1 ? "pane active" : "pane";
+    el.style.cssText = "position:relative;width:350px;height:260px";
+    host.append(el);
+    return el;
+  });
+  document.body.append(host);
+  const files = {
+    list: async () => [],
+    readText: async () => ({ content: FILE, mtime: 1000 }),
+    gitHead: async () => ({ tracked: false, text: "" }),
+    gitIndex: async () => ({ tracked: false, text: "" }),
+    write: async () => ({ mtime: 2000 }),
+  } as unknown as Files;
+  const ed = new Editors(files, "/ws", "", () => {});
+  ed.attach(1, els[0]);
+  ed.attach(2, els[1]);
+  cleanup.push(() => {
+    ed.detach(1, true);
+    ed.detach(2, true);
+    host.remove();
+  });
+  await ed.buffers.virtual("head://a.txt", HEAD);
+  await ed.open("a.txt", 1);
+  await ed.open("head://a.txt", 2);
+  const view = (el: HTMLElement) => EditorView.findFromDOM(el)!;
+  return { ed, file: els[0], head: els[1], fileView: view(els[0]), headView: view(els[1]) };
+}
+
+const frame = () => new Promise((r) => requestAnimationFrame(r));
+
+// Lines that were never drawn have estimated heights, so the jump is repeated until they are measured.
+async function scrollToLine(v: EditorView, n: number) {
+  for (let i = 0; i < 4; i++) {
+    const pos = v.state.doc.line(n).from;
+    v.scrollDOM.scrollTop += v.documentTop + v.lineBlockAt(pos).top - v.scrollDOM.getBoundingClientRect().top;
+    await frame();
+  }
+}
+
+// Only the drawn lines are in the DOM: the view shows about a dozen.
+const marked = (el: HTMLElement, cls: string) => [...el.querySelectorAll(`.cm-line.${cls}`)].map((e) => e.textContent);
+
+describe("diff split in a pane pair", () => {
+  test("both sides are marked, and marks follow an edit after a pause", async () => {
+    const { ed, file, head } = await split();
+    await vi.waitFor(() => expect(marked(head, "cm-diff-del")).toEqual(["line 1"]));
+    expect(marked(file, "cm-diff-mod")).toEqual(["line 1 changed"]);
+
+    await ed.edit("a.txt", [{ from: FILE.indexOf("line 3\n"), to: FILE.indexOf("line 3\n") + 6, insert: "edited 3" }]);
+    await vi.waitFor(() => expect(marked(file, "cm-diff-mod")).toEqual(["line 1 changed", "edited 3"]), { timeout: 2000 });
+    expect(marked(head, "cm-diff-del")).toEqual(["line 1", "line 3"]);
+  });
+
+  test("scrolling the active pane keeps the matching line on the other side, behind an inserted block", async () => {
+    const { ed, fileView, headView } = await split();
+    await vi.waitFor(() => expect(marked(headView.dom, "cm-diff-del").length).toBeGreaterThan(0));
+    // file line 50 is HEAD line 30 (the 20 inserted lines come first)
+    await scrollToLine(fileView, 50);
+    ed.syncScroll(1);
+    await vi.waitFor(() => expect(headView.state.doc.lineAt(topBlock(headView).from).number).toBe(30));
+  });
+
+  test("closing one side takes the marks off the other", async () => {
+    const { ed, file } = await split();
+    await vi.waitFor(() => expect(marked(file, "cm-diff-mod").length).toBe(1));
+    ed.detach(2, true);
+    expect(file.querySelectorAll(".cm-diff-add, .cm-diff-mod, .cm-diff-del").length).toBe(0);
+  });
+});
