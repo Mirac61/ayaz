@@ -674,7 +674,10 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
     return "none";
   }
   const before = initialDoc.toString();
-  const formatted = await withFormatTimeout<string | null>(opts.runExternal(opts.path, before), remaining, !!opts.force, null);
+  const run = opts.runExternal(opts.path, before).catch((e) => {
+    throw withInstallHint(e);
+  });
+  const formatted = await withFormatTimeout<string | null>(run, remaining, !!opts.force, null);
   if (formatted === null) {
     return "none";
   }
@@ -687,6 +690,13 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
     view.dispatch({ changes: change, userEvent: "format" });
   }
   return "external";
+}
+
+// "formatter not found: shfmt" gets the install command when we know one.
+function withInstallHint(e: unknown): unknown {
+  const m = /formatter not found: (\S+)/.exec(e instanceof Error ? e.message : String(e));
+  const hint = m ? installHint(m[1]) : "";
+  return hint ? new Error(`${m![1]} is not installed: ${hint}`) : e;
 }
 
 // Formats the document before saving; gives up after 2 s so a hung server or formatter can't block saving.
@@ -784,6 +794,31 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-fedora": "sudo dnf install clang-tools-extra",
     "linux-debian": "sudo apt install clangd",
     linux: "install clangd with your package manager",
+  },
+  shfmt: {
+    darwin: "brew install shfmt",
+    windows: "winget install mvdan.shfmt",
+    "linux-arch": "sudo pacman -S shfmt",
+    linux: "install shfmt with your package manager",
+  },
+  ruff: {
+    darwin: "brew install ruff",
+    windows: "winget install astral-sh.ruff",
+    "linux-arch": "sudo pacman -S ruff",
+    linux: "pipx install ruff",
+  },
+  stylua: {
+    darwin: "brew install stylua",
+    windows: "scoop install stylua",
+    "linux-arch": "sudo pacman -S stylua",
+    linux: "cargo install stylua",
+  },
+  prettier: { all: "npm i -g prettier" },
+  "clang-format": {
+    darwin: "brew install clang-format",
+    windows: "winget install LLVM.LLVM",
+    "linux-arch": "sudo pacman -S clang",
+    linux: "install clang-format with your package manager",
   },
   jdtls: {
     darwin: "brew install jdtls",
