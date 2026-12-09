@@ -1,7 +1,15 @@
-import { expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { fakeAgent } from "../agent/fakeAgent";
 import { toMarkdown } from "../agent/thread";
 import { AgentSession, fileUri, type AgentStatus } from "./agent";
+
+beforeEach(() => {
+  const m = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+  });
+});
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
 

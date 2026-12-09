@@ -200,6 +200,10 @@
 .stage {
   grid-column: 2;
   grid-row: 2;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
 }
 /* a line under the whole top row, sidebar included; inset keeps the row's height */
 .workbench:has(.titlebar-tabs .tabbar) .titlebar {
@@ -3198,12 +3202,6 @@ body.dragging {
 }
 
 /* The agent panel: beside the panes, like the sidebar on the other side: the sidebar's ground, one hairline, a quiet transcript */
-.stage {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  position: relative;
-}
 .stage > .panes {
   flex: 1;
   min-width: 0;
@@ -3244,6 +3242,7 @@ body.dragging {
   align-items: center;
   gap: 2px;
   flex: none;
+  min-width: 0;
   height: var(--row-sm);
   padding: 0 4px 0 6px;
   background: none;
@@ -3252,9 +3251,6 @@ body.dragging {
   font: var(--text-sm) var(--font-ui);
   color: var(--fg-3);
   cursor: pointer;
-}
-.agent-name {
-  min-width: 0;
 }
 .agent-name-text {
   min-width: 0;
@@ -3480,6 +3476,7 @@ body.dragging {
   color: var(--accent);
   animation: agent-spin 1s linear infinite;
 }
+
 @keyframes agent-spin {
   to {
     transform: rotate(360deg);
@@ -3521,7 +3518,7 @@ body.dragging {
 .agent-composer {
   position: relative;
   flex: none;
-  padding: 10px 14px 10px;
+  padding: 10px 14px;
   border-top: 1px solid var(--edge);
 }
 .agent-box {
@@ -3538,8 +3535,6 @@ body.dragging {
   margin: 0;
   padding: 4px;
   list-style: none;
-}
-.agent-mentions {
   max-height: 232px;
   overflow-y: auto;
 }
