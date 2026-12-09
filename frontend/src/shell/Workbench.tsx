@@ -829,6 +829,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       });
     };
 
+    ed.onRunClick = (cmd) => runTask({ name: cmd, cmd }, false);
+
     // <Space>mp on .typ/.tex: the watcher runs as a task; the PDF opens beside the source once the first build has written it.
     const buildDoc = async (path: string, { cmd, pdf }: DocBuild) => {
       const openPdf = ed.findPaneWithPath(pdf);
