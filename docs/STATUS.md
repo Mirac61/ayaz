@@ -12,6 +12,7 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [x] Branch in der Statuszeile, Titelleiste, angepinnte Sidebar, Terminal durchsichtig, Toasts (#138–#141)
 - [x] Branch-Wechsel per Klick und Shortcut, Fenstertitel mit Datei und Ordner (#145)
 - [x] Vim-Muster in `:s`, `:g`, `:v` (#146)
+- [x] E10 Details: Scrollbar, Cursorzeile, Abstände, Hover
 
 ## Roadmap: geplant (docs/05-roadmap.md, Plan-Dokumente in `docs/plans/`)
 
@@ -34,6 +35,5 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [ ] E4 Statuszeile: Encoding, Powerline-Formen
 - [ ] E6 Scrollen: Smooth Scrolling, animierter Einrückungs-Scope
 - [ ] E9 Theme folgt dem Desktop (caelestia)
-- [ ] E10 Details: Scrollbar, Cursorzeile, Abstände, Hover
 - [ ] M84 Prose-Check: eigener Client, kein Wörterbuch, kein LaTeX
 - [ ] M85 Sprachen: Zig, Elixir, Nim, Svelte, Vue, Terraform, Gleam ohne Farben
