@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.0](https://github.com/Mirac61/ayaz/compare/v0.20.0...v0.21.0) (2026-12-09)
+
+
+### Features
+
+* **agent:** ACP client, thread and agent setting ([#211](https://github.com/Mirac61/ayaz/issues/211)) ([3f1769a](https://github.com/Mirac61/ayaz/commit/3f1769a77ad452f17fcad333c148e33c3e4aba1d))
+* **agent:** agent panel with conversation, question field and agent choice ([#212](https://github.com/Mirac61/ayaz/issues/212)) ([ffcaf1a](https://github.com/Mirac61/ayaz/commit/ffcaf1a9b848b42b3e661a5b1c033c9d49645291))
+
 ## [0.20.0](https://github.com/Mirac61/ayaz/compare/v0.19.0...v0.20.0) (2026-12-09)
 
 
