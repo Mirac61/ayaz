@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { fakeAgent } from "../agent/fakeAgent";
-import { AgentSession, type AgentStatus } from "./agent";
+import { AgentSession, fileUri, type AgentStatus } from "./agent";
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
@@ -120,4 +120,80 @@ test("the agent reads files of the workspace by relative path, with line and lim
   expect(a.replies.find((r) => r.id === id).result).toEqual({ content: "l2" });
   a.end();
   await p;
+});
+
+test("two asks in the same tick: the second is refused, one prompt goes out", async () => {
+  const { a, s, said } = setup();
+  const p = s.ask("a");
+  void s.ask("b");
+  await tick();
+  a.end();
+  await p;
+  expect(said[0]).toContain("still working");
+  expect(a.got.filter((m) => m.method === "session/prompt")).toHaveLength(1);
+});
+
+test("reset or dispose during an answer says nothing and leaves no error", async () => {
+  const one = setup();
+  const p = one.s.ask("long");
+  await tick();
+  await one.s.reset();
+  await p;
+  expect(one.status).toEqual(["working", "idle"]);
+  expect(one.said).toEqual([]);
+
+  const two = setup();
+  const q = two.s.ask("long");
+  await tick();
+  two.s.dispose();
+  await q;
+  expect(two.said).toEqual([]);
+  expect(two.status).toEqual(["working"]);
+});
+
+test("attach after dispose reports again (StrictMode runs the effect twice)", async () => {
+  const { a, s, status } = setup();
+  s.dispose();
+  s.attach();
+  const p = s.ask("x");
+  await tick();
+  a.end();
+  await p;
+  expect(status).toEqual(["working", "idle"]);
+});
+
+test("stop before the agent is connected sends no prompt", async () => {
+  const { a, s, status } = setup();
+  const p = s.ask("x");
+  s.cancel();
+  await p;
+  expect(status).toEqual(["working", "idle"]);
+  expect(a.got.some((m) => m.method === "session/prompt")).toBe(false);
+});
+
+test("a missing command shows one message and missing, whichever comes first: the close or the status", async () => {
+  const closeFirst = setup();
+  const p = closeFirst.s.ask("x");
+  await tick();
+  closeFirst.a.hangUp();
+  await tick();
+  closeFirst.s.missingCommand("claude-agent");
+  await p;
+  expect(closeFirst.status).toEqual(["working", "missing"]);
+  expect(closeFirst.said).toHaveLength(1);
+
+  const statusFirst = setup();
+  const q = statusFirst.s.ask("x");
+  await tick();
+  statusFirst.s.missingCommand("claude-agent");
+  statusFirst.a.hangUp();
+  await q;
+  expect(statusFirst.status).toEqual(["working", "missing"]);
+  expect(statusFirst.said).toHaveLength(1);
+});
+
+test("fileUri encodes spaces and #, and handles Windows roots and a trailing slash", () => {
+  expect(fileUri("/ws", "a b/c#d.go")).toBe("file:///ws/a%20b/c%23d.go");
+  expect(fileUri("/ws/", "a.go")).toBe("file:///ws/a.go");
+  expect(fileUri("C:\\ws", "a.go")).toBe("file:///C:/ws/a.go");
 });

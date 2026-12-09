@@ -1391,7 +1391,8 @@ export class Editors {
   // Replaces the agent thread's text (the buffer is created with the first text).
   async setThread(markdown: string) {
     const b = await this.buffers.virtual(AGENT_THREAD);
-    const changes = { from: 0, to: b.state.doc.length, insert: markdown };
+    // only what changed, so a cursor and the scroll position stay where they are while the answer grows
+    const changes = diff(b.state.doc.toString(), markdown);
     // saved first: the dispatch redraws the tabs, and they must not see a modified buffer
     b.saved = b.state.update({ changes }).state.doc;
     const shown = [...this.panes.values()].filter((p) => p.buf === b);

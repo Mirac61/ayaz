@@ -26,7 +26,10 @@ export function agentCommands(c: Ctx): Command[] {
       return Promise.resolve();
     }
     const ctx = context(c);
-    void c.ed.showThread().then(() => c.agent.ask(t, ctx));
+    c.ed
+      .showThread()
+      .then(() => c.agent.ask(t, ctx))
+      .catch((e) => c.fail(`Agent: ${(e as Error).message}`));
     return Promise.resolve();
   };
   return [

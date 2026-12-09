@@ -21,6 +21,9 @@ export class AgentSession {
   private client: AcpClient | null = null;
   private sessionId = "";
   private connecting: Promise<void> | null = null;
+  // counts the sessions that were dropped (reset, dispose, a missing command): an ask of an older one says nothing
+  private gen = 0;
+  private stopAsked = false;
   private thread = new Thread();
   private state: AgentStatus = "idle";
   // set once the workbench is gone: nothing may start or say anything after that
@@ -35,6 +38,11 @@ export class AgentSession {
     private onStatus: (s: AgentStatus) => void,
     private say: (text: string) => void,
   ) {}
+
+  // The workbench is (again) there: StrictMode runs setup, cleanup, setup on the same instance.
+  attach() {
+    this.disposed = false;
+  }
 
   get status(): AgentStatus {
     return this.state;
@@ -64,14 +72,17 @@ export class AgentSession {
   };
 
   private relative(path: string) {
-    const root = this.root.endsWith("/") ? this.root : `${this.root}/`;
-    return path.startsWith(root) ? path.slice(root.length) : path;
+    const slash = (p: string) => p.replace(/\\/g, "/");
+    const root = slash(this.root).replace(/\/?$/, "/");
+    return slash(path).startsWith(root) ? slash(path).slice(root.length) : path;
   }
 
   private drop() {
+    this.gen++;
     this.client?.close();
     this.client = null;
     this.connecting = null;
+    this.sessionId = "";
   }
 
   // Connects once; later asks use the same session.
@@ -80,6 +91,9 @@ export class AgentSession {
       const t = this.connect(this.command());
       const c = new AcpClient(t, this.host);
       c.onUpdate = (_, u) => {
+        if (this.client !== c) {
+          return; // a session that was dropped
+        }
         this.thread.apply(u);
         void this.show();
       };
@@ -95,24 +109,36 @@ export class AgentSession {
     if (this.state === "working") {
       return this.say("The agent is still working: <Space>Ix stops it");
     }
+    this.set("working"); // before the first await: a second ask in the same tick is refused
+    this.stopAsked = false;
+    const gen = this.gen;
     this.thread.user(text);
-    await this.show();
-    this.set("working");
     try {
+      await this.show();
       await this.ensure();
+      if (gen !== this.gen) {
+        return;
+      }
+      if (this.stopAsked) {
+        return this.set("idle"); // stopped while the agent was still starting
+      }
       const blocks: ContentBlock[] = [{ type: "text", text }];
       if (ctx?.selection) {
-        blocks.push({ type: "resource", resource: { uri: `file://${this.root}/${ctx.path}`, text: ctx.selection } });
+        blocks.push({ type: "resource", resource: { uri: fileUri(this.root, ctx.path), text: ctx.selection } });
       } else if (ctx) {
         blocks.push({ type: "text", text: `(I am looking at ${ctx.path}, line ${ctx.line})` });
       }
       await this.client!.prompt(this.sessionId, blocks);
-      if (this.status === "working") {
+      if (gen === this.gen) {
         this.set("idle");
       }
     } catch (e) {
-      if (this.status === "missing") {
-        return;
+      if ((e as Error).message === "The agent ended") {
+        // a command that isn't there: Go closes the stream right after it says so, in either order
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      if (gen !== this.gen) {
+        return; // reset, closed or said missing meanwhile
       }
       this.drop(); // the next ask starts a fresh session
       this.set("error");
@@ -121,7 +147,11 @@ export class AgentSession {
   }
 
   cancel() {
-    if (this.client && this.state === "working") {
+    if (this.state !== "working") {
+      return;
+    }
+    this.stopAsked = true;
+    if (this.sessionId && this.client) {
       this.client.cancel(this.sessionId);
     }
   }
@@ -138,4 +168,14 @@ export class AgentSession {
     this.disposed = true;
     this.drop();
   }
+}
+
+// file:///ws/a%20b.go, also for a Windows root (C:\\ws → file:///C:/ws)
+export function fileUri(root: string, rel: string): string {
+  const path = `${root}/${rel}`.replace(/\\/g, "/").replace(/\/+/g, "/");
+  const abs = path.startsWith("/") ? path : `/${path}`;
+  return `file://${abs
+    .split("/")
+    .map((seg) => (/^[A-Za-z]:$/.test(seg) ? seg : encodeURIComponent(seg)))
+    .join("/")}`;
 }

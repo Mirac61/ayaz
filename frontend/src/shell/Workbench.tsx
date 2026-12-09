@@ -470,6 +470,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     [ed],
   );
   useEffect(() => {
+    agent.attach();
     // the agent's command isn't in PATH: the Go side says so on the lsp channel
     const off = backend.onLspStatus(ws.id, (s) => s.lang === "agent" && s.state === "missing" && agent.missingCommand(s.command));
     return () => {
