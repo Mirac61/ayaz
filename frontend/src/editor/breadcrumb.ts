@@ -21,22 +21,38 @@ const CLASSLIKE = new RegExp(
   "u",
 );
 // the identifier before the "(", with the type parameters of a generic function in between
-const BEFORE_PAREN = new RegExp(`(${ID})\\s*(?:<[^()]*>)?\\s*$`, "u");
+const BEFORE_PAREN = new RegExp(`(${ID})\\s*(?:<.*>)?\\s*$`, "u");
 // the leading decorators and annotations (@Override, @Component({...})) are not the name
-const DECORATORS = /^(?:@[\w.$]+(?:\([^)]*\))?\s*)+/;
+const DECORATORS = /^(?:@[\w.$]+(?:\((?:[^()]|\([^()]*\))*\))?\s*)+/;
 // the same nodes as CLASS in vim/structure.ts
 const CLASS_NODE = /^(TypeDecl|ClassDeclaration|InterfaceDeclaration|EnumDeclaration|ClassSpecifier|StructSpecifier)$/;
 
 // The name in the signature of a scope (its text up to the opening brace). cls says whether the scope is a class
 // (true), a function (false) or unknown: a C function returning "struct foo *" is not named foo.
 // shortcut: text heuristics; upgrade to the node's name child when a grammar needs it. A grouped Go "type (" is named "type".
+// The "(" that opens the parameters: not one inside type parameters like <T extends (a: number) => void>.
+function paramsStart(text: string): number {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "<") {
+      depth++;
+    } else if (c === ">" && text[i - 1] !== "=" && depth > 0) {
+      depth--;
+    } else if (c === "(" && depth === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 export function scopeName(signature: string, cls?: boolean): string {
   const text = signature.trim();
   const go = cls === true ? null : GO_FUNC.exec(text);
   if (go) {
     return go[1];
   }
-  const paren = text.indexOf("(");
+  const paren = paramsStart(text);
   if (cls !== true && paren > 0 && !text.startsWith("type (") && !text.startsWith("type(")) {
     const ident = BEFORE_PAREN.exec(text.slice(0, paren));
     if (ident) {
@@ -47,7 +63,7 @@ export function scopeName(signature: string, cls?: boolean): string {
   if (m) {
     return m[1];
   }
-  const parenFallback = text.indexOf("(");
+  const parenFallback = paren;
   const ident = parenFallback > 0 ? BEFORE_PAREN.exec(text.slice(0, parenFallback)) : null;
   if (ident) {
     return ident[1];
@@ -90,6 +106,8 @@ export function pathParts(path: string): string[] {
 function panel(view: EditorView, path: string): Panel {
   const dom = document.createElement("div");
   dom.className = "cm-breadcrumb";
+  dom.setAttribute("role", "navigation");
+  dom.setAttribute("aria-label", "Breadcrumb");
   // null: nothing rendered yet, so the first render also hides an empty panel
   let shown: string | null = null;
 
@@ -113,10 +131,15 @@ function panel(view: EditorView, path: string): Panel {
       el.textContent = text;
       return el;
     };
+    const sep = () => {
+      const el = item(SEP, "cm-breadcrumb-sep");
+      el.setAttribute("aria-hidden", "true");
+      return el;
+    };
     const nodes: HTMLElement[] = [];
     const add = (el: HTMLElement) => {
       if (nodes.length) {
-        nodes.push(item(SEP, "cm-breadcrumb-sep"));
+        nodes.push(sep());
       }
       nodes.push(el);
     };
@@ -126,10 +149,21 @@ function panel(view: EditorView, path: string): Panel {
     shownParts.forEach((p) => add(item(p, "cm-breadcrumb-path")));
     for (const c of scopes) {
       const el = item(c.name, "cm-breadcrumb-scope");
-      el.onmousedown = (e) => {
-        e.preventDefault();
+      const jump = () => {
         view.dispatch({ selection: { anchor: c.at }, effects: EditorView.scrollIntoView(c.at, { y: "start" }) });
         view.focus();
+      };
+      el.setAttribute("role", "button");
+      el.tabIndex = 0;
+      el.onmousedown = (e) => {
+        e.preventDefault();
+        jump();
+      };
+      el.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          jump();
+        }
       };
       add(el);
     }

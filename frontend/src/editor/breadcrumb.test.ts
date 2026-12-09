@@ -79,3 +79,10 @@ test("crumbs: decorators, annotations, generics and grouped types", () => {
   const grouped = at(go(), "package p\n\ntype (\n  Foo struct {\n    x| int\n  }\n)\n");
   expect(crumbs(grouped.state, grouped.pos).map((c) => c.name)).toEqual(["Foo"]);
 });
+
+test("scopeName: parentheses inside type parameters, nested decorator arguments", () => {
+  expect(scopeName("function foo<T extends (a: number) => void>(x: T)")).toBe("foo");
+  expect(scopeName("const f = <T,>(x: T) =>")).not.toBe("extends");
+  const ts = at(javascript({ typescript: true }), "@Foo(bar(1))\nclass X {\n m() { | }\n}\n");
+  expect(crumbs(ts.state, ts.pos).map((c) => c.name)).toEqual(["X", "m"]);
+});
