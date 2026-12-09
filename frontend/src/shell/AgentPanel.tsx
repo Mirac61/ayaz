@@ -263,7 +263,6 @@ export function AgentPanel(props: {
       : props.commands
           .filter((c) => c.name.toLowerCase().includes(slash.toLowerCase()))
           .sort((a, b) => Number(b.name.startsWith(slash)) - Number(a.name.startsWith(slash)))
-          .slice(0, 6)
           .map((c) => {
             const at = c.name.toLowerCase().indexOf(slash.toLowerCase());
             return {
@@ -390,6 +389,11 @@ export function AgentPanel(props: {
                 role="option"
                 aria-selected={n === cur}
                 className={n === cur && shown.length > 1 ? "picker-item cursor" : "picker-item"}
+                ref={(el) => {
+                  if (n === cur) {
+                    el?.scrollIntoView({ block: "nearest" });
+                  }
+                }}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   accept(it.label);

@@ -3512,8 +3512,24 @@ body.dragging {
   padding: 4px;
   list-style: none;
 }
+.agent-mentions {
+  max-height: 232px;
+  overflow-y: auto;
+}
 .agent-mentions .picker-item {
   padding: 0 10px;
+}
+/* the name stays whole, the description takes what is left and is cut */
+.agent-mentions .picker-label {
+  flex: none;
+  max-width: 55%;
+}
+.agent-mentions .picker-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
 }
 /* the selection the question will carry: one quiet line above the field */
 .agent-selected {
