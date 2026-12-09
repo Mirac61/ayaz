@@ -698,10 +698,14 @@ export class Editors {
       this.onPlus(plus.getBoundingClientRect(), id);
     });
     const cur = open;
-    // a comparison names the file once, on the working side; the snapshot side only says which version it is
-    const compared = new Set(
-      [...this.panes.keys()].map((i) => diffSide(this.currentTab(i) ?? "")?.real).filter((r): r is string => !!r),
-    );
+    // a comparison names the file once, on the file's side; the snapshot sides only say which version they are
+    const compared = new Map<string, string>();
+    for (const i of this.panes.keys()) {
+      const d = diffSide(this.currentTab(i) ?? "");
+      if (d) {
+        compared.set(d.real, d.stage ? "RESULT" : "WORKING");
+      }
+    }
     const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER)));
     // many tabs scroll in their own row, the + stays
     let strip = bar.querySelector<HTMLElement>(":scope > .tab-strip");
@@ -746,7 +750,10 @@ export class Editors {
           });
           name.append(badge, base);
         } else if (active && compared.has(path)) {
-          const badge = Object.assign(document.createElement("span"), { className: "tab-head-badge", textContent: "WORKING" });
+          const badge = Object.assign(document.createElement("span"), {
+            className: "tab-head-badge",
+            textContent: compared.get(path),
+          });
           name.append(badge, path.slice(slash + 1));
         } else if (dirs.get(path)) {
           name.append(
@@ -1421,6 +1428,10 @@ export class Editors {
 
   onDiffSplit?: (path: string) => Promise<void>;
   onDiffIndex?: (path: string) => Promise<void>;
+  onMergeView?: (path: string) => Promise<void>;
+  mergeView(path: string): Promise<void> {
+    return this.onMergeView ? this.onMergeView(path) : Promise.resolve();
+  }
   diffIndex(path: string): Promise<void> {
     return this.onDiffIndex ? this.onDiffIndex(path) : Promise.resolve();
   }

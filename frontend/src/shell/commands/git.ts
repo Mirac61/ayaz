@@ -282,6 +282,25 @@ export function gitCommands(c: Ctx): Command[] {
       },
     },
     {
+      id: "git.mergeView",
+      title: "Merge view: ours, result, theirs (<Space>mv, :Gmerge)",
+      run: async () => {
+        const buf = c.ed.current();
+        if (!buf) {
+          return c.fail("No file open");
+        }
+        const path = diffSide(buf.path)?.real ?? buf.path;
+        if (path.startsWith("/")) {
+          return c.fail("Cannot diff absolute paths");
+        }
+        try {
+          await c.ed.mergeView(path);
+        } catch (e) {
+          c.fail(errText(e));
+        }
+      },
+    },
+    {
       id: "git.push",
       title: "Git push to remote (<Space>gp, :Gpush)",
       run: async () => {

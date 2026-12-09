@@ -528,7 +528,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       } else {
         splitFrom.current.set(nid, from);
       }
-      setLayout(split(lay.current, from, dir, nid, before));
+      // lay.current is only updated by the next render; a second split in the same tick must build on this one
+      lay.current = split(lay.current, from, dir, nid, before);
+      setLayout(lay.current);
       return nid;
     };
 
@@ -681,7 +683,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
 
     // One comparison of a file at a time (the file pane has one set of marks): opening another kind closes the open one.
     const closeSides = async (path: string) => {
-      for (const p of [`head://${path}`, `idx://${path}`]) {
+      for (const p of [`head://${path}`, `idx://${path}`, `stage://2/${path}`, `stage://3/${path}`]) {
         const id = ed.findPaneWithPath(p);
         if (id !== null && panes(lay.current).includes(id) && panes(lay.current).length > 1) {
           await closePane(true, id);
@@ -714,6 +716,28 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
     ed.onDiffSplit = (path) => diffSplit("head", path);
     ed.onDiffIndex = (path) => diffSplit("idx", path);
+
+    // The file with its two merge sides, ours on the left and theirs on the right; a second call closes them.
+    ed.onMergeView = async (path) => {
+      const open = [2, 3].map((n) => ed.findPaneWithPath(`stage://${n}/${path}`));
+      if (open.some((id) => id !== null)) {
+        await closeSides(path);
+        return;
+      }
+      // a conflict leaves stages 1 to 3 in the index; none of them is there when the file is fine
+      const stages = await Promise.all([1, 2, 3].map((n) => files.gitStage(path, n).catch(() => null)));
+      if (!stages.some((s) => s?.tracked)) {
+        fail(`No merge conflict in ${path}`);
+        return;
+      }
+      await closeSides(path);
+      if (ed.isReading()) {
+        ed.toggleReading();
+      }
+      const file = ed.active;
+      openNext.current.set(splitPane("row", undefined, file, true), `stage://2/${path}`);
+      openNext.current.set(splitPane("row", undefined, file, false), `stage://3/${path}`);
+    };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
     const termTab = (cmd?: string) => {

@@ -132,4 +132,40 @@ describe("diff split in a pane pair", () => {
     expect(bar(1).querySelector(".tab.active .tab-name")!.textContent).toBe("WORKINGa.txt");
     expect(tabHost.querySelector(".tab-plus")).toBeNull();
   });
+
+  test("the merge view marks ours and theirs against the file in the middle", async () => {
+    const OURS = lines(60).join("\n").replace("line 5", "ours 5");
+    const THEIRS = lines(60).join("\n").replace("line 5", "theirs 5");
+    const MID = lines(60).join("\n");
+    const host = document.createElement("div");
+    host.style.cssText = "display:flex;width:900px;height:260px";
+    const els = [1, 2, 3].map((id) => {
+      const el = document.createElement("div");
+      el.className = id === 1 ? "pane active" : "pane";
+      el.style.cssText = "position:relative;width:300px;height:260px";
+      host.append(el);
+      return el;
+    });
+    document.body.append(host);
+    const files = {
+      list: async () => [],
+      readText: async () => ({ content: MID, mtime: 1000 }),
+      gitHead: async () => ({ tracked: false, text: "" }),
+      gitIndex: async () => ({ tracked: false, text: "" }),
+      gitStage: async (_: string, n: number) => ({ tracked: true, text: n === 2 ? OURS : THEIRS }),
+      gitBlame: async () => null,
+      write: async () => ({ mtime: 2000 }),
+    } as unknown as Files;
+    const ed = new Editors(files, "/ws", "", () => {});
+    els.forEach((el, i) => ed.attach(i + 1, el));
+    cleanup.push(() => {
+      [1, 2, 3].forEach((id) => ed.detach(id, true));
+      host.remove();
+    });
+    await ed.open("a.txt", 1);
+    await ed.open("stage://2/a.txt", 2);
+    await ed.open("stage://3/a.txt", 3);
+    await vi.waitFor(() => expect(marked(els[1], "cm-diff-del")).toEqual(["ours 5"]));
+    await vi.waitFor(() => expect(marked(els[2], "cm-diff-del")).toEqual(["theirs 5"]));
+  });
 });

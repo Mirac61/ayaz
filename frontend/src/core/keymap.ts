@@ -82,6 +82,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
     n("<Space>dk", "debug.callstack"),
     n("<Space>dw", "debug.addWatch"),
     n("<Space>de", "debug.evaluate"),
+    n("<Space>mv", "git.mergeView"),
     n("<Space>mo", "git.conflictOurs"),
     n("<Space>mt", "git.conflictTheirs"),
     n("<Space>mb", "git.conflictBoth"),
