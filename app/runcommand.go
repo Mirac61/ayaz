@@ -81,6 +81,7 @@ func (s *WorkspaceService) RunCommand(ws, command string) (RunResult, error) {
 		return RunResult{}, fmt.Errorf("the folder was closed: %v", <-done)
 	}
 	// children left in the background ("server &") stay tracked, so closing the folder still ends them
+	// shortcut: tracked by group ID until then; if they exit earlier and the ID is reused, Close hits another group
 	defer func() {
 		if !proc.GroupAlive(cmd) {
 			s.trackServer(run, ws, false)
