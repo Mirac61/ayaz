@@ -514,13 +514,13 @@ export class Editors {
       this.renderStrip();
     }
   }
-  // Groups only while the focused pane is one of them: a pane below has no place in the title bar, so then the
-  // single bar follows it, as it did before groups.
-  private grouped() {
-    return this.strips.length > 1 && this.strips.some((s) => s.id === this.stripPane());
-  }
   private stripIds() {
-    return this.grouped() ? this.strips.map((s) => s.id) : [this.stripPane()];
+    return this.strips.length > 1 ? this.strips.map((s) => s.id) : [this.stripPane()];
+  }
+  // A focused pane that is not on the top edge has no group in the title bar: its tabs go in a bar at the top of the pane.
+  private lowerPane() {
+    const id = this.stripPane();
+    return this.strips.length > 1 && !this.strips.some((s) => s.id === id) && this.panes.has(id) ? id : 0;
   }
 
   setTabHost(el: HTMLElement | null) {
@@ -533,7 +533,7 @@ export class Editors {
   // Each group sits exactly over its pane, so the border between two panes runs up through the title bar like in VS Code.
   private placeBars() {
     const host = this.tabHost;
-    if (!host || !this.grouped()) {
+    if (!host || this.strips.length < 2) {
       return;
     }
     const h = host.getBoundingClientRect();
@@ -567,7 +567,7 @@ export class Editors {
     }
     this.renderToggle(id, p);
     this.renderPaneName(id, p);
-    if (this.stripIds().includes(id)) {
+    if (this.stripIds().includes(id) || id === this.lowerPane()) {
       this.renderStrip();
     }
   }
@@ -635,7 +635,8 @@ export class Editors {
       return;
     }
     const ids = this.stripIds().filter((id) => this.panes.has(id));
-    const multi = this.grouped();
+    const multi = this.strips.length > 1;
+    const lower = this.lowerPane();
     const old = [...host.querySelectorAll<HTMLElement>(":scope > .tabbar")];
     const kept = ids.map((id) => this.renderBar(host, id, old, multi));
     old.filter((b) => !kept.includes(b)).forEach((b) => b.remove());
@@ -643,12 +644,20 @@ export class Editors {
     kept.forEach((b, i) => host.children[i] !== b && host.insertBefore(b, host.children[i] ?? null));
     // the pane's own name line is the group's job now
     for (const [id, p] of this.panes) {
-      p.el.classList.toggle("strip", multi && ids.includes(id));
+      p.el.classList.toggle("strip", (multi && ids.includes(id)) || id === lower);
+      if (id !== lower) {
+        p.el.querySelector(":scope > .tabbar.pane-bar")?.remove();
+      }
+    }
+    const own = this.panes.get(lower)?.el;
+    if (own) {
+      const bar = this.renderBar(own, lower, [...own.querySelectorAll<HTMLElement>(":scope > .tabbar.pane-bar")], false, true);
+      bar.parentElement !== own && own.prepend(bar);
     }
     this.placeBars();
   }
 
-  private renderBar(host: HTMLElement, id: number, old: HTMLElement[], multi: boolean): HTMLElement {
+  private renderBar(host: HTMLElement, id: number, old: HTMLElement[], multi: boolean, own = false): HTMLElement {
     const all = this.tabs.get(id) ?? [];
     const open = this.currentTab(id);
     // With the tab bar switched off the line still says which file this is.
@@ -665,6 +674,7 @@ export class Editors {
       bar.style.left = bar.style.width = "";
     }
     bar.classList.toggle("group", multi);
+    bar.classList.toggle("pane-bar", own);
     bar.classList.toggle("on", id === this.stripPane());
     const plus = Object.assign(document.createElement("button"), {
       type: "button",
@@ -774,7 +784,7 @@ export class Editors {
     }
     bar.querySelectorAll(":scope > .tab-plus, :scope > .pane-close").forEach((el) => el.remove());
     bar.append(plus);
-    if (multi) {
+    if (multi || own) {
       // the pane's own name line is hidden, so closing the pane lives here
       const x = Object.assign(document.createElement("button"), { type: "button", className: "pane-close", title: "Close pane" });
       x.tabIndex = -1;
