@@ -124,7 +124,8 @@ function panel(view: EditorView, path: string): Panel {
       return;
     }
     shown = key;
-    dom.style.display = parts.length ? "" : "none";
+    // a lone file name in the project root only repeats the tab
+    dom.style.display = parts.length > 1 || scopes.length ? "" : "none";
     const item = (text: string, cls: string) => {
       const el = document.createElement("span");
       el.className = cls;

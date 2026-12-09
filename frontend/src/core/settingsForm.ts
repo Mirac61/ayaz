@@ -1,6 +1,11 @@
 // The values the settings page's form edits, and the settings.json keys they stand for.
 // Numbers are kept as text, so a half-typed value stays visible instead of snapping to 0.
-import { DEFAULTS, MD_ELEMENTS, WHICH_KEY, type MdElement, type Settings } from "./settings";
+import { AGENT_AUTH, DEFAULTS, MD_ELEMENTS, WHICH_KEY, type AgentAuth, type MdElement, type Settings } from "./settings";
+
+// What the page calls the ways the agent can sign in, in the order of AGENT_AUTH.
+export const AUTH_LABELS = ["Automatic", "Login", "API key"] as const;
+export type AuthLabel = (typeof AUTH_LABELS)[number];
+const authLabel = (a: AgentAuth) => AUTH_LABELS[AGENT_AUTH.indexOf(a)];
 
 // The skins settings.json accepts, in the order the picker shows them.
 export const MARKDOWN_SKINS: readonly Settings["markdownSkin"][] = ["github", "kairo"];
@@ -31,6 +36,8 @@ export interface FormValues {
   markdownReadingTimeout: string;
   markdownHybrid: MdElement[];
   vim: boolean;
+  agentCommand: string; // not edited here: kept so the agent line is written whole
+  agentAuth: AuthLabel;
 }
 
 export function fromSettings(s: Settings): FormValues {
@@ -57,6 +64,8 @@ export function fromSettings(s: Settings): FormValues {
     markdownReadingTimeout: String(s.markdownReadingTimeout),
     markdownHybrid: [...s.markdownHybrid],
     vim: s.vim,
+    agentCommand: s.agent.command,
+    agentAuth: authLabel(s.agent.auth),
   };
 }
 
@@ -114,5 +123,13 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
         ? undefined
         : hybridList(f.markdownHybrid),
     vim: f.vim === DEFAULTS.vim ? undefined : f.vim,
+    // the whole line, or none while command and sign-in are the defaults
+    agent:
+      f.agentCommand === DEFAULTS.agent.command && f.agentAuth === authLabel(DEFAULTS.agent.auth)
+        ? undefined
+        : {
+            command: f.agentCommand,
+            ...(f.agentAuth !== authLabel(DEFAULTS.agent.auth) && { auth: AGENT_AUTH[AUTH_LABELS.indexOf(f.agentAuth)] }),
+          },
   };
 }

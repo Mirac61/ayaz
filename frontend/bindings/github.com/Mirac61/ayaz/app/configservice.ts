@@ -12,6 +12,35 @@
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 /**
+ * AgentKeyClear removes the key; none stored is fine.
+ */
+export function AgentKeyClear(): $CancellablePromise<void> {
+    return $Call.ByID(1271578089);
+}
+
+/**
+ * AgentKeyHas reports whether a key is stored.
+ */
+export function AgentKeyHas(): $CancellablePromise<boolean> {
+    return $Call.ByID(170915156);
+}
+
+/**
+ * AgentKeyPlace says where the key is kept: "keychain" (the system's) or "file" (one in the config folder that only the
+ * user can read).
+ */
+export function AgentKeyPlace(): $CancellablePromise<string> {
+    return $Call.ByID(4042027375);
+}
+
+/**
+ * AgentKeySet stores the key in the keychain.
+ */
+export function AgentKeySet(key: string): $CancellablePromise<void> {
+    return $Call.ByID(70544572, key);
+}
+
+/**
  * Background returns the picture as a data URL, "" if there is none.
  */
 export function Background(): $CancellablePromise<string> {

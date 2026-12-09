@@ -1,0 +1,47 @@
+import type { Entry } from "./thread";
+
+// Earlier conversations with the agent, kept per workspace in the browser's storage: the first question names one.
+export interface Saved {
+  id: string;
+  title: string;
+  at: number;
+  entries: Entry[];
+}
+
+const KEEP = 30;
+const key = (root: string) => `ayaz.agentHistory:${root}`;
+
+export function loadHistory(root: string, store: Pick<Storage, "getItem"> = localStorage): Saved[] {
+  try {
+    const list = JSON.parse(store.getItem(key(root)) ?? "[]");
+    return Array.isArray(list) ? list.filter((s) => s && typeof s.id === "string" && Array.isArray(s.entries)) : [];
+  } catch {
+    return [];
+  }
+}
+
+// Stores the conversation under its id (newest first, the oldest fall off). A thread without a question isn't kept.
+export function saveConversation(
+  root: string,
+  id: string,
+  entries: readonly Entry[],
+  store: Pick<Storage, "getItem" | "setItem"> = localStorage,
+  title?: string,
+) {
+  const first = entries.find((e) => e.kind === "user");
+  if (first?.kind !== "user") {
+    return;
+  }
+  const rest = loadHistory(root, store).filter((s) => s.id !== id);
+  const one: Saved = {
+    id,
+    title: title || first.text.split("\n")[0].slice(0, 80),
+    at: Date.now(),
+    entries: structuredClone([...entries]),
+  };
+  try {
+    store.setItem(key(root), JSON.stringify([one, ...rest].slice(0, KEEP)));
+  } catch {
+    // storage full: the conversation just isn't kept
+  }
+}

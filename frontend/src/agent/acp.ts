@@ -1,0 +1,318 @@
+import type { Transport } from "./transport";
+
+// A small Agent Client Protocol client: JSON-RPC 2.0, one message per transport frame. No package, the protocol is
+// this thin. Ayaz is the client: it answers the agent's file and permission requests through an AgentHost.
+
+export type ContentBlock =
+  { type: "text"; text: string } | { type: "resource"; resource: { uri: string; text: string; mimeType?: string } };
+
+export type ToolStatus = "pending" | "in_progress" | "completed" | "failed";
+
+export interface ToolCall {
+  toolCallId: string;
+  title?: string;
+  kind?: string;
+  status?: ToolStatus;
+}
+
+export type SessionUpdate =
+  | { sessionUpdate: "agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk"; content: ContentBlock }
+  | ({ sessionUpdate: "tool_call" } & ToolCall)
+  | ({ sessionUpdate: "tool_call_update" } & ToolCall)
+  | { sessionUpdate: "plan"; entries: { content: string; status: string; priority?: string }[] }
+  | { sessionUpdate: "config_option_update"; configOptions: unknown }
+  | { sessionUpdate: string };
+
+export interface PermissionOption {
+  optionId: string;
+  name: string;
+  kind: "allow_once" | "allow_always" | "reject_once" | "reject_always";
+}
+
+export interface AgentHost {
+  // line is 1-based, as in the protocol
+  readTextFile(path: string, line?: number, limit?: number): Promise<string>;
+  writeTextFile(path: string, text: string): Promise<void>;
+  // the chosen optionId, or "cancelled"
+  requestPermission(toolCall: ToolCall, options: PermissionOption[]): Promise<string>;
+}
+
+// A setting the agent offers for its session (model, thinking depth, mode …): one of a few values.
+export interface ConfigOption {
+  id: string;
+  name: string;
+  category?: string; // "model", "thought_level", "mode" …
+  currentValue: string;
+  options: { value: string; name: string; description?: string }[];
+}
+
+// A command or skill the agent offers: typed as /name in the question.
+export interface AgentCommand {
+  name: string;
+  description: string;
+  hint?: string; // what follows the name, e.g. "<file>"
+}
+
+export function parseCommands(raw: unknown): AgentCommand[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return (raw as Record<string, any>[])
+    .filter((c) => c && typeof c.name === "string" && c.name)
+    .map((c) => ({
+      name: c.name,
+      description: typeof c.description === "string" ? c.description : "",
+      hint: typeof c.input?.hint === "string" ? c.input.hint : undefined,
+    }));
+}
+
+// The select options of a session/new or set_config_option answer; groups of values are flattened, anything else
+// (booleans) is left out.
+function legacyOptions(r: Record<string, any>): ConfigOption[] {
+  const out: ConfigOption[] = [];
+  const pick = (id: string, name: string, cur: unknown, list: unknown, key: string) => {
+    if (Array.isArray(list) && list.length && typeof cur === "string") {
+      out.push({
+        id,
+        name,
+        category: id,
+        currentValue: cur,
+        options: list
+          .filter((v: any) => typeof v?.[key] === "string")
+          .map((v: any) => ({ value: v[key], name: String(v.name ?? v[key]), description: v.description || undefined })),
+      });
+    }
+  };
+  pick("mode", "Mode", r.modes?.currentModeId, r.modes?.availableModes, "id");
+  pick("model", "Model", r.models?.currentModelId, r.models?.availableModels, "modelId");
+  return out;
+}
+
+export function parseOptions(raw: unknown): ConfigOption[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: ConfigOption[] = [];
+  for (const o of raw as Record<string, any>[]) {
+    if (!o || o.type !== "select" || typeof o.id !== "string" || !Array.isArray(o.options)) {
+      continue;
+    }
+    const values = o.options.flatMap((v: any) => (Array.isArray(v?.options) ? v.options : [v]));
+    out.push({
+      id: o.id,
+      name: String(o.name ?? o.id),
+      category: typeof o.category === "string" ? o.category : undefined,
+      currentValue: String(o.currentValue ?? ""),
+      options: values
+        .filter((v: any) => typeof v?.value === "string")
+        .map((v: any) => ({ value: v.value, name: String(v.name ?? v.value), description: v.description || undefined })),
+    });
+  }
+  return out;
+}
+
+export const PROTOCOL_VERSION = 1;
+
+interface Message {
+  id?: number | string;
+  method?: string;
+  params?: any;
+  result?: unknown;
+  error?: { code: number; message: string };
+}
+
+export class AcpClient {
+  private id = 0;
+  private pending = new Map<number, { resolve(v: any): void; reject(e: Error): void }>();
+  private done = false;
+  // open permission requests by agent request id: the session they belong to and whether cancel() already answered
+  private asking = new Map<number | string, { sessionId: string; answered: boolean }>();
+  onUpdate: (sessionId: string, update: SessionUpdate) => void = () => {};
+
+  constructor(
+    private t: Transport,
+    private host: AgentHost,
+  ) {
+    t.onMessage((raw) => {
+      let m: unknown;
+      try {
+        m = JSON.parse(raw);
+      } catch {
+        return; // a banner or blank line on the agent's stdout is not a message
+      }
+      if (m && typeof m === "object") {
+        this.handle(m as Message).catch((e) => console.error("acp:", e));
+      }
+    });
+    t.onClose(() => this.end("The agent ended"));
+  }
+
+  initialize(clientInfo = { name: "ayaz", version: "0" }) {
+    return this.request("initialize", {
+      protocolVersion: PROTOCOL_VERSION,
+      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
+      clientInfo,
+    });
+  }
+
+  async newSession(cwd: string): Promise<string> {
+    return (await this.openSession(cwd)).sessionId;
+  }
+
+  // Older agents (claude-code-acp 0.16) offer `models` and `modes` instead of configOptions; they are shown as the same two options.
+  private legacy = new Map<string, ConfigOption[]>();
+
+  // A new session with the options the agent offers for it.
+  async openSession(cwd: string): Promise<{ sessionId: string; options: ConfigOption[] }> {
+    const r = await this.request<Record<string, any>>("session/new", { cwd, mcpServers: [] });
+    let options = parseOptions(r.configOptions);
+    if (!options.length) {
+      options = legacyOptions(r);
+      if (options.length) {
+        this.legacy.set(r.sessionId, options);
+      }
+    }
+    return { sessionId: r.sessionId, options };
+  }
+
+  // Sets one option; the agent answers with all of them, as they are now.
+  async setOption(sessionId: string, configId: string, value: string): Promise<ConfigOption[]> {
+    const old = this.legacy.get(sessionId);
+    if (old) {
+      await this.request(configId === "model" ? "session/set_model" : "session/set_mode", {
+        sessionId,
+        [configId === "model" ? "modelId" : "modeId"]: value,
+      });
+      const next = old.map((o) => (o.id === configId ? { ...o, currentValue: value } : o));
+      this.legacy.set(sessionId, next);
+      return next;
+    }
+    const r = await this.request<{ configOptions?: unknown }>("session/set_config_option", { sessionId, configId, value });
+    return parseOptions(r.configOptions);
+  }
+
+  // Resolves with the stopReason ("end_turn", "cancelled", ...) once the agent is done with the prompt.
+  async prompt(sessionId: string, prompt: ContentBlock[]): Promise<string> {
+    return (await this.request<{ stopReason: string }>("session/prompt", { sessionId, prompt })).stopReason;
+  }
+
+  // The agent answers the open prompt with stopReason "cancelled".
+  cancel(sessionId: string) {
+    this.write({ method: "session/cancel", params: { sessionId } });
+    // the protocol wants open permission requests of the session answered "cancelled"; the host's later answer is dropped
+    for (const [id, a] of this.asking) {
+      if (a.sessionId === sessionId && !a.answered) {
+        a.answered = true;
+        this.write({ id, result: { outcome: { outcome: "cancelled" } } });
+      }
+    }
+  }
+
+  close() {
+    this.end("The agent session was closed");
+    this.t.close();
+  }
+
+  private request<T>(method: string, params: object): Promise<T> {
+    if (this.done) {
+      return Promise.reject(new Error("The agent ended"));
+    }
+    const id = ++this.id;
+    return new Promise<T>((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.write({ id, method, params });
+    });
+  }
+
+  private write(m: object) {
+    this.t.send(JSON.stringify({ jsonrpc: "2.0", ...m }));
+  }
+
+  private end(why: string) {
+    if (this.done) {
+      return;
+    }
+    this.done = true;
+    for (const p of this.pending.values()) {
+      p.reject(new Error(why));
+    }
+    this.pending.clear();
+  }
+
+  private async handle(m: Message) {
+    if (m.method === undefined) {
+      const p = typeof m.id === "number" ? this.pending.get(m.id) : undefined;
+      if (!p) {
+        return;
+      }
+      this.pending.delete(m.id as number);
+      return m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
+    }
+    if (m.id === undefined) {
+      if (m.method === "session/update" && typeof m.params?.sessionId === "string" && m.params.update) {
+        try {
+          this.onUpdate(m.params.sessionId, m.params.update);
+        } catch (e) {
+          console.error("acp:", e);
+        }
+      }
+      return;
+    }
+    // an agent request: always answered, with an error when it fails or is unknown
+    const id = m.id;
+    const ask =
+      m.method === "session/request_permission" ? { sessionId: String(m.params?.sessionId), answered: false } : undefined;
+    if (ask) {
+      this.asking.set(id, ask);
+    }
+    let reply: object;
+    try {
+      if (this.done) {
+        throw new Error("The agent session ended");
+      }
+      reply = { id, result: await this.serve(m.method, m.params ?? {}) };
+    } catch (e) {
+      const code = e instanceof UnknownMethod ? -32601 : e instanceof BadParams ? -32602 : -32000;
+      reply = { id, error: { code, message: (e as Error).message } };
+    }
+    this.asking.delete(id);
+    if (!ask?.answered) {
+      this.write(reply);
+    }
+  }
+
+  private async serve(method: string, p: any): Promise<object> {
+    const int = (v: unknown) => v === undefined || v === null || (Number.isInteger(v) && (v as number) >= 0);
+    if (method === "fs/read_text_file") {
+      if (typeof p.path !== "string" || !int(p.line) || !int(p.limit)) {
+        throw new BadParams("fs/read_text_file needs a path and whole numbers for line and limit");
+      }
+      return { content: await this.host.readTextFile(p.path, p.line ?? undefined, p.limit ?? undefined) };
+    }
+    if (method === "fs/write_text_file") {
+      if (typeof p.path !== "string" || typeof p.content !== "string") {
+        throw new BadParams("fs/write_text_file needs a path and content (strings)");
+      }
+      await this.host.writeTextFile(p.path, p.content);
+      return {};
+    }
+    if (method === "session/request_permission") {
+      const optionId = await this.host.requestPermission(p.toolCall, p.options);
+      return { outcome: optionId === "cancelled" ? { outcome: "cancelled" } : { outcome: "selected", optionId } };
+    }
+    throw new UnknownMethod(`method not found: ${method}`);
+  }
+}
+
+class UnknownMethod extends Error {}
+class BadParams extends Error {}
+
+// The lines of text from line (1-based) on, at most limit of them: what fs/read_text_file asks for.
+export function sliceLines(text: string, line?: number, limit?: number): string {
+  if (line === undefined && limit === undefined) {
+    return text;
+  }
+  const from = Math.max((line ?? 1) - 1, 0);
+  const lines = text.split("\n");
+  return lines.slice(from, limit === undefined ? undefined : from + limit).join("\n");
+}

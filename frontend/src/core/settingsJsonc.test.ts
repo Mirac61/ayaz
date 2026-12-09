@@ -110,3 +110,12 @@ test("a repeated key: the last copy is the one changed, a removal takes all of t
   expect(removed).not.toContain("fontSize");
   expect(parseSettings(removed).vim).toBe(true);
 });
+
+test("an agent choice replaces the nested object and keeps the comments", () => {
+  const text = '{\n  // the agent\n  "agent": {\n    "command": "claude",\n  },\n  "vim": true,\n}\n';
+  const next = writeSettings(text, { agent: { command: "opencode acp" } });
+  expect(next).toContain("// the agent");
+  expect(next).toContain('"vim": true');
+  expect(parseSettings(next).agent.command).toBe("opencode acp");
+  expect(parseSettings(writeSettings("", { agent: { command: "x acp" } })).agent.command).toBe("x acp");
+});

@@ -94,6 +94,17 @@
     // "go": "gotestsum --format standard-verbose -- -run '^${name}$' ./${dir}",
   },
 
+  // The coding agent <Space>I talks to: any shell command that speaks the Agent Client Protocol on stdio.
+  // Claude goes through Zed's adapter (needs Node); OpenCode speaks ACP itself: "opencode acp".
+  // Check the adapter's package name against agentclientprotocol.com when it stops working.
+  // "auth": how the agent signs in. "auto" (the default) leaves your environment as it is, "login" uses the agent's own
+  // account login and ignores ANTHROPIC_API_KEY, "apikey" uses the key from the Agent page of the settings (kept in
+  // the system keychain, never in this file).
+  "agent": {
+    "command": "npx -y @agentclientprotocol/claude-agent-acp",
+    // "auth": "auto",
+  },
+
   // Your own language servers, or overrides for built-in ones ("gopls", "clangd", ...), keyed by server name.
   // "languageId" is optional and defaults to the first extension (without a dot, lowercase).
   "servers": {

@@ -230,3 +230,18 @@ test("servers: custom language servers, validation, and keeping defaults on mist
     loadSettings("");
   }
 });
+
+test("agent: a command, validated", () => {
+  expect(parseSettings("{}").agent.command).toContain("acp");
+  expect(parseSettings('{"agent": {"command": " opencode acp "}}').agent.command).toBe("opencode acp");
+  expect(() => parseSettings('{"agent": {"command": 5}}')).toThrow('"agent":');
+  expect(() => parseSettings('{"agent": "claude"}')).toThrow('"agent":');
+});
+
+test("agent.auth: auto by default, login and apikey accepted, anything else refused", () => {
+  expect(parseSettings("{}").agent.auth).toBe("auto");
+  expect(parseSettings('{"agent": {"command": "x"}}').agent.auth).toBe("auto");
+  expect(parseSettings('{"agent": {"command": "x", "auth": "apikey"}}').agent.auth).toBe("apikey");
+  expect(parseSettings('{"agent": {"command": "x", "auth": "login"}}').agent.auth).toBe("login");
+  expect(() => parseSettings('{"agent": {"command": "x", "auth": "password"}}')).toThrow('"agent.auth"');
+});

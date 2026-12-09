@@ -14,6 +14,23 @@ import (
 type acpConfig struct {
 	WS      string `json:"ws"`
 	Command string `json:"command"`
+	// how the agent signs in: "login" (its own account login: no API key from the environment), "apikey" (the key in
+	// the keychain) or "" (leave the environment as it is)
+	Auth string `json:"auth"`
+}
+
+// agentEnv is the environment change for an agent's sign-in method. With "apikey" and no key stored, the environment's
+// own ANTHROPIC_API_KEY, if any, stays.
+func agentEnv(auth string) acp.Options {
+	switch auth {
+	case "login":
+		return acp.Options{Unset: []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"}}
+	case "apikey":
+		if key, err := keychainGet(keychainService, keychainAccount); err == nil && key != "" {
+			return acp.Options{Env: []string{"ANTHROPIC_API_KEY=" + key}, Unset: []string{"ANTHROPIC_AUTH_TOKEN"}}
+		}
+	}
+	return acp.Options{}
 }
 
 // HandleACP serves one agent per "acp" stream connection: the configured command runs in the workspace's root and
@@ -29,7 +46,7 @@ func (s *WorkspaceService) HandleACP(c *application.StreamConn) {
 	if err != nil {
 		return
 	}
-	a, err := acp.Start(w.Root, proc.Shell(), cfg.Command)
+	a, err := acp.StartWith(w.Root, proc.Shell(), cfg.Command, agentEnv(cfg.Auth))
 	if errors.Is(err, acp.ErrNotFound) {
 		emitLsp(LspStatus{WS: cfg.WS, Lang: "agent", State: "missing", Command: strings.Fields(cfg.Command)[0]})
 		return

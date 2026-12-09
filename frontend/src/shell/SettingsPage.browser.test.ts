@@ -29,6 +29,10 @@ vi.mock("../core/backend", () => ({
     closeWindow,
     setAppearance: async () => {},
     setTitle: async () => {},
+    agentKeyHas: async () => false,
+    agentKeyPlace: async () => "keychain",
+    agentKeySet: async () => {},
+    agentKeyClear: async () => {},
   },
 }));
 
@@ -81,6 +85,17 @@ afterEach(() => {
   localStorage.removeItem("ayaz.sidebarWidth");
 });
 
+// Opens the choice list of a Select and clicks one of its entries.
+async function choose(host: HTMLElement, button: HTMLElement, option: string) {
+  await userEvent.click(button);
+  const label = button.getAttribute("aria-label");
+  const entry = [...host.querySelectorAll<HTMLElement>(`ul[aria-label="${label}"] li`)].find((li) => li.textContent === option);
+  if (!entry) {
+    throw new Error(`no entry "${option}" in the list of ${label}`);
+  }
+  await userEvent.click(entry);
+}
+
 test("the form shows the file's values and saves a toggle without losing its comments", async () => {
   const host = mount();
   const size = await find<HTMLInputElement>(host, 'input[aria-label="Font size"]', "font size");
@@ -105,11 +120,11 @@ test("the sidebar shows one category at a time", async () => {
   const host = mount();
   await find(host, 'input[aria-label="Font size"]', "font size");
   expect(host.querySelector('input[aria-label="Font"]'), "editor rows").not.toBeNull();
-  expect(host.querySelector('select[aria-label="Skin"]'), "markdown rows").toBeNull();
+  expect(host.querySelector('button[aria-label="Skin"]'), "markdown rows").toBeNull();
 
   (await category(host, "Markdown")).click();
 
-  await find(host, 'select[aria-label="Skin"]', "skin");
+  await find(host, 'button[aria-label="Skin"]', "skin");
   expect(host.querySelector('input[aria-label="Font size"]'), "editor rows after the click").toBeNull();
   expect((await category(host, "Markdown")).getAttribute("aria-selected")).toBe("true");
   expect((await category(host, "Editor")).getAttribute("aria-selected")).toBe("false");
@@ -252,12 +267,12 @@ test("Revert restores unsaved form changes from disk", async () => {
 test("Markdown: switching Tables redraws its preview from the form and writes the list", async () => {
   const host = mount();
   (await category(host, "Markdown")).click();
-  const select = await find<HTMLSelectElement>(host, 'select[aria-label="Tables"]', "tables choice");
-  expect(select.value).toBe("Hybrid");
+  const select = await find<HTMLButtonElement>(host, 'button[aria-label="Tables"]', "tables choice");
+  expect(select.textContent).toBe("Hybrid");
   const preview = await find<HTMLElement>(host, '.set-preview[data-element="tables"]', "tables preview");
   await find(preview, ".cm-md-table table", "the table drawn by the live view");
 
-  await userEvent.selectOptions(select, "Editor");
+  await choose(host, select, "Editor");
   await vi.waitFor(() => {
     expect(preview.querySelector(".cm-md-table")).toBeNull();
     expect(preview.querySelector(".cm-md-table-src")).not.toBeNull();
@@ -275,12 +290,12 @@ test("Markdown: switching Tables redraws its preview from the form and writes th
 test("Markdown: a preview set to Editor shows the source marks, not rendered HTML", async () => {
   const host = mount();
   (await category(host, "Markdown")).click();
-  const select = await find<HTMLSelectElement>(host, 'select[aria-label="Headings"]', "headings choice");
+  const select = await find<HTMLButtonElement>(host, 'button[aria-label="Headings"]', "headings choice");
   const preview = await find<HTMLElement>(host, '.set-preview[data-element="headings"]', "headings preview");
-  await userEvent.selectOptions(select, "Editor");
+  await choose(host, select, "Editor");
   await vi.waitFor(() => expect(preview.querySelector(".cm-content")?.textContent).toContain("## A heading"));
   expect(preview.querySelector(".cm-reading")).toBeNull();
-  await userEvent.selectOptions(select, "Hybrid");
+  await choose(host, select, "Hybrid");
   await vi.waitFor(() => expect(preview.querySelector(".cm-content")?.textContent).not.toContain("#"));
 });
 
@@ -289,7 +304,7 @@ test("Markdown: every element has a labelled choice, and the preview wraps under
   host.style.width = "420px";
   (await category(host, "Markdown")).click();
   for (const name of ["Headings", "Text styles", "Links", "Lists", "Code blocks", "Tables", "Images"]) {
-    await find(host, `select[aria-label="${name}"]`, name);
+    await find(host, `button[aria-label="${name}"]`, name);
   }
   const preview = await find<HTMLElement>(host, '.set-preview[data-element="headings"]', "headings preview");
   const row = preview.closest<HTMLElement>(".set-row")!;
@@ -298,4 +313,20 @@ test("Markdown: every element has a labelled choice, and the preview wraps under
     expect(preview.getBoundingClientRect().top).toBeGreaterThanOrEqual(control.getBoundingClientRect().bottom),
   );
   expect(preview.getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
+});
+
+test("the choice list opens under its button, Esc and a pick close it, the pick is the form's value", async () => {
+  const host = mount();
+  (await category(host, "Agent")).click();
+  const button = await find<HTMLButtonElement>(host, 'button[aria-label="Sign in"]', "sign-in choice");
+  expect(button.textContent).toBe("Automatic");
+  await userEvent.click(button);
+  const list = await find<HTMLElement>(host, 'ul[aria-label="Sign in"]', "the list");
+  expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Automatic", "Login", "API key"]);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Sign in"]')).toBeNull());
+  await choose(host, button, "API key");
+  await vi.waitFor(() => expect(button.textContent).toBe("API key"));
+  expect(host.querySelector('ul[aria-label="Sign in"]')).toBeNull();
 });

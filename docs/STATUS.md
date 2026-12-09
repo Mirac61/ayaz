@@ -24,7 +24,7 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [x] Diff- und Merge-Ansicht: Markierungen, Index-Vergleich `<Space>gI`, Merge-Ansicht `<Space>mv` (M92)
 - [ ] Embedded-Debugger (Pico: OpenOCD, GDB)
 - [ ] Embedded-Basics (Pico-SDK, ESP32 später)
-- [ ] Agent (ACP): Go-Brücke da, Frontend (Client, Tab, Rechte-Dialog) fehlt
+- [x] Agent (ACP): Client, Panel rechts, Rechte-Liste, Edits als Diff mit Annehmen/Ablehnen, Anmeldung in den Einstellungen (#211, #212); offen: echter Lauf mit OpenCode, Review nur für Dateien, die der Agent über Ayaz schreibt
 - [ ] Vim-Treue (`:retab`)
 
 ## Roadmap: offen aus fertigen Teilen
