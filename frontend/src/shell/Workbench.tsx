@@ -49,7 +49,7 @@ import { commandIcon, folderIcon } from "../theme/icons";
 import { bang, errText, inTree, LIMIT, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
-import { toggleMergeView } from "./mergeView";
+import { pickFilePane, toggleMergeView } from "./mergeView";
 import { debugCommands } from "./commands/debug";
 import { dapStream } from "../debug/transport";
 import { Debugger, type DebugStatus } from "./debugger";
@@ -726,11 +726,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         isOpen: () => [2, 3].some((n) => ed.findPaneWithPath(`stage://${n}/${path}`) !== null),
         closeSides: async () => {
           await closeSides(path);
-          // the focused pane if it shows the file (closing a split moves the focus to its neighbour), else any pane that does
-          const found = ed.findPaneWithPath(path);
-          const here = (id: number) => panes(lay.current).includes(id);
-          mergeFile =
-            here(ed.active) && ed.pathOf(ed.active) === path ? ed.active : found !== null && here(found) ? found : ed.active;
+          mergeFile = pickFilePane(
+            panes(lay.current),
+            ed.active,
+            (id) => ed.pathOf(id) === path,
+            (id) => ed.tabPaths(id).includes(path),
+          );
         },
         stage: (n) => files.gitStage(path, n),
         fail,

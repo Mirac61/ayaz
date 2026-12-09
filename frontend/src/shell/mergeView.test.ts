@@ -42,3 +42,20 @@ test("a git error is not reported as no conflict", async () => {
   const { d } = deps({ stage: async () => Promise.reject(new Error("git missing")) });
   await expect(toggleMergeView("a.go", d)).rejects.toThrow("git missing");
 });
+
+import { pickFilePane } from "./mergeView";
+
+test("pickFilePane: the focused pane if it shows the file, then any pane that shows it, then a background tab", () => {
+  const shows = (ids: number[]) => (id: number) => ids.includes(id);
+  // layout Z(1) | Y(2) | W(4); Y shows the file, Z only has it as a tab
+  expect(pickFilePane([1, 2, 4], 2, shows([2]), shows([1, 2]))).toBe(2);
+  // the focus went to a neighbour that shows something else (the closed HEAD pane was 3)
+  expect(pickFilePane([1, 2, 4], 4, shows([2]), shows([1, 2]))).toBe(2);
+  // the file is in two panes and the focus is on the second
+  expect(pickFilePane([1, 2], 2, shows([1, 2]), shows([1, 2]))).toBe(2);
+  // only a background tab holds it
+  expect(pickFilePane([1, 4], 4, shows([]), shows([1]))).toBe(1);
+  // a pane that is no longer in the layout is not chosen
+  expect(pickFilePane([1, 4], 3, shows([3]), shows([3]))).toBe(3);
+  expect(pickFilePane([1, 4], 3, shows([1]), shows([1]))).toBe(1);
+});
