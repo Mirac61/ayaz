@@ -1,8 +1,8 @@
 // Finds the tests in a document from its syntax tree, for the test runner.
 
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import type { EditorState } from "@codemirror/state";
-import type { SyntaxNode } from "@lezer/common";
+import type { EditorState, Text } from "@codemirror/state";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import type { TestRef } from "../core/tests";
 
 // A result (`error`, `(int, error)`) sits between the parameters and the body.
@@ -18,12 +18,12 @@ const syntaxTreeOf = (state: EditorState) => ensureSyntaxTree(state, state.doc.l
 
 // Go: top-level `func Test…(t *testing.T)` in a `_test.go` file. `path` is the file's name, since a state has none.
 // shortcut: top-level tests only, upgrade by reading t.Run names
-function goTests(state: EditorState, path: string): Span[] {
+function goTests(state: EditorState, path: string, tree: Tree): Span[] {
   if (!path.endsWith("_test.go")) {
     return [];
   }
   const out: Span[] = [];
-  const cur = syntaxTreeOf(state).topNode.cursor();
+  const cur = tree.topNode.cursor();
   if (!cur.firstChild()) {
     return out;
   }
@@ -72,10 +72,10 @@ function unescape(_: string, e: string): string {
   return /^(\r\n|[\n\r\u2028\u2029])$/.test(e) ? "" : (SIMPLE[e] ?? e);
 }
 
-function jsTests(state: EditorState): Span[] {
+function jsTests(state: EditorState, tree: Tree): Span[] {
   const out: Span[] = [];
   const text = (n: SyntaxNode) => state.sliceDoc(n.from, n.to);
-  syntaxTreeOf(state).iterate({
+  tree.iterate({
     enter(ref) {
       if (ref.name !== "CallExpression") {
         return;
@@ -98,7 +98,7 @@ function jsTests(state: EditorState): Span[] {
 
 // Python: `def test_…` at the top level and in `Test…` classes of a `test_*.py` or `*_test.py` file; the name has the class in front.
 // shortcut: top-level classes only
-function pyTests(state: EditorState, path: string): Span[] {
+function pyTests(state: EditorState, path: string, tree: Tree): Span[] {
   if (!/(^|\/)(test_[^/]*|[^/]*_test)\.py$/.test(path)) {
     return [];
   }
@@ -112,7 +112,7 @@ function pyTests(state: EditorState, path: string): Span[] {
       out.push({ name: prefix + text(id), line: state.doc.lineAt(fn.from).number, from: stmt.from, to: stmt.to });
     }
   };
-  for (let n = syntaxTreeOf(state).topNode.firstChild; n; n = n.nextSibling) {
+  for (let n = tree.topNode.firstChild; n; n = n.nextSibling) {
     const stmt = n.name === "DecoratedStatement" ? (n.getChild("ClassDefinition") ?? n) : n;
     const cls = stmt.name === "ClassDefinition" ? stmt.getChild("VariableName") : null;
     if (!cls) {
@@ -128,19 +128,48 @@ function pyTests(state: EditorState, path: string): Span[] {
 
 const JS_EXTS = new Set(["ts", "tsx", "js", "jsx", "mjs"]);
 
-function spans(state: EditorState, path: string): Span[] {
+interface Found {
+  doc: Text;
+  path: string;
+  spans: Span[];
+  refs: TestRef[];
+}
+// One walk per syntax tree: the gutter asks on every editor update. doc and path guard a tree two states share (Tree.empty).
+const cache = new WeakMap<Tree, Found>();
+
+function read(state: EditorState, path: string, tree: Tree): Found {
+  const hit = cache.get(tree);
+  if (hit && hit.doc === state.doc && hit.path === path) {
+    return hit;
+  }
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-  return ext === "go" ? goTests(state, path) : ext === "py" ? pyTests(state, path) : JS_EXTS.has(ext) ? jsTests(state) : [];
+  const spans =
+    ext === "go"
+      ? goTests(state, path, tree)
+      : ext === "py"
+        ? pyTests(state, path, tree)
+        : JS_EXTS.has(ext)
+          ? jsTests(state, tree)
+          : [];
+  const found = { doc: state.doc, path, spans, refs: spans.map(({ name, line }) => ({ name, line })) };
+  cache.set(tree, found);
+  return found;
 }
 
+// For commands: waits for the parser, so tests far down a large file are found.
 export function testsIn(state: EditorState, path: string): TestRef[] {
-  return spans(state, path).map(({ name, line }) => ({ name, line }));
+  return read(state, path, syntaxTreeOf(state)).refs;
+}
+
+// For the gutter: only what is parsed by now, never waits. CodeMirror parses on and the next update brings the rest.
+export function parsedTests(state: EditorState, path: string): TestRef[] {
+  return read(state, path, syntaxTree(state)).refs;
 }
 
 // The test around pos: its signature or body (a t.Run body belongs to the top-level test), else null.
 // In JS the innermost `test`/`it`, else the innermost `describe`.
 export function testAt(state: EditorState, path: string, pos: number): TestRef | null {
-  const around = spans(state, path).filter((x) => pos >= x.from && pos <= x.to);
+  const around = read(state, path, syntaxTreeOf(state)).spans.filter((x) => pos >= x.from && pos <= x.to);
   const t = around.filter((x) => !x.suite).pop() ?? around.pop(); // a nested call comes after its parent
   return t ? { name: t.name, line: t.line } : null;
 }

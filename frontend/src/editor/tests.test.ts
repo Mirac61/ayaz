@@ -1,9 +1,15 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import * as language from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { go } from "@codemirror/lang-go";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
-import { testAt, testsIn } from "./tests";
+import { parsedTests, testAt, testsIn } from "./tests";
+
+vi.mock("@codemirror/language", async (load) => {
+  const real = await load<typeof import("@codemirror/language")>();
+  return { ...real, ensureSyntaxTree: vi.fn(real.ensureSyntaxTree) };
+});
 
 const SRC = `package p
 
@@ -185,4 +191,23 @@ test("testsIn/testAt (Python): methods of a decorated Test class", () => {
   const doc = '@pytest.mark.usefixtures("db")\nclass TestDb:\n    def test_q(self):\n        assert db\n';
   expect(testsIn(py(doc), "test_a.py")).toEqual([{ name: "TestDb::test_q", line: 3 }]);
   expect(testAt(py(doc), "test_a.py", doc.indexOf("assert db"))).toEqual({ name: "TestDb::test_q", line: 3 });
+});
+
+test("one syntax tree gives the same array, a new one is read again", () => {
+  const state = EditorState.create({ doc: SRC, extensions: [go()] });
+  const first = testsIn(state, "a_test.go");
+  expect(testsIn(state, "a_test.go")).toBe(first);
+  expect(testsIn(state, "a.go")).toEqual([]);
+  const next = state.update({ changes: { from: state.doc.length, insert: "\nfunc TestNew(t *testing.T) {}\n" } }).state;
+  expect(testsIn(next, "a_test.go").map((t) => t.name)).toContain("TestNew");
+  expect(testsIn(next, "a_test.go")).not.toBe(first);
+});
+
+test("the gutter's lookup does not wait for the parser", () => {
+  const state = EditorState.create({ doc: SRC, extensions: [go()] });
+  vi.mocked(language.ensureSyntaxTree).mockClear();
+  expect(parsedTests(state, "a_test.go").map((t) => t.name)).toContain("Test_b");
+  expect(language.ensureSyntaxTree).not.toHaveBeenCalled();
+  testsIn(state, "a_test.go");
+  expect(language.ensureSyntaxTree).toHaveBeenCalled();
 });
