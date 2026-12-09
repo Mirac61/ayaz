@@ -26,6 +26,7 @@ export function saveConversation(
   id: string,
   entries: readonly Entry[],
   store: Pick<Storage, "getItem" | "setItem"> = localStorage,
+  title?: string,
 ) {
   const first = entries.find((e) => e.kind === "user");
   if (first?.kind !== "user") {
@@ -34,7 +35,7 @@ export function saveConversation(
   const rest = loadHistory(root, store).filter((s) => s.id !== id);
   const one: Saved = {
     id,
-    title: first.text.split("\n")[0].slice(0, 80),
+    title: title || first.text.split("\n")[0].slice(0, 80),
     at: Date.now(),
     entries: structuredClone([...entries]),
   };

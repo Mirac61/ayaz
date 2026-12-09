@@ -41,3 +41,9 @@ test("only the newest 30 stay", () => {
   }
   expect(loadHistory("/ws", s)).toHaveLength(30);
 });
+
+test("a title written for the conversation replaces the first question", () => {
+  const s = mem();
+  saveConversation("/ws", "1", [{ kind: "user", text: "edit story" }], s, "Capitalise two words in story.txt");
+  expect(loadHistory("/ws", s)[0].title).toBe("Capitalise two words in story.txt");
+});

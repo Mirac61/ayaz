@@ -3623,21 +3623,28 @@ body.dragging {
   color: var(--fg-2);
 }
 
-/* the agent's edit: the buttons of a block, quiet like the rest of the editor; merge's own green and red are inline */
+/* the agent's edit: one small icon button per action on a block, like the editor's other controls */
+.cm-editor .cm-chunkButtons {
+  display: flex;
+  gap: 2px;
+}
 .cm-editor .cm-chunkButtons button {
+  display: grid;
+  place-items: center;
+  width: var(--row-sm);
   height: var(--row-sm);
-  padding: 0 8px;
+  padding: 0;
   border: 0 !important;
   border-radius: var(--radius-sm);
-  background: var(--bg-3) !important;
-  color: var(--fg-2) !important;
-  font: var(--text-sm) / 1 var(--font-ui);
+  background: none !important;
+  color: var(--fg-4) !important;
   cursor: pointer;
 }
 .cm-editor .cm-chunkButtons button:hover {
+  background: var(--bg-3) !important;
   color: var(--fg-1) !important;
 }
-.cm-editor .cm-chunkButtons button[name="accept"] {
+.cm-editor .cm-chunkButtons button[name="accept"]:hover {
   color: var(--accent) !important;
 }
 .agent-name.on {

@@ -53,6 +53,8 @@ export class AgentSession {
   private allowed = new Set<string>();
   // auto mode: permission questions are answered "allow once" without asking; the edits still wait for review
   auto = false;
+  // a short title written by the agent for the conversation; empty until it has one
+  private titled = "";
   // files the agent wrote that still wait for keep or undo
   private touched = new Set<string>();
   private thread = new Thread();
@@ -105,7 +107,7 @@ export class AgentSession {
   private set(s: AgentStatus) {
     this.state = s;
     if (s !== "working" && !this.past) {
-      saveConversation(this.root, this.id, this.thread.entries);
+      saveConversation(this.root, this.id, this.thread.entries, undefined, this.titled);
     }
     if (!this.disposed) {
       this.onStatus(s);
@@ -208,11 +210,23 @@ export class AgentSession {
     this.connecting ??= (async () => {
       const t = this.connect(this.command());
       const c = new AcpClient(t, this.host);
-      c.onUpdate = (_, u) => {
+      c.onUpdate = (sid, u) => {
         if (this.client !== c) {
           return; // a session that was dropped
         }
-        if (u.sessionUpdate === "config_option_update") {
+        if (sid === this.titling) {
+          if (u.sessionUpdate === "agent_message_chunk") {
+            const b = (u as { content?: { type?: string; text?: string } }).content;
+            this.titleText += b?.type === "text" ? (b.text ?? "") : "";
+          }
+          return;
+        }
+        if (u.sessionUpdate === "session_info_update") {
+          const t = (u as unknown as { title?: unknown }).title;
+          if (typeof t === "string" && t.trim()) {
+            this.setTitle(t);
+          }
+        } else if (u.sessionUpdate === "config_option_update") {
           this.opts = parseOptions((u as { configOptions: unknown }).configOptions);
         } else if (u.sessionUpdate === "available_commands_update") {
           this.cmds = parseCommands((u as unknown as { availableCommands: unknown }).availableCommands);
@@ -261,9 +275,59 @@ export class AgentSession {
       await this.client!.prompt(this.sessionId, blocks);
       if (gen === this.gen) {
         this.set("idle");
+        void this.writeTitle(gen);
       }
     } catch (e) {
       await this.failed(e, gen);
+    }
+  }
+
+  // The title the agent gave the conversation, or "" while it has none.
+  get title() {
+    return this.titled;
+  }
+
+  private titling = "";
+  private titleText = "";
+
+  private setTitle(t: string) {
+    this.titled = t
+      .replace(/["'`]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/[.:;,]+$/, "")
+      .slice(0, 60);
+    if (!this.past) {
+      saveConversation(this.root, this.id, this.thread.entries, undefined, this.titled);
+    }
+    this.show();
+  }
+
+  // After the first answer the agent is asked, in a session of its own, for a title of a few words.
+  private async writeTitle(gen: number) {
+    const q = this.thread.entries.find((e) => e.kind === "user");
+    const a = this.thread.entries.find((e) => e.kind === "agent");
+    if (this.titled || this.titling || q?.kind !== "user" || a?.kind !== "agent" || !this.client) {
+      return;
+    }
+    const c = this.client;
+    try {
+      const { sessionId } = await c.openSession(this.root);
+      this.titling = sessionId;
+      this.titleText = "";
+      await c.prompt(sessionId, [
+        {
+          type: "text",
+          text: `Write a title of at most six words for this conversation. Reply with the title only, no quotes, no full stop.\n\nQuestion: ${q.text.slice(0, 500)}\n\nAnswer: ${a.text.slice(0, 800)}`,
+        },
+      ]);
+      if (gen === this.gen && this.client === c && this.titleText.trim()) {
+        this.setTitle(this.titleText);
+      }
+    } catch {
+      // the question stays the title
+    } finally {
+      this.titling = "";
     }
   }
 
@@ -322,6 +386,38 @@ export class AgentSession {
     this.show();
   }
 
+  // What the user chose to ask: normally (Ask), without questions (Auto), or only a plan (Plan, if the agent has one).
+  get mode(): "ask" | "auto" | "plan" {
+    const cur = this.planOption()?.current;
+    return cur ? "plan" : this.auto ? "auto" : "ask";
+  }
+
+  get modes(): ("ask" | "auto" | "plan")[] {
+    return this.planOption() ? ["ask", "auto", "plan"] : ["ask", "auto"];
+  }
+
+  private planOption() {
+    const o = this.opts.find((x) => x.category === "mode");
+    const plan = o?.options.find((v) => /plan/i.test(v.value) || /plan/i.test(v.name));
+    if (!o || !plan) {
+      return undefined;
+    }
+    const base = o.options.find((v) => /^(default|ask)$/i.test(v.value)) ?? o.options.find((v) => v !== plan);
+    return { id: o.id, plan: plan.value, base: base?.value, current: o.currentValue === plan.value };
+  }
+
+  async setMode(m: "ask" | "auto" | "plan") {
+    this.auto = m === "auto";
+    const p = this.planOption();
+    if (p) {
+      const want = m === "plan" ? p.plan : p.base;
+      if (want && (m === "plan") !== p.current) {
+        await this.setOption(p.id, want);
+      }
+    }
+    this.show();
+  }
+
   cancel() {
     if (this.state !== "working") {
       return;
@@ -338,6 +434,7 @@ export class AgentSession {
     this.opts = [];
     this.cmds = [];
     this.thread = new Thread();
+    this.titled = "";
     this.id = String(Date.now());
     this.past = false;
     this.set("idle");
@@ -355,6 +452,7 @@ export class AgentSession {
     this.thread = new Thread();
     this.thread.entries = structuredClone(saved.entries);
     this.id = saved.id;
+    this.titled = saved.title;
     this.past = true;
     this.set("idle");
     this.show();

@@ -7,6 +7,8 @@ interface FakeOptions {
   edit?: { path: string; text: string };
   // session/new answers like claude-code-acp 0.16: models and modes, no configOptions
   legacy?: boolean;
+  // what a second session (the one that writes the conversation's title) answers
+  title?: string;
 }
 
 // A scripted ACP agent: answers initialize, session/new and session/prompt (chunks, a tool call, a permission request,
@@ -17,6 +19,7 @@ export function fakeAgent(opts: FakeOptions = {}) {
   let toClient: (json: string) => void = () => {};
   let closed: () => void = () => {};
   let nextId = 100;
+  let sessions = 0;
   const current: Record<string, string> = { model: "sonnet", effort: "high", mode: "default" };
   const options = () => [
     {
@@ -78,11 +81,12 @@ export function fakeAgent(opts: FakeOptions = {}) {
       if (m.method === "initialize") {
         out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } });
       } else if (m.method === "session/new") {
+        const sid = sessions++ === 0 ? "s1" : `t${sessions}`;
         out({
           id: m.id,
           result: opts.legacy
             ? {
-                sessionId: "s1",
+                sessionId: sid,
                 models: {
                   currentModelId: "sonnet",
                   availableModels: [
@@ -98,7 +102,7 @@ export function fakeAgent(opts: FakeOptions = {}) {
                   ],
                 },
               }
-            : { sessionId: "s1", configOptions: options() },
+            : { sessionId: sid, configOptions: options() },
         });
         update({
           sessionUpdate: "available_commands_update",
@@ -118,6 +122,16 @@ export function fakeAgent(opts: FakeOptions = {}) {
           out({ id: prompting.id, result: { stopReason: "cancelled" } });
           prompting = undefined;
         }
+      } else if (m.method === "session/prompt" && m.params.sessionId !== "s1") {
+        const sessionId = m.params.sessionId;
+        out({
+          method: "session/update",
+          params: {
+            sessionId,
+            update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: opts.title ?? "A short title" } },
+          },
+        });
+        out({ id: m.id, result: { stopReason: "end_turn" } });
       } else if (m.method === "session/prompt") {
         if (opts.failPrompt) {
           return out({ id: m.id, error: { code: -32000, message: opts.failPrompt } });

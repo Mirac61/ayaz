@@ -234,8 +234,10 @@ export function AgentPanel(props: {
   onClearSelection(): void;
   // files the agent changed that wait for a decision
   changed: string[];
-  auto: boolean;
-  onAuto(): void;
+  // the conversation's title as the agent wrote it ("" before it has one), and how the user chose to ask
+  heading: string;
+  mode: string;
+  onMode(): void;
   onKeep(): void;
   onUndo(): void;
 }) {
@@ -287,7 +289,7 @@ export function AgentPanel(props: {
   const working = props.status === "working";
   const lastAgent = props.entries.reduce((at, e, n) => (e.kind === "agent" ? n : at), -1);
   const first = props.entries.find((e) => e.kind === "user");
-  const title = first?.kind === "user" ? first.text.split("\n")[0] : "New conversation";
+  const title = props.heading || (first?.kind === "user" ? first.text.split("\n")[0] : "New conversation");
   // follow the answer while it grows, unless the reader scrolled up
   const stick = useRef(true);
   useEffect(() => {
@@ -471,13 +473,13 @@ export function AgentPanel(props: {
             </span>
             <button
               type="button"
-              className={props.auto ? "agent-name on" : "agent-name"}
-              title="Auto: allow the agent's requests without asking, its edits still wait for Keep or Undo (<Space>Ie)"
-              aria-pressed={props.auto}
+              className={props.mode === "ask" ? "agent-name" : "agent-name on"}
+              title="Ask, Auto (no questions, edits still wait for review) or Plan (<Space>Ie)"
               tabIndex={-1}
-              onClick={props.onAuto}
+              onClick={props.onMode}
             >
-              Auto
+              {props.mode[0].toUpperCase() + props.mode.slice(1)}
+              <ChevronDown />
             </button>
             <button
               type="button"
@@ -490,7 +492,7 @@ export function AgentPanel(props: {
               <ChevronDown />
             </button>
             {props.options
-              .filter((o) => ["mode", "model", "thought_level"].includes(o.category ?? ""))
+              .filter((o) => ["model", "thought_level"].includes(o.category ?? ""))
               .map((o) => (
                 <button
                   key={o.id}

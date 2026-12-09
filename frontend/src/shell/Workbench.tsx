@@ -2532,11 +2532,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             }
             selected={status.selected ?? ""}
             changed={agent.changed}
-            auto={agent.auto}
-            onAuto={() => {
-              agent.auto = !agent.auto;
-              setAgentTick((n) => n + 1);
-            }}
+            heading={agent.title}
+            mode={agent.mode}
+            onMode={() => run("agent.mode")}
             onKeep={() => agent.keep()}
             onUndo={() => agent.undo()}
             onClearSelection={() => {

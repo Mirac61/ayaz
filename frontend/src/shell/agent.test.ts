@@ -51,7 +51,7 @@ test("ask connects once, streams into the thread and ends idle", async () => {
   await second;
   expect(connects()).toBe(1);
   expect(a.got.filter((m) => m.method === "initialize")).toHaveLength(1);
-  expect(a.got.filter((m) => m.method === "session/prompt")).toHaveLength(2);
+  expect(a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")).toHaveLength(2);
 });
 
 test("the selection goes along as a resource, else the file and line", async () => {
@@ -66,7 +66,7 @@ test("the selection goes along as a resource, else the file and line", async () 
   await tick();
   a.end();
   await q;
-  const last = a.got.filter((m) => m.method === "session/prompt")[1].params.prompt;
+  const last = a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")[1].params.prompt;
   expect(last[1].text).toContain("b.go, line 7");
 });
 
@@ -144,7 +144,7 @@ test("two asks in the same tick: the second is refused, one prompt goes out", as
   a.end();
   await p;
   expect(said[0]).toContain("still working");
-  expect(a.got.filter((m) => m.method === "session/prompt")).toHaveLength(1);
+  expect(a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")).toHaveLength(1);
 });
 
 test("reset or dispose during an answer says nothing and leaves no error", async () => {
@@ -229,7 +229,8 @@ test("setOption changes the choice, the next question uses the same session", as
   await tick();
   a.end();
   await p;
-  expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(1);
+  // the chat and the one that writes the title
+  expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(2);
 });
 
 test("a config_option_update from the agent replaces the options; reset forgets them", async () => {
@@ -387,4 +388,43 @@ test("a written file waits for keep or undo, which go to the editors", async () 
   expect(kept).toEqual(["undo"]);
   s.keep();
   expect(kept).toEqual(["undo", "keep"]);
+});
+
+test("after the first answer the agent writes a title, which names the conversation and its saved copy", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ title: '"Capitalise two words."' }) });
+  const q = s.ask("edit story");
+  await tick();
+  a.end();
+  await q;
+  await tick();
+  expect(s.title).toBe("Capitalise two words");
+  expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(2);
+  void s.ask("second");
+  await tick();
+  expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(2);
+});
+
+test("a title is asked once, and an agent without an answer leaves the question as the title", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ title: "   " }) });
+  const q = s.ask("edit story");
+  await tick();
+  a.end();
+  await q;
+  await tick();
+  expect(s.title).toBe("");
+});
+
+test("ask, auto and plan: plan is the agent's own mode, auto is Ayaz's", async () => {
+  const { a, s } = setup();
+  await s.prepare();
+  expect(s.modes).toEqual(["ask", "auto", "plan"]);
+  expect(s.mode).toBe("ask");
+  await s.setMode("auto");
+  expect(s.mode).toBe("auto");
+  await s.setMode("plan");
+  expect(s.mode).toBe("plan");
+  expect(a.got[a.got.length - 1].params).toMatchObject({ configId: "mode", value: "plan" });
+  await s.setMode("ask");
+  expect(s.mode).toBe("ask");
+  expect(a.got[a.got.length - 1].params).toMatchObject({ configId: "mode", value: "default" });
 });
