@@ -364,6 +364,17 @@ test("allow always is not asked again for the same kind, and is noted in the thr
   expect(thread[thread.length - 1]).toContain("Allowed for this session: edit");
 });
 
+test("auto mode allows without asking", async () => {
+  const { a, s, asked } = setup({ agent: fakeAgent({ edit: { path: "/ws/a.txt", text: "x" } }) });
+  s.auto = true;
+  const q = s.ask("edit");
+  await tick();
+  a.end();
+  await q;
+  expect(asked).toHaveLength(0);
+  expect(a.replies.find((r) => r.result?.outcome).result).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
+});
+
 test("a written file waits for keep or undo, which go to the editors", async () => {
   const { a, s, kept } = setup();
   await s.prepare();

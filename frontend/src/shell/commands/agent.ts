@@ -130,6 +130,19 @@ export function agentCommands(c: Ctx): Command[] {
       },
     },
     {
+      id: "agent.auto",
+      title: "Agent: auto mode, no questions (<Space>Ie, :AgentAuto)",
+      run() {
+        c.agent.auto = !c.agent.auto;
+        c.agentPanel.show();
+        c.say(
+          c.agent.auto
+            ? "Auto: the agent's requests are allowed, its edits wait for Keep or Undo"
+            : "Auto is off, the agent asks again",
+        );
+      },
+    },
+    {
       id: "agent.reject",
       title: "Agent: undo its edits (<Space>Il, :AgentReject)",
       run() {

@@ -51,6 +51,8 @@ export class AgentSession {
   private stopAsked = false;
   // kinds of tool calls the user allowed for the rest of this session
   private allowed = new Set<string>();
+  // auto mode: permission questions are answered "allow once" without asking; the edits still wait for review
+  auto = false;
   // files the agent wrote that still wait for keep or undo
   private touched = new Set<string>();
   private thread = new Thread();
@@ -134,7 +136,7 @@ export class AgentSession {
     requestPermission: async (call, options) => {
       const kind = call.kind ?? "other";
       const once = options.find((o) => o.kind === "allow_once") ?? options.find((o) => o.kind === "allow_always");
-      if (this.allowed.has(kind) && once) {
+      if ((this.auto || this.allowed.has(kind)) && once) {
         return once.optionId;
       }
       const i = await this.edits.choose(

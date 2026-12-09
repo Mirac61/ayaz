@@ -234,6 +234,8 @@ export function AgentPanel(props: {
   onClearSelection(): void;
   // files the agent changed that wait for a decision
   changed: string[];
+  auto: boolean;
+  onAuto(): void;
   onKeep(): void;
   onUndo(): void;
 }) {
@@ -467,6 +469,16 @@ export function AgentPanel(props: {
             <span className="agent-looking" title="What the question is about">
               {props.looking}
             </span>
+            <button
+              type="button"
+              className={props.auto ? "agent-name on" : "agent-name"}
+              title="Auto: allow the agent's requests without asking, its edits still wait for Keep or Undo (<Space>Ie)"
+              aria-pressed={props.auto}
+              tabIndex={-1}
+              onClick={props.onAuto}
+            >
+              Auto
+            </button>
             <button
               type="button"
               className="agent-name"

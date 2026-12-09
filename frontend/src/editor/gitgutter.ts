@@ -145,9 +145,9 @@ export function diffWith(view: EditorView, original: Text) {
   view.dispatch({ effects: diffing.reconfigure(diffView(original)) });
 }
 
-// An edit by the agent: the file's text from before, inline; the agent panel keeps or undoes it.
+// An edit by the agent: the file's text from before, inline, accept and reject on every block; the agent panel decides for all files at once.
 export function agentDiff(view: EditorView, original: Text) {
-  view.dispatch({ effects: diffing.reconfigure(unifiedMergeView({ original, gutter: false, mergeControls: false })) });
+  view.dispatch({ effects: diffing.reconfigure(unifiedMergeView({ original, gutter: false, mergeControls: true })) });
 }
 
 export function closeDiff(view: EditorView) {
