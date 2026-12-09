@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.19.0](https://github.com/Mirac61/ayaz/compare/v0.18.0...v0.19.0) (2026-12-09)
+
+
+### Features
+
+* envFile in launch.json [[#54](https://github.com/Mirac61/ayaz/issues/54)] ([3038aa3](https://github.com/Mirac61/ayaz/commit/3038aa3f4a3396609b64c3e631aedc98ea529aee))
+* envFile in launch.json configurations ([1281f74](https://github.com/Mirac61/ayaz/commit/1281f74027b940b4ad55fde735c0836d8df975a0))
+* Git-Tab: History als eigene Seite, abschaltbar ([c6f9ad9](https://github.com/Mirac61/ayaz/commit/c6f9ad9a1ce861c0566c41405b0422f71ff4e5ff))
+* Git-Tab: Stash-Seite ([9c3c520](https://github.com/Mirac61/ayaz/commit/9c3c520797df8bdb76f1ed388a746678fb302f27))
+* **git:** history as its own page, can be hidden ([e00ac13](https://github.com/Mirac61/ayaz/commit/e00ac13eac288d63142ad1a1cd3c915f6385f03a))
+* **git:** stash page ([89bc2c6](https://github.com/Mirac61/ayaz/commit/89bc2c6e4459e6432744ffd99668423d548611e6))
+* launch.json-Konfigurationen lesen (Modell) [[#52](https://github.com/Mirac61/ayaz/issues/52)] ([22c2c66](https://github.com/Mirac61/ayaz/commit/22c2c665b71a22c54f398a783c8203fb896771bd))
+* launch.json-Konfigurationen wählen und starten [[#53](https://github.com/Mirac61/ayaz/issues/53)] ([9002387](https://github.com/Mirac61/ayaz/commit/90023871aa909288269e256389cc35309b394645))
+* pick and start launch.json configurations ([bcb0dd3](https://github.com/Mirac61/ayaz/commit/bcb0dd32a7a99cd7fa0216dc0262fe3d78ca5708))
+* preLaunchTask vor dem Debug-Start [[#55](https://github.com/Mirac61/ayaz/issues/55)] ([c525702](https://github.com/Mirac61/ayaz/commit/c5257025bc23a0c1b8e55c3ef91506285e59165a))
+* read launch.json configurations (model) ([181f115](https://github.com/Mirac61/ayaz/commit/181f115deda3c8de8fa0fcd2e52113fbf9a66233))
+* report Go test builds that fail and runs without tests ([2417277](https://github.com/Mirac61/ayaz/commit/2417277298a4b1136a064be0aecc7930ae8a03c1))
+* run preLaunchTask before a launch.json configuration ([3a6a821](https://github.com/Mirac61/ayaz/commit/3a6a821a31eba084841308c5e87db35f920359d5))
+* Tab-Leiste scrollt, + immer sichtbar ([1aad65a](https://github.com/Mirac61/ayaz/commit/1aad65a2d6c0062e7183b7e93d4024d4373dedbd))
+* **tabs:** scrolling tab row with a permanent + button ([450ccc5](https://github.com/Mirac61/ayaz/commit/450ccc5fd21bf882d934e016386e26fedb60c4ab))
+* Test-Runner meldet Build-Fehler und leere Läufe [[#50](https://github.com/Mirac61/ayaz/issues/50)] ([95591dd](https://github.com/Mirac61/ayaz/commit/95591dd0582f475e4a860ecfaacf4c97a1201a66))
+
+
+### Bug Fixes
+
+* address the CodeRabbit review of the dev to main merge ([b204f50](https://github.com/Mirac61/ayaz/commit/b204f504a1c2b4b7930671367361ba7319268b99))
+* address the review of the fix branch ([5063c3c](https://github.com/Mirac61/ayaz/commit/5063c3c4cb8824e7e88b88f713bfff4701fa3de6))
+* Binding-Aufrufe aus Vorschau-Frames sperren und Review-Findings aus [#180](https://github.com/Mirac61/ayaz/issues/180) ([d459967](https://github.com/Mirac61/ayaz/commit/d459967041a0c6312f98496f21d54ec40a132c5f))
+* detect the test runner when a tests template falls back to the built-in command ([65f38b2](https://github.com/Mirac61/ayaz/commit/65f38b2d4f07db8c9bf4ba738db1d2af9d8e3bef))
+* env aus launch.json erreicht Programme im Debugger-Terminal [[#57](https://github.com/Mirac61/ayaz/issues/57)] ([c4e1ceb](https://github.com/Mirac61/ayaz/commit/c4e1ceb40fda2ca8964a7f097cb90ffbe45ba245))
+* **git:** safer stash delete and the other review findings ([69a69bb](https://github.com/Mirac61/ayaz/commit/69a69bb6897e86732e48c34278cfac513a875ad9))
+* **git:** Tab moves between Delete and Cancel on macOS ([2c06f85](https://github.com/Mirac61/ayaz/commit/2c06f856afc54743f73bb0c1b5cbe475d3c22227))
+* pass env from launch.json to programs in the debugger terminal ([8926ff7](https://github.com/Mirac61/ayaz/commit/8926ff798de257b30f4c9d69fda5a56323ba390c))
+* second round of review findings from the dev merge ([#182](https://github.com/Mirac61/ayaz/issues/182)) ([ba0f0ce](https://github.com/Mirac61/ayaz/commit/ba0f0ce674ff359e4f2e079992e78e63063f97d2))
+* **security:** refuse binding calls and streams from preview and browser frames ([8074cc0](https://github.com/Mirac61/ayaz/commit/8074cc0c0b9fea01da59565135d88d3eac0dbbfd))
+* tests-Vorlage übergeht die Runner-Erkennung nicht mehr ([a721965](https://github.com/Mirac61/ayaz/commit/a721965ee5d36adbd5b8daa1579d5045ee3ef90c))
+* third round of review findings from the dev merge ([#183](https://github.com/Mirac61/ayaz/issues/183)) ([48d6d7f](https://github.com/Mirac61/ayaz/commit/48d6d7fa567f11f9e3800d01bc5f003823674fc4))
+
+
+### Performance Improvements
+
+* test gutter reads the parsed tree without waiting ([7b13a12](https://github.com/Mirac61/ayaz/commit/7b13a122f8cb4bec8f9d129de6fac588dcbf5611))
+* Test-Gutter liest den Syntaxbaum ohne zu warten [[#51](https://github.com/Mirac61/ayaz/issues/51)] ([ff94db7](https://github.com/Mirac61/ayaz/commit/ff94db714844876b11b461c151b095d8c549bae9))
+
 ## [0.18.0](https://github.com/Mirac61/ayaz/compare/v0.17.0...v0.18.0) (2026-12-08)
 
 
