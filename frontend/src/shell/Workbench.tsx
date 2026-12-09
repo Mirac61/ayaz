@@ -2103,6 +2103,25 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onBranch={() => run("git.branch")}
             onRebase={() => run("git.rebase")}
             loadLog={files.gitLog}
+            loadStashes={files.gitStashes}
+            onStash={async (op, arg) => {
+              const [call, done] = {
+                push: [files.gitStashPush, "Changes stashed"],
+                pop: [files.gitStashPop, "Stash brought back"],
+                apply: [files.gitStashApply, "Stash applied, still in the list"],
+                drop: [files.gitStashDrop, "Stash deleted"],
+              }[op] as [(arg: string) => Promise<void>, string];
+              try {
+                await call(arg);
+                say(done);
+                return true;
+              } catch (e) {
+                fail(errText(e));
+                return false;
+              } finally {
+                loadGit();
+              }
+            }}
             gitRev={gitRev}
             historyHidden={!gitHistory}
             graphLines={graphLines}
