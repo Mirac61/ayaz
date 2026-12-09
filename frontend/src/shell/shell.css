@@ -2287,10 +2287,13 @@ nav .start-row:not(.more) {
 /* which-key: what may follow the keys typed so far */
 .hints {
   position: fixed;
-  right: 12px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: max-content;
   bottom: 38px;
-  min-width: 260px;
-  max-width: min(520px, calc(100% - 24px));
+  min-width: 240px;
+  max-width: min(480px, calc(100% - 24px));
   padding: 10px 16px 12px;
   z-index: 9;
 }
@@ -2305,9 +2308,6 @@ nav .start-row:not(.more) {
   color: var(--fg-3);
 }
 .hints .hints-key {
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-3);
   color: var(--fg-1);
 }
 .hints .hints-title .group {
@@ -2318,13 +2318,13 @@ nav .start-row:not(.more) {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: minmax(240px, 1fr);
+  grid-template-columns: minmax(200px, 1fr);
   gap: 2px 24px;
   color: var(--fg-2);
 }
 .hints.wide ul {
   grid-auto-flow: column;
-  grid-template-columns: repeat(2, minmax(240px, 1fr));
+  grid-template-columns: repeat(2, minmax(200px, 1fr));
 }
 .hints li {
   display: flex;
@@ -2334,8 +2334,12 @@ nav .start-row:not(.more) {
   white-space: nowrap;
 }
 .hints kbd {
-  min-width: 1.5em;
-  text-align: center;
+  min-width: 2.5em;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: 400 var(--text-sm) var(--font-mono);
+  color: var(--fg-1);
 }
 .hints-icon::before {
   content: attr(data-glyph);
@@ -2347,9 +2351,6 @@ nav .start-row:not(.more) {
   text-align: center;
   color: var(--fg-4);
 }
-.hints li.branch .hints-icon {
-  color: var(--accent);
-}
 .hints-label {
   flex: 1;
   overflow: hidden;
@@ -2359,7 +2360,7 @@ nav .start-row:not(.more) {
   color: var(--fg-4);
 }
 .hints .group.named {
-  color: var(--accent);
+  color: var(--fg-3);
 }
 
 @media (prefers-reduced-motion: reduce) {

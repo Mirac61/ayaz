@@ -96,7 +96,9 @@ export function Hints({ keys, next, title }: { keys: string[]; next: Binding[]; 
     groups.set(k, [...(groups.get(k) ?? []), b]);
   }
   const prefix = keys.join("");
-  const rows = [...groups].sort(([a], [b]) => a.localeCompare(b));
+  // The four Harpoon slots are one row, "1-4", not four.
+  const slot = (bs: Binding[]) => /^harpoon\.goto\d$/.test(bs[0].command);
+  const rows = [...groups].filter(([k, bs]) => !(slot(bs) && k !== "1")).sort(([a], [b]) => a.localeCompare(b));
   const columns = rows.length > COLUMN_AT;
   return (
     <div className={columns ? "hints wide" : "hints"} role="status" aria-label="Next keys">
@@ -116,10 +118,16 @@ export function Hints({ keys, next, title }: { keys: string[]; next: Binding[]; 
           const icon = (exact && COMMAND_ICONS[exact.command]) || GROUP_ICONS[prefix + k] || GROUP_ICONS[prefix] || "\uf105";
           return (
             <li key={k} className={exact ? "leaf" : "branch"}>
-              <kbd>{k}</kbd>
+              <kbd>{slot(bs) ? "1-4" : k}</kbd>
               <span className="hints-icon" data-glyph={icon} aria-hidden="true" />
               <span className={exact ? "hints-label" : group ? "hints-label group named" : "hints-label group"}>
-                {exact ? title(exact.command) : group ? `+${group}` : `+${more} keymap${more > 1 ? "s" : ""}`}
+                {slot(bs)
+                  ? "Harpoon: jump to slot"
+                  : exact
+                    ? title(exact.command)
+                    : group
+                      ? `+${group}`
+                      : `+${more} keymap${more > 1 ? "s" : ""}`}
                 {exact && more > 0 && <span className="group"> +{more}</span>}
               </span>
             </li>
