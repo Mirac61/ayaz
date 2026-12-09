@@ -20,14 +20,7 @@ export function harpoonCommands(c: Ctx): Command[] {
       title: "Harpoon: mark or unmark current file (<Space>a)",
       run() {
         const buf = c.ed.current();
-        if (
-          !buf ||
-          !buf.path ||
-          buf.path.startsWith("/") ||
-          buf.path.startsWith("term://") ||
-          buf.path.startsWith("debug://") ||
-          buf.path.startsWith("agent://")
-        ) {
+        if (!buf || !buf.path || buf.path.startsWith("/") || buf.path.startsWith("term://") || buf.path.startsWith("debug://")) {
           return c.fail("Only workspace files can be harpooned");
         }
         const name = buf.path.slice(buf.path.lastIndexOf("/") + 1);

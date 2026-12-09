@@ -93,7 +93,7 @@ const entryOf = (path: string) => {
   return known(k) ? langs[k] : undefined;
 };
 const keyOf = (path: string) => {
-  if (path.startsWith("docs://") || path.startsWith("agent://")) {
+  if (path.startsWith("docs://")) {
     return "md";
   }
   const ext = extOf(path);

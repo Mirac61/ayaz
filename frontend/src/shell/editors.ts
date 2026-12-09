@@ -7,7 +7,7 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
-import { AGENT_THREAD, Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
+import { Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
 import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
@@ -1257,9 +1257,9 @@ export class Editors {
     const terms: Record<number, string> = {};
     for (const [id, p] of this.panes) {
       const path = p.buf?.path ?? (p.viewer ? p.title : undefined);
-      if (path && id > 0 && (!isVirtual(path) || path === AGENT_THREAD)) {
+      if (path && id > 0 && !isVirtual(path)) {
         panes[id] = path;
-      } // the debugger's output isn't a file to open again; the agent's thread keeps its pane
+      } // the debugger's output isn't a file to open again
       if (p.term && id > 0) {
         terms[id] = p.cmd ?? "";
       }
@@ -1274,15 +1274,7 @@ export class Editors {
       panes,
       terms,
       tabs: Object.fromEntries(
-        [...this.tabs]
-          .filter(([id]) => id > 0)
-          .map(([id, l]) => [
-            id,
-            // the split the thread opens in starts as a copy of the file beside it: that tab is no part of it
-            this.panes.get(id)?.buf?.path === AGENT_THREAD
-              ? [AGENT_THREAD]
-              : l.filter((t) => !isTermTab(t) && (!isVirtual(t) || t === AGENT_THREAD)),
-          ]),
+        [...this.tabs].filter(([id]) => id > 0).map(([id, l]) => [id, l.filter((t) => !isTermTab(t) && !isVirtual(t))]),
       ),
       active: this.active,
       cursors,
@@ -1388,37 +1380,6 @@ export class Editors {
   async showOutput() {
     await this.buffers.virtual(OUTPUT);
     await this.open(OUTPUT);
-  }
-
-  // Set by the workbench: opens the thread in a split to the right.
-  onThreadSplit?: () => Promise<void>;
-
-  // Shows the agent's thread beside the code (nothing happens when it is already there).
-  async showThread() {
-    await this.buffers.virtual(AGENT_THREAD);
-    if (this.findPaneWithPath(AGENT_THREAD) !== null) {
-      return;
-    }
-    if (this.onThreadSplit) {
-      return this.onThreadSplit();
-    }
-    await this.open(AGENT_THREAD);
-  }
-
-  // Replaces the agent thread's text (the buffer is created with the first text).
-  async setThread(markdown: string) {
-    const b = await this.buffers.virtual(AGENT_THREAD);
-    // only what changed, so a cursor and the scroll position stay where they are while the answer grows
-    const changes = diff(b.state.doc.toString(), markdown);
-    // saved first: the dispatch redraws the tabs, and they must not see a modified buffer
-    b.saved = b.state.update({ changes }).state.doc;
-    const shown = [...this.panes.values()].filter((p) => p.buf === b);
-    for (const p of shown) {
-      p.view!.dispatch({ changes });
-    }
-    if (!shown.length) {
-      b.state = b.state.update({ changes }).state;
-    }
   }
 
   // Adds program output to the debugger's output buffer (debug://output), which is created with the first text.

@@ -1,11 +1,11 @@
 import { AcpClient, sliceLines, type AgentHost, type ContentBlock } from "../agent/acp";
-import { Thread, toMarkdown } from "../agent/thread";
+import { Thread, type Entry } from "../agent/thread";
 import type { Transport } from "../agent/transport";
 
-// The coding agent as the workbench uses it: one session per window, its thread shown in a read-only Markdown tab
-// (agent://thread), its state in the status line. The editor is behind a small interface so this runs in tests.
-export interface AgentEditor {
-  setThread(markdown: string): Promise<void>;
+// The coding agent as the workbench uses it: one session per window, its thread shown in the agent panel, its state
+// in the status line. The panel is behind a small interface so this runs in tests.
+export interface AgentView {
+  changed(thread: Thread): void;
 }
 
 export type AgentStatus = "idle" | "working" | "missing" | "error";
@@ -31,7 +31,7 @@ export class AgentSession {
 
   constructor(
     private root: string,
-    private ed: AgentEditor,
+    private view: AgentView,
     private connect: (command: string) => Transport,
     private command: () => string,
     private readFile: (relative: string) => Promise<string>,
@@ -42,6 +42,10 @@ export class AgentSession {
   // The workbench is (again) there: StrictMode runs setup, cleanup, setup on the same instance.
   attach() {
     this.disposed = false;
+  }
+
+  get entries(): readonly Entry[] {
+    return this.thread.entries;
   }
 
   get status(): AgentStatus {
@@ -62,7 +66,7 @@ export class AgentSession {
     this.say(`${command} not found in PATH: set "agent.command" in settings.json`);
   }
 
-  private show = () => this.ed.setThread(toMarkdown(this.thread));
+  private show = () => this.view.changed(this.thread);
 
   // Edits by the agent are not applied yet (the review comes with the next step): read-only for now.
   private host: AgentHost = {
@@ -95,7 +99,7 @@ export class AgentSession {
           return; // a session that was dropped
         }
         this.thread.apply(u);
-        void this.show();
+        this.show();
       };
       this.client = c;
       await c.initialize();
@@ -114,7 +118,7 @@ export class AgentSession {
     const gen = this.gen;
     this.thread.user(text);
     try {
-      await this.show();
+      this.show();
       await this.ensure();
       if (gen !== this.gen) {
         return;
@@ -161,7 +165,7 @@ export class AgentSession {
     this.drop();
     this.thread = new Thread();
     this.set("idle");
-    await this.show();
+    this.show();
   }
 
   dispose() {

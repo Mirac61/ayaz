@@ -169,7 +169,3 @@ test("names of Object.prototype members are no languages", async () => {
     expect(serverFor(p)).toBeUndefined();
   }
 });
-
-test("the agent thread is Markdown", async () => {
-  expect(await loadLanguage("agent://thread")).not.toBeNull();
-});

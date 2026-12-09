@@ -1,6 +1,6 @@
 // The coding agent (ACP): ask it, stop it, show its thread, start over.
 import { backend } from "../../core/backend";
-import { AGENT_THREAD, isVirtual } from "../../core/buffers";
+import { isVirtual } from "../../core/buffers";
 import type { Command } from "../../core/commands";
 import { DEFAULTS, loadSettings, parseSettings, settings } from "../../core/settings";
 import { writeSettings } from "../../core/settingsJsonc";
@@ -28,6 +28,9 @@ export const AGENTS = [
   { name: "OpenCode", command: "opencode acp" },
 ];
 
+// What the panel's header calls the agent in use.
+export const agentName = (command: string) => AGENTS.find((a) => a.command === command)?.name ?? command.split(/\s+/)[0];
+
 // Writes agent.command to settings.json (comments stay) and starts the next conversation with it.
 async function chooseAgent(c: Ctx, command: string) {
   try {
@@ -46,31 +49,22 @@ async function chooseAgent(c: Ctx, command: string) {
 
 export function agentCommands(c: Ctx): Command[] {
   const ask = (text: string) => {
-    const t = text.trim();
-    if (!t) {
-      return Promise.resolve();
-    }
     const ctx = context(c);
-    c.ed
-      .showThread()
-      .then(() => c.agent.ask(t, ctx))
-      .catch((e) => c.fail(`Agent: ${(e as Error).message}`));
-    return Promise.resolve();
+    c.agentPanel.show();
+    void c.agent.ask(text.trim(), ctx);
   };
   return [
     {
       id: "agent.ask",
       title: "Agent: ask (<Space>I, :Agent)",
-      run: (arg) => (arg?.trim() ? void ask(arg) : c.prompt("Ask the agent", "", ask)),
+      // with no text the panel opens and its question field takes the keys
+      run: (arg) => (arg?.trim() ? ask(arg) : c.agentPanel.show()),
     },
     { id: "agent.cancel", title: "Agent: stop the answer (<Space>Ix)", run: () => c.agent.cancel() },
     {
       id: "agent.thread",
-      title: "Agent: show or hide the thread (<Space>It)",
-      run() {
-        const at = c.ed.findPaneWithPath(AGENT_THREAD);
-        void (at === null ? c.ed.showThread() : c.closePane(true, at));
-      },
+      title: "Agent: show or hide the panel (<Space>It)",
+      run: () => c.agentPanel.toggle(),
     },
     {
       id: "agent.select",

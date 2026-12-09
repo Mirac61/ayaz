@@ -15,6 +15,7 @@ export interface Ctx {
   ed: Editors;
   dbg: Debugger;
   agent: AgentSession;
+  agentPanel: { show(): void; toggle(): void };
   qf: Quickfix;
   tree: { current: TreeHandle | null };
   run(id: string, arg?: string): void;

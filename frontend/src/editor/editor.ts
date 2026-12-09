@@ -197,9 +197,7 @@ const recheckProse = StateEffect.define<null>();
 
 // The Markdown elements shown rendered, from settings.json; the docs always show all of them.
 const hybrid = new Compartment();
-// the docs and the agent thread are Markdown with no file behind them
-const isDocLike = (path: string) => path.startsWith("docs://") || path.startsWith("agent://");
-const isLiveMd = (path: string | null) => !!path && extOf(path) === "md" && !isDocLike(path);
+const isLiveMd = (path: string | null) => !!path && extOf(path) === "md" && !path.startsWith("docs://");
 const hybridFor = () => mdHybrid.of(settings().markdownHybrid);
 
 // A buffer's rendered Markdown elements set from outside settings.json: the settings page's preview.
@@ -247,7 +245,7 @@ export async function createState(
       wrapping.of(wrapFor(path) ? EditorView.lineWrapping : []),
       spellchecking.of(spellcheckFor(path) ? spellcheckAttr : noSpellcheckAttr),
       lang ?? [],
-      path && ws && root && !isDocLike(path)
+      path && ws && root && !path.startsWith("docs://")
         ? [
             lspExtension(ws, root, path),
             prosing.of(proseCheck(ws, root, path)),
@@ -268,7 +266,7 @@ export async function createState(
       path && runTest && !path.startsWith("/") && !isVirtual(path) ? testGutter(path, runTest) : [],
       path && runCmd && !path.startsWith("/") && !isVirtual(path) ? runGutter(path, runCmd) : [],
       path && SWATCHED.has(extOf(path)) ? swatches : [],
-      path && (extOf(path) === "md" || isDocLike(path))
+      path && (extOf(path) === "md" || path.startsWith("docs://"))
         ? [
             mdlive,
             isLiveMd(path) ? hybrid.of(hybridFor()) : [],

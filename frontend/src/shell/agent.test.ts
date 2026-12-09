@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { fakeAgent } from "../agent/fakeAgent";
+import { toMarkdown } from "../agent/thread";
 import { AgentSession, fileUri, type AgentStatus } from "./agent";
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
@@ -12,7 +13,7 @@ function setup(over: { agent?: ReturnType<typeof fakeAgent>; read?: (p: string) 
   let connects = 0;
   const s = new AgentSession(
     "/ws",
-    { setThread: async (md) => void thread.push(md) },
+    { changed: (t) => void thread.push(toMarkdown(t)) },
     () => (connects++, a.transport),
     () => "my-agent",
     over.read ?? (async () => "line1\nline2\nline3"),
