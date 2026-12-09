@@ -14,6 +14,7 @@ import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
+import { firstMissing } from "./lspMissing";
 import { proseLanguage } from "../editor/prose";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
@@ -1647,17 +1648,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   );
 
   const cdbToldRef = useRef(false);
+  const lspToldRef = useRef<Set<string>>(new Set());
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
         if (s.state === "missing") {
           setLspMissing((m) => new Set(m).add(s.lang));
-          const text = `${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`;
-          // marksman and harper are extras on top of Markdown/prose editing: opening a file is no error without them
-          if (s.lang === "marksman" || s.lang === "harper") {
-            notify.warn(text);
-          } else {
-            fail(text);
+          // once per server: every further file of that language only shows the status line hint
+          if (firstMissing(lspToldRef.current, s.lang)) {
+            notify.warn(`${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`);
           }
         }
         // clangd guesses the flags without a compilation database: say it once, not on every file

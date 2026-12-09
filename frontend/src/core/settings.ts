@@ -32,6 +32,8 @@ export interface Settings extends FileSettings {
   semanticTokens: boolean; // the language server's token types colour the code over the syntax highlighting
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
   prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
+  // the file path and the functions around the cursor, on top of the editor
+  breadcrumb: boolean;
   sidebar: "left" | "right"; // the file tree's side of the window
   gitHistory: boolean; // the Git tab's History page
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
@@ -73,6 +75,7 @@ export const DEFAULTS: Settings = {
   semanticTokens: true,
   stickyScroll: true,
   prose: false,
+  breadcrumb: true,
   sidebar: "left",
   gitHistory: true,
   markdownSkin: "github",
@@ -101,6 +104,12 @@ export const DEFAULTS: Settings = {
     hh: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
     hpp: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
     hxx: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    // run by :w only with formatOnSave on, and by the manual format command; the Go side holds the same table
+    sh: { formatter: "shfmt" },
+    bash: { formatter: "shfmt" },
+    py: { formatter: "ruff format --stdin-filename ${file} -" },
+    pyi: { formatter: "ruff format --stdin-filename ${file} -" },
+    lua: { formatter: "stylua -" },
     md: { wrap: true },
     typ: { wrap: true, formatOnSave: true },
     tex: { wrap: true },
@@ -189,6 +198,7 @@ export function parseSettings(json: string): Settings {
     semanticTokens,
     stickyScroll,
     prose,
+    breadcrumb,
     sidebar,
     gitHistory,
     // read by earlier versions; the corners replaced the status line
@@ -215,7 +225,16 @@ export function parseSettings(json: string): Settings {
   if (inlayHints !== undefined && typeof inlayHints !== "boolean") {
     throw new Error('settings.json: "inlayHints" must be a boolean');
   }
-  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, prose, glass, vim, gitHistory })) {
+  for (const [name, v] of Object.entries({
+    ligatures,
+    semanticTokens,
+    stickyScroll,
+    prose,
+    breadcrumb,
+    glass,
+    vim,
+    gitHistory,
+  })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
     }
@@ -359,6 +378,7 @@ export function parseSettings(json: string): Settings {
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
     ...(prose !== undefined && { prose: prose as boolean }),
+    ...(breadcrumb !== undefined && { breadcrumb: breadcrumb as boolean }),
     ...(sidebar !== undefined && { sidebar }),
     ...(markdownSkin !== undefined && { markdownSkin }),
     ...(markdownHybrid !== undefined && { markdownHybrid: [...new Set(markdownHybrid as MdElement[])] }), // checked above

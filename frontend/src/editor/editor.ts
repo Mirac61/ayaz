@@ -18,6 +18,7 @@ import { CodeMirror, getCM, vim } from "@replit/codemirror-vim";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import { cmTheme } from "../theme/cm-theme";
 import { inlineBlame } from "./blame";
+import { breadcrumb } from "./breadcrumb";
 import { breakpointGutter } from "./breakpoints";
 import { conflictMarks } from "./conflicts";
 import { debugLine } from "./debugline";
@@ -235,6 +236,8 @@ export async function createState(
   return EditorState.create({
     doc,
     extensions: [
+      // before editorExtensions(), whose sticky scroll panel then comes below it
+      path ? breadcrumb(path) : [],
       editorExtensions(),
       indenting.of(indentFor(path, doc.slice(0, INDENT_SAMPLE))),
       wrapping.of(wrapFor(path) ? EditorView.lineWrapping : []),
