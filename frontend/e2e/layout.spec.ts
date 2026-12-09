@@ -137,3 +137,24 @@ test("a split gives the title bar one tab group per pane", async ({ page }) => {
   await page.keyboard.press("c");
   await expect(groups).toHaveCount(1);
 });
+
+// A pane below the top edge has no group in the title bar: its tabs sit in a bar of their own, the groups stay.
+test("a focused pane below the top edge keeps its tabs in its own bar", async ({ page }) => {
+  await page.goto("/?renderer=dom");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  await page.keyboard.press("Control+l");
+  await page.keyboard.press("Control+w");
+  await page.keyboard.press("v");
+  await page.keyboard.press("Control+w");
+  await page.keyboard.press("s");
+  await expect(page.locator(".panes > .pane")).toHaveCount(3);
+  await expect(page.locator(".titlebar-tabs > .tabbar")).toHaveCount(2);
+  const own = page.locator(".panes .pane > .tabbar.pane-bar");
+  await page.keyboard.press("Control+w");
+  await page.keyboard.press("j");
+  await expect(own).toHaveCount(1);
+  await expect(own.locator(".tab-plus")).toBeVisible();
+  await page.keyboard.press("Control+w");
+  await page.keyboard.press("k");
+  await expect(own).toHaveCount(0);
+});
