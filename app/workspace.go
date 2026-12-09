@@ -860,10 +860,10 @@ func (s *WorkspaceService) WriteText(ws, path, content string, expectedMtime int
 	if err != nil {
 		return 0, err
 	}
+	old, rerr := w.ReadText(path) // for the local history; a new file has none; outside the lock, a stalled read blocks only this save
 	textWriteMu.Lock()
-	defer textWriteMu.Unlock()
-	old, rerr := w.ReadText(path) // for the local history; a new file has none
 	mtime, err := w.WriteText(path, content, expectedMtime)
+	textWriteMu.Unlock()
 	if err == nil && rerr == nil {
 		keepOld(w.Root, path, old.Content, content)
 	}

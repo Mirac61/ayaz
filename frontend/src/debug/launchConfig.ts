@@ -67,8 +67,9 @@ export function adapterForType(type: string): DebugAdapter | null {
 // a drive or UNC path; elsewhere a backslash is part of a file name
 export const isWindowsPath = (p: string) => /^([a-z]:|\\\\)/i.test(p);
 
-function dirname(p: string) {
-  const at = Math.max(p.lastIndexOf("/"), isWindowsPath(p) ? p.lastIndexOf("\\") : -1);
+// win: the workspace is a Windows one, so a backslash separates (also in \\pkg without a drive)
+function dirname(p: string, win = isWindowsPath(p)) {
+  const at = Math.max(p.lastIndexOf("/"), win ? p.lastIndexOf("\\") : -1);
   const dir = p.slice(0, at) || "/";
   // "C:" would mean the drive's current folder, not its root
   return /^[a-z]:$/i.test(dir) ? p.slice(0, at + 1) : dir;
@@ -90,7 +91,11 @@ export function substitute(config: LaunchConfig, at: { root: string; file?: stri
       throw new Error(`"\${${name}}" in "${where}" needs an open file`);
     }
     const abs = `${at.root}/${at.file}`;
-    return name === "file" ? abs : name === "fileDirname" ? dirname(abs) : abs.slice(abs.lastIndexOf("/") + 1);
+    return name === "file"
+      ? abs
+      : name === "fileDirname"
+        ? dirname(abs, isWindowsPath(at.root))
+        : abs.slice(abs.lastIndexOf("/") + 1);
   };
   const walk = (v: unknown, where: string): unknown => {
     if (typeof v === "string") {
@@ -138,9 +143,9 @@ export function launchArgs(config: LaunchConfig, adapter: DebugAdapter, root: st
   // like `go test`: Delve builds the package folder (a file alone would miss the rest) and the tests run in it, so testdata/ resolves
   if (adapter === goAdapter && rest.mode === "test") {
     if (program.endsWith("_test.go")) {
-      program = dirname(program);
+      program = dirname(program, isWindowsPath(root));
     }
-    rest.cwd ??= program.endsWith(".go") ? dirname(program) : program;
+    rest.cwd ??= program.endsWith(".go") ? dirname(program, isWindowsPath(root)) : program;
   }
   const args: Record<string, unknown> = { ...adapter.launch(program, root), ...rest };
   // debugpy takes exactly one of program, module and code
