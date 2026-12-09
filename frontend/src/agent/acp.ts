@@ -46,6 +46,26 @@ export interface ConfigOption {
   options: { value: string; name: string; description?: string }[];
 }
 
+// A command or skill the agent offers: typed as /name in the question.
+export interface AgentCommand {
+  name: string;
+  description: string;
+  hint?: string; // what follows the name, e.g. "<file>"
+}
+
+export function parseCommands(raw: unknown): AgentCommand[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return (raw as Record<string, any>[])
+    .filter((c) => c && typeof c.name === "string" && c.name)
+    .map((c) => ({
+      name: c.name,
+      description: typeof c.description === "string" ? c.description : "",
+      hint: typeof c.input?.hint === "string" ? c.input.hint : undefined,
+    }));
+}
+
 // The select options of a session/new or set_config_option answer; groups of values are flattened, anything else
 // (booleans) is left out.
 export function parseOptions(raw: unknown): ConfigOption[] {

@@ -2496,6 +2496,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onNew={() => void agent.reset()}
             onSelect={() => run("agent.select")}
             onHistory={() => run("agent.history")}
+            commands={agent.commands}
             find={async (q) =>
               (await files.find(q, 5, false)).map((m) => ({
                 label: m.path,

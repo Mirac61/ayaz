@@ -26,6 +26,7 @@ test("handshake order and prompt: chunks in order, then the stopReason", async (
   expect(a.got[0].params.clientCapabilities.terminal).toBe(false);
   expect(a.got[1].params).toEqual({ cwd: "/ws", mcpServers: [] });
   expect(seen.map((u) => u.sessionUpdate)).toEqual([
+    "available_commands_update",
     "agent_message_chunk",
     "agent_message_chunk",
     "tool_call",

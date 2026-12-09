@@ -77,6 +77,14 @@ export function fakeAgent(opts: FakeOptions = {}) {
         out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } });
       } else if (m.method === "session/new") {
         out({ id: m.id, result: { sessionId: "s1", configOptions: options() } });
+        update({
+          sessionUpdate: "available_commands_update",
+          availableCommands: [
+            { name: "review", description: "Review the changes", input: { hint: "<branch>" } },
+            { name: "init", description: "" },
+            { oops: 1 },
+          ],
+        });
       } else if (m.method === "session/set_config_option") {
         current[m.params.configId] = m.params.value;
         out({ id: m.id, result: { configOptions: options() } });

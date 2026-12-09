@@ -1,4 +1,13 @@
-import { AcpClient, parseOptions, sliceLines, type AgentHost, type ConfigOption, type ContentBlock } from "../agent/acp";
+import {
+  AcpClient,
+  parseCommands,
+  parseOptions,
+  sliceLines,
+  type AgentCommand,
+  type AgentHost,
+  type ConfigOption,
+  type ContentBlock,
+} from "../agent/acp";
 import { loadHistory, saveConversation, type Saved } from "../agent/history";
 import { Thread, type Entry } from "../agent/thread";
 import type { Transport } from "../agent/transport";
@@ -28,6 +37,7 @@ export class AgentSession {
   // counts the sessions that were dropped (reset, dispose, a missing command): an ask of an older one says nothing
   private gen = 0;
   private opts: ConfigOption[] = [];
+  private cmds: AgentCommand[] = [];
   private stopAsked = false;
   private thread = new Thread();
   private id = String(Date.now());
@@ -55,6 +65,11 @@ export class AgentSession {
   // Earlier conversations in this workspace, newest first.
   history(): Saved[] {
     return loadHistory(this.root);
+  }
+
+  // The commands and skills the agent offers, typed as /name.
+  get commands(): readonly AgentCommand[] {
+    return this.cmds;
   }
 
   // What the agent lets you choose for this session: model, thinking depth, mode.
@@ -121,6 +136,8 @@ export class AgentSession {
         }
         if (u.sessionUpdate === "config_option_update") {
           this.opts = parseOptions((u as { configOptions: unknown }).configOptions);
+        } else if (u.sessionUpdate === "available_commands_update") {
+          this.cmds = parseCommands((u as unknown as { availableCommands: unknown }).availableCommands);
         } else {
           this.thread.apply(u);
         }
@@ -241,6 +258,7 @@ export class AgentSession {
   async reset() {
     this.drop();
     this.opts = [];
+    this.cmds = [];
     this.thread = new Thread();
     this.id = String(Date.now());
     this.past = false;
@@ -255,6 +273,7 @@ export class AgentSession {
     }
     this.drop();
     this.opts = [];
+    this.cmds = [];
     this.thread = new Thread();
     this.thread.entries = structuredClone(saved.entries);
     this.id = saved.id;

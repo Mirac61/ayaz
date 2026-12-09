@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { ConfigOption, ToolStatus } from "../agent/acp";
+import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
 import { IconButton } from "../ui/ui";
 import { highlight, type Item } from "./Picker";
@@ -203,6 +203,8 @@ export function AgentPanel(props: {
   onBack(): void;
   // files whose name matches what follows an @ in the question
   find(query: string): Promise<Item[]>;
+  // the agent's own commands and skills, listed after a / at the start of the question
+  commands: readonly AgentCommand[];
   // the editor's selection ("3 lines") the question will carry, and a way to drop it
   selected: string;
   onClearSelection(): void;
@@ -230,9 +232,26 @@ export function AgentPanel(props: {
       stale = true;
     };
   }, [mention]);
-  const listing = mention !== undefined && !hidden && hits.length > 0;
+  const slash = /^\/(\S*)$/.exec(text)?.[1];
+  const cmdHits: Item[] =
+    slash === undefined
+      ? []
+      : props.commands
+          .filter((c) => c.name.toLowerCase().includes(slash.toLowerCase()))
+          .sort((a, b) => Number(b.name.startsWith(slash)) - Number(a.name.startsWith(slash)))
+          .slice(0, 6)
+          .map((c) => {
+            const at = c.name.toLowerCase().indexOf(slash.toLowerCase());
+            return {
+              label: `/${c.name}`,
+              positions: Array.from({ length: slash.length }, (_, i) => at + 1 + i),
+              hint: c.hint ? `${c.hint}  ${c.description}` : c.description,
+            };
+          });
+  const shown = slash !== undefined ? cmdHits : mention !== undefined ? hits : [];
+  const listing = !hidden && shown.length > 0;
   const accept = (path: string) => {
-    setText((t) => t.replace(/@\S*$/, `@${path} `));
+    setText((t) => (slash !== undefined ? `${path} ` : t.replace(/@\S*$/, `@${path} `)));
     setHidden(false);
   };
   const working = props.status === "working";
@@ -327,7 +346,7 @@ export function AgentPanel(props: {
         )}
         {listing && (
           <ul className="picker agent-mentions" role="listbox">
-            {hits.map((it, n) => (
+            {shown.map((it, n) => (
               <li
                 key={it.label}
                 role="option"
@@ -340,6 +359,7 @@ export function AgentPanel(props: {
               >
                 {it.icon && <Glyph icon={it.icon} />}
                 <span className="picker-label split">{highlight(it)}</span>
+                {it.hint && <span className="picker-hint">{it.hint}</span>}
               </li>
             ))}
           </ul>
@@ -359,10 +379,10 @@ export function AgentPanel(props: {
               if (listing && (e.key === "ArrowDown" || e.key === "ArrowUp" || (e.ctrlKey && (e.key === "n" || e.key === "p")))) {
                 e.preventDefault();
                 const down = e.key === "ArrowDown" || e.key === "n";
-                setCur((c) => (c + (down ? 1 : hits.length - 1)) % hits.length);
+                setCur((c) => (c + (down ? 1 : shown.length - 1)) % shown.length);
               } else if (listing && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
                 e.preventDefault();
-                accept(hits[cur].label);
+                accept(shown[Math.min(cur, shown.length - 1)].label);
               } else if (listing && e.key === "Escape") {
                 setHidden(true);
               } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

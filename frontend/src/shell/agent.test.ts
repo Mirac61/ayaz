@@ -281,3 +281,15 @@ test("a file named as @path goes along as a resource; a name that is no file sta
   expect(prompt[0].text).toContain("@src/a.go");
   expect(prompt.slice(1)).toEqual([{ type: "resource", resource: { uri: "file:///ws/src/a.go", text: "package a" } }]);
 });
+
+test("the agent's commands are kept (broken ones dropped) and forgotten on reset", async () => {
+  const { s } = setup();
+  await s.prepare();
+  await tick();
+  expect(s.commands).toEqual([
+    { name: "review", description: "Review the changes", hint: "<branch>" },
+    { name: "init", description: "", hint: undefined },
+  ]);
+  await s.reset();
+  expect(s.commands).toEqual([]);
+});
