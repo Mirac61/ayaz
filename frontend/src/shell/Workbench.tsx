@@ -720,10 +720,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     ed.onDiffIndex = (path) => diffSplit("idx", path);
 
     ed.onMergeView = (path) => {
-      const mergeFile = ed.active; // the file's pane; closing the old sides moves the focus
+      // the file's pane, found once the old sides (and a HEAD or index split with the focus) are closed
+      let mergeFile = ed.active;
       return toggleMergeView(path, {
         isOpen: () => [2, 3].some((n) => ed.findPaneWithPath(`stage://${n}/${path}`) !== null),
-        closeSides: () => closeSides(path),
+        closeSides: async () => {
+          await closeSides(path);
+          mergeFile = ed.findPaneWithPath(path) ?? ed.active;
+        },
         stage: (n) => files.gitStage(path, n),
         fail,
         openSide: (sidePath, before) => {

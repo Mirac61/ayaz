@@ -134,8 +134,11 @@ describe("diff split in a pane pair", () => {
   });
 
   test("the merge view marks ours and theirs against the file in the middle", async () => {
-    const OURS = lines(60).join("\n").replace("line 5", "ours 5");
-    const THEIRS = lines(60).join("\n").replace("line 5", "theirs 5");
+    // ours changes line 5 and adds ten lines after line 20, theirs changes line 8
+    const OURS = [...lines(20), ...Array.from({ length: 10 }, (_, i) => `extra ${i + 1}`), ...lines(40, 21)]
+      .join("\n")
+      .replace("line 5", "ours 5");
+    const THEIRS = lines(60).join("\n").replace("line 8", "theirs 8");
     const MID = lines(60).join("\n");
     const host = document.createElement("div");
     host.style.cssText = "display:flex;width:900px;height:260px";
@@ -165,9 +168,9 @@ describe("diff split in a pane pair", () => {
     await ed.open("a.txt", 1);
     await ed.open("stage://2/a.txt", 2);
     await ed.open("stage://3/a.txt", 3);
-    await vi.waitFor(() => expect(marked(els[1], "cm-diff-del")).toEqual(["ours 5"]));
-    await vi.waitFor(() => expect(marked(els[2], "cm-diff-del")).toEqual(["theirs 5"]));
-    // the file in the middle is marked against ours only, and its tab says RESULT
+    await vi.waitFor(() => expect(marked(els[1], "cm-diff-del")).toContain("ours 5"));
+    await vi.waitFor(() => expect(marked(els[2], "cm-diff-del")).toEqual(["theirs 8"]));
+    // the file in the middle is marked against ours only (not theirs: line 8), and its tab says RESULT
     expect(marked(els[0], "cm-diff-mod")).toEqual(["line 5"]);
     const tabHost = document.createElement("div");
     document.body.append(tabHost);
@@ -179,9 +182,9 @@ describe("diff split in a pane pair", () => {
     expect(tabHost.querySelector('.tabbar[data-group="2"] .tab-name')!.textContent).toBe("OURS");
     expect(tabHost.querySelector('.tabbar[data-group="3"] .tab-name')!.textContent).toBe("THEIRS");
 
-    // scrolling ours moves theirs too, through the file in the middle
+    // scrolling ours moves theirs too, through the file in the middle: ours line 50 is file line 40 behind the ten extra lines
     const view = (el: HTMLElement) => EditorView.findFromDOM(el)!;
-    await scrollToLine(view(els[1]), 40);
+    await scrollToLine(view(els[1]), 50);
     ed.syncScroll(2);
     await vi.waitFor(() => expect(view(els[2]).state.doc.lineAt(topBlock(view(els[2])).from).number).toBe(40));
   });
