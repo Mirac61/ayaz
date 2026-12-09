@@ -12,28 +12,25 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [x] Branch in der Statuszeile, Titelleiste, angepinnte Sidebar, Terminal durchsichtig, Toasts (#138–#141)
 - [x] Branch-Wechsel per Klick und Shortcut, Fenstertitel mit Datei und Ordner (#145)
 - [x] Vim-Muster in `:s`, `:g`, `:v` (#146)
+- [x] E10 Details, E5 Toasts (schweben, blenden aus), E8 Fenstertitel
+- [x] Test-Runner, Launch-Konfigurationen, VS-Code-Tasks, Breadcrumb (M86–M89)
+- [x] Quality of Life (8 Features, M82)
 
 ## Roadmap: geplant (docs/05-roadmap.md, Plan-Dokumente in `docs/plans/`)
 
-- [ ] Git-Log (Verlauf von Projekt, Datei, Zeilenauswahl)
+- [ ] Git-Log: Verlauf der Zeilenauswahl (Projekt als Seite #167, Datei mit `<Space>gH` #193)
 - [ ] Diff- und Merge-Ansicht (Side-by-side, Merge-Konflikte)
-- [ ] Test-Runner (Test am Cursor, Datei, alle; Go zuerst)
-- [ ] Launch-Konfigurationen (`launch.json`)
-- [ ] VS-Code-Tasks (`.vscode/tasks.json` in `<Space>rr`)
 - [ ] Embedded-Debugger (Pico: OpenOCD, GDB)
-- [ ] Formatter (shfmt, ruff, stylua, prettier)
+- [x] Formatter: shfmt, ruff, stylua (#188), prettier per `formatter` in den Einstellungen (#192)
 - [ ] C#/.NET
 - [ ] Embedded-Basics (Pico-SDK, ESP32 später)
-- [ ] Agent (ACP)
-- [ ] Breadcrumb
+- [ ] Agent (ACP): Go-Brücke da, Frontend (Client, Tab, Rechte-Dialog) fehlt
 - [ ] Vim-Treue (`:retab`)
-- [ ] Quality of Life (8 kleine Features, einige schon in M82)
 
 ## Roadmap: offen aus fertigen Teilen
 
 - [ ] E4 Statuszeile: Encoding, Powerline-Formen
 - [ ] E6 Scrollen: Smooth Scrolling, animierter Einrückungs-Scope
 - [ ] E9 Theme folgt dem Desktop (caelestia)
-- [ ] E10 Details: Scrollbar, Cursorzeile, Abstände, Hover
 - [ ] M84 Prose-Check: eigener Client, kein Wörterbuch, kein LaTeX
 - [ ] M85 Sprachen: Zig, Elixir, Nim, Svelte, Vue, Terraform, Gleam ohne Farben
