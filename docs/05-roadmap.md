@@ -19,8 +19,8 @@ Updated 2026-12-09 · Each milestone was a vertical slice: afterwards the app st
 | Phase 3 · Viewers | M10–M12 | Images, PDFs and a separate Markdown preview. | done |
 | Phase 4 · Shipping | M13–M14 | Several windows and packaging. | done |
 | Phase 5 · Daily use | M15–M67 | Everything that came up while using it: sessions, Git, tasks, history, more languages, Vim fidelity. | done |
-| Phase 6 · Debugger and polish | M68–M88 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks. | done |
-| Planned | 10 plans | Agent, Git log, embedded, and more | planned |
+| Phase 6 · Debugger and polish | M68–M91 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks, formatters, C#/.NET. | done |
+| Planned | 6 plans | Agent, Git log, embedded, and more | planned |
 
 ## Done
 
@@ -128,6 +128,8 @@ M0–M5 have no date recorded.
 | M87 | Launch configurations | `launch.json` in VS Code's format from `.ayaz/` or `.vscode/`, picked with `<Space>dD`: program, arguments, environment, `envFile`, folder and `preLaunchTask`. | 2026-12-09 |
 | M88 | VS Code tasks | Read shell and process tasks from `.vscode/tasks.json` (`args`, `options.cwd`, `options.env`, `${workspaceFolder}`) and offer them in `<Space>rr` after `settings.json`, Makefile and Taskfile tasks. | 2026-12-09 |
 | M89 | Breadcrumb panel | The file path and the functions and classes around the cursor in a line above the editor; a click jumps to its start; "breadcrumb": false in settings.json turns it off; fulfills the M57 status line item. | 2026-11-18 |
+| M90 | Formatters | shfmt, ruff and stylua are built in (#188); prettier and other tools are opt-in through `formatter` in `settings.json`, and a missing formatter says how to install it (#192). | 2026-12-09 |
+| M91 | C#/.NET | C# highlighting and the Roslyn language server with pull diagnostics (#195, #196), dotnet tasks from `.sln`, `.slnx` and `.csproj` in `<Space>rr` (#197), and debugging with netcoredbg (#198). | 2026-12-09 |
 
 ## Planned
 
@@ -138,8 +140,6 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 | Git and review | Git log | The project history is a page (#167) and the history of a file is `<Space>gH` (#193); the history of a line selection is still missing. |
 | Git and review | Diff and merge view | Side-by-side diff that marks changes and scrolls in step, comparison against the index, help with merge conflicts. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
-| Languages | Formatters | shfmt, ruff and stylua are built in (PR #188); prettier is opt-in through `formatter` in `settings.json` (#192). |
-| Languages | C#/.NET | C#, Avalonia and ASP.NET: Roslyn language server, dotnet tasks, debugging. |
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
 | Editor | Agent (ACP) | A coding agent (Claude, Codex, Gemini, OpenCode) runs as a subprocess and talks to Ayaz over the Agent Client Protocol: thread, prompt, edits reviewed before they are saved. Replaces E11. |
 | Editor | Vim fidelity | Vim patterns instead of JavaScript patterns in `:s` and `:g`, `:retab`, and the text-object details that differ from Vim. |
