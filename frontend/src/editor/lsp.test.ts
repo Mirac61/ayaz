@@ -1,6 +1,16 @@
 import { describe, expect, test } from "vitest";
 import { Text } from "@codemirror/state";
-import { CAPABILITIES, capabilitiesFor, fileOps, fileUri, installHint, setPlatform, streamTransport, toChanges, uriPath } from "./lsp";
+import {
+  CAPABILITIES,
+  capabilitiesFor,
+  fileOps,
+  fileUri,
+  installHint,
+  setPlatform,
+  streamTransport,
+  toChanges,
+  uriPath,
+} from "./lsp";
 import { serverFor, setUserServers } from "../lang/registry";
 
 const dec = new TextDecoder();
