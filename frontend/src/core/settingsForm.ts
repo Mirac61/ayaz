@@ -1,9 +1,12 @@
 // The values the settings page's form edits, and the settings.json keys they stand for.
 // Numbers are kept as text, so a half-typed value stays visible instead of snapping to 0.
-import { DEFAULTS, MD_ELEMENTS, type MdElement, type Settings } from "./settings";
+import { DEFAULTS, MD_ELEMENTS, WHICH_KEY, type MdElement, type Settings } from "./settings";
 
 // The skins settings.json accepts, in the order the picker shows them.
 export const MARKDOWN_SKINS: readonly Settings["markdownSkin"][] = ["github", "kairo"];
+
+// The which-key layouts settings.json accepts, in the order the picker shows them.
+export const WHICH_KEY_LAYOUTS: readonly Settings["whichKey"][] = WHICH_KEY;
 
 export interface FormValues {
   font: string;
@@ -22,6 +25,7 @@ export interface FormValues {
   gitHistory: boolean;
   glass: boolean;
   glassOpacity: string;
+  whichKey: Settings["whichKey"];
   markdownSkin: Settings["markdownSkin"];
   markdownReadingMode: Settings["markdownReadingMode"];
   markdownReadingTimeout: string;
@@ -47,6 +51,7 @@ export function fromSettings(s: Settings): FormValues {
     gitHistory: s.gitHistory,
     glass: !!s.glass,
     glassOpacity: String(s.glassOpacity),
+    whichKey: s.whichKey,
     markdownSkin: s.markdownSkin,
     markdownReadingMode: s.markdownReadingMode,
     markdownReadingTimeout: String(s.markdownReadingTimeout),
@@ -99,6 +104,7 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
     gitHistory: f.gitHistory === DEFAULTS.gitHistory ? undefined : f.gitHistory,
     glass: f.glass ? true : undefined, // off is the default, and the default is no line
     glassOpacity: opacity === DEFAULTS.glassOpacity ? undefined : opacity,
+    whichKey: f.whichKey === DEFAULTS.whichKey ? undefined : f.whichKey,
     markdownSkin: f.markdownSkin === DEFAULTS.markdownSkin ? undefined : f.markdownSkin,
     markdownReadingMode: f.markdownReadingMode === DEFAULTS.markdownReadingMode ? undefined : f.markdownReadingMode,
     markdownReadingTimeout: timeout === DEFAULTS.markdownReadingTimeout ? undefined : timeout,

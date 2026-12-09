@@ -156,6 +156,7 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`tabWidth\` | \`number\` | \`4\` | Tab / indentation width in spaces (1–16). |
 | \`tabs\` | \`boolean\` | \`false\` | Indent with tabs instead of spaces. |
 | \`formatOnSave\` | \`boolean\` | \`false\` | Run language formatter automatically on file save. |
+| \`whichKey\` | \`"line" \| "bar" \| "column"\` | \`"line"\` | Where the keys after \`<Space>\` show: one line over the status line, a bar above it, or a column at the side. |
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
 | \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |

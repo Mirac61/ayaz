@@ -11,6 +11,9 @@ import { applyTheme, DEFAULT_THEME, parseThemeSpecs, resolveTheme, themeNames, t
 export const MD_SKINS = ["github", "kairo", "document", "compact", "wide"] as const;
 const isSkin = (v: unknown): v is (typeof MD_SKINS)[number] => (MD_SKINS as readonly unknown[]).includes(v);
 
+// Where the which-key hints show after <Space>: one line over the status line, a bar above it, or a column at the side. First is the default.
+export const WHICH_KEY = ["line", "bar", "column"] as const;
+
 // The Markdown elements the live view can show rendered ("hybrid"); the others stay source ("editor").
 export const MD_ELEMENTS = ["headings", "text", "links", "lists", "code", "tables", "images"] as const;
 export type MdElement = (typeof MD_ELEMENTS)[number];
@@ -36,6 +39,7 @@ export interface Settings extends FileSettings {
   breadcrumb: boolean;
   sidebar: "left" | "right"; // the file tree's side of the window
   gitHistory: boolean; // the Git tab's History page
+  whichKey: (typeof WHICH_KEY)[number]; // where the which-key hints show
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
   markdownHybrid: MdElement[]; // the elements the live view renders; the rest stays source
   markdownReadingMode: "smart" | "always" | "never"; // how markdown files open: "smart" (edit if newly created/modified, read if opened after inactivity), "always" (always reading mode), "never" (always edit mode)
@@ -78,6 +82,7 @@ export const DEFAULTS: Settings = {
   breadcrumb: true,
   sidebar: "left",
   gitHistory: true,
+  whichKey: "line",
   markdownSkin: "github",
   markdownHybrid: ["tables", "code"],
   markdownReadingMode: "smart",
@@ -203,6 +208,7 @@ export function parseSettings(json: string): Settings {
     gitHistory,
     // read by earlier versions; the corners replaced the status line
     statusline: _oldStatusline,
+    whichKey,
     markdownSkin,
     markdownHybrid,
     markdownReadingMode,
@@ -244,6 +250,9 @@ export function parseSettings(json: string): Settings {
   }
   if (sidebar !== undefined && sidebar !== "left" && sidebar !== "right") {
     throw new Error('settings.json: "sidebar" must be "left" or "right"');
+  }
+  if (whichKey !== undefined && !(WHICH_KEY as readonly unknown[]).includes(whichKey)) {
+    throw new Error(`settings.json: "whichKey" must be one of ${WHICH_KEY.join(", ")}`);
   }
   if (markdownSkin !== undefined && !isSkin(markdownSkin)) {
     throw new Error(`settings.json: "markdownSkin" must be one of ${MD_SKINS.join(", ")}`);
@@ -380,6 +389,7 @@ export function parseSettings(json: string): Settings {
     ...(prose !== undefined && { prose: prose as boolean }),
     ...(breadcrumb !== undefined && { breadcrumb: breadcrumb as boolean }),
     ...(sidebar !== undefined && { sidebar }),
+    ...(whichKey !== undefined && { whichKey: whichKey as Settings["whichKey"] }), // checked above
     ...(markdownSkin !== undefined && { markdownSkin }),
     ...(markdownHybrid !== undefined && { markdownHybrid: [...new Set(markdownHybrid as MdElement[])] }), // checked above
     ...(markdownReadingMode !== undefined && { markdownReadingMode: markdownReadingMode as "smart" | "always" | "never" }),
