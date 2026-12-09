@@ -19,8 +19,32 @@ import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
 import { IconButton } from "../ui/ui";
 import { highlight, type Item } from "./Picker";
+import { Handle } from "./parts";
 import { Glyph } from "./Tree";
 import type { AgentStatus } from "./agent";
+
+const WIDTH_KEY = "ayaz.agentWidth";
+export const AGENT_W = 380;
+export const clampAgent = (w: number) => (Number.isFinite(w) ? Math.round(Math.min(720, Math.max(280, w))) : AGENT_W);
+
+// The panel's width, dragged by its left edge, reset by a double click, remembered like the sidebar's.
+function useAgentWidth(): [number, (w: number) => void] {
+  const [w, setW] = useState(() => {
+    try {
+      return clampAgent(Number(localStorage.getItem(WIDTH_KEY)) || AGENT_W);
+    } catch {
+      return AGENT_W;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(WIDTH_KEY, String(w));
+    } catch {
+      /* a convenience */
+    }
+  }, [w]);
+  return [w, setW];
+}
 
 // The agent's words with their code blocks: ```lang … ``` becomes a block, the rest stays text.
 export function segments(text: string): { code: boolean; lang: string; body: string }[] {
@@ -254,6 +278,7 @@ export function AgentPanel(props: {
     setText((t) => (slash !== undefined ? `${path} ` : t.replace(/@\S*$/, `@${path} `)));
     setHidden(false);
   };
+  const [width, setWidth] = useAgentWidth();
   const working = props.status === "working";
   const lastAgent = props.entries.reduce((at, e, n) => (e.kind === "agent" ? n : at), -1);
   const first = props.entries.find((e) => e.kind === "user");
@@ -283,7 +308,20 @@ export function AgentPanel(props: {
     }
   };
   return (
-    <aside className="agent-panel" aria-label="Agent">
+    <aside
+      className="agent-panel"
+      aria-label="Agent"
+      style={{ "--agent-w": `${width}px` } as React.CSSProperties}
+      onDoubleClick={(e) => (e.target as HTMLElement).classList.contains("resize") && setWidth(AGENT_W)}
+    >
+      <Handle
+        dir="row"
+        style={{ left: 0, top: 0, bottom: 0 }}
+        onDrag={(e) => {
+          const box = (e.currentTarget as HTMLElement).closest(".agent-panel")!.getBoundingClientRect();
+          setWidth(clampAgent(box.right - e.clientX));
+        }}
+      />
       <header className="agent-head">
         <span className="agent-title">{title}</span>
         {props.status === "working" && <span className="agent-state">working…</span>}

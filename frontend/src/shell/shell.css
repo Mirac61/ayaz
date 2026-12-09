@@ -3207,6 +3207,7 @@ body.dragging {
   display: none;
 }
 .agent-panel {
+  position: relative;
   flex: none;
   width: var(--agent-w, 380px);
   display: flex;
