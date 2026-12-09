@@ -3650,3 +3650,14 @@ body.dragging {
 .agent-name.on {
   color: var(--accent);
 }
+/* the small list of choices over the foot: as wide as its longest row, at the right where the buttons are */
+.agent-menu {
+  left: auto;
+  width: max-content;
+  min-width: 180px;
+  max-width: calc(100% - 28px);
+}
+.agent-changed button svg {
+  width: 14px;
+  height: 14px;
+}

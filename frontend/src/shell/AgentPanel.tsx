@@ -23,6 +23,15 @@ import { Handle } from "./parts";
 import { Glyph } from "./Tree";
 import type { AgentStatus } from "./agent";
 
+interface MenuItem {
+  value: string;
+  label: string;
+  hint?: string;
+  now: boolean;
+}
+
+const MODE_HINTS: Record<string, string> = { ask: "asks first", auto: "no questions", plan: "plan only" };
+
 const WIDTH_KEY = "ayaz.agentWidth";
 export const AGENT_W = 380;
 export const clampAgent = (w: number) => (Number.isFinite(w) ? Math.round(Math.min(720, Math.max(280, w))) : AGENT_W);
@@ -214,7 +223,7 @@ export function AgentPanel(props: {
   agent: string;
   // the agent's own choices: model, effort, mode
   options: readonly ConfigOption[];
-  onOption(id: string): void;
+  onSet(id: string, value: string): void;
   // the file and line the answer will be about, "" when there is none
   looking: string;
   input: RefObject<HTMLTextAreaElement | null>;
@@ -237,7 +246,8 @@ export function AgentPanel(props: {
   // the conversation's title as the agent wrote it ("" before it has one), and how the user chose to ask
   heading: string;
   mode: string;
-  onMode(): void;
+  modes: string[];
+  onMode(m: string): void;
   onKeep(): void;
   onUndo(): void;
 }) {
@@ -248,6 +258,25 @@ export function AgentPanel(props: {
   const [hits, setHits] = useState<Item[]>([]);
   const [cur, setCur] = useState(0);
   const [hidden, setHidden] = useState(false);
+  // a small list of choices above the foot (mode, model, effort), closed by a pick, Esc or a click elsewhere
+  const [menu, setMenu] = useState<{ items: MenuItem[]; pick(value: string): void } | null>(null);
+  const openMenu = (items: MenuItem[], pick: (value: string) => void) => setMenu(menu ? null : { items, pick });
+  useEffect(() => {
+    if (!menu) {
+      return;
+    }
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as Element).closest?.(".agent-menu, .agent-name")) {
+        setMenu(null);
+      }
+    };
+    document.addEventListener("mousedown", off);
+    document.addEventListener("keydown", off);
+    return () => {
+      document.removeEventListener("mousedown", off);
+      document.removeEventListener("keydown", off);
+    };
+  }, [menu]);
   useEffect(() => {
     let stale = false;
     if (mention === undefined) {
@@ -382,19 +411,21 @@ export function AgentPanel(props: {
               type="button"
               className="agent-name"
               title="Keep the changes, :w saves them (<Space>Iy)"
+              aria-label="Keep the changes"
               tabIndex={-1}
               onClick={props.onKeep}
             >
-              Keep
+              <Check />
             </button>
             <button
               type="button"
               className="agent-name"
               title="Put the files back (<Space>Il)"
+              aria-label="Put the files back"
               tabIndex={-1}
               onClick={props.onUndo}
             >
-              Undo
+              <X />
             </button>
           </div>
         )}
@@ -412,6 +443,26 @@ export function AgentPanel(props: {
               <X />
             </button>
           </div>
+        )}
+        {menu && (
+          <ul className="picker agent-mentions agent-menu" role="listbox">
+            {menu.items.map((it) => (
+              <li
+                key={it.value}
+                role="option"
+                aria-selected={it.now}
+                className={it.now ? "picker-item cursor" : "picker-item"}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setMenu(null);
+                  menu.pick(it.value);
+                }}
+              >
+                <span className="picker-label">{it.label}</span>
+                {it.hint && <span className="picker-hint">{it.hint}</span>}
+              </li>
+            ))}
+          </ul>
         )}
         {listing && (
           <ul className="picker agent-mentions" role="listbox">
@@ -476,7 +527,17 @@ export function AgentPanel(props: {
               className={props.mode === "ask" ? "agent-name" : "agent-name on"}
               title="Ask, Auto (no questions, edits still wait for review) or Plan (<Space>Ie)"
               tabIndex={-1}
-              onClick={props.onMode}
+              onClick={() =>
+                openMenu(
+                  props.modes.map((m) => ({
+                    value: m,
+                    label: m[0].toUpperCase() + m.slice(1),
+                    hint: MODE_HINTS[m],
+                    now: m === props.mode,
+                  })),
+                  props.onMode,
+                )
+              }
             >
               {props.mode[0].toUpperCase() + props.mode.slice(1)}
               <ChevronDown />
@@ -500,7 +561,17 @@ export function AgentPanel(props: {
                   className="agent-name"
                   title={o.name}
                   tabIndex={-1}
-                  onClick={() => props.onOption(o.id)}
+                  onClick={() =>
+                    openMenu(
+                      o.options.map((v) => ({
+                        value: v.value,
+                        label: v.name,
+                        hint: v.description,
+                        now: v.value === o.currentValue,
+                      })),
+                      (v) => props.onSet(o.id, v),
+                    )
+                  }
                 >
                   {o.options.find((v) => v.value === o.currentValue)?.name ?? o.currentValue}
                   <ChevronDown />

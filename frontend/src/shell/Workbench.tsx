@@ -2508,7 +2508,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             status={agentStatus}
             agent={agentName(settings().agent.command)}
             options={agent.options}
-            onOption={(id) => run("agent.option", id)}
+            onSet={(id, v) => void agent.setOption(id, v)}
             looking={
               status.path && !status.path.startsWith("/") && !status.path.includes("://")
                 ? `${status.path.slice(status.path.lastIndexOf("/") + 1)}:${status.line}`
@@ -2534,7 +2534,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             changed={agent.changed}
             heading={agent.title}
             mode={agent.mode}
-            onMode={() => run("agent.mode")}
+            modes={agent.modes}
+            onMode={(m) => void agent.setMode(m as "ask" | "auto" | "plan")}
             onKeep={() => agent.keep()}
             onUndo={() => agent.undo()}
             onClearSelection={() => {

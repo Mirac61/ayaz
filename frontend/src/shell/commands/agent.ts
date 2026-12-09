@@ -131,24 +131,13 @@ export function agentCommands(c: Ctx): Command[] {
     },
     {
       id: "agent.mode",
-      title: "Agent: ask, auto or plan (<Space>Ie, :AgentMode)",
+      title: "Agent: next mode, ask / auto / plan (<Space>Ie, :AgentMode)",
       run() {
-        const hints = {
-          ask: "asks before it acts",
-          auto: "no questions, edits wait for review",
-          plan: "only a plan, nothing changes",
-        };
-        const now = c.agent.mode;
-        c.setPicker({
-          title: "Mode",
-          query: async (q) =>
-            c.agent.modes
-              .filter((m) => m.includes(q.toLowerCase()))
-              .map((m) => ({ label: m[0].toUpperCase() + m.slice(1), hint: m === now ? "in use" : hints[m] })),
-          pick(item) {
-            void c.agent.setMode(item.label.toLowerCase() as "ask" | "auto" | "plan");
-          },
-        });
+        const all = c.agent.modes;
+        const next = all[(all.indexOf(c.agent.mode) + 1) % all.length];
+        c.agentPanel.show();
+        void c.agent.setMode(next);
+        c.say(`Agent mode: ${next}`);
       },
     },
     {
