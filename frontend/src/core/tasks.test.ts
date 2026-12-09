@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { expandTask, parseProblems, parseWatcherProblems, shellLine } from "./tasks";
+import { expandTask, parseProblems, parseWatcherProblems, runInTerminalOptions, shellLine } from "./tasks";
 
 const loc = (path: string, line: number, col: number, text: string) => ({ path, line, col, len: 0, text });
 
@@ -168,4 +168,12 @@ test("shellLine keeps plain words and single-quotes the rest, so $() and backtic
   expect(shellLine(["dlv", "dap", "--client-addr=127.0.0.1:4000"])).toBe("dlv dap '--client-addr=127.0.0.1:4000'");
   expect(shellLine(["echo", "$(rm -rf ~)", "`id`", "it's"])).toBe("echo '$(rm -rf ~)' '`id`' 'it'\\''s'");
   expect(shellLine(["-test.run", "^TestA$"])).toBe("-test.run '^TestA$'");
+});
+
+test("runInTerminal keeps the adapter's folder and environment for the terminal", () => {
+  expect(runInTerminalOptions({ args: ["./a b"], cwd: "/p", env: { A: "1", B: null } })).toEqual({
+    cmd: shellLine(["./a b"]),
+    dir: "/p",
+    env: { A: "1", B: null },
+  });
 });
