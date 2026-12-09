@@ -25,6 +25,12 @@ var defaultFormatters = map[string]string{
 	"hh":  "clang-format --assume-filename=${file}",
 	"hpp": "clang-format --assume-filename=${file}",
 	"hxx": "clang-format --assume-filename=${file}",
+	// zsh is left out on purpose: shfmt does not parse it
+	"sh":   "shfmt",
+	"bash": "shfmt",
+	"py":   "ruff format --stdin-filename ${file} -",
+	"pyi":  "ruff format --stdin-filename ${file} -",
+	"lua":  "stylua -",
 }
 
 // Format resolves the configured external formatter for path from settings.json (or built-in defaults),

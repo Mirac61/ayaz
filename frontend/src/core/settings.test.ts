@@ -10,6 +10,13 @@ test("defaults: Go indents with tabs and formats on save, Markdown wraps", () =>
   expect(fileSettings(null, DEFAULTS).tabWidth).toBe(4);
 });
 
+test("defaults: shell, Python and Lua have a formatter but format on save only when asked", () => {
+  expect(fileSettings("a.sh", DEFAULTS)).toMatchObject({ formatOnSave: false, formatter: "shfmt" });
+  expect(fileSettings("a.py", DEFAULTS).formatter).toBe("ruff format --stdin-filename ${file} -");
+  expect(fileSettings("a.lua", DEFAULTS).formatter).toBe("stylua -");
+  expect(fileSettings("a.zsh", DEFAULTS).formatter).toBeUndefined();
+});
+
 test("defaults: C and C++ enable formatOnSave with clang-format, overridable per language", () => {
   for (const f of ["main.c", "a.h", "b.cc", "c.cpp", "d.cxx", "e.hh", "f.hpp", "g.hxx"]) {
     expect(fileSettings(f, DEFAULTS)).toEqual({
