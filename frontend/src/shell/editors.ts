@@ -8,7 +8,7 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
-import { Buffers, DOCS, diff, diffSide, isDiffPair, isDirty, isVirtual, type Buffer } from "../core/buffers";
+import { Buffers, DOCS, diff, diffSide, isDiffPair, isDirty, isSiblingSides, isVirtual, type Buffer } from "../core/buffers";
 import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
@@ -982,8 +982,27 @@ export class Editors {
       } else if (o.buf && isDiffPair(b.path, o.buf.path)) {
         o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
         this.scrollToLine(v, o.view, !!diffSide(b.path));
+      } else if (o.buf && isSiblingSides(b.path, o.buf.path)) {
+        o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
+        this.scrollSibling(v, o.view, diffSide(b.path)!.real);
       }
     }
+  }
+
+  // Ours leads theirs (or the other way round) through the file in the middle: a line of the leader is a line of the
+  // file, which is a line of the follower. Without a file pane there is nothing to go through.
+  private scrollSibling(lead: EditorView, follow: EditorView, real: string) {
+    const file = [...this.panes.values()].find((p) => p.view && p.buf?.path === real)?.view;
+    if (!file) {
+      return;
+    }
+    const toFile = this.pairMap(lead, file).a,
+      fromFile = this.pairMap(follow, file).b;
+    followLine(
+      lead,
+      follow,
+      toFile.map((f) => (f ? fromFile[f - 1] : 0)),
+    );
   }
 
   private scrollToLine(lead: EditorView, follow: EditorView, leadIsHead: boolean) {

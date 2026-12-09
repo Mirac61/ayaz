@@ -167,5 +167,22 @@ describe("diff split in a pane pair", () => {
     await ed.open("stage://3/a.txt", 3);
     await vi.waitFor(() => expect(marked(els[1], "cm-diff-del")).toEqual(["ours 5"]));
     await vi.waitFor(() => expect(marked(els[2], "cm-diff-del")).toEqual(["theirs 5"]));
+    // the file in the middle is marked against ours only, and its tab says RESULT
+    expect(marked(els[0], "cm-diff-mod")).toEqual(["line 5"]);
+    const tabHost = document.createElement("div");
+    document.body.append(tabHost);
+    cleanup.push(() => tabHost.remove());
+    ed.setTabHost(tabHost);
+    ed.setStrips([1, 2, 3].map((id) => ({ id, w: 300 })));
+    await vi.waitFor(() => expect(tabHost.querySelectorAll(".tabbar")).toHaveLength(3));
+    expect(tabHost.querySelector('.tabbar[data-group="1"] .tab.active .tab-name')!.textContent).toBe("RESULTa.txt");
+    expect(tabHost.querySelector('.tabbar[data-group="2"] .tab-name')!.textContent).toBe("OURS");
+    expect(tabHost.querySelector('.tabbar[data-group="3"] .tab-name')!.textContent).toBe("THEIRS");
+
+    // scrolling ours moves theirs too, through the file in the middle
+    const view = (el: HTMLElement) => EditorView.findFromDOM(el)!;
+    await scrollToLine(view(els[1]), 40);
+    ed.syncScroll(2);
+    await vi.waitFor(() => expect(view(els[2]).state.doc.lineAt(topBlock(view(els[2])).from).number).toBe(40));
   });
 });

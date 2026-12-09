@@ -49,6 +49,7 @@ import { commandIcon, folderIcon } from "../theme/icons";
 import { bang, errText, inTree, LIMIT, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
+import { toggleMergeView } from "./mergeView";
 import { debugCommands } from "./commands/debug";
 import { dapStream } from "../debug/transport";
 import { Debugger, type DebugStatus } from "./debugger";
@@ -516,6 +517,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (id === ed.active) {
         ed.focus(target);
       } // panes are siblings, so target stays mounted
+      lay.current = next; // a second close in the same tick builds on this one, like splitPane
       setLayout(next);
     };
 
@@ -717,26 +719,20 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     ed.onDiffSplit = (path) => diffSplit("head", path);
     ed.onDiffIndex = (path) => diffSplit("idx", path);
 
-    // The file with its two merge sides, ours on the left and theirs on the right; a second call closes them.
-    ed.onMergeView = async (path) => {
-      const open = [2, 3].map((n) => ed.findPaneWithPath(`stage://${n}/${path}`));
-      if (open.some((id) => id !== null)) {
-        await closeSides(path);
-        return;
-      }
-      // a conflict leaves stages 1 to 3 in the index; none of them is there when the file is fine
-      const stages = await Promise.all([1, 2, 3].map((n) => files.gitStage(path, n).catch(() => null)));
-      if (!stages.some((s) => s?.tracked)) {
-        fail(`No merge conflict in ${path}`);
-        return;
-      }
-      await closeSides(path);
-      if (ed.isReading()) {
-        ed.toggleReading();
-      }
-      const file = ed.active;
-      openNext.current.set(splitPane("row", undefined, file, true), `stage://2/${path}`);
-      openNext.current.set(splitPane("row", undefined, file, false), `stage://3/${path}`);
+    ed.onMergeView = (path) => {
+      const mergeFile = ed.active; // the file's pane; closing the old sides moves the focus
+      return toggleMergeView(path, {
+        isOpen: () => [2, 3].some((n) => ed.findPaneWithPath(`stage://${n}/${path}`) !== null),
+        closeSides: () => closeSides(path),
+        stage: (n) => files.gitStage(path, n),
+        fail,
+        openSide: (sidePath, before) => {
+          if (ed.isReading()) {
+            ed.toggleReading(); // it would hide this side
+          }
+          openNext.current.set(splitPane("row", undefined, mergeFile, before), sidePath);
+        },
+      });
     };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.

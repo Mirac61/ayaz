@@ -53,6 +53,12 @@ export function diffSide(path: string): { real: string; side: Side; stage?: numb
 }
 
 // head://<path>, idx://<path> or stage://<n>/<path> and <path> are the sides of a comparison.
+// Two different sides of the same file (ours and theirs in the merge view).
+export const isSiblingSides = (a: string, b: string) => {
+  const x = diffSide(a),
+    y = diffSide(b);
+  return !!x && !!y && x.real === y.real && a !== b;
+};
 export const isDiffPair = (a: string, b: string) => diffSide(a)?.real === b || diffSide(b)?.real === a;
 
 export const isDirty = (b: Buffer) => !b.state.doc.eq(b.saved);
