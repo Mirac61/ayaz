@@ -64,6 +64,7 @@ ayaz/
 | `pty` | start a shell session (from settings, default `$SHELL -l`, cwd = root), I/O, resize, batch output, report exit | `creack/pty` |
 | `lsp` | start/stop a server per (workspace, language), framing, restart with backoff, find servers via `PATH`/config | stdlib |
 | `dap` | start a debug adapter, framing, stream, output events | stdlib |
+| `acp` | start a coding agent (Agent Client Protocol) as a child process, one JSON message per line, stream, environment for its sign-in | `proc` |
 | `git` | status, blame, diff against HEAD, stage/reset hunks, branch (runs `git`) | stdlib |
 | `proc` | find tools through the login shell's `PATH`, platform process flags | stdlib |
 | `app` | Wails services, stream handlers, event names, windows, settings/keymap/snippets files | Wails + all of the above |
@@ -147,7 +148,7 @@ Four channels, each for one job:
 |---|---|---|---|
 | **Bindings** | FE → Go, request/response | open workspace, listing, read/write text, fuzzy query, config, start terminal/LSP | typed, generated TS |
 | **Events** | Go → FE | `fs:changed`, `fs:rescan`, `index:ready`, `pty:exit`, `lsp:status` | small notifications |
-| **Streams** | both ways, bytes | PTY I/O, LSP messages, search results | ordered, no port, built for streams |
+| **Streams** | both ways, bytes | PTY I/O, LSP messages, agent (`acp`) messages, search results | ordered, no port, built for streams |
 | **HTTP `/fs/`** | FE → Go, bytes | PDFs, images, images in Markdown | Range, browser cache, no Base64 |
 
 Binding calls and streams are accepted only from the app's own page (`app.Guard`, an asset middleware): the desktop build of Wails checks no sender, and the HTML preview and browser tabs are frames that could otherwise call every binding. A new frame must never be unsandboxed or share the app's origin.
@@ -334,6 +335,7 @@ Three ways, in order of effort:
 |---|---|---|
 | Another language | [Adding a language](#adding-a-language): `legacyLanguages` fallback, `servers` in `settings.json`, or a curated row in `lang/registry.ts` + `app/lsp.go` | none |
 | Another debug adapter | `debug/` adapter + `app/dap.go`, same pattern as `lsp` | none |
+| Another coding agent | `agent.command` in `settings.json` (any program that speaks ACP on stdio); `internal/acp`, `app/acp.go`, `agent/`, `shell/agent.ts` | none |
 | Project tasks | `tasks` in `settings.json`, `Makefile`, `Taskfile.yml` and `.vscode/tasks.json` (`core/projectTasks.ts`, `settings.json` > Makefile > Taskfile > VS Code; runs in a terminal) + quickfix parser | none |
 | New Vim motions | `editor/vim/` | none |
 | New file type | a new provider in `viewers/` | none |
@@ -350,6 +352,7 @@ Wails bindings can be called by any code in the WebView, including iframes. With
 - `fsserve`/`workspace` reject everything outside the root: `..`, URL-encoded variants, symlinks pointing out.
 - `http(s)://` links open in the system browser, never in the WebView.
 - LSP servers and the shell run with the user's rights, like in every editor.
+- The coding agent runs with the user's rights too, and Ayaz cannot sandbox it. What Ayaz controls: no terminal for the agent, files only through Ayaz inside the workspace (`..` and outside paths refused), edits land in the buffer and reach the disk only after keep and `:w`, and permission questions are a list. Auto mode answers every question with "allow once". The API key is in the system keychain, or in a file only the user can read where there is none, never in `settings.json`, and the frontend cannot read it back.
 
 ## Decisions (ADRs)
 
@@ -371,3 +374,4 @@ Wails bindings can be called by any code in the WebView, including iframes. With
 | [0014](adr/0014-multiple-windows.md) | Multiple windows in one process, one workspace per window | accepted |
 | [0015](adr/0015-languages.md) | Languages via Lezer packages + LSP servers from PATH | accepted |
 | [0016](adr/0016-project-search.md) | Project search in Go, written ourselves | accepted |
+| [0017](adr/0017-agent-acp.md) | Coding agent over ACP, Ayaz writes the files | accepted |

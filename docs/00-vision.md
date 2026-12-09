@@ -45,6 +45,7 @@ A code editor that feels like Neovim, shows Markdown, PDFs and images properly, 
 - Run tasks/builds with a quickfix list (M52)
 - Git (changes in the gutter, status in the tree, diff view; later staging, merge conflicts, remotes: M19, M29, M30, M61, M62, M78)
 - Debugger via DAP: Delve for Go, then Python and Rust/C/C++ (M68–M74)
+- A coding agent next to the editor over the Agent Client Protocol: ask about the code, review its edits before they are saved (M90)
 
 ## Non-goals (for now)
 

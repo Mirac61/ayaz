@@ -24,7 +24,7 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [x] Formatter: shfmt, ruff, stylua (#188), prettier per `formatter` in den Einstellungen (#192)
 - [ ] C#/.NET
 - [ ] Embedded-Basics (Pico-SDK, ESP32 später)
-- [ ] Agent (ACP): Go-Brücke da, Frontend (Client, Tab, Rechte-Dialog) fehlt
+- [x] Agent (ACP): Client, Panel rechts, Rechte-Liste, Edits als Diff mit Annehmen/Ablehnen, Anmeldung in den Einstellungen (#211, #212); offen: echter Lauf mit OpenCode, Review nur für Dateien, die der Agent über Ayaz schreibt
 - [ ] Vim-Treue (`:retab`)
 
 ## Roadmap: offen aus fertigen Teilen
