@@ -148,6 +148,7 @@
   color: var(--fg-4);
 }
 .titlebar-tabs {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -323,26 +324,28 @@
   inset: 0 0 auto;
   z-index: 1;
   display: flex;
+  padding-left: 0;
 }
 /* Many terminals scroll, the + and the tools stay. The padding is the room of the last tab's close box. */
 .panel-tabs {
   display: flex;
   align-items: stretch;
-  gap: 22px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-right: 18px;
-  scroll-padding-inline: 18px;
 }
 .panel-head .panel-tabs .tab {
   flex-shrink: 0;
   position: relative;
 }
-/* always there, unlike the title bar's: it says that more terminals are possible */
+/* always there: it says that more terminals are possible; a cell like the tabs */
 .tabbar.panel-head .tab-plus {
-  margin-left: -22px;
-  opacity: 1;
+  align-self: stretch;
+  width: 33px;
+  margin-left: 0;
+  padding: 0;
+  color: var(--fg-3);
+  border-radius: 0;
 }
 .panel-tools {
   display: flex;
@@ -410,6 +413,7 @@
   white-space: nowrap;
   user-select: none;
 }
+.pane.strip > .pane-name,
 .single-pane .pane-name,
 .panel .pane-name {
   display: none;
@@ -2036,7 +2040,6 @@ nav .start-row:not(.more) {
   z-index: 10;
 }
 .picker,
-.hints,
 .ui-menu {
   background: var(--overlay);
   border: 1px solid var(--edge-overlay);
@@ -2044,7 +2047,7 @@ nav .start-row:not(.more) {
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
   animation: overlay-in var(--t) var(--ease);
 }
-:root[data-glass] :is(.picker, .hints, .ui-menu, .cm-panels-bottom) {
+:root[data-glass] :is(.picker, .ui-menu, .cm-panels-bottom) {
   backdrop-filter: blur(18px) saturate(1.2);
 }
 /* A menu sits right on the tree's rows: with glass their text still shows through, so the labels get more weight. */
@@ -2284,30 +2287,22 @@ nav .start-row:not(.more) {
   }
 }
 
-/* which-key: what may follow the keys typed so far */
+/* which-key: what may follow the keys typed so far. No box: it takes the place of the corner line, or docks to an edge. */
 .hints {
   position: fixed;
-  right: 12px;
-  bottom: 38px;
-  min-width: 260px;
-  max-width: min(520px, calc(100% - 24px));
-  padding: 10px 16px 12px;
   z-index: 9;
+  background: var(--bg-1);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  animation: overlay-in var(--t) var(--ease);
 }
 .hints .hints-title {
   display: flex;
-  align-items: center;
   gap: 6px;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--edge);
   font-family: var(--font-mono);
-  color: var(--fg-3);
+  color: var(--fg-4);
 }
 .hints .hints-key {
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-3);
   color: var(--fg-1);
 }
 .hints .hints-title .group {
@@ -2317,41 +2312,23 @@ nav .start-row:not(.more) {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr);
-  gap: 2px 24px;
-  color: var(--fg-2);
-}
-.hints.wide ul {
-  grid-auto-flow: column;
-  grid-template-columns: repeat(2, minmax(240px, 1fr));
 }
 .hints li {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   height: var(--row-sm);
   white-space: nowrap;
 }
 .hints kbd {
-  min-width: 1.5em;
-  text-align: center;
-}
-.hints-icon::before {
-  content: attr(data-glyph);
-  font: var(--text-md) var(--font-mono);
-}
-.hints-icon {
-  width: 16px;
-  flex: none;
-  text-align: center;
-  color: var(--fg-4);
-}
-.hints li.branch .hints-icon {
-  color: var(--accent);
+  min-width: 2.5em;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: 400 var(--text-sm) var(--font-mono);
+  color: var(--fg-1);
 }
 .hints-label {
-  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -2359,7 +2336,65 @@ nav .start-row:not(.more) {
   color: var(--fg-4);
 }
 .hints .group.named {
-  color: var(--accent);
+  color: var(--fg-3);
+}
+/* line: over the status line; what does not fit in one row wraps onto more rows that grow upward */
+.hints.line {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: var(--row);
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: calc((var(--row) - var(--row-sm)) / 2) 14px;
+}
+.hints.line ul {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.hints.line kbd {
+  min-width: 0;
+}
+/* bar: docked above the status line in the editor's width, in as many columns as fit */
+.hints.bar {
+  left: var(--sidebar-w, 248px);
+  right: 0;
+  bottom: var(--row);
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--edge);
+}
+.hints.bar .hints-title {
+  margin-bottom: 4px;
+}
+.hints.bar ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0 24px;
+}
+/* column: docked to the editor's right edge, as tall as it needs to be */
+.hints.column {
+  top: var(--head);
+  right: 0;
+  width: 220px;
+  max-height: calc(100% - var(--head) - var(--row));
+  overflow: hidden;
+  padding: 10px 14px;
+  border-left: 1px solid var(--edge);
+}
+.hints.column .hints-title {
+  margin-bottom: 6px;
+}
+.workbench.nosidebar .hints.bar,
+.workbench.sidebar-right .hints.bar {
+  left: 0;
+}
+.workbench.sidebar-right .hints.bar,
+.workbench.sidebar-right .hints.column {
+  right: var(--sidebar-w, 248px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2375,14 +2410,14 @@ nav .start-row:not(.more) {
   flex: 1;
   min-height: 0;
 }
-/* The files: names as text on the ground. The one in use is bright, with a hairline of ice under it. */
+/* Editor and terminal tabs are cells between full-height lines, like the sidebar's edge: the same room on both sides of the name. The files: names as text on the ground. The one in use is bright, with a hairline of ice under it. */
 .tabbar {
   height: var(--head);
   min-height: var(--head);
   box-sizing: border-box;
   display: flex;
   align-items: stretch;
-  gap: 22px;
+  gap: 0;
   flex: none;
   padding: 0 12px;
   overflow: hidden;
@@ -2398,19 +2433,64 @@ nav .start-row:not(.more) {
   flex: 1;
   padding: 0;
 }
+.titlebar .tabbar.group {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  flex: none;
+  box-sizing: border-box;
+  padding: 0;
+  border-left: 1px solid var(--edge-split);
+}
+.titlebar .tabbar.group .tab-plus {
+  padding: 0;
+}
+.tabbar .pane-close {
+  all: unset;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--fg-4);
+  opacity: 0;
+}
+.pane-close::after {
+  content: "\00d7";
+}
+.tabbar:hover .pane-close {
+  opacity: 1;
+}
+.pane-close:hover {
+  color: var(--fg-1);
+}
+.titlebar .tabbar.group:first-of-type {
+  border-left: 0;
+}
+.titlebar .tabbar.group:not(.on) .tab.active {
+  opacity: 0.7;
+}
 .tabbar .tab {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  /* the close glyph has about 4px of its own room, so both visible sides come out equal */
+  gap: 4px;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 220px;
   margin: 0;
-  padding: 0;
+  padding: 0 14px 0 18px;
   font: var(--text-md) var(--font-ui);
   color: var(--fg-4);
   background: none;
   border: 0;
+  border-right: 1px solid var(--edge);
   white-space: nowrap;
   cursor: pointer;
   position: relative;
@@ -2423,30 +2503,6 @@ nav .start-row:not(.more) {
   flex-shrink: 0;
   color: var(--accent);
   font-weight: 500;
-}
-/* Editor tabs are cells between full-height lines, like the sidebar's edge: the same room on both sides of the name. */
-.tabbar:not(.panel-head) {
-  gap: 0;
-}
-.tabbar:not(.panel-head) .tab {
-  justify-content: center;
-  gap: 4px;
-  /* the close glyph has about 4px of its own room, so both visible sides come out equal */
-  padding: 0 14px 0 18px;
-  border-right: 1px solid var(--edge);
-}
-/* the close box is always there, after the name: name and box sit in the middle of the cell together */
-.tabbar:not(.panel-head) .tab-close {
-  display: flex;
-  position: relative;
-  right: 0;
-  top: 0;
-  width: 16px;
-  height: 16px;
-  opacity: 1;
-}
-.tabbar:not(.panel-head) .tab-close::after {
-  font-size: 13px;
 }
 /* no sidebar edge to the left of the first tab: it brings its own line */
 .workbench:is(.nosidebar, .zen, .sidebar-right) .titlebar .tab:first-child {
@@ -2586,39 +2642,27 @@ nav .start-row:not(.more) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Close box of the panel's tabs: only under the pointer, in the room its name keeps free, so nothing shifts */
+/* the close box is always there, after the name: name and box sit in the middle of the cell together */
 .tabbar .tab-close {
-  position: absolute;
-  right: -17px;
-  top: calc(50% - 7px);
-  z-index: 1;
-  width: 14px;
-  height: 14px;
+  position: relative;
+  width: 16px;
+  height: 16px;
   flex: none;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
   line-height: 1;
   color: var(--fg-3);
-  opacity: 0.5;
+  opacity: 1;
   transition:
     opacity var(--t-fast),
     background-color var(--t-fast),
     color var(--t-fast);
 }
-.tabbar .tab:hover .tab-close {
-  display: flex;
-}
-/* Bridge the 3px gap between .tab and .tab-close without invading .tab or .tab-plus. */
-.tabbar .tab-close::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 0 -3px;
-}
 .tabbar .tab-close::after {
   content: "\ea76"; /* codicon close, like the other icon buttons */
-  font: 11px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 .tabbar .tab-close:hover {
   opacity: 1;
@@ -2723,40 +2767,16 @@ body.dragging {
   background-color: transparent !important;
 }
 
-/* Update Dialog & Statusline Pills */
-.statusline .seg.update-available {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 1px 6px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.statusline .seg.update-available:hover {
-  background: color-mix(in srgb, var(--accent) 25%, transparent);
-}
+/* Update Dialog & Statusline Pills: a flat field like the others, only the colour says there is news */
+.statusline .seg.update-available,
 .statusline .seg.update-downloading {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 1px 6px;
   font-weight: 500;
 }
 .statusline .seg.update-ready {
-  background: color-mix(in srgb, var(--insert) 16%, transparent);
   color: var(--insert);
-  border: 1px solid color-mix(in srgb, var(--insert) 32%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 1px 7px;
   font-weight: 500;
-  cursor: pointer;
   animation: pulse-update 2.5s infinite ease-in-out;
-}
-.statusline .seg.update-ready:hover {
-  background: color-mix(in srgb, var(--insert) 26%, transparent);
-  border-color: color-mix(in srgb, var(--insert) 45%, transparent);
 }
 
 @keyframes pulse-update {

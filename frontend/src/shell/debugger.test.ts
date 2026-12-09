@@ -425,3 +425,91 @@ test("a disposed debugger starts no adapter, until it is attached again", async 
   await dbg.start();
   expect(connects()).toBe(1);
 });
+
+test("a failing resolve says why and starts nothing; without io a Go file starts as before", async () => {
+  const f = fakeAdapter({ closeOnDisconnect: true });
+  let connects = 0;
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  const dbg = new Debugger(
+    "/p",
+    ed,
+    () => (connects++, f.transport),
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async () => [],
+      read: async () => "",
+    },
+  );
+  await dbg.start();
+  expect(said).toEqual(["No .csproj above Web/Program.cs"]);
+  expect(connects).toBe(0);
+
+  const go = setup({}, "main.go");
+  await go.dbg.start();
+  expect(go.connects()).toBe(1);
+});
+
+test("a second start while the project is still being read opens no second adapter", async () => {
+  const f = fakeAdapter({ closeOnDisconnect: true });
+  let connects = 0;
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const dbg = new Debugger(
+    "/p",
+    ed,
+    () => (connects++, f.transport),
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async (d) => (await gate, d === "Web" ? [{ name: "Web.csproj", dir: false }] : []),
+      read: async () => "",
+    },
+  );
+  const first = dbg.start();
+  await dbg.start();
+  expect(said).toEqual(["Already debugging: <Space>dq stops it"]);
+  release();
+  await first;
+  expect(connects).toBe(0);
+});
+
+test("a resolve that fails after dispose says nothing", async () => {
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  let holder!: Debugger;
+  holder = new Debugger(
+    "/p",
+    ed,
+    () => fakeAdapter({}).transport,
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async () => (holder.dispose(), []),
+      read: async () => "",
+    },
+  );
+  await holder.start();
+  expect(said).toEqual([]);
+});

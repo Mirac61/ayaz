@@ -135,6 +135,7 @@ export class Editors {
   bps: Record<string, Breakpoint[]> = {}; // from the session: the breakpoints a file gets when it loads again
   onBreakpointsChanged?: (path: string, bps: Breakpoint[]) => void;
   onTestClick?: (view: EditorView, line: number) => void; // a marker in the test gutter: run that test
+  onRunClick?: (cmd: string) => void; // an arrow beside a Makefile target or Compose service
   private shownResults = new Map<string, FileResults | undefined>(); // what each buffer was last given
   private jumps = new Map<number, Jumps>(); // per pane: back/forward across files
   private navigating = false; // nav() is opening a file: not a new jump
@@ -154,6 +155,7 @@ export class Editors {
   onPaneClose: (id: number) => void = () => {};
   // where the top line shows the files
   private tabHost: HTMLElement | null = null;
+  private strips: { id: number; w: number }[] = []; // top-edge panes, see setStrips
   private steps = new UndoSteps(); // see there: u runs in the pane that made the latest step
   active = 0;
 
@@ -181,7 +183,14 @@ export class Editors {
     this.editorConfig = this.loadEditorConfig();
     this.buffers = new Buffers(files, async (path, doc) => {
       await this.editorConfig;
-      return createState(path, doc, wsId, root, (v, line) => this.onTestClick?.(v, line));
+      return createState(
+        path,
+        doc,
+        wsId,
+        root,
+        (v, line) => this.onTestClick?.(v, line),
+        (cmd) => this.onRunClick?.(cmd),
+      );
     });
     testResults.subscribe(() => this.buffers.list().forEach((b) => this.pushResults(b.path)));
     setLspHost(wsId, { display: (path) => this.display(path), apply: async (e) => (await this.applyEdit(e)).length > 0 });
@@ -382,7 +391,7 @@ export class Editors {
   setTabs(on: boolean) {
     this.tabsOn = on;
     // the row is rebuilt from one tab: scroll to the current one again
-    this.stripAt = undefined;
+    this.stripAt.clear();
     for (const id of this.panes.keys()) {
       this.renderTabs(id);
     }
@@ -497,11 +506,55 @@ export class Editors {
 
   // The top line names the files of the pane in use; every pane keeps its own name for splits (CSS hides a single one).
   // the tab the row was last scrolled to: other redraws leave the user's own scrolling alone
-  private stripAt?: string;
+  private stripAt = new Map<number, string>();
+  // Side by side panes on the top edge each get their own group of tabs in the title bar, like editor groups in VS Code.
+  setStrips(list: { id: number; w: number }[]) {
+    if (JSON.stringify(list) !== JSON.stringify(this.strips)) {
+      this.strips = list;
+      this.renderStrip();
+    }
+  }
+  private stripIds() {
+    return this.strips.length > 1 ? this.strips.map((s) => s.id) : [this.stripPane()];
+  }
+  // A focused pane that is not on the top edge has no group in the title bar: its tabs go in a bar at the top of the pane.
+  private lowerPane() {
+    const id = this.stripPane();
+    return this.strips.length > 1 && !this.strips.some((s) => s.id === id) && this.panes.has(id) ? id : 0;
+  }
 
   setTabHost(el: HTMLElement | null) {
     this.tabHost = el;
+    this.stripRO?.disconnect();
     this.renderStrip();
+  }
+
+  private stripRO?: ResizeObserver;
+  // Each group sits exactly over its pane, so the border between two panes runs up through the title bar like in VS Code.
+  private placeBars() {
+    const host = this.tabHost;
+    if (!host || this.strips.length < 2) {
+      return;
+    }
+    const h = host.getBoundingClientRect();
+    for (const bar of host.querySelectorAll<HTMLElement>(":scope > .tabbar")) {
+      const el = this.panes.get(Number(bar.dataset.group))?.el;
+      if (!el) {
+        continue;
+      }
+      const r = el.getBoundingClientRect();
+      const left = Math.max(r.left, h.left) - h.left;
+      bar.style.left = `${left}px`;
+      bar.style.width = `${Math.max(0, Math.min(r.right, h.right) - h.left - left)}px`;
+    }
+    if (typeof ResizeObserver !== "undefined" && !this.stripRO) {
+      this.stripRO = new ResizeObserver(() => this.placeBars());
+      this.stripRO.observe(host);
+      for (const id of this.strips.map((x) => x.id)) {
+        const parent = this.panes.get(id)?.el.parentElement;
+        parent && this.stripRO.observe(parent);
+      }
+    }
   }
 
   private renderTabs(id: number) {
@@ -514,7 +567,7 @@ export class Editors {
     }
     this.renderToggle(id, p);
     this.renderPaneName(id, p);
-    if (id === this.stripPane()) {
+    if (this.stripIds().includes(id) || id === this.lowerPane()) {
       this.renderStrip();
     }
   }
@@ -578,23 +631,51 @@ export class Editors {
 
   private renderStrip() {
     const host = this.tabHost;
-    const id = this.stripPane();
-    const p = this.panes.get(id);
-    if (!host || !p) {
+    if (!host) {
       return;
     }
+    const ids = this.stripIds().filter((id) => this.panes.has(id));
+    const multi = this.strips.length > 1;
+    const lower = this.lowerPane();
+    const old = [...host.querySelectorAll<HTMLElement>(":scope > .tabbar")];
+    const kept = ids.map((id) => this.renderBar(host, id, old, multi));
+    old.filter((b) => !kept.includes(b)).forEach((b) => b.remove());
+    // moving a bar that is in place would reset the scroll of its row
+    kept.forEach((b, i) => host.children[i] !== b && host.insertBefore(b, host.children[i] ?? null));
+    // the pane's own name line is the group's job now
+    for (const [id, p] of this.panes) {
+      p.el.classList.toggle("strip", (multi && ids.includes(id)) || id === lower);
+      if (id !== lower) {
+        p.el.querySelector(":scope > .tabbar.pane-bar")?.remove();
+      }
+    }
+    const own = this.panes.get(lower)?.el;
+    if (own) {
+      const bar = this.renderBar(own, lower, [...own.querySelectorAll<HTMLElement>(":scope > .tabbar.pane-bar")], false, true);
+      bar.parentElement !== own && own.prepend(bar);
+    }
+    this.placeBars();
+  }
+
+  private renderBar(host: HTMLElement, id: number, old: HTMLElement[], multi: boolean, own = false): HTMLElement {
     const all = this.tabs.get(id) ?? [];
     const open = this.currentTab(id);
     // With the tab bar switched off the line still says which file this is.
     const shown = this.tabsOn ? all : all.filter((t) => t === open);
     // the bar stays without tabs too: its + is always there
-    let bar = host.querySelector<HTMLElement>(":scope > .tabbar");
+    let bar = old.find((b) => b.dataset.group === String(id)) ?? (multi ? undefined : old[0]);
     if (!bar) {
       bar = document.createElement("div");
       bar.className = "tabbar";
       bar.setAttribute("role", "tablist");
-      host.append(bar);
     }
+    bar.dataset.group = String(id); // not data-pane: that marks the panes themselves
+    if (!multi) {
+      bar.style.left = bar.style.width = "";
+    }
+    bar.classList.toggle("group", multi);
+    bar.classList.toggle("pane-bar", own);
+    bar.classList.toggle("on", id === this.stripPane());
     const plus = Object.assign(document.createElement("button"), {
       type: "button",
       className: "tab-plus",
@@ -701,14 +782,25 @@ export class Editors {
     if (strip.parentElement !== bar) {
       bar.replaceChildren(strip);
     }
-    bar.querySelector(":scope > .tab-plus")?.remove();
+    bar.querySelectorAll(":scope > .tab-plus, :scope > .pane-close").forEach((el) => el.remove());
     bar.append(plus);
+    if (multi || own) {
+      // the pane's own name line is hidden, so closing the pane lives here
+      const x = Object.assign(document.createElement("button"), { type: "button", className: "pane-close", title: "Close pane" });
+      x.tabIndex = -1;
+      x.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        this.onPaneClose(id);
+      });
+      bar.append(x);
+    }
     // two panes can show the same file, each with its own row
     const at = `${id}\0${cur}`;
-    if (at !== this.stripAt) {
-      this.stripAt = at;
+    if (at !== this.stripAt.get(id)) {
+      this.stripAt.set(id, at);
       strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
+    return bar;
   }
 
   focus(id: number) {

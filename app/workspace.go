@@ -712,6 +712,18 @@ func (s *WorkspaceService) GitLog(ws string, all bool, limit int) ([]git.LogComm
 	return git.Log(w.Root, all, limit)
 }
 
+// GitFileLog is the newest commits that touched path, following renames.
+func (s *WorkspaceService) GitFileLog(ws, rel string, limit int) ([]git.LogCommit, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	if err := resolveGitPath(w, rel); err != nil {
+		return nil, err
+	}
+	return git.FileLog(w.Root, rel, limit)
+}
+
 // GitStashes lists the stashes, newest first.
 func (s *WorkspaceService) GitStashes(ws string) ([]git.StashEntry, error) {
 	w, err := s.reg.Get(ws)

@@ -106,10 +106,10 @@ export function startDrag(
       return;
     }
     const under = document.elementFromPoint(x, y);
-    const el = isDir ? null : under?.closest<HTMLElement>("[data-pane]");
+    const el = isDir ? null : under?.closest<HTMLElement>("[data-pane], [data-group]");
     if (el) {
       setDropEl(null);
-      const paneId = Number(el.dataset.pane);
+      const paneId = Number(el.dataset.pane ?? el.dataset.group); // a tab group in the title bar stands for its pane
       const isTabbar = !!under?.closest(".tabbar, .panel-head, .pane-name");
       const r = el.getBoundingClientRect();
       const effectiveRect = { left: r.left, top: r.top, width: r.width, height: r.height };

@@ -11,6 +11,9 @@ import { applyTheme, DEFAULT_THEME, parseThemeSpecs, resolveTheme, themeNames, t
 export const MD_SKINS = ["github", "kairo", "document", "compact", "wide"] as const;
 const isSkin = (v: unknown): v is (typeof MD_SKINS)[number] => (MD_SKINS as readonly unknown[]).includes(v);
 
+// Where the which-key hints show after <Space>: one line over the status line, a bar above it, or a column at the side. First is the default.
+export const WHICH_KEY = ["line", "bar", "column"] as const;
+
 // The Markdown elements the live view can show rendered ("hybrid"); the others stay source ("editor").
 export const MD_ELEMENTS = ["headings", "text", "links", "lists", "code", "tables", "images"] as const;
 export type MdElement = (typeof MD_ELEMENTS)[number];
@@ -32,8 +35,11 @@ export interface Settings extends FileSettings {
   semanticTokens: boolean; // the language server's token types colour the code over the syntax highlighting
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
   prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
+  // the file path and the functions around the cursor, on top of the editor
+  breadcrumb: boolean;
   sidebar: "left" | "right"; // the file tree's side of the window
   gitHistory: boolean; // the Git tab's History page
+  whichKey: (typeof WHICH_KEY)[number]; // where the which-key hints show
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
   markdownHybrid: MdElement[]; // the elements the live view renders; the rest stays source
   markdownReadingMode: "smart" | "always" | "never"; // how markdown files open: "smart" (edit if newly created/modified, read if opened after inactivity), "always" (always reading mode), "never" (always edit mode)
@@ -73,8 +79,10 @@ export const DEFAULTS: Settings = {
   semanticTokens: true,
   stickyScroll: true,
   prose: false,
+  breadcrumb: true,
   sidebar: "left",
   gitHistory: true,
+  whichKey: "line",
   markdownSkin: "github",
   markdownHybrid: ["tables", "code"],
   markdownReadingMode: "smart",
@@ -101,6 +109,12 @@ export const DEFAULTS: Settings = {
     hh: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
     hpp: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
     hxx: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    // run by :w only with formatOnSave on, and by the manual format command; the Go side holds the same table
+    sh: { formatter: "shfmt" },
+    bash: { formatter: "shfmt" },
+    py: { formatter: "ruff format --stdin-filename ${file} -" },
+    pyi: { formatter: "ruff format --stdin-filename ${file} -" },
+    lua: { formatter: "stylua -" },
     md: { wrap: true },
     typ: { wrap: true, formatOnSave: true },
     tex: { wrap: true },
@@ -136,6 +150,8 @@ export function stripJsonc(text: string): string {
   return strip(strip(text, false), true);
 }
 
+const TRAILING_COMMA = /\s*[}\]]/y;
+
 // One pass: comments, or (once they are gone) trailing commas.
 function strip(text: string, commas: boolean): string {
   let out = "";
@@ -149,7 +165,8 @@ function strip(text: string, commas: boolean): string {
       out += text.slice(i, j + 1);
       i = j;
     } else if (commas) {
-      if (c !== "," || !/^\s*[}\]]/.test(text.slice(i + 1, i + 200))) {
+      TRAILING_COMMA.lastIndex = i + 1;
+      if (c !== "," || !TRAILING_COMMA.test(text)) {
         out += c;
       }
     } else if (c === "/" && text[i + 1] === "/") {
@@ -186,10 +203,12 @@ export function parseSettings(json: string): Settings {
     semanticTokens,
     stickyScroll,
     prose,
+    breadcrumb,
     sidebar,
     gitHistory,
     // read by earlier versions; the corners replaced the status line
     statusline: _oldStatusline,
+    whichKey,
     markdownSkin,
     markdownHybrid,
     markdownReadingMode,
@@ -212,7 +231,16 @@ export function parseSettings(json: string): Settings {
   if (inlayHints !== undefined && typeof inlayHints !== "boolean") {
     throw new Error('settings.json: "inlayHints" must be a boolean');
   }
-  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, prose, glass, vim, gitHistory })) {
+  for (const [name, v] of Object.entries({
+    ligatures,
+    semanticTokens,
+    stickyScroll,
+    prose,
+    breadcrumb,
+    glass,
+    vim,
+    gitHistory,
+  })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
     }
@@ -222,6 +250,9 @@ export function parseSettings(json: string): Settings {
   }
   if (sidebar !== undefined && sidebar !== "left" && sidebar !== "right") {
     throw new Error('settings.json: "sidebar" must be "left" or "right"');
+  }
+  if (whichKey !== undefined && !(WHICH_KEY as readonly unknown[]).includes(whichKey)) {
+    throw new Error(`settings.json: "whichKey" must be one of ${WHICH_KEY.join(", ")}`);
   }
   if (markdownSkin !== undefined && !isSkin(markdownSkin)) {
     throw new Error(`settings.json: "markdownSkin" must be one of ${MD_SKINS.join(", ")}`);
@@ -356,7 +387,9 @@ export function parseSettings(json: string): Settings {
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
     ...(prose !== undefined && { prose: prose as boolean }),
+    ...(breadcrumb !== undefined && { breadcrumb: breadcrumb as boolean }),
     ...(sidebar !== undefined && { sidebar }),
+    ...(whichKey !== undefined && { whichKey: whichKey as Settings["whichKey"] }), // checked above
     ...(markdownSkin !== undefined && { markdownSkin }),
     ...(markdownHybrid !== undefined && { markdownHybrid: [...new Set(markdownHybrid as MdElement[])] }), // checked above
     ...(markdownReadingMode !== undefined && { markdownReadingMode: markdownReadingMode as "smart" | "always" | "never" }),

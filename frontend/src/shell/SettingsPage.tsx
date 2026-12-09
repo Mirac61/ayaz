@@ -10,7 +10,7 @@ import {
   settings as currentSettings,
   type MdElement,
 } from "../core/settings";
-import { changedValues, fromSettings, MARKDOWN_SKINS, toChanges, type FormValues } from "../core/settingsForm";
+import { changedValues, fromSettings, MARKDOWN_SKINS, toChanges, WHICH_KEY_LAYOUTS, type FormValues } from "../core/settingsForm";
 import { writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
 import { AyazLogo } from "./AyazLogo";
@@ -564,6 +564,17 @@ export function SettingsPage({ ws }: { ws: Info }) {
                     value={form.sidebar}
                     options={["left", "right"] as const}
                     onChange={(v) => set("sidebar", v)}
+                  />
+                </Row>
+                <Row
+                  label="Key hints"
+                  hint="Where the keys that follow <Space> show: line (over the status line), bar or column."
+                >
+                  <Select
+                    label="Key hints"
+                    value={form.whichKey}
+                    options={WHICH_KEY_LAYOUTS}
+                    onChange={(v) => set("whichKey", v)}
                   />
                 </Row>
                 <Row label="Git history" hint="The History page of the Git tab, with the commit graph.">

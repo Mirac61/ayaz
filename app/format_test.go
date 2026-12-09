@@ -50,6 +50,11 @@ func TestResolveFormatter(t *testing.T) {
 	if got := resolveFormatter("src/main.cpp", ""); got != "clang-format --assume-filename=${file}" {
 		t.Fatalf("default cpp = %q", got)
 	}
+	for file, want := range map[string]string{"a.sh": "shfmt", "a.bash": "shfmt", "a.py": "ruff format --stdin-filename ${file} -", "a.lua": "stylua -", "a.zsh": ""} {
+		if got := resolveFormatter(file, ""); got != want {
+			t.Fatalf("default %s = %q, want %q", file, got, want)
+		}
+	}
 	if got := resolveFormatter("main.go", ""); got != "" {
 		t.Fatalf("default go = %q, want empty", got)
 	}
@@ -212,5 +217,14 @@ func TestRunFormatterClangFormat(t *testing.T) {
 	}
 	if out == src || !strings.Contains(out, "int main()") {
 		t.Fatalf("expected formatted C++ output, got %q", out)
+	}
+}
+
+func TestRunFormatterRejectsEmptyOutput(t *testing.T) {
+	if _, err := runFormatter(t.TempDir(), "a.sh", "true", "echo hi\n", time.Second); err == nil {
+		t.Fatal("empty output for non-empty input must fail")
+	}
+	if out, err := runFormatter(t.TempDir(), "a.sh", "true", "", time.Second); err != nil || out != "" {
+		t.Fatalf("empty file stays empty: %q %v", out, err)
 	}
 }

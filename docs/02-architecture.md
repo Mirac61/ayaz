@@ -260,6 +260,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
   "tabWidth": 4,
   "tabs": false,
   "wrap": false,
+  "breadcrumb": true,
   "formatOnSave": false,
   "servers": {
     "zls": { "command": "zls", "extensions": ["zig"], "languageId": "zig" },
@@ -276,7 +277,9 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `markdownHybrid` (`["tables", "code"]` by default) lists the Markdown elements the live view renders (`headings`, `text`, `links`, `lists`, `code`, `tables`, `images`); the rest stays source. `[]` is all source. The reading view and the docs are not affected. The settings window's Markdown page sets it per element (`Hybrid`/`Editor`) with a live preview drawn by `mdlive` itself (`shell/MdPreview.tsx`); the default set writes no line.
 - The Git tab's Stash page (`shell/GitStash`) calls `internal/git/stash.go`; entries are addressed by hash, never by `stash@{n}`.
 - `gitHistory` (`true` by default) shows the Git tab's History page; its `⋯` menu and `git.toggleHistory` write the same key.
+- `tasks` maps names to shell commands for `<Space>rr`, which also reads `Makefile`, `Taskfile.yml` and shell/process tasks from `.vscode/tasks.json` (in priority order: `settings.json` before Makefile before Taskfile before VS Code).
 - `prose` (`false` by default; `<Space>up` toggles it per session) enables spelling and grammar checks in Markdown, Typst and plain text files through `harper-ls`.
+- `breadcrumb` (default `true`) shows the file path and enclosing classes/functions above the editor.
 - Built in: `go` indents with tabs and formats on save, `md` wraps. A broken file keeps the defaults and says why in the status line.
 - The settings window (`Cmd+,`) shows these keys as a form with a category sidebar that drags and resets like the file tree's, with the same width (`shell/sidebarWidth.ts`); its **JSON file** page edits the same file raw in the editor, and its **Keymaps** page does the same for `keymap.json`. `Cmd+W` or the close button closes the window, after asking once about unsaved edits (the window is hooked, so it must answer `app:close-request`). Saving writes only the changed keys and keeps comments and order (`core/settingsJsonc.ts`), so a hand-written file stays readable.
 
@@ -330,7 +333,7 @@ Three ways, in order of effort:
 |---|---|---|
 | Another language | [Adding a language](#adding-a-language): `legacyLanguages` fallback, `servers` in `settings.json`, or a curated row in `lang/registry.ts` + `app/lsp.go` | none |
 | Another debug adapter | `debug/` adapter + `app/dap.go`, same pattern as `lsp` | none |
-| Project tasks | `tasks` in `settings.json` (`core/projectTasks.ts`, runs in a terminal) + quickfix parser | none |
+| Project tasks | `tasks` in `settings.json`, `Makefile`, `Taskfile.yml` and `.vscode/tasks.json` (`core/projectTasks.ts`, `settings.json` > Makefile > Taskfile > VS Code; runs in a terminal) + quickfix parser | none |
 | New Vim motions | `editor/vim/` | none |
 | New file type | a new provider in `viewers/` | none |
 

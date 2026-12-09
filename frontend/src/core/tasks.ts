@@ -13,16 +13,37 @@ const paren = new RegExp(PATH + String.raw`\((\d+),(\d+)\):\s*(.*)$`); // tsc
 export function parseProblems(output: string, root: string): Loc[] {
   const normRoot = root.replace(/\\/g, "/").replace(/\/$/, "");
   const out: Loc[] = [];
+  const seen = new Set<string>();
+  // make -C and recursive makes report paths relative to the folder named in "Entering directory"
+  let dir = "";
   for (const raw of output.split(/\r?\n/)) {
+    const entering = /Entering directory [`'](.+)'/.exec(raw);
+    if (entering) {
+      const abs = entering[1].replace(/\\/g, "/").replace(/\/$/, "");
+      dir = normRoot && abs.toLowerCase().startsWith(normRoot.toLowerCase() + "/") ? abs.slice(normRoot.length + 1) : "";
+      continue;
+    }
     const m = colon.exec(raw) ?? paren.exec(raw);
     if (!m) {
       continue;
     }
     let path = m[1].replace(/\\/g, "/").replace(/^\.\//, "");
+    if (dir && !/^([a-zA-Z]:)?\//.test(path)) {
+      path = `${dir}/${path}`;
+    }
     if (normRoot && path.toLowerCase().startsWith(normRoot.toLowerCase() + "/")) {
       path = path.slice(normRoot.length + 1);
     }
-    out.push({ path, line: Number(m[2]), col: m[3] ? Number(m[3]) - 1 : 0, len: 0, text: m[4].trim() });
+    // MSBuild appends the project, "... [/root/Web/Web.csproj]", and repeats every error in its summary
+    const msg = m[4].trim();
+    const open = msg.lastIndexOf("[");
+    const text = open >= 0 && msg.endsWith(".csproj]") ? msg.slice(0, open).trim() : msg;
+    const loc = { path, line: Number(m[2]), col: m[3] ? Number(m[3]) - 1 : 0, len: 0, text };
+    const key = `${loc.path}\0${loc.line}\0${loc.col}\0${loc.text}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(loc);
+    }
   }
   return out;
 }

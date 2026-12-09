@@ -14,13 +14,27 @@ import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
+import { firstMissing } from "./lspMissing";
 import { proseLanguage } from "../editor/prose";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { Editors, PANEL, type Status } from "./editors";
-import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, type Dir, type Layout } from "./layout";
+import {
+  borders,
+  close,
+  equalize,
+  neighbor,
+  panes,
+  rects,
+  resize,
+  setBorder,
+  split,
+  topStrips,
+  type Dir,
+  type Layout,
+} from "./layout";
 import { DEFAULTS, isVim, loadSettings, parseSettings, proseOn, settings, settingsError } from "../core/settings";
 import { writeSettings } from "../core/settingsJsonc";
 import { loadSnippets, snippetsError } from "../core/snippets";
@@ -325,6 +339,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   };
   useEffect(() => restoreTabs(ed), [ed]);
+  useEffect(() => ed.setStrips(topStrips(layout)), [ed, layout]);
   useEffect(applyDiagText, []);
   const lay = useRef(layout);
   lay.current = layout;
@@ -433,6 +448,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         (adapter) => dapStream(ws.id, adapter),
         setDebug,
         (t) => sayRef.current(t),
+        { list: (d) => files.list(d), read: async (p) => (await files.readText(p)).content },
       ),
     [ed],
   );
@@ -827,6 +843,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       });
     };
+
+    ed.onRunClick = (cmd) => runTask({ name: cmd, cmd }, false);
 
     // <Space>mp on .typ/.tex: the watcher runs as a task; the PDF opens beside the source once the first build has written it.
     const buildDoc = async (path: string, { cmd, pdf }: DocBuild) => {
@@ -1268,11 +1286,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       },
       {
         id: "task.run",
-        title: "Run a task (settings.json, Makefile, Taskfile)",
+        title: "Run a task (settings.json, Makefile, Taskfile, .vscode/tasks.json)",
         async run() {
           const tasks = await loadTasks();
           if (!tasks.length) {
-            return fail('No tasks yet: add "tasks" to settings.json (Cmd+,) or a Makefile or Taskfile.yml');
+            return fail('No tasks yet: add "tasks" to settings.json (Cmd+,) a Makefile, Taskfile.yml or .vscode/tasks.json');
           }
           setPicker({
             title: "Run task",
@@ -1647,17 +1665,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   );
 
   const cdbToldRef = useRef(false);
+  const lspToldRef = useRef<Set<string>>(new Set());
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
         if (s.state === "missing") {
           setLspMissing((m) => new Set(m).add(s.lang));
-          const text = `${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`;
-          // marksman and harper are extras on top of Markdown/prose editing: opening a file is no error without them
-          if (s.lang === "marksman" || s.lang === "harper") {
-            notify.warn(text);
-          } else {
-            fail(text);
+          // once per server: every further file of that language only shows the status line hint
+          if (firstMissing(lspToldRef.current, s.lang)) {
+            notify.warn(`${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`);
           }
         }
         // clangd guesses the flags without a compilation database: say it once, not on every file

@@ -156,9 +156,11 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`tabWidth\` | \`number\` | \`4\` | Tab / indentation width in spaces (1–16). |
 | \`tabs\` | \`boolean\` | \`false\` | Indent with tabs instead of spaces. |
 | \`formatOnSave\` | \`boolean\` | \`false\` | Run language formatter automatically on file save. |
+| \`whichKey\` | \`"line" \| "bar" \| "column"\` | \`"line"\` | Where the keys after \`<Space>\` show: one line over the status line, a bar above it, or a column at the side. |
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
 | \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |
+| \`breadcrumb\` | \`boolean\` | \`true\` | Show file path and enclosing scopes above the editor. |
 | \`inlayHints\` | \`boolean\` | \`false\` | Display inline parameter names and type hints from LSP. |
 | \`semanticTokens\`| \`boolean\` | \`true\` | Semantic syntax highlighting from language servers. |
 | \`glass\` | \`boolean\` | \`false\` | Enable translucent frosted glass surfaces and blur. |
@@ -335,6 +337,7 @@ Ayaz features a complete, zero-terminal Git suite directly built into the editor
    - **Direct Commit Box:** Enter commit messages directly in the sidebar with \`Ctrl+Enter\`.
    - **Diff Splitting:** Press \`D\` on any changed item to inspect a side-by-side diff against HEAD.
    - **Inline Blame:** Toggle ghost blame info with \`<Space>ub\` or view blame on current line with \`<Space>gb\`.
+   - **File history:** \`<Space>gH\` lists the commits that touched the file; Enter diffs the buffer against that commit.
 `,
   },
   {

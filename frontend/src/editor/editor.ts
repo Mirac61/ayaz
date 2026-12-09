@@ -18,6 +18,7 @@ import { CodeMirror, getCM, vim } from "@replit/codemirror-vim";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import { cmTheme } from "../theme/cm-theme";
 import { inlineBlame } from "./blame";
+import { breadcrumb } from "./breadcrumb";
 import { breakpointGutter } from "./breakpoints";
 import { conflictMarks } from "./conflicts";
 import { debugLine } from "./debugline";
@@ -32,6 +33,7 @@ import { lspExtension } from "./lsp";
 import { proseCheck, proseLanguage } from "./prose";
 import { gitGutter } from "./gitgutter";
 import { testGutter } from "./testgutter";
+import { runGutter } from "./rungutter";
 import { swatches } from "./swatches";
 import { diagnosticText } from "./diagtext";
 import { editorConfigIndent } from "../core/editorconfig";
@@ -230,11 +232,14 @@ export async function createState(
   ws?: string,
   root?: string,
   runTest?: (view: EditorView, line: number) => void,
+  runCmd?: (cmd: string) => void,
 ): Promise<EditorState> {
   const lang = path && !hasLongLine(doc) ? await loadLanguage(path) : null;
   return EditorState.create({
     doc,
     extensions: [
+      // before editorExtensions(), whose sticky scroll panel then comes below it
+      path ? breadcrumb(path) : [],
       editorExtensions(),
       indenting.of(indentFor(path, doc.slice(0, INDENT_SAMPLE))),
       wrapping.of(wrapFor(path) ? EditorView.lineWrapping : []),
@@ -259,6 +264,7 @@ export async function createState(
       path?.startsWith("/") || (path && isVirtual(path)) ? EditorState.readOnly.of(true) : [],
       path ? snippetCompletion(extOf(path)) : [],
       path && runTest && !path.startsWith("/") && !isVirtual(path) ? testGutter(path, runTest) : [],
+      path && runCmd && !path.startsWith("/") && !isVirtual(path) ? runGutter(path, runCmd) : [],
       path && SWATCHED.has(extOf(path)) ? swatches : [],
       path && (extOf(path) === "md" || path.startsWith("docs://"))
         ? [

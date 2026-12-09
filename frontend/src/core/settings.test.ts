@@ -10,6 +10,13 @@ test("defaults: Go indents with tabs and formats on save, Markdown wraps", () =>
   expect(fileSettings(null, DEFAULTS).tabWidth).toBe(4);
 });
 
+test("defaults: shell, Python and Lua have a formatter but format on save only when asked", () => {
+  expect(fileSettings("a.sh", DEFAULTS)).toMatchObject({ formatOnSave: false, formatter: "shfmt" });
+  expect(fileSettings("a.py", DEFAULTS).formatter).toBe("ruff format --stdin-filename ${file} -");
+  expect(fileSettings("a.lua", DEFAULTS).formatter).toBe("stylua -");
+  expect(fileSettings("a.zsh", DEFAULTS).formatter).toBeUndefined();
+});
+
 test("defaults: C and C++ enable formatOnSave with clang-format, overridable per language", () => {
   for (const f of ["main.c", "a.h", "b.cc", "c.cpp", "d.cxx", "e.hh", "f.hpp", "g.hxx"]) {
     expect(fileSettings(f, DEFAULTS)).toEqual({
@@ -77,6 +84,19 @@ test("ligatures: on by default, a boolean", () => {
   expect(parseSettings("{}").ligatures).toBe(true);
   expect(parseSettings('{"ligatures": false}').ligatures).toBe(false);
   expect(() => parseSettings('{"ligatures": "no"}')).toThrow('settings.json: "ligatures" must be a boolean');
+});
+
+test("whichKey is line by default and only takes the three layouts", () => {
+  expect(parseSettings("{}").whichKey).toBe("line");
+  expect(parseSettings('{"whichKey": "column"}').whichKey).toBe("column");
+  expect(() => parseSettings('{"whichKey": "box"}')).toThrow('settings.json: "whichKey" must be one of line, bar, column');
+});
+
+test("breadcrumb: on by default, a boolean", () => {
+  expect(DEFAULTS.breadcrumb).toBe(true);
+  expect(parseSettings('{"breadcrumb": false}').breadcrumb).toBe(false);
+  expect(() => parseSettings('{"breadcrumb": "no"}')).toThrow('settings.json: "breadcrumb" must be a boolean');
+  expect(parseSettings('{"breadcrumb": true}').breadcrumb).toBe(true);
 });
 
 test("terminalFontSize: optional, same range as fontSize", () => {

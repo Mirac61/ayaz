@@ -25,6 +25,12 @@ var defaultFormatters = map[string]string{
 	"hh":  "clang-format --assume-filename=${file}",
 	"hpp": "clang-format --assume-filename=${file}",
 	"hxx": "clang-format --assume-filename=${file}",
+	// zsh is left out on purpose: shfmt does not parse it
+	"sh":   "shfmt",
+	"bash": "shfmt",
+	"py":   "ruff format --stdin-filename ${file} -",
+	"pyi":  "ruff format --stdin-filename ${file} -",
+	"lua":  "stylua -",
 }
 
 // Format resolves the configured external formatter for path from settings.json (or built-in defaults),
@@ -126,6 +132,10 @@ func runFormatterWithShell(dir, filePath, shell, command, content string, timeou
 			msg = err.Error()
 		}
 		return "", errors.New("formatter failed: " + msg)
+	}
+	// a formatter that exits 0 without output would empty the file
+	if strings.TrimSpace(out.String()) == "" && strings.TrimSpace(content) != "" {
+		return "", errors.New("formatter returned nothing")
 	}
 	return out.String(), nil
 }
