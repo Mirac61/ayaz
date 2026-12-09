@@ -96,7 +96,7 @@ export function vscodeTasks(text: string): ProjectTask[] {
     if (rawEnv !== undefined && (!rawEnv || typeof rawEnv !== "object" || Array.isArray(rawEnv))) {
       continue;
     }
-    let envPrefix = "";
+    const envList: [string, string][] = [];
     if (rawEnv) {
       let badEnv = false;
       for (const [k, v] of Object.entries(rawEnv)) {
@@ -104,7 +104,7 @@ export function vscodeTasks(text: string): ProjectTask[] {
           badEnv = true;
           break;
         }
-        envPrefix += `${k}=${quoteSingle(subWs(v))} `;
+        envList.push([k, v]);
       }
       if (badEnv) {
         continue;
@@ -114,12 +114,23 @@ export function vscodeTasks(text: string): ProjectTask[] {
       continue;
     }
     seen.add(label);
-    const base = type === "process" ? quoteArg(subWs(command)) : subWs(command);
-    const fullCmd = argList.length ? `${base} ${argList.map((a) => quoteArg(subWs(a))).join(" ")}` : base;
     const relCwd = typeof rawCwd === "string" ? subWs(rawCwd).replace(/^(?:\.\/+)+/, "") : "";
     const cwd = relCwd.startsWith("-") ? `./${relCwd}` : relCwd;
     const cdPrefix = cwd && cwd !== "." ? `cd ${quoteSingle(cwd)} && ` : "";
-    out.push({ name: label, cmd: `${cdPrefix}${envPrefix}${fullCmd}` });
+    // the task runs after the cd, so ${workspaceFolder} in the command, arguments and env is the way back up to the root
+    const segs = cdPrefix ? cwd.split("/").filter((p) => p && p !== ".") : [];
+    const usesRoot = [command, ...argList, ...envList.map(([, v]) => v)].some((v) => v.includes("${workspaceFolder}"));
+    if (usesRoot && (cwd.startsWith("/") || segs.includes(".."))) {
+      continue;
+    }
+    const root = segs.map(() => "..").join("/") || ".";
+    const ws = (v: string) => v.replace(/\$\{workspaceFolder\}/g, root);
+    const base = type === "process" ? quoteArg(ws(command)) : ws(command);
+    const fullCmd = argList.length ? `${base} ${argList.map((a) => quoteArg(ws(a))).join(" ")}` : base;
+    // exported first, in a subshell: a prefix assignment would not reach $VAR in the command or what follows a ; or &&
+    const exported = envList.map(([k, v]) => `${k}=${quoteSingle(ws(v))}`).join(" ");
+    const body = exported ? `(export ${exported}; ${fullCmd})` : fullCmd;
+    out.push({ name: label, cmd: `${cdPrefix}${body}` });
   }
   return out;
 }

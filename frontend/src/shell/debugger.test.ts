@@ -488,3 +488,28 @@ test("a second start while the project is still being read opens no second adapt
   await first;
   expect(connects).toBe(0);
 });
+
+test("a resolve that fails after dispose says nothing", async () => {
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  let holder!: Debugger;
+  holder = new Debugger(
+    "/p",
+    ed,
+    () => fakeAdapter({}).transport,
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async () => (holder.dispose(), []),
+      read: async () => "",
+    },
+  );
+  await holder.start();
+  expect(said).toEqual([]);
+});
