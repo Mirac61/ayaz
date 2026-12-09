@@ -1257,9 +1257,9 @@ export class Editors {
     const terms: Record<number, string> = {};
     for (const [id, p] of this.panes) {
       const path = p.buf?.path ?? (p.viewer ? p.title : undefined);
-      if (path && id > 0 && !isVirtual(path)) {
+      if (path && id > 0 && (!isVirtual(path) || path === AGENT_THREAD)) {
         panes[id] = path;
-      } // the debugger's output isn't a file to open again
+      } // the debugger's output isn't a file to open again; the agent's thread keeps its pane
       if (p.term && id > 0) {
         terms[id] = p.cmd ?? "";
       }
@@ -1274,7 +1274,15 @@ export class Editors {
       panes,
       terms,
       tabs: Object.fromEntries(
-        [...this.tabs].filter(([id]) => id > 0).map(([id, l]) => [id, l.filter((t) => !isTermTab(t) && !isVirtual(t))]),
+        [...this.tabs]
+          .filter(([id]) => id > 0)
+          .map(([id, l]) => [
+            id,
+            // the split the thread opens in starts as a copy of the file beside it: that tab is no part of it
+            this.panes.get(id)?.buf?.path === AGENT_THREAD
+              ? [AGENT_THREAD]
+              : l.filter((t) => !isTermTab(t) && (!isVirtual(t) || t === AGENT_THREAD)),
+          ]),
       ),
       active: this.active,
       cursors,

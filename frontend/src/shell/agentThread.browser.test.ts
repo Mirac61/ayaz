@@ -25,4 +25,7 @@ test("the agent thread is read-only, shows a code block as code and never counts
   expect(pane.querySelector(".tab-dirty, .dirty")).toBeNull();
   expect((ed as unknown as { buffers: { dirty(): unknown[] } }).buffers.dirty()).toEqual([]);
   expect(ed.current()?.path).toBe(AGENT_THREAD);
+  // the session keeps the pane, or a reload would leave an empty split behind
+  expect(ed.snapshot().panes[1]).toBe(AGENT_THREAD);
+  expect(ed.snapshot().tabs[1]).toEqual([AGENT_THREAD]);
 });

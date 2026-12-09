@@ -390,10 +390,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     const path = session.panes[id];
     restoring.current++;
     try {
+      if (path === AGENT_THREAD || session.tabs[id]?.includes(AGENT_THREAD)) {
+        await ed.buffers.virtual(AGENT_THREAD); // no file behind it: an empty thread until the next question
+      }
       if (path) {
         await ed.open(path, id).catch(() => {});
         const b = ed.buffers.get(path);
-        if (b && !b.mtime && !b.state.doc.length) {
+        if (b && !b.mtime && !b.state.doc.length && path !== AGENT_THREAD) {
           await ed.moved(path, null);
         }
         if (session.previews.includes(id)) {
