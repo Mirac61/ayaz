@@ -21,7 +21,7 @@ interface Props {
   dirty: boolean;
   rev: number;
   note: string;
-  onNote(note: string): void;
+  onNote: React.Dispatch<React.SetStateAction<string>>;
   onFocusPanel(): void;
 }
 
@@ -69,7 +69,8 @@ export const GitStash = React.forwardRef<StashKeys, Props>(({ load, run, dirty, 
     try {
       const ok = await run(op, arg);
       if (ok && op === "push") {
-        onNote("");
+        // not what was typed since the push started
+        onNote((now) => (now === arg ? "" : now));
       }
     } finally {
       setBusy(false);

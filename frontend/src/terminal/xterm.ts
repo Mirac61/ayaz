@@ -187,6 +187,8 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
       if (disposed) {
         return;
       }
+      // a live report still pending would arrive after the final one
+      clearTimeout(liveTimer);
       if (opts.onOutput) {
         opts.onOutput(bufferText(term));
       }

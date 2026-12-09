@@ -183,6 +183,8 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Go Unit Tests (process packages)
-        run: |
-          go test ./internal/proc ./internal/acp
-          go test -run StartEnvWindows ./internal/pty
+        run: go test ./internal/proc ./internal/acp
+
+      # a step of its own: pwsh reports only the last command's exit code
+      - name: PTY environment test
+        run: go test -run StartEnvWindows ./internal/pty

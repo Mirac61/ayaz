@@ -193,3 +193,9 @@ test("a Windows drive or UNC program is not put under the root again", () => {
     expect(launchArgs(config, pythonAdapter, "C:\\project").program).toBe(program);
   }
 });
+
+test("a Go test file at a drive root keeps the root's separator", () => {
+  const config = { name: "a", type: "go", request: "launch" as const, mode: "auto", program: "C:\\a_test.go" };
+  expect(launchArgs(config, goAdapter, "C:\\p").program).toBe("C:\\");
+  expect(launchArgs({ ...config, program: "C:\\pkg\\a_test.go" }, goAdapter, "C:\\p").program).toBe("C:\\pkg");
+});

@@ -36,7 +36,7 @@ func ownOrigin(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	// the server build: the page's own host and port. The desktop's host has no port, and "http://localhost" there
+	// Only the server build serves its page over the request's own host. In the desktop app "http://localhost"
 	// would be somebody's dev server in a browser tab.
-	return u.Scheme == "wails" || u.Hostname() == "wails.localhost" || (u.Port() != "" && u.Host == r.Host)
+	return u.Scheme == "wails" || u.Hostname() == "wails.localhost" || (serverBuild && u.Host == r.Host)
 }
