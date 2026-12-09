@@ -2167,6 +2167,11 @@ nav .start-row:not(.more) {
   font-weight: 600;
 }
 .picker-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--fg-4);
   font-size: var(--text-sm);
   font-family: var(--font-mono);
