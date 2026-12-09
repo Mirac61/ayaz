@@ -470,6 +470,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     if (focus) {
       setAgentFocus((n) => n + 1);
     }
+    if (on) {
+      void agent.prepare();
+    }
   };
   useEffect(() => {
     if (agentFocus && agentOpen) {
@@ -491,6 +494,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   );
   useEffect(() => {
     agent.attach();
+    if (agentOpenRef.current) {
+      void agent.prepare();
+    }
     // the agent's command isn't in PATH: the Go side says so on the lsp channel
     const off = backend.onLspStatus(ws.id, (s) => s.lang === "agent" && s.state === "missing" && agent.missingCommand(s.command));
     return () => {
@@ -2476,6 +2482,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             entries={agent.entries}
             status={agentStatus}
             agent={agentName(settings().agent.command)}
+            options={agent.options}
+            onOption={(id) => run("agent.option", id)}
             looking={
               status.path && !status.path.startsWith("/") && !status.path.includes("://")
                 ? `${status.path.slice(status.path.lastIndexOf("/") + 1)}:${status.line}`

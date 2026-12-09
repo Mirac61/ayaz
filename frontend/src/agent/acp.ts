@@ -20,6 +20,7 @@ export type SessionUpdate =
   | ({ sessionUpdate: "tool_call" } & ToolCall)
   | ({ sessionUpdate: "tool_call_update" } & ToolCall)
   | { sessionUpdate: "plan"; entries: { content: string; status: string; priority?: string }[] }
+  | { sessionUpdate: "config_option_update"; configOptions: unknown }
   | { sessionUpdate: string };
 
 export interface PermissionOption {
@@ -34,6 +35,40 @@ export interface AgentHost {
   writeTextFile(path: string, text: string): Promise<void>;
   // the chosen optionId, or "cancelled"
   requestPermission(toolCall: ToolCall, options: PermissionOption[]): Promise<string>;
+}
+
+// A setting the agent offers for its session (model, thinking depth, mode …): one of a few values.
+export interface ConfigOption {
+  id: string;
+  name: string;
+  category?: string; // "model", "thought_level", "mode" …
+  currentValue: string;
+  options: { value: string; name: string; description?: string }[];
+}
+
+// The select options of a session/new or set_config_option answer; groups of values are flattened, anything else
+// (booleans) is left out.
+export function parseOptions(raw: unknown): ConfigOption[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: ConfigOption[] = [];
+  for (const o of raw as Record<string, any>[]) {
+    if (!o || o.type !== "select" || typeof o.id !== "string" || !Array.isArray(o.options)) {
+      continue;
+    }
+    const values = o.options.flatMap((v: any) => (Array.isArray(v?.options) ? v.options : [v]));
+    out.push({
+      id: o.id,
+      name: String(o.name ?? o.id),
+      category: typeof o.category === "string" ? o.category : undefined,
+      currentValue: String(o.currentValue ?? ""),
+      options: values
+        .filter((v: any) => typeof v?.value === "string")
+        .map((v: any) => ({ value: v.value, name: String(v.name ?? v.value), description: v.description || undefined })),
+    });
+  }
+  return out;
 }
 
 export const PROTOCOL_VERSION = 1;
@@ -81,7 +116,19 @@ export class AcpClient {
   }
 
   async newSession(cwd: string): Promise<string> {
-    return (await this.request<{ sessionId: string }>("session/new", { cwd, mcpServers: [] })).sessionId;
+    return (await this.openSession(cwd)).sessionId;
+  }
+
+  // A new session with the options the agent offers for it.
+  async openSession(cwd: string): Promise<{ sessionId: string; options: ConfigOption[] }> {
+    const r = await this.request<{ sessionId: string; configOptions?: unknown }>("session/new", { cwd, mcpServers: [] });
+    return { sessionId: r.sessionId, options: parseOptions(r.configOptions) };
+  }
+
+  // Sets one option; the agent answers with all of them, as they are now.
+  async setOption(sessionId: string, configId: string, value: string): Promise<ConfigOption[]> {
+    const r = await this.request<{ configOptions?: unknown }>("session/set_config_option", { sessionId, configId, value });
+    return parseOptions(r.configOptions);
   }
 
   // Resolves with the stopReason ("end_turn", "cancelled", ...) once the agent is done with the prompt.

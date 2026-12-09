@@ -93,6 +93,33 @@ export function agentCommands(c: Ctx): Command[] {
         });
       },
     },
+    {
+      id: "agent.option",
+      title: "Agent: change model, effort or mode",
+      run(id) {
+        const o = c.agent.options.find((x) => x.id === id);
+        if (!o) {
+          return;
+        }
+        c.setPicker({
+          title: o.name,
+          query: async (q) =>
+            o.options
+              .filter((v) => v.name.toLowerCase().includes(q.toLowerCase()))
+              .map((v) => ({
+                label: v.name,
+                hint: v.value === o.currentValue ? "in use" : (v.description ?? ""),
+                value: v.value,
+              })),
+          pick(item) {
+            const v = o.options.find((x) => x.name === item.label);
+            if (v) {
+              void c.agent.setOption(o.id, v.value);
+            }
+          },
+        });
+      },
+    },
     { id: "agent.reset", title: "Agent: new conversation (<Space>In)", run: () => void c.agent.reset() },
   ];
 }

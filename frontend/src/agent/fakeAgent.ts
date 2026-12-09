@@ -15,6 +15,49 @@ export function fakeAgent(opts: FakeOptions = {}) {
   let toClient: (json: string) => void = () => {};
   let closed: () => void = () => {};
   let nextId = 100;
+  const current: Record<string, string> = { model: "sonnet", effort: "high", mode: "default" };
+  const options = () => [
+    {
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: current.model,
+      options: [
+        { value: "sonnet", name: "Sonnet 5.5" },
+        { value: "opus", name: "Opus 5.5", description: "Slower, thorough" },
+      ],
+    },
+    {
+      id: "effort",
+      name: "Effort",
+      category: "thought_level",
+      type: "select",
+      currentValue: current.effort,
+      options: [
+        { value: "low", name: "Low" },
+        { value: "high", name: "High" },
+      ],
+    },
+    {
+      id: "mode",
+      name: "Mode",
+      category: "mode",
+      type: "select",
+      currentValue: current.mode,
+      options: [
+        {
+          group: "g",
+          name: "Modes",
+          options: [
+            { value: "default", name: "Ask" },
+            { value: "plan", name: "Plan" },
+          ],
+        },
+      ],
+    },
+    { id: "brave", name: "Brave", type: "boolean", currentValue: false },
+  ];
   let prompting: { id: number } | undefined;
   const out = (o: object) => queueMicrotask(() => toClient(JSON.stringify({ jsonrpc: "2.0", ...o })));
   const update = (u: object) => out({ method: "session/update", params: { sessionId: "s1", update: u } });
@@ -33,7 +76,10 @@ export function fakeAgent(opts: FakeOptions = {}) {
       if (m.method === "initialize") {
         out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } });
       } else if (m.method === "session/new") {
-        out({ id: m.id, result: { sessionId: "s1" } });
+        out({ id: m.id, result: { sessionId: "s1", configOptions: options() } });
+      } else if (m.method === "session/set_config_option") {
+        current[m.params.configId] = m.params.value;
+        out({ id: m.id, result: { configOptions: options() } });
       } else if (m.method === "session/cancel") {
         if (prompting) {
           out({ id: prompting.id, result: { stopReason: "cancelled" } });

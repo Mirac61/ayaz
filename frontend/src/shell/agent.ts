@@ -1,4 +1,4 @@
-import { AcpClient, sliceLines, type AgentHost, type ContentBlock } from "../agent/acp";
+import { AcpClient, parseOptions, sliceLines, type AgentHost, type ConfigOption, type ContentBlock } from "../agent/acp";
 import { Thread, type Entry } from "../agent/thread";
 import type { Transport } from "../agent/transport";
 
@@ -23,6 +23,7 @@ export class AgentSession {
   private connecting: Promise<void> | null = null;
   // counts the sessions that were dropped (reset, dispose, a missing command): an ask of an older one says nothing
   private gen = 0;
+  private opts: ConfigOption[] = [];
   private stopAsked = false;
   private thread = new Thread();
   private state: AgentStatus = "idle";
@@ -42,6 +43,11 @@ export class AgentSession {
   // The workbench is (again) there: StrictMode runs setup, cleanup, setup on the same instance.
   attach() {
     this.disposed = false;
+  }
+
+  // What the agent lets you choose for this session: model, thinking depth, mode.
+  get options(): readonly ConfigOption[] {
+    return this.opts;
   }
 
   get entries(): readonly Entry[] {
@@ -98,12 +104,19 @@ export class AgentSession {
         if (this.client !== c) {
           return; // a session that was dropped
         }
-        this.thread.apply(u);
+        if (u.sessionUpdate === "config_option_update") {
+          this.opts = parseOptions((u as { configOptions: unknown }).configOptions);
+        } else {
+          this.thread.apply(u);
+        }
         this.show();
       };
       this.client = c;
       await c.initialize();
-      this.sessionId = await c.newSession(this.root);
+      const s = await c.openSession(this.root);
+      this.sessionId = s.sessionId;
+      this.opts = s.options;
+      this.show();
     })();
     return this.connecting;
   }
@@ -137,17 +150,46 @@ export class AgentSession {
         this.set("idle");
       }
     } catch (e) {
-      if ((e as Error).message === "The agent ended") {
-        // a command that isn't there: Go closes the stream right after it says so, in either order
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      if (gen !== this.gen) {
-        return; // reset, closed or said missing meanwhile
-      }
-      this.drop(); // the next ask starts a fresh session
-      this.set("error");
+      await this.failed(e, gen);
+    }
+  }
+
+  private async failed(e: unknown, gen: number) {
+    if ((e as Error).message === "The agent ended") {
+      // a command that isn't there: Go closes the stream right after it says so, in either order
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (gen !== this.gen) {
+      return; // reset, closed or said missing meanwhile
+    }
+    this.drop(); // the next ask starts a fresh session
+    this.set("error");
+    this.say(`Agent: ${(e as Error).message}`);
+  }
+
+  // Starts the agent before the first question, so its models and modes can be chosen.
+  async prepare() {
+    if (this.connecting || this.disposed) {
+      return;
+    }
+    const gen = this.gen;
+    try {
+      await this.ensure();
+    } catch (e) {
+      await this.failed(e, gen);
+    }
+  }
+
+  async setOption(id: string, value: string) {
+    if (!this.client || !this.sessionId) {
+      return;
+    }
+    try {
+      this.opts = await this.client.setOption(this.sessionId, id, value);
+    } catch (e) {
       this.say(`Agent: ${(e as Error).message}`);
     }
+    this.show();
   }
 
   cancel() {
@@ -163,6 +205,7 @@ export class AgentSession {
   // A new session with an empty thread.
   async reset() {
     this.drop();
+    this.opts = [];
     this.thread = new Thread();
     this.set("idle");
     this.show();

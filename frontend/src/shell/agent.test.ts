@@ -198,3 +198,47 @@ test("fileUri encodes spaces and #, and handles Windows roots and a trailing sla
   expect(fileUri("/ws/", "a.go")).toBe("file:///ws/a.go");
   expect(fileUri("C:\\ws", "a.go")).toBe("file:///C:/ws/a.go");
 });
+
+test("prepare starts the agent before the first question and brings its options", async () => {
+  const { s, connects } = setup();
+  await s.prepare();
+  expect(s.options.map((o) => o.id)).toEqual(["model", "effort", "mode"]);
+  await s.prepare();
+  expect(connects()).toBe(1);
+});
+
+test("setOption changes the choice, the next question uses the same session", async () => {
+  const { a, s } = setup();
+  await s.prepare();
+  await s.setOption("model", "opus");
+  expect(s.options.find((o) => o.id === "model")?.currentValue).toBe("opus");
+  const p = s.ask("hi");
+  await tick();
+  a.end();
+  await p;
+  expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(1);
+});
+
+test("a config_option_update from the agent replaces the options; reset forgets them", async () => {
+  const { a, s } = setup();
+  await s.prepare();
+  a.raw(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: {
+        sessionId: "s1",
+        update: {
+          sessionUpdate: "config_option_update",
+          configOptions: [
+            { id: "mode", name: "Mode", type: "select", currentValue: "plan", options: [{ value: "plan", name: "Plan" }] },
+          ],
+        },
+      },
+    }),
+  );
+  await tick();
+  expect(s.options.map((o) => o.currentValue)).toEqual(["plan"]);
+  await s.reset();
+  expect(s.options).toEqual([]);
+});

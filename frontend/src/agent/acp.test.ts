@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { AcpClient, sliceLines, type AgentHost, type SessionUpdate } from "./acp";
+import { AcpClient, parseOptions, sliceLines, type AgentHost, type SessionUpdate } from "./acp";
 import { fakeAgent } from "./fakeAgent";
 
 const host = (over: Partial<AgentHost> = {}): AgentHost => ({
@@ -178,4 +178,25 @@ test("a host that rejects a permission is answered as an error; a closed session
   a.request("fs/write_text_file", { path: "/ws/a", content: "x" });
   await tick();
   expect(wrote).toBe(0);
+});
+
+test("session/new brings the options (groups flattened, booleans left out), set_config_option answers with them", async () => {
+  const a = fakeAgent();
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  const { sessionId, options } = await c.openSession("/ws");
+  expect(options.map((o) => [o.id, o.category, o.currentValue])).toEqual([
+    ["model", "model", "sonnet"],
+    ["effort", "thought_level", "high"],
+    ["mode", "mode", "default"],
+  ]);
+  expect(options[2].options.map((v) => v.name)).toEqual(["Ask", "Plan"]);
+  const after = await c.setOption(sessionId, "model", "opus");
+  expect(after[0].currentValue).toBe("opus");
+  expect(a.got[a.got.length - 1].params).toEqual({ sessionId: "s1", configId: "model", value: "opus" });
+});
+
+test("parseOptions ignores what is not a select", () => {
+  expect(parseOptions(undefined)).toEqual([]);
+  expect(parseOptions([{ id: "x", type: "boolean" }, null, { id: "y", type: "select", options: "no" }])).toEqual([]);
 });

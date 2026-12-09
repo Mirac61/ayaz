@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { ToolStatus } from "../agent/acp";
+import type { ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
 import { IconButton } from "../ui/ui";
 import type { AgentStatus } from "./agent";
@@ -165,6 +165,9 @@ export function AgentPanel(props: {
   entries: readonly Entry[];
   status: AgentStatus;
   agent: string;
+  // the agent's own choices: model, effort, mode
+  options: readonly ConfigOption[];
+  onOption(id: string): void;
   // the file and line the answer will be about, "" when there is none
   looking: string;
   input: RefObject<HTMLTextAreaElement | null>;
@@ -277,6 +280,21 @@ export function AgentPanel(props: {
               {props.agent}
               <ChevronDown />
             </button>
+            {props.options
+              .filter((o) => ["mode", "model", "thought_level"].includes(o.category ?? ""))
+              .map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  className="agent-name"
+                  title={o.name}
+                  tabIndex={-1}
+                  onClick={() => props.onOption(o.id)}
+                >
+                  {o.options.find((v) => v.value === o.currentValue)?.name ?? o.currentValue}
+                  <ChevronDown />
+                </button>
+              ))}
             {working ? (
               <button
                 type="button"
