@@ -221,12 +221,16 @@ function Row({ e, done }: { e: Entry; done: boolean }) {
 // the line, Esc goes back to the code.
 const LONG_LIST = 8;
 
+// 34200 → "34k", 1000000 → "1M"
+const tokens = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+
 export function AgentPanel(props: {
   entries: readonly Entry[];
   status: AgentStatus;
   agent: string;
   // the agent's own choices: model, effort, mode
   options: readonly ConfigOption[];
+  usage?: { used: number; size: number } | null;
   onSet(id: string, value: string): void;
   // a long list (OpenCode has dozens of models) is searched in the picker
   onOption(id: string): void;
@@ -366,6 +370,11 @@ export function AgentPanel(props: {
       />
       <header className="agent-head">
         <span className="agent-title">{title}</span>
+        {props.usage && (
+          <span className="agent-state" title={`Context: ${props.usage.used} of ${props.usage.size} tokens`}>
+            {tokens(props.usage.used)} / {tokens(props.usage.size)}
+          </span>
+        )}
         {props.status === "working" && <span className="agent-state">working…</span>}
         {(props.status === "error" || props.status === "missing") && <span className="agent-state bad">{props.status}</span>}
         <span className="sidebar-tools">
@@ -570,7 +579,7 @@ export function AgentPanel(props: {
                   title={o.name}
                   tabIndex={-1}
                   onClick={() =>
-                    o.options.length > LONG_LIST
+                    o.category === "model" || o.options.length > LONG_LIST
                       ? props.onOption(o.id)
                       : openMenu(
                           o.options.map((v) => ({

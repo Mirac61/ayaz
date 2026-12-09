@@ -156,6 +156,7 @@ export function fakeAgent(opts: FakeOptions = {}) {
           ask("fs/write_text_file", { sessionId: "s1", path: opts.edit.path, content: opts.edit.text });
         }
         update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
+        update({ sessionUpdate: "usage_update", used: 34200, size: 200000 });
         // a test finishes the prompt with end()
       }
     },

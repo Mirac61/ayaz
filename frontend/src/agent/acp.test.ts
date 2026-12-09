@@ -31,6 +31,7 @@ test("handshake order and prompt: chunks in order, then the stopReason", async (
     "agent_message_chunk",
     "tool_call",
     "tool_call_update",
+    "usage_update",
   ]);
 });
 

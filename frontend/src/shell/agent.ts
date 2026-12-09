@@ -48,6 +48,7 @@ export class AgentSession {
   private gen = 0;
   private opts: ConfigOption[] = [];
   private cmds: AgentCommand[] = [];
+  private used: { used: number; size: number } | null = null;
   private stopAsked = false;
   // kinds of tool calls the user allowed for the rest of this session
   private allowed = new Set<string>();
@@ -93,6 +94,11 @@ export class AgentSession {
   // The commands and skills the agent offers, typed as /name.
   get commands(): readonly AgentCommand[] {
     return this.cmds;
+  }
+
+  // How much of the model's context window the conversation fills, when the agent says.
+  get usage(): { used: number; size: number } | null {
+    return this.used;
   }
 
   // What the agent lets you choose for this session: model, thinking depth, mode.
@@ -232,6 +238,9 @@ export class AgentSession {
           }
         } else if (u.sessionUpdate === "config_option_update") {
           this.opts = parseOptions((u as { configOptions: unknown }).configOptions);
+        } else if (u.sessionUpdate === "usage_update") {
+          const { used, size } = u as unknown as { used?: unknown; size?: unknown };
+          this.used = typeof used === "number" && typeof size === "number" && size > 0 ? { used, size } : null;
         } else if (u.sessionUpdate === "available_commands_update") {
           this.cmds = parseCommands((u as unknown as { availableCommands: unknown }).availableCommands);
         } else {
@@ -449,6 +458,7 @@ export class AgentSession {
     this.drop();
     this.opts = [];
     this.cmds = [];
+    this.used = null;
     this.thread = new Thread();
     this.titled = "";
     this.id = String(Date.now());
@@ -468,6 +478,7 @@ export class AgentSession {
     this.drop();
     this.opts = [];
     this.cmds = [];
+    this.used = null;
     this.thread = new Thread();
     this.thread.entries = structuredClone(saved.entries);
     this.id = saved.id;

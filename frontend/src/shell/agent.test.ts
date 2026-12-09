@@ -54,6 +54,17 @@ test("ask connects once, streams into the thread and ends idle", async () => {
   expect(a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")).toHaveLength(2);
 });
 
+test("the context the agent reports is kept, and cleared with a new conversation", async () => {
+  const { a, s } = setup();
+  const p = s.ask("hi");
+  await tick();
+  a.end();
+  await p;
+  expect(s.usage).toEqual({ used: 34200, size: 200000 });
+  await s.reset();
+  expect(s.usage).toBeNull();
+});
+
 test("the selection goes along as a resource, else the file and line", async () => {
   const { a, s } = setup();
   const p = s.ask("what is this", { path: "a.go", line: 3, selection: "func x() {}" });
