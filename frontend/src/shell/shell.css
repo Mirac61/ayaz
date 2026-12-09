@@ -3280,6 +3280,9 @@ body.dragging {
   font-size: var(--text-sm);
   color: var(--fg-4);
 }
+.agent-state.warn {
+  color: var(--warning);
+}
 .agent-state.bad {
   color: var(--error);
 }
@@ -3581,6 +3584,13 @@ body.dragging {
   outline: none;
   padding: 2px 0 8px;
   font: var(--text-sm) / 1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.agent-box textarea::-webkit-scrollbar {
+  display: none;
 }
 .agent-box textarea::placeholder {
   color: var(--fg-4);
@@ -3679,6 +3689,10 @@ body.dragging {
 .agent-menu .picker-item:hover {
   background: var(--bg-3);
   color: var(--fg-1);
+}
+.agent-menu .picker-hint {
+  max-width: none;
+  overflow: visible;
 }
 .agent-menu .picker-label {
   flex: 1;

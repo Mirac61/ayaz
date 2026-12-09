@@ -14,7 +14,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
 import { IconButton } from "../ui/ui";
@@ -268,6 +268,14 @@ export function AgentPanel(props: {
   const [hits, setHits] = useState<Item[]>([]);
   const [cur, setCur] = useState(0);
   const [hidden, setHidden] = useState(false);
+  // the field grows with its text, up to a limit; it never scrolls sideways
+  useLayoutEffect(() => {
+    const t = props.input.current;
+    if (t) {
+      t.style.height = "auto";
+      t.style.height = `${Math.min(t.scrollHeight, 200)}px`;
+    }
+  }, [text, props.input]);
   // a small list of choices above the foot (mode, model, effort), closed by a pick, Esc or a click elsewhere
   const [menu, setMenu] = useState<{ items: MenuItem[]; pick(value: string): void } | null>(null);
   const openMenu = (items: MenuItem[], pick: (value: string) => void) => setMenu(menu ? null : { items, pick });
@@ -371,7 +379,10 @@ export function AgentPanel(props: {
       <header className="agent-head">
         <span className="agent-title">{title}</span>
         {props.usage && (
-          <span className="agent-state" title={`Context: ${props.usage.used} of ${props.usage.size} tokens`}>
+          <span
+            className={`agent-state ${props.usage.used / props.usage.size >= 0.9 ? "bad" : props.usage.used / props.usage.size >= 0.7 ? "warn" : ""}`}
+            title={`Context: ${props.usage.used} of ${props.usage.size} tokens`}
+          >
             {tokens(props.usage.used)} / {tokens(props.usage.size)}
           </span>
         )}
