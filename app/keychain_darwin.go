@@ -31,3 +31,5 @@ func keychainClear(service, account string) error {
 	}
 	return nil
 }
+
+func keyPlace() string { return "keychain" }

@@ -236,8 +236,10 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [hasKey, setHasKey] = useState(false);
   const [keyInput, setKeyInput] = useState("");
   const [keyNote, setKeyNote] = useState("");
+  const [keyPlace, setKeyPlace] = useState<"keychain" | "file">("keychain");
   useEffect(() => {
     backend.agentKeyHas().then(setHasKey, () => setHasKey(false));
+    backend.agentKeyPlace().then(setKeyPlace, () => {});
   }, []);
   const saveKey = async () => {
     try {
@@ -703,7 +705,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row
                   label="API key"
                   hint={
-                    keyNote || (hasKey ? "In the system keychain." : "Goes into the system keychain, never into settings.json.")
+                    keyNote ||
+                    `${hasKey ? "Kept" : "Goes"} ${keyPlace === "keychain" ? "in the system keychain" : "in a file in the config folder that only you can read"}, never in settings.json.`
                   }
                 >
                   <input

@@ -26,6 +26,14 @@ export function AgentKeyHas(): $CancellablePromise<boolean> {
 }
 
 /**
+ * AgentKeyPlace says where the key is kept: "keychain" (the system's) or "file" (one in the config folder that only the
+ * user can read).
+ */
+export function AgentKeyPlace(): $CancellablePromise<string> {
+    return $Call.ByID(4042027375);
+}
+
+/**
  * AgentKeySet stores the key in the keychain.
  */
 export function AgentKeySet(key: string): $CancellablePromise<void> {
