@@ -120,3 +120,9 @@ test("dotnetDll: an unclosed TargetFramework followed by many spaces stays fast"
   expect(() => dotnetDll("a.csproj", `<!-- <TargetFramework>${" ".repeat(20000)} -->`)).toThrow("No TargetFramework");
   expect(Date.now() - t0).toBeLessThan(500);
 });
+
+test("dotnetDll: a commented-out TargetFramework is ignored, an unclosed comment runs to the end", () => {
+  const fw = "<!-- <TargetFramework>net8.0</TargetFramework> --><TargetFramework>net10.0</TargetFramework>";
+  expect(dotnetDll("Web/Web.csproj", fw)).toBe("Web/bin/Debug/net10.0/Web.dll");
+  expect(() => dotnetDll("a.csproj", "<!-- <TargetFramework>net8.0</TargetFramework>")).toThrow("No TargetFramework");
+});

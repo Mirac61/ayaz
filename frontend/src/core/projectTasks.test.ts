@@ -158,8 +158,8 @@ test("vscodeTasks quotes args, expands workspaceFolder and prefixes cwd and env"
   });
   expect(vscodeTasks(raw)).toEqual([
     { name: "args", cmd: "cmake --target 'my app' 'it'\\''s' ./build ''" },
-    { name: "cwd-env", cmd: "cd 'a/b' && CC='gcc' FLAGS='-O2 '\\''debug'\\''' make" },
-    { name: "proc-space", cmd: "cd './-dash' && './my tools/run' ok" },
+    { name: "cwd-env", cmd: "cd 'a/b' && (export CC='gcc' FLAGS='-O2 '\\''debug'\\'''; make)" },
+    { name: "proc-space", cmd: "cd './-dash' && '../my tools/run' ok" },
     { name: "bare-dash-cwd", cmd: "cd './-dash' && pwd" },
   ]);
 });
@@ -249,4 +249,20 @@ test("projectTasks offers dotnet tasks: solution, single csproj, nothing for sev
 
   const spaced = await projectTasks(files("D.slnx"), async () => '<Project Path="My App/My App.csproj" />', {});
   expect(spaced.find((x) => x.name === "dotnet run My App")!.cmd).toBe("dotnet run --project 'My App/My App.csproj'");
+});
+
+test("vscodeTasks: ${workspaceFolder} still means the root after the cd, env is exported before the command runs", () => {
+  const raw = JSON.stringify({
+    tasks: [
+      { label: "up", type: "shell", command: "${workspaceFolder}/tools/build", options: { cwd: "${workspaceFolder}/app" } },
+      { label: "deep", type: "shell", command: "x", args: ["${workspaceFolder}/o"], options: { cwd: "a/b" } },
+      { label: "env", type: "shell", command: 'printf "$FOO"', options: { env: { FOO: "bar" } } },
+      { label: "out", type: "shell", command: "${workspaceFolder}/x", options: { cwd: "../other" } },
+    ],
+  });
+  expect(vscodeTasks(raw)).toEqual([
+    { name: "up", cmd: "cd 'app' && ../tools/build" },
+    { name: "deep", cmd: "cd 'a/b' && x ../../o" },
+    { name: "env", cmd: "(export FOO='bar'; printf \"$FOO\")" },
+  ]);
 });

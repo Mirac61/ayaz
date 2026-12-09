@@ -106,7 +106,7 @@ export class Debugger {
       try {
         program = `${this.root}/${await adapter.resolve(active, this.io)}`;
       } catch (e) {
-        return this.say(e instanceof Error ? e.message : String(e));
+        return this.disposed ? undefined : this.say(e instanceof Error ? e.message : String(e));
       } finally {
         this.starting = false;
       }

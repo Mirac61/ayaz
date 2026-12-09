@@ -68,7 +68,23 @@ const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) :
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
 // The built DLL of a project: <folder>/bin/Debug/<TargetFramework>/<AssemblyName>.dll
-export function dotnetDll(csproj: string, text: string): string {
+// Commented-out properties define nothing. Linear: an unclosed comment runs to the end.
+function withoutComments(text: string): string {
+  let out = "";
+  let at = 0;
+  for (let i = text.indexOf("<!--"); i >= 0; i = text.indexOf("<!--", at)) {
+    out += text.slice(at, i);
+    const end = text.indexOf("-->", i + 4);
+    if (end < 0) {
+      return out;
+    }
+    at = end + 3;
+  }
+  return out + text.slice(at);
+}
+
+export function dotnetDll(csproj: string, raw: string): string {
+  const text = withoutComments(raw);
   const tag = (name: string) => new RegExp(`<${name}>([^<]*)</${name}>`).exec(text)?.[1].trim();
   const framework = tag("TargetFramework") || tag("TargetFrameworks")?.split(";")[0].trim();
   if (!framework) {
