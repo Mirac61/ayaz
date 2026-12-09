@@ -1,4 +1,5 @@
 import { EditorView } from "@codemirror/view";
+import { Check, ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { backend, type Info } from "../core/backend";
 import { isMac, parseUserKeymap } from "../core/keymap";
@@ -141,6 +142,8 @@ function Num({
   );
 }
 
+// The choice of one value: a button with the value and, open, a small list in the app's own style (the browser's native
+// list is light and sits over the row below). Up and Down move, Enter picks, Esc and a click elsewhere close.
 function Select<T extends string>({
   label,
   value,
@@ -152,14 +155,84 @@ function Select<T extends string>({
   options: readonly T[];
   onChange(v: T): void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [cur, setCur] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", off);
+    document.addEventListener("keydown", off);
+    return () => {
+      document.removeEventListener("mousedown", off);
+      document.removeEventListener("keydown", off);
+    };
+  }, [open]);
+  const show = () => {
+    setCur(Math.max(0, options.indexOf(value)));
+    setOpen(true);
+  };
+  const choose = (o: T) => {
+    setOpen(false);
+    onChange(o);
+  };
   return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
-      {options.map((o) => (
-        <option key={o} value={o}>
-          {o}
-        </option>
-      ))}
-    </select>
+    <div className="set-select" ref={box}>
+      <button
+        type="button"
+        role="combobox"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!open) {
+              return show();
+            }
+            setCur((c) => (c + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+          } else if (open && e.key === "Enter") {
+            e.preventDefault();
+            choose(options[cur]);
+          }
+        }}
+      >
+        <span>{value}</span>
+        <ChevronDown />
+      </button>
+      {open && (
+        <ul className="ui-menu set-select-list" role="listbox" aria-label={label}>
+          {options.map((o, n) => (
+            <li
+              key={o}
+              role="option"
+              aria-selected={o === value}
+              className={n === cur ? "cursor" : undefined}
+              ref={(el) => {
+                if (n === cur) {
+                  el?.scrollIntoView({ block: "nearest" });
+                }
+              }}
+              onMouseEnter={() => setCur(n)}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(o);
+              }}
+            >
+              <span>{o}</span>
+              {o === value && <Check />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
