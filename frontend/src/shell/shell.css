@@ -3647,8 +3647,14 @@ body.dragging {
 .cm-editor .cm-chunkButtons button[name="accept"]:hover {
   color: var(--accent) !important;
 }
-.agent-name.on {
-  color: var(--accent);
+/* what the mode means: auto acts without asking (warm), plan changes nothing (cool) */
+.agent-name.mode-auto,
+.picker-item.mode-auto .picker-label {
+  color: var(--warning);
+}
+.agent-name.mode-plan,
+.picker-item.mode-plan .picker-label {
+  color: var(--git-mod);
 }
 /* the small list of choices over the foot: as wide as its longest row, at the right where the buttons are */
 .agent-menu {
@@ -3660,4 +3666,18 @@ body.dragging {
 .agent-changed button svg {
   width: 14px;
   height: 14px;
+}
+/* a row lights up under the pointer; the one in use is marked by a tick, not by a background */
+.agent-menu .picker-item {
+  cursor: pointer;
+}
+.agent-menu .picker-item:hover {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.agent-menu-now {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--fg-3);
 }

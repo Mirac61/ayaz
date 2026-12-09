@@ -55,6 +55,10 @@ export class AgentSession {
   auto = false;
   // a short title written by the agent for the conversation; empty until it has one
   private titled = "";
+  // the user wants plan mode: a new session of the agent starts in it again
+  private wantPlan = false;
+  // the agent offered a plan mode; kept while its options are not there (before it starts, after a new conversation)
+  private hadPlan = false;
   // files the agent wrote that still wait for keep or undo
   private touched = new Set<string>();
   private thread = new Thread();
@@ -240,6 +244,10 @@ export class AgentSession {
       const s = await c.openSession(this.root);
       this.sessionId = s.sessionId;
       this.opts = s.options;
+      this.hadPlan = !!this.planOption();
+      if (this.wantPlan && this.planOption() && !this.planOption()!.current) {
+        this.opts = await c.setOption(s.sessionId, this.planOption()!.id, this.planOption()!.plan);
+      }
       this.show();
     })();
     return this.connecting;
@@ -379,7 +387,12 @@ export class AgentSession {
       return;
     }
     try {
-      this.opts = await this.client.setOption(this.sessionId, id, value);
+      const next = await this.client.setOption(this.sessionId, id, value);
+      // an agent may answer with only some of its options: the others stay as they were, this one with its new value
+      this.opts = [
+        ...this.opts.map((o) => next.find((n) => n.id === o.id) ?? (o.id === id ? { ...o, currentValue: value } : o)),
+        ...next.filter((n) => !this.opts.some((o) => o.id === n.id)),
+      ];
     } catch (e) {
       this.say(`Agent: ${(e as Error).message}`);
     }
@@ -389,11 +402,11 @@ export class AgentSession {
   // What the user chose to ask: normally (Ask), without questions (Auto), or only a plan (Plan, if the agent has one).
   get mode(): "ask" | "auto" | "plan" {
     const cur = this.planOption()?.current;
-    return cur ? "plan" : this.auto ? "auto" : "ask";
+    return cur || (this.wantPlan && this.opts.length === 0) ? "plan" : this.auto ? "auto" : "ask";
   }
 
   get modes(): ("ask" | "auto" | "plan")[] {
-    return this.planOption() ? ["ask", "auto", "plan"] : ["ask", "auto"];
+    return this.planOption() || (this.opts.length === 0 && this.hadPlan) ? ["ask", "auto", "plan"] : ["ask", "auto"];
   }
 
   private planOption() {
@@ -408,6 +421,7 @@ export class AgentSession {
 
   async setMode(m: "ask" | "auto" | "plan") {
     this.auto = m === "auto";
+    this.wantPlan = m === "plan";
     const p = this.planOption();
     if (p) {
       const want = m === "plan" ? p.plan : p.base;
@@ -430,6 +444,8 @@ export class AgentSession {
 
   // A new session with an empty thread.
   async reset() {
+    // an agent that was running starts again at once, so mode, model and effort stay to choose
+    const running = !!this.connecting;
     this.drop();
     this.opts = [];
     this.cmds = [];
@@ -439,6 +455,9 @@ export class AgentSession {
     this.past = false;
     this.set("idle");
     this.show();
+    if (running) {
+      void this.prepare();
+    }
   }
 
   // Shows an earlier conversation, read-only.

@@ -28,6 +28,8 @@ interface MenuItem {
   label: string;
   hint?: string;
   now: boolean;
+  // a mode's colour: auto is warm (it acts alone), plan is cool (nothing changes)
+  tone?: string;
 }
 
 const MODE_HINTS: Record<string, string> = { ask: "asks first", auto: "no questions", plan: "plan only" };
@@ -451,7 +453,7 @@ export function AgentPanel(props: {
                 key={it.value}
                 role="option"
                 aria-selected={it.now}
-                className={it.now ? "picker-item cursor" : "picker-item"}
+                className={`picker-item ${it.now ? "now" : ""} ${it.tone ?? ""}`}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   setMenu(null);
@@ -460,6 +462,7 @@ export function AgentPanel(props: {
               >
                 <span className="picker-label">{it.label}</span>
                 {it.hint && <span className="picker-hint">{it.hint}</span>}
+                {it.now && <Check className="agent-menu-now" />}
               </li>
             ))}
           </ul>
@@ -524,7 +527,7 @@ export function AgentPanel(props: {
             </span>
             <button
               type="button"
-              className={props.mode === "ask" ? "agent-name" : "agent-name on"}
+              className={`agent-name mode-${props.mode}`}
               title="Ask, Auto (no questions, edits still wait for review) or Plan (<Space>Ie)"
               tabIndex={-1}
               onClick={() =>
@@ -534,6 +537,7 @@ export function AgentPanel(props: {
                     label: m[0].toUpperCase() + m.slice(1),
                     hint: MODE_HINTS[m],
                     now: m === props.mode,
+                    tone: `mode-${m}`,
                   })),
                   props.onMode,
                 )

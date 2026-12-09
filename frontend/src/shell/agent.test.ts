@@ -428,3 +428,27 @@ test("ask, auto and plan: plan is the agent's own mode, auto is Ayaz's", async (
   expect(s.mode).toBe("ask");
   expect(a.got[a.got.length - 1].params).toMatchObject({ configId: "mode", value: "default" });
 });
+
+test("plan stays offered and chosen across a new conversation", async () => {
+  const { a, s } = setup();
+  await s.prepare();
+  await s.setMode("plan");
+  await s.reset();
+  // while the agent starts again, the choice is still shown
+  expect(s.modes).toContain("plan");
+  expect(s.mode).toBe("plan");
+  await tick();
+  expect(s.modes).toEqual(["ask", "auto", "plan"]);
+  expect(s.mode).toBe("plan");
+  expect(a.got.filter((m) => m.method === "session/set_config_option" && m.params.value === "plan")).toHaveLength(2);
+});
+
+test("an agent that answers set_config_option with only some options doesn't make the mode vanish", async () => {
+  const { s } = setup({ agent: fakeAgent({ partial: true }) });
+  await s.prepare();
+  await s.setOption("model", "opus");
+  expect(s.options.map((o) => o.id)).toContain("mode");
+  await s.setMode("plan");
+  expect(s.mode).toBe("plan");
+  expect(s.modes).toContain("plan");
+});

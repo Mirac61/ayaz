@@ -9,6 +9,8 @@ interface FakeOptions {
   legacy?: boolean;
   // what a second session (the one that writes the conversation's title) answers
   title?: string;
+  // set_config_option answers with the options other than the mode only
+  partial?: boolean;
 }
 
 // A scripted ACP agent: answers initialize, session/new and session/prompt (chunks, a tool call, a permission request,
@@ -82,6 +84,7 @@ export function fakeAgent(opts: FakeOptions = {}) {
         out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } });
       } else if (m.method === "session/new") {
         const sid = sessions++ === 0 ? "s1" : `t${sessions}`;
+        Object.assign(current, { model: "sonnet", effort: "high", mode: "default" });
         out({
           id: m.id,
           result: opts.legacy
@@ -114,7 +117,7 @@ export function fakeAgent(opts: FakeOptions = {}) {
         });
       } else if (m.method === "session/set_config_option") {
         current[m.params.configId] = m.params.value;
-        out({ id: m.id, result: { configOptions: options() } });
+        out({ id: m.id, result: { configOptions: opts.partial ? options().filter((o) => o.id !== "mode") : options() } });
       } else if (m.method === "session/set_model" || m.method === "session/set_mode") {
         out({ id: m.id, result: {} });
       } else if (m.method === "session/cancel") {
