@@ -21,7 +21,20 @@ import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { Editors, PANEL, type Status } from "./editors";
-import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
+import {
+  borders,
+  close,
+  equalize,
+  neighbor,
+  panes,
+  rects,
+  resize,
+  setBorder,
+  split,
+  topStrips,
+  type Dir,
+  type Layout,
+} from "./layout";
 import { DEFAULTS, isVim, loadSettings, parseSettings, proseOn, settings, settingsError } from "../core/settings";
 import { writeSettings } from "../core/settingsJsonc";
 import { loadSnippets, snippetsError } from "../core/snippets";
