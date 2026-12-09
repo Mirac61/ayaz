@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Text } from "@codemirror/state";
-import { fileOps, fileUri, installHint, setPlatform, streamTransport, toChanges, uriPath } from "./lsp";
+import { addWorkspaceFolder, fileOps, fileUri, installHint, setPlatform, streamTransport, toChanges, uriPath } from "./lsp";
 import { serverFor, setUserServers } from "../lang/registry";
 
 const dec = new TextDecoder();
@@ -201,4 +201,23 @@ test("installHint: custom server from settings.json names its command and PATH; 
   } finally {
     setUserServers({});
   }
+});
+
+test("addWorkspaceFolder: initialize gets the root as workspace folder, other messages stay", () => {
+  const init = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: { rootUri: "file:///Users/x/Demo", capabilities: { workspace: { applyEdit: true }, textDocument: {} } },
+  });
+  const p = JSON.parse(addWorkspaceFolder(init)).params;
+  expect(p.workspaceFolders).toEqual([{ uri: "file:///Users/x/Demo", name: "Demo" }]);
+  expect(p.capabilities.workspace).toEqual({ applyEdit: true, workspaceFolders: true });
+  expect(p.capabilities.textDocument).toEqual({});
+  const other = JSON.stringify({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { text: '"initialize"' } });
+  expect(addWorkspaceFolder(other)).toBe(other);
+});
+
+test("installHint: roslyn installs as a dotnet tool", () => {
+  expect(installHint("roslyn", "darwin")).toContain("roslyn-language-server");
 });

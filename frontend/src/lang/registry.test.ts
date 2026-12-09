@@ -21,6 +21,11 @@ test("every listed extension loads a parser that parses a line", async () => {
     "Dockerfile",
     "a.typ",
     "a.tex",
+    "a.cs",
+    "a.axaml",
+    "a.csproj",
+    "a.cshtml",
+    "a.razor",
   ];
   for (const f of files) {
     const lang = await loadLanguage(f);
@@ -56,6 +61,11 @@ test("language servers for the new languages", () => {
   expect(serverFor("a.hxx")).toEqual(["cpp", "clangd"]);
   expect(serverFor("a.hh")).toEqual(["cpp", "clangd"]);
   expect(serverFor("a.sh")).toBeUndefined();
+  expect(serverFor("src/App/Program.cs")).toEqual(["csharp", "roslyn"]);
+  for (const f of ["a.axaml", "a.csproj", "a.cshtml", "a.razor"]) {
+    expect(serverFor(f), f).toBeUndefined();
+  }
+  expect(serverFor("a.html")).toEqual(["html", "html"]);
 });
 
 test("a file without an extension is found by its name", async () => {
@@ -130,6 +140,8 @@ test("codeLanguages finds fallback names and extensions as Markdown fence aliase
   }
   expect(find("ruby")).toBe(find("rb"));
   expect(find("kotlin")).toBe(find("kt"));
+  expect(find("csharp")).not.toBeNull();
+  expect(find("c#")).toBe(find("csharp"));
 });
 
 test("setUserServers adds new extensions, defaults languageId, overrides built-ins, and resets cleanly", () => {
