@@ -101,6 +101,12 @@ export const DEFAULTS: Settings = {
     hh: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
     hpp: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
     hxx: { formatOnSave: true, formatter: "clang-format --assume-filename=${file}" },
+    // run by :w only with formatOnSave on, and by the manual format command; the Go side holds the same table
+    sh: { formatter: "shfmt" },
+    bash: { formatter: "shfmt" },
+    py: { formatter: "ruff format --stdin-filename ${file} -" },
+    pyi: { formatter: "ruff format --stdin-filename ${file} -" },
+    lua: { formatter: "stylua -" },
     md: { wrap: true },
     typ: { wrap: true, formatOnSave: true },
     tex: { wrap: true },
