@@ -82,6 +82,8 @@ export function fakeAgent(opts: FakeOptions = {}) {
         prompting = undefined;
       }
     },
+    // a raw line from the agent, as is
+    raw: (line: string) => queueMicrotask(() => toClient(line)),
     hangUp: () => queueMicrotask(() => closed()),
   };
 }

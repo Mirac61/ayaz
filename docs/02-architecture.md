@@ -41,6 +41,7 @@ ayaz/
       lang/               # extension → language package + LSP server
       terminal/           # terminal.ts: start-chunk facade; xterm.ts: xterm.js + PTY stream, loaded on first use
       viewers/            # pdf, image, html, browser, diagram (Mermaid, PlantUML)
+      agent/              # ACP client, thread, transport
       debug/              # DAP client and adapters
       theme/              # tokens (CSS variables, CM6, xterm)
       docs/               # in-app docs, opened as `docs://` tabs

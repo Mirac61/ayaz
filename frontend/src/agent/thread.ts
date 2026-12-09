@@ -20,6 +20,9 @@ export class Thread {
     if (u.sessionUpdate === "agent_message_chunk" || u.sessionUpdate === "agent_thought_chunk") {
       const kind = u.sessionUpdate === "agent_message_chunk" ? "agent" : "thought";
       const text = (u as { content: { type: string; text?: string } }).content.text ?? "";
+      if (!text) {
+        return; // an image or other block: nothing to show
+      }
       if (last?.kind === kind) {
         last.text += text;
       } else {
@@ -31,7 +34,7 @@ export class Thread {
       const t = u as ToolCall;
       const e = this.entries.find((x) => x.kind === "tool" && x.call.toolCallId === t.toolCallId);
       if (e?.kind === "tool") {
-        e.call = { ...e.call, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) };
+        e.call = { ...e.call, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v != null)) };
       }
     } else if (u.sessionUpdate === "plan") {
       const items = (u as { entries: { content: string; status: string }[] }).entries;
@@ -66,7 +69,7 @@ export function toMarkdown(t: Thread): string {
             .map((l) => `> ${l}`)
             .join("\n");
         case "tool":
-          return `${GLYPH[e.call.status ?? "pending"]} ${e.call.title ?? e.call.kind ?? "tool"}`;
+          return `${GLYPH[e.call.status ?? "pending"]} ${(e.call.title ?? e.call.kind ?? "tool").replace(/\s+/g, " ").replace(/`/g, "'")}`;
         case "plan":
           return e.items.map((i) => `- [${i.status === "completed" ? "x" : " "}] ${i.content}`).join("\n");
       }

@@ -44,3 +44,14 @@ test("toMarkdown shows the tool status and keeps code blocks", () => {
   expect(md).toContain("```go\nfunc a() {}\n```");
   expect(md).toContain("\u{f00d} Edit a.go");
 });
+
+test("a null status keeps the old one, an image chunk adds nothing, a multi-line title stays one line", () => {
+  const t = new Thread();
+  t.apply({ sessionUpdate: "tool_call", toolCallId: "a", title: "x\n```y", status: "in_progress" });
+  t.apply({ sessionUpdate: "tool_call_update", toolCallId: "a", status: null as never });
+  t.apply({ sessionUpdate: "agent_message_chunk", content: { type: "image" } as never });
+  expect(t.entries).toHaveLength(1);
+  expect(toMarkdown(t)).not.toContain("`");
+  expect(toMarkdown(t)).not.toContain("\n");
+  expect(toMarkdown(t).startsWith("\u{f021}")).toBe(true);
+});

@@ -50,13 +50,25 @@ export class AcpClient {
   private id = 0;
   private pending = new Map<number, { resolve(v: any): void; reject(e: Error): void }>();
   private done = false;
+  // open permission requests by agent request id: the session they belong to and whether cancel() already answered
+  private asking = new Map<number | string, { sessionId: string; answered: boolean }>();
   onUpdate: (sessionId: string, update: SessionUpdate) => void = () => {};
 
   constructor(
     private t: Transport,
     private host: AgentHost,
   ) {
-    t.onMessage((raw) => void this.handle(JSON.parse(raw) as Message));
+    t.onMessage((raw) => {
+      let m: unknown;
+      try {
+        m = JSON.parse(raw);
+      } catch {
+        return; // a banner or blank line on the agent's stdout is not a message
+      }
+      if (m && typeof m === "object") {
+        this.handle(m as Message).catch((e) => console.error("acp:", e));
+      }
+    });
     t.onClose(() => this.end("The agent ended"));
   }
 
@@ -80,6 +92,13 @@ export class AcpClient {
   // The agent answers the open prompt with stopReason "cancelled".
   cancel(sessionId: string) {
     this.write({ method: "session/cancel", params: { sessionId } });
+    // the protocol wants open permission requests of the session answered "cancelled"; the host's later answer is dropped
+    for (const [id, a] of this.asking) {
+      if (a.sessionId === sessionId && !a.answered) {
+        a.answered = true;
+        this.write({ id, result: { outcome: { outcome: "cancelled" } } });
+      }
+    }
   }
 
   close() {
@@ -123,25 +142,50 @@ export class AcpClient {
       return m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result);
     }
     if (m.id === undefined) {
-      if (m.method === "session/update") {
-        this.onUpdate(m.params.sessionId, m.params.update);
+      if (m.method === "session/update" && typeof m.params?.sessionId === "string" && m.params.update) {
+        try {
+          this.onUpdate(m.params.sessionId, m.params.update);
+        } catch (e) {
+          console.error("acp:", e);
+        }
       }
       return;
     }
     // an agent request: always answered, with an error when it fails or is unknown
+    const id = m.id;
+    const ask =
+      m.method === "session/request_permission" ? { sessionId: String(m.params?.sessionId), answered: false } : undefined;
+    if (ask) {
+      this.asking.set(id, ask);
+    }
+    let reply: object;
     try {
-      this.write({ id: m.id, result: await this.serve(m.method, m.params ?? {}) });
+      if (this.done) {
+        throw new Error("The agent session ended");
+      }
+      reply = { id, result: await this.serve(m.method, m.params ?? {}) };
     } catch (e) {
-      const unknown = e instanceof UnknownMethod;
-      this.write({ id: m.id, error: { code: unknown ? -32601 : -32000, message: (e as Error).message } });
+      const code = e instanceof UnknownMethod ? -32601 : e instanceof BadParams ? -32602 : -32000;
+      reply = { id, error: { code, message: (e as Error).message } };
+    }
+    this.asking.delete(id);
+    if (!ask?.answered) {
+      this.write(reply);
     }
   }
 
   private async serve(method: string, p: any): Promise<object> {
+    const int = (v: unknown) => v === undefined || v === null || (Number.isInteger(v) && (v as number) >= 0);
     if (method === "fs/read_text_file") {
-      return { content: await this.host.readTextFile(p.path, p.line, p.limit) };
+      if (typeof p.path !== "string" || !int(p.line) || !int(p.limit)) {
+        throw new BadParams("fs/read_text_file needs a path and whole numbers for line and limit");
+      }
+      return { content: await this.host.readTextFile(p.path, p.line ?? undefined, p.limit ?? undefined) };
     }
     if (method === "fs/write_text_file") {
+      if (typeof p.path !== "string" || typeof p.content !== "string") {
+        throw new BadParams("fs/write_text_file needs a path and content (strings)");
+      }
       await this.host.writeTextFile(p.path, p.content);
       return {};
     }
@@ -154,6 +198,7 @@ export class AcpClient {
 }
 
 class UnknownMethod extends Error {}
+class BadParams extends Error {}
 
 // The lines of text from line (1-based) on, at most limit of them: what fs/read_text_file asks for.
 export function sliceLines(text: string, line?: number, limit?: number): string {

@@ -114,3 +114,68 @@ test("sliceLines: 1-based line and limit", () => {
   expect(sliceLines(t, 3)).toBe("c\nd");
   expect(sliceLines(t, undefined, 1)).toBe("a");
 });
+
+test("fs/read_text_file: path, line and limit reach the host, the text comes back", async () => {
+  const a = fakeAgent();
+  const calls: unknown[][] = [];
+  new AcpClient(a.transport, host({ readTextFile: async (...x) => (calls.push(x), "b\nc") }));
+  const id = a.request("fs/read_text_file", { path: "/ws/a", line: 2, limit: 2 });
+  await tick();
+  expect(calls).toEqual([["/ws/a", 2, 2]]);
+  expect(a.replies.find((r) => r.id === id).result).toEqual({ content: "b\nc" });
+});
+
+test("bad params from the agent never reach the host", async () => {
+  const a = fakeAgent();
+  let hit = 0;
+  new AcpClient(a.transport, host({ writeTextFile: async () => void hit++, readTextFile: async () => (hit++, "") }));
+  const w = a.request("fs/write_text_file", { path: "/ws/a" });
+  const r = a.request("fs/read_text_file", { path: "/ws/a", line: "2" });
+  await tick();
+  expect(hit).toBe(0);
+  expect(a.replies.find((x) => x.id === w).error.code).toBe(-32602);
+  expect(a.replies.find((x) => x.id === r).error.code).toBe(-32602);
+});
+
+test("a broken line or a null message is dropped, later messages still work", async () => {
+  const a = fakeAgent();
+  const c = new AcpClient(a.transport, host());
+  const seen: string[] = [];
+  c.onUpdate = (_, u) => seen.push(u.sessionUpdate);
+  a.raw("npx: installed 3 packages");
+  a.raw("");
+  a.raw("null");
+  a.raw(
+    JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s1", update: { sessionUpdate: "plan" } } }),
+  );
+  await tick();
+  expect(seen).toEqual(["plan"]);
+});
+
+test("cancel answers open permission requests with cancelled, the host's later answer is dropped", async () => {
+  const a = fakeAgent();
+  let choose: (id: string) => void = () => {};
+  const c = new AcpClient(a.transport, host({ requestPermission: () => new Promise((r) => (choose = r)) }));
+  const id = a.request("session/request_permission", { sessionId: "s1", toolCall: { toolCallId: "t" }, options: [] });
+  await tick();
+  c.cancel("s1");
+  choose("once");
+  await tick();
+  expect(a.replies.filter((r) => r.id === id).map((r) => r.result)).toEqual([{ outcome: { outcome: "cancelled" } }]);
+});
+
+test("a host that rejects a permission is answered as an error; a closed session serves nothing", async () => {
+  const a = fakeAgent();
+  let wrote = 0;
+  const c = new AcpClient(
+    a.transport,
+    host({ requestPermission: () => Promise.reject(new Error("boom")), writeTextFile: async () => void wrote++ }),
+  );
+  const p = a.request("session/request_permission", { sessionId: "s1", toolCall: { toolCallId: "t" }, options: [] });
+  await tick();
+  expect(a.replies.find((r) => r.id === p).error.message).toBe("boom");
+  c.close();
+  a.request("fs/write_text_file", { path: "/ws/a", content: "x" });
+  await tick();
+  expect(wrote).toBe(0);
+});
