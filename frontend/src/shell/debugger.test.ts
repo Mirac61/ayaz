@@ -398,3 +398,20 @@ test("a configuration that cannot work starts no adapter", async () => {
   expect(connects()).toBe(0);
   expect(dbg.status).toBe("idle");
 });
+
+test("a configuration's env wins over its envFile, and envFile never reaches the adapter", async () => {
+  const { f, dbg } = setup();
+  await dbg.start({
+    config: { name: "n", type: "go", request: "launch", envFile: "${workspaceFolder}/debug.env", env: { B: "config" } },
+    fileEnv: { A: "${not-a-variable}", B: "file" },
+  });
+  expect(launched(f).env).toEqual({ A: "${not-a-variable}", B: "config" });
+  expect(launched(f)).not.toHaveProperty("envFile");
+});
+
+test("envFile with an env that is no object starts nothing", async () => {
+  const { dbg, connects } = setup();
+  const config = { name: "n", type: "lldb", request: "launch" as const, env: ["A=1"] };
+  await expect(dbg.start({ config, fileEnv: { B: "2" } })).rejects.toThrow('"env" of "n" must be an object');
+  expect(connects()).toBe(0);
+});
