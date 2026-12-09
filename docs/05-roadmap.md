@@ -19,8 +19,8 @@ Updated 2026-12-09 · Each milestone was a vertical slice: afterwards the app st
 | Phase 3 · Viewers | M10–M12 | Images, PDFs and a separate Markdown preview. | done |
 | Phase 4 · Shipping | M13–M14 | Several windows and packaging. | done |
 | Phase 5 · Daily use | M15–M67 | Everything that came up while using it: sessions, Git, tasks, history, more languages, Vim fidelity. | done |
-| Phase 6 · Debugger and polish | M68–M87 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations. | done |
-| Planned | 11 plans | Agent, Git log, embedded, and more | planned |
+| Phase 6 · Debugger and polish | M68–M88 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks. | done |
+| Planned | 10 plans | Agent, Git log, embedded, and more | planned |
 
 ## Done
 
@@ -126,6 +126,7 @@ M0–M5 have no date recorded.
 | M89 | More languages | Fallback highlighting from `@codemirror/legacy-modes` (`legacyLanguages` in `frontend/src/lang/legacy.ts`) and custom language servers under `servers` in `settings.json` (`setUserServers`, `lookupServer`) without rebuilding Go. | 2026-11-28 |
 | M86 | Test runner | The test at the cursor, the file or all tests (`<Space>rn`/`rf`/`ra`, `rt` again) for Go, JavaScript/TypeScript and Python, pass or fail in the gutter, failures in quickfix, and one Go test in the debugger (`<Space>rd`). | 2026-12-09 |
 | M87 | Launch configurations | `launch.json` in VS Code's format from `.ayaz/` or `.vscode/`, picked with `<Space>dD`: program, arguments, environment, `envFile`, folder and `preLaunchTask`. | 2026-12-09 |
+| M88 | VS Code tasks | Read shell and process tasks from `.vscode/tasks.json` (`args`, `options.cwd`, `options.env`, `${workspaceFolder}`) and offer them in `<Space>rr` after `settings.json`, Makefile and Taskfile tasks. | 2026-12-09 |
 | M89 | Breadcrumb panel | The file path and the functions and classes around the cursor in a line above the editor; a click jumps to its start; "breadcrumb": false in settings.json turns it off; fulfills the M57 status line item. | 2026-11-18 |
 
 ## Planned
@@ -136,7 +137,6 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 |:--|:--|:--|
 | Git and review | Git log | History of the project, a file and a line selection; open commits and compare a file at an old commit, all by keyboard. |
 | Git and review | Diff and merge view | Side-by-side diff that marks changes and scrolls in step, comparison against the index, help with merge conflicts. |
-| Run and debug | VS Code tasks | Read `.vscode/tasks.json` and offer its tasks in `<Space>rr`. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
 | Languages | Formatters | External formatters (shfmt, ruff, stylua, prettier) for `:w` and manual formatting where the language server does not format. |
 | Languages | C#/.NET | C#, Avalonia and ASP.NET: Roslyn language server, dotnet tasks, debugging. |
@@ -162,6 +162,7 @@ Small UI items from the old "Extended" list that are not done, and what is still
 | More languages (M89) | Highlighting-only fallback, no custom parser in settings, extensionless files, missing modes | The `@codemirror/legacy-modes` fallback (`legacyLanguages`) has no LSP, no indentation rules, no structural text objects (`af`/`ic`) and no file-tree icons of its own. A custom server under `servers` in `settings.json` cannot pick a highlighting package, `languageId` defaults to the first extension, and files without an extension (such as `Makefile`) only match through the filename list in code. Zig, Elixir, Nim, Svelte, Vue, Terraform and Gleam have no `@codemirror/legacy-modes` mode and stay uncoloured until a stream parser or an approved Lezer dependency is added. |
 | Test runner (M86) | Text output only, top-level tests, no coverage, Rust and C# missing | The runner's output is read as text, not as JSON. Go subtests are not found on their own, a `go.mod` in a subfolder does not work, only Go tests can be debugged, only Go says when the tests did not build, there is no coverage, and Rust and C# have no adapter yet. `go test` names a failing line by file name only, so in a subfolder the quickfix entry does not open the file. |
 | Launch configurations (M87) | No `${env:NAME}`, attach or `compounds` | `${env:NAME}`, `${command:…}`, attach, `postDebugTask` and `compounds` are missing, and `envFile` takes one file. A running `preLaunchTask` cannot be cancelled (10 minute limit). The `type` names of the VS Code extensions are not checked against the extensions. |
+| VS Code tasks (M88) | Shell/process and `${workspaceFolder}` only, no problem matchers, `dependsOn` or platform overrides, read-only on open | Only `shell` and `process` tasks (or tasks without `type`) with a string `label` and `command` are loaded; extension task types (`npm`, `cmake`, `typescript`) and `dependsOn`-only tasks without a command are skipped. Only `${workspaceFolder}` is expanded (in `label`, `command`, `args`, `options.cwd` and `options.env`); any other `${…}` variable in `label`, `command`, `args`, `options.cwd` or `options.env` skips the task. Problem matchers, platform overrides (`windows`, `osx`, `linux`) and `dependsOn` on command tasks are ignored; output is parsed with Ayaz's own problem matcher (`core/tasks.ts`), and columnless GNU assembler errors (`main.S:12: Error: …`) still need a manual check. Background tasks (`isBackground`) run in a terminal split like any other task and do not work as a `preLaunchTask` when they never exit. `.vscode/tasks.json` is read-only (never written by Ayaz) and is read when opening `<Space>rr`, without watching the file for changes. |
 | Breadcrumb (M89) | Only four languages, text heuristics on the first line, click jumps only, no dropdown or tree | Scopes are read from the Lezer tree of Go, JavaScript/TypeScript, C/C++ and Java; all other files (Rust, Python, Markdown headings) show only the path. The name comes from a text heuristic on the line where the scope opens. A click on a scope jumps to its start and focuses the editor; there is no dropdown to pick siblings and clicking a path part does not open or reveal the tree. More than three scopes or long paths are cut with an ellipsis. |
 
 ---

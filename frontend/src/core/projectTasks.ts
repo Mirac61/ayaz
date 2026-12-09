@@ -1,4 +1,6 @@
-// Tasks a project already has: Makefile targets and Taskfile.yml tasks, next to the "tasks" of settings.json.
+import { stripJsonc } from "./settings";
+
+// Tasks a project already has: Makefile targets, Taskfile.yml tasks and .vscode/tasks.json, next to "tasks" in settings.json.
 export interface ProjectTask {
   name: string;
   cmd: string;
@@ -38,10 +40,94 @@ export function taskfileTasks(text: string): string[] {
   return out;
 }
 
+const SAFE_ARG = /^[A-Za-z0-9_./:=@%+-]+$/;
+const OTHER_VAR = /\$\{(?!workspaceFolder\})/;
+const ENV_NAME = /^[A-Za-z_]\w*$/;
+const quoteSingle = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
+const quoteArg = (s: string) => (SAFE_ARG.test(s) ? s : quoteSingle(s));
+const subWs = (s: string) => s.replace(/\$\{workspaceFolder\}/g, ".");
+
+// shortcut: shell and process tasks only; platform overrides, problem matchers, dependsOn and ${command:…} are ignored
+export function vscodeTasks(text: string): ProjectTask[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(stripJsonc(text.replace(/^\uFEFF/, "")));
+  } catch {
+    return [];
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return [];
+  }
+  const list = (data as { tasks?: unknown }).tasks;
+  if (!Array.isArray(list)) {
+    return [];
+  }
+  const out: ProjectTask[] = [];
+  const seen = new Set<string>();
+  for (const raw of list) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      continue;
+    }
+    const { label: rawLabel, type, command, args, options } = raw as Record<string, unknown>;
+    const label = typeof rawLabel === "string" ? subWs(rawLabel).replace(/\s+/g, " ").trim() : "";
+    if (!label || OTHER_VAR.test(label) || typeof command !== "string" || !command.trim()) {
+      continue;
+    }
+    if (type !== undefined && type !== "shell" && type !== "process") {
+      continue;
+    }
+    if (OTHER_VAR.test(command)) {
+      continue;
+    }
+    if (args !== undefined && (!Array.isArray(args) || !args.every((a): a is string => typeof a === "string"))) {
+      continue;
+    }
+    const argList = (args as string[] | undefined) ?? [];
+    if (argList.some((a) => OTHER_VAR.test(a))) {
+      continue;
+    }
+    if (options !== undefined && (!options || typeof options !== "object" || Array.isArray(options))) {
+      continue;
+    }
+    const { cwd: rawCwd, env: rawEnv } = (options as Record<string, unknown> | undefined) ?? {};
+    if (rawCwd !== undefined && (typeof rawCwd !== "string" || OTHER_VAR.test(rawCwd))) {
+      continue;
+    }
+    if (rawEnv !== undefined && (!rawEnv || typeof rawEnv !== "object" || Array.isArray(rawEnv))) {
+      continue;
+    }
+    let envPrefix = "";
+    if (rawEnv) {
+      let badEnv = false;
+      for (const [k, v] of Object.entries(rawEnv)) {
+        if (!ENV_NAME.test(k) || typeof v !== "string" || OTHER_VAR.test(v)) {
+          badEnv = true;
+          break;
+        }
+        envPrefix += `${k}=${quoteSingle(subWs(v))} `;
+      }
+      if (badEnv) {
+        continue;
+      }
+    }
+    if (seen.has(label)) {
+      continue;
+    }
+    seen.add(label);
+    const base = type === "process" ? quoteArg(subWs(command)) : subWs(command);
+    const fullCmd = argList.length ? `${base} ${argList.map((a) => quoteArg(subWs(a))).join(" ")}` : base;
+    const relCwd = typeof rawCwd === "string" ? subWs(rawCwd).replace(/^(?:\.\/+)+/, "") : "";
+    const cwd = relCwd.startsWith("-") ? `./${relCwd}` : relCwd;
+    const cdPrefix = cwd && cwd !== "." ? `cd ${quoteSingle(cwd)} && ` : "";
+    out.push({ name: label, cmd: `${cdPrefix}${envPrefix}${fullCmd}` });
+  }
+  return out;
+}
+
 const MAKEFILES = ["Makefile", "makefile", "GNUmakefile"];
 const TASKFILES = ["Taskfile.yml", "Taskfile.yaml"];
 
-// settings.json's tasks first, then the Makefile's and the Taskfile's: "make build", "task build". Unreadable files add nothing.
+// settings.json's tasks first, then the Makefile's, the Taskfile's and .vscode/tasks.json. Unreadable files add nothing.
 export async function projectTasks(
   list: () => Promise<{ name: string; dir: boolean }[]>,
   read: (name: string) => Promise<string>,
@@ -59,6 +145,13 @@ export async function projectTasks(
   if (task) {
     for (const t of taskfileTasks(await read(task).catch(() => ""))) {
       tasks.push({ name: `task ${t}`, cmd: `task ${t}` });
+    }
+  }
+  const seen = new Set(tasks.map((t) => t.name));
+  for (const t of vscodeTasks(await read(".vscode/tasks.json").catch(() => ""))) {
+    if (!seen.has(t.name)) {
+      seen.add(t.name);
+      tasks.push(t);
     }
   }
   return tasks;

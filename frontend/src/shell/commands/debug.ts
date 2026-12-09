@@ -70,7 +70,7 @@ async function readEnvFile(
 async function preLaunch(c: Ctx, name: string, at: { file?: string; line?: number }): Promise<boolean> {
   const task = (await c.tasks()).find((t) => t.name === name);
   if (!task) {
-    c.fail(`preLaunchTask "${name}" is not a task (settings.json tasks, Makefile, Taskfile.yml)`);
+    c.fail(`preLaunchTask "${name}" is not a task (settings.json tasks, Makefile, Taskfile.yml, .vscode/tasks.json)`);
     return false;
   }
   let cmd: string | null;

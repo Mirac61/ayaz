@@ -1269,11 +1269,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       },
       {
         id: "task.run",
-        title: "Run a task (settings.json, Makefile, Taskfile)",
+        title: "Run a task (settings.json, Makefile, Taskfile, .vscode/tasks.json)",
         async run() {
           const tasks = await loadTasks();
           if (!tasks.length) {
-            return fail('No tasks yet: add "tasks" to settings.json (Cmd+,) or a Makefile or Taskfile.yml');
+            return fail('No tasks yet: add "tasks" to settings.json (Cmd+,) a Makefile, Taskfile.yml or .vscode/tasks.json');
           }
           setPicker({
             title: "Run task",
