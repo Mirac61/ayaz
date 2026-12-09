@@ -752,6 +752,11 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   yaml: { all: "npm i -g yaml-language-server" },
   pyright: { all: "npm i -g pyright" },
   debugpy: { all: "pip install debugpy" },
+  netcoredbg: {
+    darwin: "no official Apple Silicon build: build github.com/Samsung/netcoredbg from source and put netcoredbg in PATH",
+    windows: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+    linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+  },
   "rust-analyzer": { all: "rustup component add rust-analyzer" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
 
