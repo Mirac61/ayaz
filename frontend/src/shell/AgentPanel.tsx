@@ -36,7 +36,7 @@ const MODE_HINTS: Record<string, string> = { ask: "asks first", auto: "no questi
 
 const WIDTH_KEY = "ayaz.agentWidth";
 export const AGENT_W = 380;
-export const clampAgent = (w: number) => (Number.isFinite(w) ? Math.round(Math.min(720, Math.max(280, w))) : AGENT_W);
+export const clampAgent = (w: number) => (Number.isFinite(w) ? Math.round(Math.min(720, Math.max(340, w))) : AGENT_W);
 
 // The panel's width, dragged by its left edge, reset by a double click, remembered like the sidebar's.
 function useAgentWidth(): [number, (w: number) => void] {
@@ -333,6 +333,14 @@ export function AgentPanel(props: {
     setHidden(false);
   };
   const [width, setWidth] = useAgentWidth();
+  const root = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const w = root.current?.closest<HTMLElement>(".workbench");
+    w?.style.setProperty("--agent-w", `${width}px`);
+    return () => {
+      w?.style.removeProperty("--agent-w");
+    };
+  }, [width]);
   const working = props.status === "working";
   const lastAgent = props.entries.reduce((at, e, n) => (e.kind === "agent" ? n : at), -1);
   const first = props.entries.find((e) => e.kind === "user");
@@ -363,6 +371,7 @@ export function AgentPanel(props: {
   };
   return (
     <aside
+      ref={root}
       className="agent-panel"
       aria-label="Agent"
       style={{ "--agent-w": `${width}px` } as React.CSSProperties}
@@ -603,7 +612,9 @@ export function AgentPanel(props: {
                         )
                   }
                 >
-                  {o.options.find((v) => v.value === o.currentValue)?.name ?? o.currentValue}
+                  <span className="agent-name-text">
+                    {o.options.find((v) => v.value === o.currentValue)?.name ?? o.currentValue}
+                  </span>
                   <ChevronDown />
                 </button>
               ))}
