@@ -1,6 +1,6 @@
 # 05 – Roadmap
 
-Updated 2026-11-28 · Each milestone was a vertical slice: afterwards the app starts and can do a bit more than before. What was built in detail and how it was tested is in the commit and PR history; this page is the overview.
+Updated 2026-12-09 · Each milestone was a vertical slice: afterwards the app starts and can do a bit more than before. What was built in detail and how it was tested is in the commit and PR history; this page is the overview.
 
 - **[Own]** = I write it myself: worth learning, well-scoped, testable.
 - **[Glue]** = wire up a library, little logic of our own.
@@ -19,8 +19,8 @@ Updated 2026-11-28 · Each milestone was a vertical slice: afterwards the app st
 | Phase 3 · Viewers | M10–M12 | Images, PDFs and a separate Markdown preview. | done |
 | Phase 4 · Shipping | M13–M14 | Several windows and packaging. | done |
 | Phase 5 · Daily use | M15–M67 | Everything that came up while using it: sessions, Git, tasks, history, more languages, Vim fidelity. | done |
-| Phase 6 · Debugger and polish | M68–M85 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages. | done |
-| Planned | 14 plans | Agent, Git log, test runner, embedded, and more | planned |
+| Phase 6 · Debugger and polish | M68–M87 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations. | done |
+| Planned | 11 plans | Agent, Git log, embedded, and more | planned |
 
 ## Done
 
@@ -124,6 +124,8 @@ M0–M5 have no date recorded.
 | M83 | Quality of life | A "plain text" hint in the status bar for files with a very long line, and duplicating a file in the tree with `c`. | 2026-11-17 |
 | M84 | Prose check | Spelling and grammar in Markdown, Typst and plain text with `harper-ls` (`prose` in `settings.json`, off by default, `<Space>up` toggles per session), wavy underlines and replacement suggestions on hover, hit count in the status bar. | 2026-11-28 |
 | M85 | More languages | Fallback highlighting from `@codemirror/legacy-modes` (`legacyLanguages` in `frontend/src/lang/legacy.ts`) and custom language servers under `servers` in `settings.json` (`setUserServers`, `lookupServer`) without rebuilding Go. | 2026-11-28 |
+| M86 | Test runner | The test at the cursor, the file or all tests (`<Space>rn`/`rf`/`ra`, `rt` again) for Go, JavaScript/TypeScript and Python, pass or fail in the gutter, failures in quickfix, and one Go test in the debugger (`<Space>rd`). | 2026-12-09 |
+| M87 | Launch configurations | `launch.json` in VS Code's format from `.ayaz/` or `.vscode/`, picked with `<Space>dD`: program, arguments, environment, `envFile`, folder and `preLaunchTask`. | 2026-12-09 |
 
 ## Planned
 
@@ -133,8 +135,6 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 |:--|:--|:--|
 | Git and review | Git log | History of the project, a file and a line selection; open commits and compare a file at an old commit, all by keyboard. |
 | Git and review | Diff and merge view | Side-by-side diff that marks changes and scrolls in step, comparison against the index, help with merge conflicts. |
-| Run and debug | Test runner | Run the test under the cursor, the file or all tests with one key; pass or fail in the gutter, failures in quickfix; Go first. |
-| Run and debug | Launch configurations | A VS Code compatible `launch.json` for debug runs: arguments, environment, folder, build step, attach. |
 | Run and debug | VS Code tasks | Read `.vscode/tasks.json` and offer its tasks in `<Space>rr`. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
 | Languages | Formatters | External formatters (shfmt, ruff, stylua, prettier) for `:w` and manual formatting where the language server does not format. |
@@ -160,6 +160,8 @@ Small UI items from the old "Extended" list that are not done, and what is still
 | E11 Agent | Inline agent at the cursor like Zed | Removed in 2026-11 (canned answers only); the Agent (ACP) plan replaces it. |
 | Prose check (M84) | Separate client, not in diagnostic lists, full sync, no restart, no dictionary, no LaTeX | `ProseClient` (`editor/prose.ts`, `proseCheck`, `proseLanguage`, `proseActions`) runs beside `@codemirror/lsp-client` rather than adding multi-server support to `LSPPlugin`, so `K`, `<Space>ca` and `<Space>fd`/`]d` do not include `harper-ls` hits. Synchronisation sends the full document text without crash restart, command-only dictionary actions ("Add to dictionary") and `ltex-ls` are not supported, LaTeX (`.tex`) is excluded, and `prose` is off by default until enabled in `settings.json` or per session with `prose.toggle` (`<Space>up`). |
 | More languages (M85) | Highlighting-only fallback, no custom parser in settings, extensionless files, missing modes | The `@codemirror/legacy-modes` fallback (`legacyLanguages`) has no LSP, no indentation rules, no structural text objects (`af`/`ic`) and no file-tree icons of its own. A custom server under `servers` in `settings.json` cannot pick a highlighting package, `languageId` defaults to the first extension, and files without an extension (such as `Makefile`) only match through the filename list in code. Zig, Elixir, Nim, Svelte, Vue, Terraform and Gleam have no `@codemirror/legacy-modes` mode and stay uncoloured until a stream parser or an approved Lezer dependency is added. |
+| Test runner (M86) | Text output only, top-level tests, no coverage, Rust and C# missing | The runner's output is read as text, not as JSON. Go subtests are not found on their own, a `go.mod` in a subfolder does not work, only Go tests can be debugged, only Go says when the tests did not build, there is no coverage, and Rust and C# have no adapter yet. `go test` names a failing line by file name only, so in a subfolder the quickfix entry does not open the file. |
+| Launch configurations (M87) | No `${env:NAME}`, attach or `compounds` | `${env:NAME}`, `${command:…}`, attach, `postDebugTask` and `compounds` are missing, and `envFile` takes one file. A running `preLaunchTask` cannot be cancelled (10 minute limit). The `type` names of the VS Code extensions are not checked against the extensions. |
 
 ---
 

@@ -38,6 +38,13 @@ What no automated test reaches: the native window, system dialogs, the real clip
 | Prose toggle and hover: `<Space>up` in a Markdown file toggles `Prose check on` / `off` and shows `prose <count>` (or `prose: not installed` without `harper-ls`) in the status bar; hovering an underlined word shows the message and replacement buttons, clicking one replaces the word and `u` undoes it | M84 |
 | Fallback highlighting: open `hello.rb`, `hello.kt`, `hello.hs`, `Gemfile`, `CMakeLists.txt` and `notes.md` with a ```` ```ruby ```` block — keywords and strings are coloured, the source files say "No language server for this file type" in the status line, and `.go` still uses `gopls` | M85 |
 | Custom LSP servers in `settings.json` (`Cmd+,`): `"fake": { "command": "definitely-not-installed", "extensions": ["zig"] }` on `x.zig` names `definitely-not-installed` and `PATH`; an installed server (`ruby-lsp` or `yaml-language-server --stdio`) connects and shows hover (`K`) on reopen without restarting; `"extensions": "zig"` names `servers.<name>` while keeping font and theme; a `settings.json` inside a workspace folder is ignored | M85 |
+| Test runner: in a Go test file `<Space>rn` runs the test at the cursor, `rf` the file, `ra` all, `rt` the last one from another file; a failure fills the quickfix list (Enter opens it only for a test file in the root folder, see the roadmap); the gutter shows ✓/✗, fades while typing, and a click on a marker runs that test | M86 |
+| A syntax error in a Go test file, `<Space>rf`: "Tests did not build" and the line in the quickfix list; a large test file types without stutter and has markers at the bottom too | M86 |
+| `<Space>rd` in a Go test with a breakpoint stops there; on a `.ts` file it says debugging a test works for Go only | M86 |
+| `.ayaz/launch.json` (example in `docs/02-architecture.md`): `<Space>dD` lists the names, a pick starts with its arguments, `<Space>dd` starts the same one again; as `.vscode/launch.json` it works the same; `${env:HOME}` in `args` names the variable and starts nothing | M87 |
+| `"envFile": "${workspaceFolder}/debug.env"` with `DEBUG=1`: the program sees it (check Go, Python and lldb); a misspelt path is named and nothing starts | M87 |
+| `"preLaunchTask": "build"` with `"tasks": { "build": "go build ./..." }`: the build output is in `<Space>dl`, then the debugger starts; with a syntax error it does not start and `:copen` jumps to the line; try it in `wails3 dev` too | M87 |
+| A `preLaunchTask` of `sleep 30`: `<Space>dd` again says it is still running; switching the folder or quitting leaves no `sleep` process and no message | M87 |
 
 ## Hyprland (Arch, Intel UHD)
 
