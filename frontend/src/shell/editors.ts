@@ -669,7 +669,8 @@ export class Editors {
     const all = this.tabs.get(id) ?? [];
     const open = this.currentTab(id);
     // With the tab bar switched off the line still says which file this is.
-    const shown = this.tabsOn ? all : all.filter((t) => t === open);
+    // a snapshot side is its own view: just its tab, not the files that were open in that pane
+    const shown = this.tabsOn && !diffSide(open ?? "") ? all : all.filter((t) => t === open);
     // the bar stays without tabs too: its + is always there
     let bar = old.find((b) => b.dataset.group === String(id)) ?? (multi ? undefined : old[0]);
     if (!bar) {
@@ -697,6 +698,10 @@ export class Editors {
       this.onPlus(plus.getBoundingClientRect(), id);
     });
     const cur = open;
+    // a comparison names the file once, on the working side; the snapshot side only says which version it is
+    const compared = new Set(
+      [...this.panes.keys()].map((i) => diffSide(this.currentTab(i) ?? "")?.real).filter((r): r is string => !!r),
+    );
     const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER)));
     // many tabs scroll in their own row, the + stays
     let strip = bar.querySelector<HTMLElement>(":scope > .tab-strip");
@@ -729,11 +734,8 @@ export class Editors {
           const badge = document.createElement("span");
           badge.className = "tab-head-badge";
           badge.textContent = diff.side;
-          const base = Object.assign(document.createElement("span"), {
-            className: "base",
-            textContent: real.slice(headSlash + 1),
-          });
-          name.append(badge, base);
+          // the snapshot side keeps its version badge only
+          name.append(badge);
         } else if (isPreview) {
           const badge = document.createElement("span");
           badge.className = "tab-preview-badge";
@@ -743,6 +745,9 @@ export class Editors {
             textContent: real.slice(headSlash + 1),
           });
           name.append(badge, base);
+        } else if (active && compared.has(path)) {
+          const badge = Object.assign(document.createElement("span"), { className: "tab-head-badge", textContent: "WORKING" });
+          name.append(badge, path.slice(slash + 1));
         } else if (dirs.get(path)) {
           name.append(
             Object.assign(document.createElement("span"), { className: "dir", textContent: dirs.get(path) }),
@@ -791,7 +796,10 @@ export class Editors {
       bar.replaceChildren(strip);
     }
     bar.querySelectorAll(":scope > .tab-plus, :scope > .pane-close").forEach((el) => el.remove());
-    bar.append(plus);
+    // no + on either side of a comparison: it is one view, not a place for new files
+    if (!diffSide(cur ?? "") && !compared.has(cur ?? "")) {
+      bar.append(plus);
+    }
     if (multi || own) {
       // the pane's own name line is hidden, so closing the pane lives here
       const x = Object.assign(document.createElement("button"), { type: "button", className: "pane-close", title: "Close pane" });
