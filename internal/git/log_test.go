@@ -241,3 +241,30 @@ func TestLogKeepsControlCharsAndUTF8(t *testing.T) {
 		t.Errorf("parents = %v", cs[0].Parents)
 	}
 }
+
+func TestFileLogFollowsRenameAndSkipsOthers(t *testing.T) {
+	root := repo(t)
+	commitFile(t, root, "a.txt", "one\ntwo\nthree\nfour\n", "add a")
+	commitFile(t, root, "other.txt", "x", "other")
+	gitIn(t, root, "mv", "a.txt", "b.txt")
+	gitIn(t, root, "commit", "-q", "-m", "rename")
+	commitFile(t, root, "b.txt", "one\ntwo\nthree\nfour\nfive\n", "edit b")
+	cs, err := FileLog(root, "b.txt", 0)
+	// --follow may also pick the fixture's "init" file as a rename source, so only the head of the list is fixed.
+	if got := subjects(cs); err != nil || len(got) < 3 || !slices.Equal(got[:3], []string{"edit b", "rename", "add a"}) || slices.Contains(got, "other") {
+		t.Fatalf("FileLog = %v, %v", got, err)
+	}
+	if cs, _ := FileLog(root, "b.txt", 1); len(cs) != 1 {
+		t.Errorf("limit 1 gave %d commits", len(cs))
+	}
+}
+
+func TestFileLogUnknownFileAndNoRepo(t *testing.T) {
+	root := repo(t)
+	if cs, err := FileLog(root, "nope.txt", 0); err != nil || cs == nil || len(cs) != 0 {
+		t.Errorf("unknown file = %#v, %v; want empty", cs, err)
+	}
+	if cs, err := FileLog(t.TempDir(), "a", 0); err != nil || cs == nil || len(cs) != 0 {
+		t.Errorf("no repo = %#v, %v; want empty", cs, err)
+	}
+}
