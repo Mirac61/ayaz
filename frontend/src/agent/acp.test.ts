@@ -197,6 +197,20 @@ test("session/new brings the options (groups flattened, booleans left out), set_
   expect(a.got[a.got.length - 1].params).toEqual({ sessionId: "s1", configId: "model", value: "opus" });
 });
 
+test("models and modes of an older agent become options", async () => {
+  const a = fakeAgent({ legacy: true });
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  const { sessionId, options } = await c.openSession("/w");
+  expect(options.map((o) => [o.id, o.currentValue])).toEqual([
+    ["mode", "default"],
+    ["model", "sonnet"],
+  ]);
+  const after = await c.setOption(sessionId, "model", "default");
+  expect(after.find((o) => o.id === "model")?.currentValue).toBe("default");
+  expect(a.got[a.got.length - 1]).toMatchObject({ method: "session/set_model", params: { sessionId: "s1", modelId: "default" } });
+});
+
 test("parseOptions ignores what is not a select", () => {
   expect(parseOptions(undefined)).toEqual([]);
   expect(parseOptions([{ id: "x", type: "boolean" }, null, { id: "y", type: "select", options: "no" }])).toEqual([]);

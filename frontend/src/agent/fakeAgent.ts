@@ -5,6 +5,8 @@ interface FakeOptions {
   failPrompt?: string;
   // the agent asks for a permission and writes a file while a prompt runs
   edit?: { path: string; text: string };
+  // session/new answers like claude-code-acp 0.16: models and modes, no configOptions
+  legacy?: boolean;
 }
 
 // A scripted ACP agent: answers initialize, session/new and session/prompt (chunks, a tool call, a permission request,
@@ -76,7 +78,28 @@ export function fakeAgent(opts: FakeOptions = {}) {
       if (m.method === "initialize") {
         out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } });
       } else if (m.method === "session/new") {
-        out({ id: m.id, result: { sessionId: "s1", configOptions: options() } });
+        out({
+          id: m.id,
+          result: opts.legacy
+            ? {
+                sessionId: "s1",
+                models: {
+                  currentModelId: "sonnet",
+                  availableModels: [
+                    { modelId: "default", name: "Default" },
+                    { modelId: "sonnet", name: "Sonnet" },
+                  ],
+                },
+                modes: {
+                  currentModeId: "default",
+                  availableModes: [
+                    { id: "default", name: "Default" },
+                    { id: "plan", name: "Plan" },
+                  ],
+                },
+              }
+            : { sessionId: "s1", configOptions: options() },
+        });
         update({
           sessionUpdate: "available_commands_update",
           availableCommands: [
@@ -88,6 +111,8 @@ export function fakeAgent(opts: FakeOptions = {}) {
       } else if (m.method === "session/set_config_option") {
         current[m.params.configId] = m.params.value;
         out({ id: m.id, result: { configOptions: options() } });
+      } else if (m.method === "session/set_model" || m.method === "session/set_mode") {
+        out({ id: m.id, result: {} });
       } else if (m.method === "session/cancel") {
         if (prompting) {
           out({ id: prompting.id, result: { stopReason: "cancelled" } });

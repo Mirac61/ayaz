@@ -68,6 +68,26 @@ export function parseCommands(raw: unknown): AgentCommand[] {
 
 // The select options of a session/new or set_config_option answer; groups of values are flattened, anything else
 // (booleans) is left out.
+function legacyOptions(r: Record<string, any>): ConfigOption[] {
+  const out: ConfigOption[] = [];
+  const pick = (id: string, name: string, cur: unknown, list: unknown, key: string) => {
+    if (Array.isArray(list) && list.length && typeof cur === "string") {
+      out.push({
+        id,
+        name,
+        category: id,
+        currentValue: cur,
+        options: list
+          .filter((v: any) => typeof v?.[key] === "string")
+          .map((v: any) => ({ value: v[key], name: String(v.name ?? v[key]), description: v.description || undefined })),
+      });
+    }
+  };
+  pick("mode", "Mode", r.modes?.currentModeId, r.modes?.availableModes, "id");
+  pick("model", "Model", r.models?.currentModelId, r.models?.availableModels, "modelId");
+  return out;
+}
+
 export function parseOptions(raw: unknown): ConfigOption[] {
   if (!Array.isArray(raw)) {
     return [];
@@ -139,14 +159,34 @@ export class AcpClient {
     return (await this.openSession(cwd)).sessionId;
   }
 
+  // Older agents (claude-code-acp 0.16) offer `models` and `modes` instead of configOptions; they are shown as the same two options.
+  private legacy = new Map<string, ConfigOption[]>();
+
   // A new session with the options the agent offers for it.
   async openSession(cwd: string): Promise<{ sessionId: string; options: ConfigOption[] }> {
-    const r = await this.request<{ sessionId: string; configOptions?: unknown }>("session/new", { cwd, mcpServers: [] });
-    return { sessionId: r.sessionId, options: parseOptions(r.configOptions) };
+    const r = await this.request<Record<string, any>>("session/new", { cwd, mcpServers: [] });
+    let options = parseOptions(r.configOptions);
+    if (!options.length) {
+      options = legacyOptions(r);
+      if (options.length) {
+        this.legacy.set(r.sessionId, options);
+      }
+    }
+    return { sessionId: r.sessionId, options };
   }
 
   // Sets one option; the agent answers with all of them, as they are now.
   async setOption(sessionId: string, configId: string, value: string): Promise<ConfigOption[]> {
+    const old = this.legacy.get(sessionId);
+    if (old) {
+      await this.request(configId === "model" ? "session/set_model" : "session/set_mode", {
+        sessionId,
+        [configId === "model" ? "modelId" : "modeId"]: value,
+      });
+      const next = old.map((o) => (o.id === configId ? { ...o, currentValue: value } : o));
+      this.legacy.set(sessionId, next);
+      return next;
+    }
     const r = await this.request<{ configOptions?: unknown }>("session/set_config_option", { sessionId, configId, value });
     return parseOptions(r.configOptions);
   }
