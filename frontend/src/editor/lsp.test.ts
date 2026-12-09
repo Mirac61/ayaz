@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Text } from "@codemirror/state";
-import { fileOps, fileUri, installHint, setPlatform, streamTransport, toChanges, uriPath } from "./lsp";
+import { CAPABILITIES, capabilitiesFor, fileOps, fileUri, installHint, setPlatform, streamTransport, toChanges, uriPath } from "./lsp";
 import { serverFor, setUserServers } from "../lang/registry";
 
 const dec = new TextDecoder();
@@ -201,4 +201,11 @@ test("installHint: custom server from settings.json names its command and PATH; 
   } finally {
     setUserServers({});
   }
+});
+
+test("capabilitiesFor: only pull servers announce textDocument.diagnostic", () => {
+  expect((capabilitiesFor("roslyn").textDocument as Record<string, unknown>).diagnostic).toEqual({ dynamicRegistration: true });
+  expect(capabilitiesFor("roslyn").workspace).toBe(CAPABILITIES.workspace);
+  expect(capabilitiesFor("gopls")).toBe(CAPABILITIES);
+  expect(capabilitiesFor()).toBe(CAPABILITIES);
 });
