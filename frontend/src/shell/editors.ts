@@ -135,6 +135,7 @@ export class Editors {
   bps: Record<string, Breakpoint[]> = {}; // from the session: the breakpoints a file gets when it loads again
   onBreakpointsChanged?: (path: string, bps: Breakpoint[]) => void;
   onTestClick?: (view: EditorView, line: number) => void; // a marker in the test gutter: run that test
+  onRunClick?: (cmd: string) => void; // an arrow beside a Makefile target or Compose service
   private shownResults = new Map<string, FileResults | undefined>(); // what each buffer was last given
   private jumps = new Map<number, Jumps>(); // per pane: back/forward across files
   private navigating = false; // nav() is opening a file: not a new jump
@@ -181,7 +182,14 @@ export class Editors {
     this.editorConfig = this.loadEditorConfig();
     this.buffers = new Buffers(files, async (path, doc) => {
       await this.editorConfig;
-      return createState(path, doc, wsId, root, (v, line) => this.onTestClick?.(v, line));
+      return createState(
+        path,
+        doc,
+        wsId,
+        root,
+        (v, line) => this.onTestClick?.(v, line),
+        (cmd) => this.onRunClick?.(cmd),
+      );
     });
     testResults.subscribe(() => this.buffers.list().forEach((b) => this.pushResults(b.path)));
     setLspHost(wsId, { display: (path) => this.display(path), apply: async (e) => (await this.applyEdit(e)).length > 0 });

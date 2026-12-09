@@ -32,6 +32,7 @@ import { lspExtension } from "./lsp";
 import { proseCheck, proseLanguage } from "./prose";
 import { gitGutter } from "./gitgutter";
 import { testGutter } from "./testgutter";
+import { runGutter } from "./rungutter";
 import { swatches } from "./swatches";
 import { diagnosticText } from "./diagtext";
 import { editorConfigIndent } from "../core/editorconfig";
@@ -230,6 +231,7 @@ export async function createState(
   ws?: string,
   root?: string,
   runTest?: (view: EditorView, line: number) => void,
+  runCmd?: (cmd: string) => void,
 ): Promise<EditorState> {
   const lang = path && !hasLongLine(doc) ? await loadLanguage(path) : null;
   return EditorState.create({
@@ -259,6 +261,7 @@ export async function createState(
       path?.startsWith("/") || (path && isVirtual(path)) ? EditorState.readOnly.of(true) : [],
       path ? snippetCompletion(extOf(path)) : [],
       path && runTest && !path.startsWith("/") && !isVirtual(path) ? testGutter(path, runTest) : [],
+      path && runCmd && !path.startsWith("/") && !isVirtual(path) ? runGutter(path, runCmd) : [],
       path && SWATCHED.has(extOf(path)) ? swatches : [],
       path && (extOf(path) === "md" || path.startsWith("docs://"))
         ? [
