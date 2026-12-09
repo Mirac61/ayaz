@@ -21,7 +21,7 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 ## Roadmap: geplant (docs/05-roadmap.md, Plan-Dokumente in `docs/plans/`)
 
 - [ ] Git-Log: Verlauf der Zeilenauswahl (Projekt als Seite #167, Datei mit `<Space>gH` #193)
-- [ ] Diff- und Merge-Ansicht (Side-by-side, Merge-Konflikte)
+- [x] Diff- und Merge-Ansicht: Markierungen, Index-Vergleich `<Space>gI`, Merge-Ansicht `<Space>mv` (M92)
 - [ ] Embedded-Debugger (Pico: OpenOCD, GDB)
 - [ ] Embedded-Basics (Pico-SDK, ESP32 später)
 - [ ] Agent (ACP): Go-Brücke da, Frontend (Client, Tab, Rechte-Dialog) fehlt
