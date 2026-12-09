@@ -1,0 +1,89 @@
+import type { Transport } from "./transport";
+
+interface FakeOptions {
+  // session/prompt fails with this message
+  failPrompt?: string;
+  // the agent asks for a permission and writes a file while a prompt runs
+  edit?: { path: string; text: string };
+}
+
+// A scripted ACP agent: answers initialize, session/new and session/prompt (chunks, a tool call, a permission request,
+// a file write), records what the client sent, and lets the test close the connection.
+export function fakeAgent(opts: FakeOptions = {}) {
+  const got: { method?: string; params?: any; id?: number }[] = [];
+  const replies: any[] = []; // what the client answered to the agent's own requests
+  let toClient: (json: string) => void = () => {};
+  let closed: () => void = () => {};
+  let nextId = 100;
+  let prompting: { id: number } | undefined;
+  const out = (o: object) => queueMicrotask(() => toClient(JSON.stringify({ jsonrpc: "2.0", ...o })));
+  const update = (u: object) => out({ method: "session/update", params: { sessionId: "s1", update: u } });
+  const ask = (method: string, params: object) => {
+    const id = nextId++;
+    out({ id, method, params });
+    return id;
+  };
+  const transport: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === undefined) {
+        return void replies.push(m);
+      }
+      got.push({ method: m.method, params: m.params, id: m.id });
+      if (m.method === "initialize") {
+        out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } });
+      } else if (m.method === "session/new") {
+        out({ id: m.id, result: { sessionId: "s1" } });
+      } else if (m.method === "session/cancel") {
+        if (prompting) {
+          out({ id: prompting.id, result: { stopReason: "cancelled" } });
+          prompting = undefined;
+        }
+      } else if (m.method === "session/prompt") {
+        if (opts.failPrompt) {
+          return out({ id: m.id, error: { code: -32000, message: opts.failPrompt } });
+        }
+        prompting = { id: m.id };
+        update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Hello" } });
+        update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: " world" } });
+        update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "Edit a.txt", kind: "edit", status: "pending" });
+        if (opts.edit) {
+          ask("session/request_permission", {
+            sessionId: "s1",
+            toolCall: { toolCallId: "t1", title: "Edit a.txt", kind: "edit" },
+            options: [
+              { optionId: "once", name: "Allow once", kind: "allow_once" },
+              { optionId: "no", name: "Reject", kind: "reject_once" },
+            ],
+          });
+          ask("fs/write_text_file", { sessionId: "s1", path: opts.edit.path, content: opts.edit.text });
+        }
+        update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
+        // a test finishes the prompt with end()
+      }
+    },
+    onMessage: (fn) => {
+      toClient = fn;
+    },
+    onClose: (fn) => {
+      closed = fn;
+    },
+    close: () => closed(),
+  };
+  return {
+    transport,
+    got,
+    replies,
+    // an agent request the test makes up (fs/read_text_file, something unknown, ...); returns its id
+    request: ask,
+    end(stopReason = "end_turn") {
+      if (prompting) {
+        out({ id: prompting.id, result: { stopReason } });
+        prompting = undefined;
+      }
+    },
+    // a raw line from the agent, as is
+    raw: (line: string) => queueMicrotask(() => toClient(line)),
+    hangUp: () => queueMicrotask(() => closed()),
+  };
+}
