@@ -219,6 +219,8 @@ function Row({ e, done }: { e: Entry; done: boolean }) {
 
 // The agent beside the code, like Zed's: a quiet transcript on top, the question below. Enter sends, Shift+Enter breaks
 // the line, Esc goes back to the code.
+const LONG_LIST = 8;
+
 export function AgentPanel(props: {
   entries: readonly Entry[];
   status: AgentStatus;
@@ -226,6 +228,8 @@ export function AgentPanel(props: {
   // the agent's own choices: model, effort, mode
   options: readonly ConfigOption[];
   onSet(id: string, value: string): void;
+  // a long list (OpenCode has dozens of models) is searched in the picker
+  onOption(id: string): void;
   // the file and line the answer will be about, "" when there is none
   looking: string;
   input: RefObject<HTMLTextAreaElement | null>;
@@ -566,15 +570,17 @@ export function AgentPanel(props: {
                   title={o.name}
                   tabIndex={-1}
                   onClick={() =>
-                    openMenu(
-                      o.options.map((v) => ({
-                        value: v.value,
-                        label: v.name,
-                        hint: v.description,
-                        now: v.value === o.currentValue,
-                      })),
-                      (v) => props.onSet(o.id, v),
-                    )
+                    o.options.length > LONG_LIST
+                      ? props.onOption(o.id)
+                      : openMenu(
+                          o.options.map((v) => ({
+                            value: v.value,
+                            label: v.name,
+                            hint: v.description,
+                            now: v.value === o.currentValue,
+                          })),
+                          (v) => props.onSet(o.id, v),
+                        )
                   }
                 >
                   {o.options.find((v) => v.value === o.currentValue)?.name ?? o.currentValue}

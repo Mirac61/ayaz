@@ -2509,6 +2509,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             agent={agentName(settings().agent.command)}
             options={agent.options}
             onSet={(id, v) => void agent.setOption(id, v)}
+            onOption={(id) => run("agent.option", id)}
             looking={
               status.path && !status.path.startsWith("/") && !status.path.includes("://")
                 ? `${status.path.slice(status.path.lastIndexOf("/") + 1)}:${status.line}`
