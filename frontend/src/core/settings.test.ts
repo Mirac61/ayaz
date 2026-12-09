@@ -230,3 +230,10 @@ test("servers: custom language servers, validation, and keeping defaults on mist
     loadSettings("");
   }
 });
+
+test("agent: a command, validated", () => {
+  expect(parseSettings("{}").agent.command).toContain("acp");
+  expect(parseSettings('{"agent": {"command": " opencode acp "}}').agent.command).toBe("opencode acp");
+  expect(() => parseSettings('{"agent": {"command": 5}}')).toThrow('"agent":');
+  expect(() => parseSettings('{"agent": "claude"}')).toThrow('"agent":');
+});

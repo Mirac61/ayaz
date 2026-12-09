@@ -94,6 +94,13 @@
     // "go": "gotestsum --format standard-verbose -- -run '^${name}$' ./${dir}",
   },
 
+  // The coding agent <Space>I talks to: any shell command that speaks the Agent Client Protocol on stdio.
+  // Claude goes through Zed's adapter (needs Node); OpenCode speaks ACP itself: "opencode acp".
+  // Check the adapter's package name against agentclientprotocol.com when it stops working.
+  "agent": {
+    "command": "npx -y @zed-industries/claude-code-acp",
+  },
+
   // Your own language servers, or overrides for built-in ones ("gopls", "clangd", ...), keyed by server name.
   // "languageId" is optional and defaults to the first extension (without a dot, lowercase).
   "servers": {

@@ -53,6 +53,7 @@ export interface Settings extends FileSettings {
   tasks: Record<string, string>; // name → shell command, run with <Space>rr in the folder
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
   servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
+  agent: { command: string }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -95,6 +96,7 @@ export const DEFAULTS: Settings = {
   tasks: {},
   tests: {},
   servers: {},
+  agent: { command: "npx -y @zed-industries/claude-code-acp" },
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -222,6 +224,7 @@ export function parseSettings(json: string): Settings {
     tasks,
     tests,
     servers,
+    agent,
     languages,
     ...file
   } = data as Record<string, unknown>;
@@ -318,6 +321,12 @@ export function parseSettings(json: string): Settings {
       }
     }
   }
+  if (agent !== undefined) {
+    const cmd = (agent as { command?: unknown } | null)?.command;
+    if (typeof cmd !== "string" || !cmd.trim()) {
+      throw new Error('settings.json: "agent": must be { "command": "<a shell command>" }');
+    }
+  }
   if (servers !== undefined && (!servers || typeof servers !== "object" || Array.isArray(servers))) {
     throw new Error('settings.json: "servers" must be an object');
   }
@@ -403,6 +412,7 @@ export function parseSettings(json: string): Settings {
     ...(tasks !== undefined && { tasks: tasks as Settings["tasks"] }), // checked above
     ...(tests !== undefined && { tests: tests as Settings["tests"] }), // checked above
     servers: userServers,
+    ...(agent !== undefined && { agent: { command: (agent as { command: string }).command.trim() } }), // checked above
     languages: langs,
   };
 }
