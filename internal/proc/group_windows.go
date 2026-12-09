@@ -67,6 +67,8 @@ func (g *Group) Kill() error {
 	case g.job == 0:
 		return Kill(g.cmd)
 	}
+	// a child the shell started before the assignment is not in the job; taskkill finds it while the shell runs
+	_ = Kill(g.cmd)
 	return windows.TerminateJobObject(g.job, 1)
 }
 
