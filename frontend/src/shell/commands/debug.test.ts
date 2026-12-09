@@ -288,7 +288,7 @@ test("an unknown preLaunchTask runs nothing", async () => {
   const w = launchSetup(pre("nope"));
   await w.choose("A");
   expect(w.log).toEqual([]);
-  expect(w.said).toEqual(['preLaunchTask "nope" is not a task (settings.json tasks, Makefile, Taskfile.yml)']);
+  expect(w.said).toEqual(['preLaunchTask "nope" is not a task (settings.json tasks, Makefile, Taskfile.yml, .vscode/tasks.json)']);
 });
 
 test("a configuration without preLaunchTask starts at once, and one build runs at a time", async () => {

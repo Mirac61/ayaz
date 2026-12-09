@@ -68,14 +68,15 @@ export function vscodeTasks(text: string): ProjectTask[] {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       continue;
     }
-    const { label, type, command, args, options } = raw as Record<string, unknown>;
-    if (typeof label !== "string" || !label.trim() || typeof command !== "string" || !command.trim()) {
+    const { label: rawLabel, type, command, args, options } = raw as Record<string, unknown>;
+    const label = typeof rawLabel === "string" ? subWs(rawLabel).replace(/\s+/g, " ").trim() : "";
+    if (!label || OTHER_VAR.test(label) || typeof command !== "string" || !command.trim()) {
       continue;
     }
     if (type !== undefined && type !== "shell" && type !== "process") {
       continue;
     }
-    if (OTHER_VAR.test(label) || OTHER_VAR.test(command)) {
+    if (OTHER_VAR.test(command)) {
       continue;
     }
     if (args !== undefined && (!Array.isArray(args) || !args.every((a): a is string => typeof a === "string"))) {

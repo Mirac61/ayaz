@@ -205,3 +205,8 @@ test("projectTasks appends .vscode/tasks.json after Makefile targets and lets se
     { name: "make clean", cmd: "make clean" },
   ]);
 });
+
+test("vscodeTasks: labels are trimmed and ${workspaceFolder} is resolved, a long gap after a trailing comma is fine", () => {
+  const text = `{"tasks":[{"label":"  a  b ","command":"x"},{"label":"in \${workspaceFolder}","command":"y"},{"label":"z","command":"z"},${" ".repeat(300)}]}`;
+  expect(vscodeTasks(text).map((t) => t.name)).toEqual(["a b", "in .", "z"]);
+});

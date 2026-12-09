@@ -136,6 +136,8 @@ export function stripJsonc(text: string): string {
   return strip(strip(text, false), true);
 }
 
+const TRAILING_COMMA = /\s*[}\]]/y;
+
 // One pass: comments, or (once they are gone) trailing commas.
 function strip(text: string, commas: boolean): string {
   let out = "";
@@ -149,7 +151,8 @@ function strip(text: string, commas: boolean): string {
       out += text.slice(i, j + 1);
       i = j;
     } else if (commas) {
-      if (c !== "," || !/^\s*[}\]]/.test(text.slice(i + 1, i + 200))) {
+      TRAILING_COMMA.lastIndex = i + 1;
+      if (c !== "," || !TRAILING_COMMA.test(text)) {
         out += c;
       }
     } else if (c === "/" && text[i + 1] === "/") {
