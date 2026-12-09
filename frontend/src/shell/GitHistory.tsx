@@ -25,33 +25,17 @@ function segPoints(s: GraphSeg, lane: number): [number, number, number, number, 
 }
 
 interface Props {
-  commits: LogCommit[];
-  open: boolean;
+  commits: LogCommit[] | null;
   failed: boolean;
   onRetry(): void;
-  all: boolean;
-  // index of the cursor row among the commits, or -1
+  // index of the cursor row, or -1
   cursor: number;
-  // the section fills the panel (no changes above it)
-  alone: boolean;
-  onToggle(): void;
-  onAll(): void;
+  lines: boolean;
   onCursor(i: number): void;
 }
 
-export const GitHistory: React.FC<Props> = ({
-  commits,
-  open,
-  failed,
-  all,
-  cursor,
-  alone,
-  onToggle,
-  onAll,
-  onCursor,
-  onRetry,
-}) => {
-  const graph = useMemo(() => layout(commits.map((c) => ({ hash: c.hash, parents: c.parents ?? [] }))), [commits]);
+export const GitHistory: React.FC<Props> = ({ commits, failed, cursor, lines, onCursor, onRetry }) => {
+  const graph = useMemo(() => layout((commits ?? []).map((c) => ({ hash: c.hash, parents: c.parents ?? [] }))), [commits]);
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,53 +45,29 @@ export const GitHistory: React.FC<Props> = ({
   }, [cursor]);
 
   return (
-    <div className={`git-history${alone ? " alone" : ""}`}>
-      <div className="git-history-header">
-        <button
-          type="button"
-          className="git-history-title"
-          aria-expanded={open}
-          title={open ? "Collapse history (H)" : "Expand history (H)"}
-          onClick={onToggle}
-        >
-          <span className="branch-caret" aria-hidden="true">
-            {open ? "▾" : "▸"}
-          </span>
-          History
-        </button>
-        {open && (
-          <button
-            type="button"
-            className="git-action-btn"
-            aria-pressed={all}
-            title={all ? "Show the current branch only (A)" : "Show all branches (A)"}
-            onClick={onAll}
-          >
-            All branches
-          </button>
-        )}
-      </div>
-      {open && failed && (
-        <div className="git-history-header" role="alert">
+    <div className="git-history">
+      {failed && (
+        <div className="git-history-note" role="alert">
           <span>Could not load history</span>
           <button type="button" className="git-action-btn" onClick={onRetry}>
             Retry
           </button>
         </div>
       )}
-      {open && (
-        <div ref={list} className="git-history-list" role="list" aria-label="Commit history">
-          {commits.map((c, i) => {
-            const row = graph.rows[i];
-            const w = graph.width * COL;
-            return (
-              <div
-                key={c.hash}
-                role="listitem"
-                className={`git-history-row${i === cursor ? " cursor" : ""}`}
-                title={`${c.author} · ${ago(c.time)} · ${c.short}`}
-                onClick={() => onCursor(i)}
-              >
+      {!failed && commits?.length === 0 && <div className="git-history-note">No commits yet</div>}
+      <div ref={list} className="git-history-list" role="list" aria-label="Commit history">
+        {commits?.map((c, i) => {
+          const row = graph.rows[i];
+          const w = graph.width * COL;
+          return (
+            <div
+              key={c.hash}
+              role="listitem"
+              className={`git-history-row${i === cursor ? " cursor" : ""}`}
+              title={`${c.author} · ${ago(c.time)} · ${c.short}`}
+              onClick={() => onCursor(i)}
+            >
+              {lines && (
                 <svg className="git-graph" width={w} height={ROW} viewBox={`0 0 ${w} ${ROW}`} aria-hidden="true">
                   {row.segs.map((s, n) => {
                     const [x1, y1, x2, y2, lane] = segPoints(s, row.lane);
@@ -115,13 +75,13 @@ export const GitHistory: React.FC<Props> = ({
                   })}
                   <circle cx={x(row.lane)} cy={ROW / 2} r={3.5} style={{ fill: laneColor(row.lane) }} />
                 </svg>
-                <span className="git-history-subject">{c.subject}</span>
-                {c.refs && c.refs.length > 0 && <span className="git-history-refs">{c.refs.join(", ")}</span>}
-              </div>
-            );
-          })}
-        </div>
-      )}
+              )}
+              <span className="git-history-subject">{c.subject}</span>
+              {c.refs && c.refs.length > 0 && <span className="git-history-refs">{c.refs.join(", ")}</span>}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

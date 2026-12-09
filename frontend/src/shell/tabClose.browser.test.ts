@@ -10,7 +10,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test("tab-close stays hovered across the gap and can be clicked", async () => {
+test("an editor tab always shows its close box, centred together with the name, and it can be clicked", async () => {
   const bar = document.createElement("div");
   bar.className = "tabbar";
   const tab = document.createElement("button");
@@ -27,17 +27,15 @@ test("tab-close stays hovered across the gap and can be clicked", async () => {
   bar.append(tab);
   document.body.append(bar);
 
-  expect(getComputedStyle(close).display).toBe("none");
-
-  await userEvent.hover(tab);
   expect(getComputedStyle(close).display).toBe("flex");
 
-  // Midpoint of the 3px gap between .tab's right edge and .tab-close's 14px box must hit .tab-close,
-  // while inside .tab itself still hits .tab (not .tab-close).
+  // inside the tab, clear of the name; the two together have about the same room left and right
   const tabRect = tab.getBoundingClientRect();
-  const midY = tabRect.top + tabRect.height / 2;
-  expect(document.elementFromPoint(tabRect.right - 1, midY)).toBe(name);
-  expect(document.elementFromPoint(tabRect.right + 1.5, midY)).toBe(close);
+  const nameRect = name.getBoundingClientRect();
+  const closeRect = close.getBoundingClientRect();
+  expect(closeRect.left).toBeGreaterThanOrEqual(nameRect.right);
+  expect(closeRect.right).toBeLessThanOrEqual(tabRect.right);
+  expect(Math.abs(nameRect.left - tabRect.left - (tabRect.right - closeRect.right))).toBeLessThanOrEqual(4);
 
   await userEvent.click(close);
   expect(onClose).toHaveBeenCalledTimes(1);

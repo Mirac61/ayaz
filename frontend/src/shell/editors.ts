@@ -57,7 +57,7 @@ import { header } from "../editor/sticky";
 import { Waits } from "./waits";
 import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
-import { stripWindow, tabDirs } from "./stripWindow";
+import { tabDirs } from "./stripWindow";
 import { isVim, settings, toggleVim } from "../core/settings";
 import { extOf } from "../lang/registry";
 
@@ -150,8 +150,6 @@ export class Editors {
   onPanelTabs: (tabs: string[], current: string | undefined) => void = () => {};
   onPlus: (at: DOMRect, id: number) => void = () => {}; // the + in pane id's tab bar, at the button
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
-  // the +N behind the files of the top line
-  onTabsMore: () => void = () => {};
   // the x behind a split pane's name
   onPaneClose: (id: number) => void = () => {};
   // where the top line shows the files
@@ -383,6 +381,8 @@ export class Editors {
   // Per pane, the files it showed; the top line names them. Click or gt/gT switch, <Space>bd drops one.
   setTabs(on: boolean) {
     this.tabsOn = on;
+    // the row is rebuilt from one tab: scroll to the current one again
+    this.stripAt = undefined;
     for (const id of this.panes.keys()) {
       this.renderTabs(id);
     }
@@ -496,6 +496,9 @@ export class Editors {
   }
 
   // The top line names the files of the pane in use; every pane keeps its own name for splits (CSS hides a single one).
+  // the tab the row was last scrolled to: other redraws leave the user's own scrolling alone
+  private stripAt?: string;
+
   setTabHost(el: HTMLElement | null) {
     this.tabHost = el;
     this.renderStrip();
@@ -583,11 +586,9 @@ export class Editors {
     const all = this.tabs.get(id) ?? [];
     const open = this.currentTab(id);
     // With the tab bar switched off the line still says which file this is.
-    const { shown, hidden } = this.tabsOn ? stripWindow(all, open) : { shown: all.filter((t) => t === open), hidden: 0 };
+    const shown = this.tabsOn ? all : all.filter((t) => t === open);
+    // the bar stays without tabs too: its + is always there
     let bar = host.querySelector<HTMLElement>(":scope > .tabbar");
-    if (!shown.length) {
-      return void bar?.remove();
-    }
     if (!bar) {
       bar = document.createElement("div");
       bar.className = "tabbar";
@@ -606,20 +607,19 @@ export class Editors {
       e.preventDefault();
       this.onPlus(plus.getBoundingClientRect(), id);
     });
-    const more = Object.assign(document.createElement("button"), {
-      type: "button",
-      className: "tab-more",
-      title: "All open files",
-      textContent: `+${hidden}`,
-    });
-    more.tabIndex = -1;
-    more.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      this.onTabsMore();
-    });
     const cur = open;
     const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER)));
-    bar.replaceChildren(
+    // many tabs scroll in their own row, the + stays
+    let strip = bar.querySelector<HTMLElement>(":scope > .tab-strip");
+    if (!strip) {
+      const row = Object.assign(document.createElement("div"), { className: "tab-strip" });
+      // A mouse wheel only turns up and down. Sideways scrolls natively; up/down is added when it is the larger part.
+      row.addEventListener("wheel", (e) => (row.scrollLeft += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0), {
+        passive: true,
+      });
+      strip = row;
+    }
+    strip.replaceChildren(
       ...shown.map((path) => {
         const term = isTermTab(path);
         const web = path.startsWith(BROWSER);
@@ -696,9 +696,19 @@ export class Editors {
         });
         return t;
       }),
-      ...(hidden > 0 && this.tabsOn ? [more] : []),
-      plus,
     );
+    // the row stays where it is: taking it out of the bar would scroll it back to the start
+    if (strip.parentElement !== bar) {
+      bar.replaceChildren(strip);
+    }
+    bar.querySelector(":scope > .tab-plus")?.remove();
+    bar.append(plus);
+    // two panes can show the same file, each with its own row
+    const at = `${id}\0${cur}`;
+    if (at !== this.stripAt) {
+      this.stripAt = at;
+      strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
 
   focus(id: number) {
@@ -1246,11 +1256,11 @@ export class Editors {
   onRunInTerminal?: (args: {
     args: string[];
     cwd?: string;
-    env?: Record<string, string>;
+    env?: Record<string, string | null>;
     title?: string;
   }) => Promise<{ processId?: number; shellProcessId?: number } | void>;
 
-  runInTerminal(args: { args: string[]; cwd?: string; env?: Record<string, string>; title?: string }) {
+  runInTerminal(args: { args: string[]; cwd?: string; env?: Record<string, string | null>; title?: string }) {
     return this.onRunInTerminal ? this.onRunInTerminal(args) : Promise.resolve();
   }
 

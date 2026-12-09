@@ -10,7 +10,7 @@ import { Commands } from "../core/commands";
 import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
 import { PREVIEW, previewPath } from "../core/viewers";
-import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
+import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
@@ -21,7 +21,8 @@ import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { Editors, PANEL, type Status } from "./editors";
 import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, type Dir, type Layout } from "./layout";
-import { isVim, loadSettings, proseOn, settings, settingsError } from "../core/settings";
+import { DEFAULTS, isVim, loadSettings, parseSettings, proseOn, settings, settingsError } from "../core/settings";
+import { writeSettings } from "../core/settingsJsonc";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type Item, type PickerSource } from "./Picker";
 import { Tree, type TreeHandle } from "./Tree";
@@ -281,6 +282,16 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   }, [peek]);
   const [side, setSide] = useState(() => settings().sidebar);
+  const [gitHistory, setGitHistory] = useState(() => settings().gitHistory);
+  // graph lines beside the commits (kept per user)
+  const [graphLines, setGraphLines] = useState(() => {
+    try {
+      return localStorage.getItem("ayaz.gitGraph") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const graphLinesRef = useRef(graphLines);
   const [sidebarW, setSidebarW] = useSidebarWidth();
   const [zen, setZen] = useState(false);
   const sidebarOn = useRef(sidebar);
@@ -430,6 +441,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       dbg.breakpointsChanged(path, bps);
     };
     ed.onTestClick = () => void run("test.nearest");
+    // StrictMode runs setup, cleanup, setup on the same instance
+    dbg.attach();
     return () => {
       dbg.dispose();
     };
@@ -622,7 +635,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       setTabMenu({ ...at, items });
     };
-    ed.onTabsMore = () => void run("find.buffers");
     ed.onPaneClose = (id) => {
       ed.focus(id);
       void run("pane.close");
@@ -646,7 +658,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
 
     ed.onRunInTerminal = async (args) => {
-      termSplit(shellLine(args.args), { dir: args.cwd });
+      const { cmd, ...opts } = runInTerminalOptions(args);
+      termSplit(cmd, opts);
       return { processId: 1000 };
     };
 
@@ -755,7 +768,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       setPicker,
       prompt,
       closePane,
-      task: (t, o) => runTask(t, false, o?.onText),
+      task: (t, o) => runTask(t, false, o?.onText, o?.replay),
+      tasks: () => loadTasks(),
     };
     const q = quickfixTools(c);
 
@@ -768,8 +782,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         settings().tasks,
       );
     // expand is off for generated commands, whose quoted file names may contain ${line} themselves
-    const runTask = ({ name, cmd: raw }: ProjectTask, expand = true, onText?: (text: string, done: boolean) => void) => {
-      lastTask = () => runTask({ name, cmd: raw }, expand, onText); // unexpanded, so <Space>rl uses the file that is active then
+    const runTask = (
+      { name, cmd: raw }: ProjectTask,
+      expand = true,
+      onText?: (text: string, done: boolean) => void,
+      replay?: () => void,
+    ) => {
+      lastTask = replay ?? (() => runTask({ name, cmd: raw }, expand, onText)); // unexpanded, so <Space>rl uses the file that is active then
       const path = ed.current()?.path;
       const at = { file: path && !path.startsWith("/") ? path : undefined, line: ed.cursorLine() ?? undefined };
       let cmd: string | null;
@@ -1076,6 +1095,44 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
+        id: "git.toggleHistory",
+        title: "Show or hide git history",
+        async run() {
+          // written to settings.json, so the settings page shows the same switch
+          try {
+            await backend.configFolder(); // creates the explained file if there is none
+            const text = await backend.settings();
+            const on = !(text.trim() ? parseSettings(text) : DEFAULTS).gitHistory;
+            const next = writeSettings(text, { gitHistory: on ? undefined : false });
+            parseSettings(next);
+            await backend.saveSettings(text, next);
+            setGitHistory(on);
+            if (on) {
+              showDrawer();
+              setSideTab("git");
+            }
+            say(on ? "Git history shown" : "Git history hidden (turn it on again in Settings, Window)");
+          } catch (e) {
+            fail(errText(e));
+          }
+        },
+      },
+      {
+        id: "git.toggleGraphLines",
+        title: "Toggle git graph lines",
+        run() {
+          const lines = !graphLinesRef.current;
+          graphLinesRef.current = lines;
+          setGraphLines(lines);
+          try {
+            localStorage.setItem("ayaz.gitGraph", lines ? "on" : "off");
+          } catch {
+            /* a convenience */
+          }
+          say(lines ? "Git graph lines on" : "Git graph lines off");
+        },
+      },
+      {
         id: "ayaz.whatsNew",
         title: "What's new in Ayaz (Feature highlights)",
         run: () => setShowWhatsNew(true),
@@ -1378,6 +1435,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         notify.dismissKey("settings.json");
       }
       setSide(settings().sidebar);
+      setGitHistory(settings().gitHistory);
       ed.settingsChanged();
     });
     return () => {
@@ -2053,7 +2111,30 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onBranch={() => run("git.branch")}
             onRebase={() => run("git.rebase")}
             loadLog={files.gitLog}
+            loadStashes={files.gitStashes}
+            onStash={async (op, arg) => {
+              const [call, done] = {
+                push: [files.gitStashPush, "Changes stashed"],
+                pop: [files.gitStashPop, "Stash brought back"],
+                apply: [files.gitStashApply, "Stash applied, still in the list"],
+                drop: [files.gitStashDrop, "Stash deleted"],
+              }[op] as [(arg: string) => Promise<void>, string];
+              try {
+                await call(arg);
+                say(done);
+                return true;
+              } catch (e) {
+                fail(errText(e));
+                return false;
+              } finally {
+                loadGit();
+              }
+            }}
             gitRev={gitRev}
+            historyHidden={!gitHistory}
+            graphLines={graphLines}
+            onToggleHistory={() => run("git.toggleHistory")}
+            onToggleGraph={() => run("git.toggleGraphLines")}
             onStageFile={async (p) => {
               try {
                 await files.gitStageFile(p);

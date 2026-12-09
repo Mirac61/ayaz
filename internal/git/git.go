@@ -85,12 +85,26 @@ func Watch(ctx context.Context, root string, fn func()) {
 		}
 		return ""
 	}
+	// The stash reflog (a drop touches nothing else) is shared by all worktrees, so a linked one has it elsewhere.
+	stashLog := func(dir string) string {
+		out, ok, _ := run(root, "rev-parse", "--path-format=absolute", "--git-path", "logs/refs/stash")
+		if p := strings.TrimSpace(string(out)); ok && p != "" {
+			return p
+		}
+		return filepath.Join(dir, "logs", "refs", "stash")
+	}
+	var files []string
+	watched := func(dir string) {
+		if dir != "" {
+			files = []string{filepath.Join(dir, "HEAD"), filepath.Join(dir, "index"), filepath.Join(dir, "logs", "HEAD"), stashLog(dir)}
+		}
+	}
 	dir := gitDir()
-	files := []string{"HEAD", "index", filepath.Join("logs", "HEAD")}
+	watched(dir)
 	stamp := func() string {
 		var b strings.Builder
 		for _, f := range files {
-			if fi, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			if fi, err := os.Stat(f); err == nil {
 				fmt.Fprint(&b, fi.ModTime().UnixNano(), fi.Size())
 			}
 			b.WriteByte(0)
@@ -113,6 +127,7 @@ func Watch(ctx context.Context, root string, fn func()) {
 				if dir = gitDir(); dir == "" {
 					continue
 				}
+				watched(dir)
 				last = stamp()
 				fn()
 			} else if s := stamp(); s != last {

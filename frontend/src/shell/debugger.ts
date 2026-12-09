@@ -1,6 +1,7 @@
 import type { Breakpoint } from "../editor/breakpoints";
 import { pickAdapter } from "../debug/adapters";
 import { DapClient, type RunInTerminalArgs, type Transport } from "../debug/dap";
+import { adapterForType, launchArgs, substitute, type LaunchConfig } from "../debug/launchConfig";
 import { DebugSession, type DebugState, type Step } from "../debug/session";
 import { scopeRow, toggle, type Row } from "../debug/variables";
 
@@ -21,6 +22,8 @@ export type DebugStatus = "idle" | DebugState;
 export class Debugger {
   private session: DebugSession | null = null;
   private watches: string[] = [];
+  // set once the workbench is gone: a build that ends after that must neither start nor say anything
+  disposed = false;
 
   constructor(
     private root: string,
@@ -72,12 +75,25 @@ export class Debugger {
 
   // Starts debugging what the active file's adapter debugs (a Go file: its package) with the breakpoints of every loaded
   // buffer.
-  // With `test`, only that test of the package runs (Go; <Space>rd).
-  async start({ test }: { test?: string } = {}) {
+  // With `test`, only that test of the package runs (Go; <Space>rd). With `config`, what launch.json says runs instead.
+  // `fileEnv` is what the configuration's envFile held; the configuration's own `env` wins over it.
+  // `file` is the one that was open when the start was asked for (null: none), if the caller waited since.
+  async start({
+    test,
+    config,
+    fileEnv,
+    file,
+  }: { test?: string; config?: LaunchConfig; fileEnv?: Record<string, string>; file?: string | null } = {}) {
+    if (this.disposed) {
+      return;
+    }
     if (this.session && this.session.state !== "ended") {
       return this.say("Already debugging: <Space>dq stops it");
     }
-    const { adapter, target } = pickAdapter(this.ed.activePath());
+    // a configuration is filled in completely before an adapter is started, so a mistake in it starts nothing
+    const { adapter, program, args } = config
+      ? this.configured(config, fileEnv, file === undefined ? this.ed.activePath() : file)
+      : this.activeFile();
     if (test !== undefined && !adapter.launchTest) {
       throw new Error(`No debug-test support for ${adapter.id}`); // before the adapter is started
     }
@@ -110,13 +126,41 @@ export class Debugger {
     try {
       await session.start({
         breakpoints: this.ed.breakpoints(),
-        program: target ? `${this.root}/${target}` : undefined,
+        program,
+        launchArgs: args,
         adapter,
         test,
       });
     } catch (e) {
       throw e instanceof Error ? e : new Error(String(e));
     }
+  }
+
+  private activeFile() {
+    const { adapter, target } = pickAdapter(this.ed.activePath());
+    return { adapter, program: target ? `${this.root}/${target}` : undefined, args: undefined };
+  }
+
+  private configured(config: LaunchConfig, fileEnv: Record<string, string> | undefined, file: string | null) {
+    if (config.request === "attach") {
+      throw new Error("Attach is not supported yet");
+    }
+    const adapter = adapterForType(config.type);
+    if (!adapter) {
+      throw new Error(`No debug adapter for type "${config.type}"`);
+    }
+    const filled = substitute(config, { root: this.root, file: file ?? undefined });
+    // read by the caller, so the adapter never sees envFile; merged after substitute, so the file's values stay as written
+    delete filled.envFile;
+    if (fileEnv) {
+      const env = filled.env ?? {};
+      // lldb-dap also takes ["A=1"]; spreading that or a string would silently lose it
+      if (typeof env !== "object" || Array.isArray(env)) {
+        throw new Error(`"env" of "${config.name}" must be an object to combine it with envFile`);
+      }
+      filled.env = { ...fileEnv, ...env };
+    }
+    return { adapter, ...launchArgs(filled, adapter, this.root) };
   }
 
   async step(kind: Step) {
@@ -187,8 +231,14 @@ export class Debugger {
     return s ? toggle(row, (ref) => s.variables(ref)) : Promise.resolve();
   }
 
+  // The workbench is (again) there.
+  attach() {
+    this.disposed = false;
+  }
+
   // The workbench goes away (another folder, a closed window): end the session without a word.
   dispose() {
+    this.disposed = true;
     void this.session?.stop();
   }
 

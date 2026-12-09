@@ -189,6 +189,7 @@ test("defaultKeymap binds the test commands", () => {
   expect(km.find((b) => b.keys === "<Space>ra")?.command).toBe("test.all");
   expect(km.find((b) => b.keys === "<Space>rt")?.command).toBe("test.last");
   expect(km.find((b) => b.keys === "<Space>rd")?.command).toBe("debug.test");
+  expect(km.find((b) => b.keys === "<Space>dD")?.command).toBe("debug.configs");
 });
 
 test("defaultKeymap binds terminal send, tab, move to editor and floating scratchpad", () => {

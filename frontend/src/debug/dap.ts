@@ -29,7 +29,8 @@ export interface RunInTerminalArgs {
   title?: string;
   cwd?: string;
   args: string[];
-  env?: Record<string, string>;
+  // null removes the variable
+  env?: Record<string, string | null>;
   argsCanBeMultivalued?: boolean;
 }
 
@@ -189,6 +190,8 @@ export interface LaunchOptions {
   adapter?: DebugAdapter; // Go (Delve) by default
   breakpoints: Record<string, (number | Breakpoint)[]>; // workspace-relative path → breakpoints or lines (1-based)
   test?: string; // debug just this test of the program's package (the adapter's launchTest)
+  // the `launch` arguments of a launch.json configuration, instead of the adapter's own
+  launchArgs?: object;
 }
 
 // Starts debugging program (the folder's root by default): initialize, launch, then (after the adapter says "initialized")
@@ -198,7 +201,7 @@ export async function launch(client: DapClient, opts: LaunchOptions): Promise<vo
   const program = opts.program ?? opts.root;
   let args: object;
   if (opts.test === undefined) {
-    args = adapter.launch(program, opts.root);
+    args = opts.launchArgs ?? adapter.launch(program, opts.root);
   } else if (adapter.launchTest) {
     args = adapter.launchTest(program, opts.root, opts.test);
   } else {

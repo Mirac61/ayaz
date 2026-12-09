@@ -39,7 +39,8 @@ export const isVirtual = (path: string) => /^(debug|head|docs):\/\//.test(path);
 
 export const isDirty = (b: Buffer) => !b.state.doc.eq(b.saved);
 
-const notFound = (e: unknown) => /no such file/i.test(String(e));
+// Go's text for a missing file or folder, on POSIX and on Windows.
+export const notFound = (e: unknown) => /no such file|cannot find the (file|path) specified/i.test(String(e));
 
 // What a change on disk means for a loaded buffer. "reload": a clean buffer should take the new content.
 export type DiskState = { kind: "same" | "deleted" | "conflict" } | { kind: "reload"; content: string; mtime: number };

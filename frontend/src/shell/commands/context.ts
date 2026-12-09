@@ -17,7 +17,9 @@ export interface Ctx {
   tree: { current: TreeHandle | null };
   run(id: string, arg?: string): void;
   // Runs a command in a terminal split; onText gets everything it has printed so far (done once it ended).
-  task(t: ProjectTask, o?: { onText?(text: string, done: boolean): void }): void;
+  task(t: ProjectTask, o?: { onText?(text: string, done: boolean): void; replay?(): void }): void;
+  // The project's tasks: settings.json, Makefile, Taskfile.yml …
+  tasks(): Promise<ProjectTask[]>;
   say(text: string): void;
   fail(text: string): void;
   setPicker(p: PickerSource | null): void;

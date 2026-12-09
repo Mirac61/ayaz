@@ -143,3 +143,18 @@ test("a disposed terminal ignores late focus, gpu and font calls", async () => {
   }).not.toThrow();
   el.remove();
 });
+
+// a debug adapter's environment travels in the config frame, not in the command line
+test("env goes to the shell in the config frame", async () => {
+  sock.sent.length = 0;
+  const el = document.createElement("div");
+  el.style.cssText = "width:400px;height:200px";
+  document.body.append(el);
+  const h = openTerminal(el, { renderer: "dom", cmd: "prog", env: { A: "1", B: null } });
+  await vi.waitFor(() => h.term);
+  sock.onopen?.();
+  await h.ready;
+  expect(JSON.parse(sock.sent[0] as string)).toMatchObject({ cmd: "prog", env: { A: "1", B: null } });
+  h.dispose();
+  el.remove();
+});

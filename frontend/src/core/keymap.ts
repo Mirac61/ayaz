@@ -71,6 +71,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
     n("<Space>db", "debug.toggleBreakpoint"),
     n("<Space>dB", "debug.conditionalBreakpoint"),
     n("<Space>dd", "debug.start"),
+    n("<Space>dD", "debug.configs"),
     n("<Space>dc", "debug.continue"),
     n("<Space>dn", "debug.next"),
     n("<Space>ds", "debug.stepIn"),

@@ -357,3 +357,71 @@ test("start({ test }) with an adapter that can't debug a test fails before the a
   expect(t.connects()).toBe(0);
   expect(t.f.got).toEqual([]);
 });
+
+const launched = (f: ReturnType<typeof fakeAdapter>) => f.requests.find((r) => r.command === "launch")?.arguments;
+
+test("start with a launch configuration sends its program, args, env and cwd with the variables filled in", async () => {
+  const { f, dbg } = setup({}, "cmd/main.go");
+  await dbg.start({
+    config: {
+      name: "Server",
+      type: "go",
+      request: "launch",
+      program: "${fileDirname}",
+      args: ["--root", "${workspaceFolder}"],
+      env: { FILE: "${fileBasename}" },
+      cwd: "${workspaceFolder}/run",
+    },
+  });
+  expect(launched(f)).toEqual({
+    mode: "debug",
+    program: "/p/cmd",
+    cwd: "/p/run",
+    console: "integratedTerminal",
+    args: ["--root", "/p"],
+    env: { FILE: "main.go" },
+  });
+});
+
+test("start without a configuration still sends the adapter's own arguments", async () => {
+  const { f, dbg } = setup({}, "cmd/main.go");
+  await dbg.start();
+  expect(launched(f)).toEqual({ mode: "debug", program: "/p/cmd", cwd: "/p", console: "integratedTerminal" });
+});
+
+test("a configuration that cannot work starts no adapter", async () => {
+  const { dbg, connects } = setup();
+  const base = { name: "n", type: "go", request: "launch" as const };
+  await expect(dbg.start({ config: { ...base, args: ["${env:HOME}"] } })).rejects.toThrow("${env:HOME}");
+  await expect(dbg.start({ config: { ...base, type: "coreclr" } })).rejects.toThrow('No debug adapter for type "coreclr"');
+  await expect(dbg.start({ config: { ...base, request: "attach" } })).rejects.toThrow("Attach is not supported yet");
+  expect(connects()).toBe(0);
+  expect(dbg.status).toBe("idle");
+});
+
+test("a configuration's env wins over its envFile, and envFile never reaches the adapter", async () => {
+  const { f, dbg } = setup();
+  await dbg.start({
+    config: { name: "n", type: "go", request: "launch", envFile: "${workspaceFolder}/debug.env", env: { B: "config" } },
+    fileEnv: { A: "${not-a-variable}", B: "file" },
+  });
+  expect(launched(f).env).toEqual({ A: "${not-a-variable}", B: "config" });
+  expect(launched(f)).not.toHaveProperty("envFile");
+});
+
+test("envFile with an env that is no object starts nothing", async () => {
+  const { dbg, connects } = setup();
+  const config = { name: "n", type: "lldb", request: "launch" as const, env: ["A=1"] };
+  await expect(dbg.start({ config, fileEnv: { B: "2" } })).rejects.toThrow('"env" of "n" must be an object');
+  expect(connects()).toBe(0);
+});
+
+test("a disposed debugger starts no adapter, until it is attached again", async () => {
+  const { dbg, connects } = setup();
+  dbg.dispose();
+  await dbg.start();
+  expect(connects()).toBe(0);
+  dbg.attach();
+  await dbg.start();
+  expect(connects()).toBe(1);
+});

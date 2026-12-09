@@ -21,9 +21,14 @@ type Session struct {
 
 // Start runs shell (with args) in dir on a new PTY of the given size.
 func Start(dir string, cols, rows uint16, shell string, args ...string) (*Session, error) {
+	return StartEnv(dir, cols, rows, nil, shell, args...)
+}
+
+// StartEnv is Start with changes to the environment: a value sets the variable, nil removes it.
+func StartEnv(dir string, cols, rows uint16, env map[string]*string, shell string, args ...string) (*Session, error) {
 	cmd := exec.Command(shell, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
+	cmd.Env = merged(append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor"), env, false)
 	tty, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
 	if err != nil {
 		return nil, err

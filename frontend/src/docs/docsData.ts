@@ -87,7 +87,24 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>gD\` | \`:Gvdiffsplit\` | Split diff view against HEAD |
 | \`<Space>gg\` | \`term.lazygit\` | Open Lazygit terminal interface |
 
-In the Git tab, the **History** section lists the latest commits with their branch lanes. \`j\`/\`k\` move on from the changes into it, \`H\` folds it (the state is kept), \`A\` switches between the current branch with its upstream and all branches.
+The Git tab has three pages under the branch row: **Changes** (staging and commit), **Stash** and **History** (the latest commits with their branch lanes). \`H\` switches between Changes and History, \`S\` between Changes and Stash, \`j\`/\`k\` move, \`A\` switches between the current branch with its upstream and all branches (also **All branches** above the list). The \`⋯\` button turns the graph lines off or hides the history. It stays hidden until you turn **Git history** on again under Settings, Window (or run **Show or hide git history**). On **Stash**, **Stash changes** puts everything away, new files included, with an optional note; each entry can be brought back and removed (\`p\`), applied and kept (\`a\`) or deleted after a question (\`x\`).
+
+---
+
+## Tests and Debug Configurations
+
+| Command | Ex Alias | Action |
+|---|---|---|
+| \`<Space>rn\` | \`:TestNearest\` | Run the test at the cursor |
+| \`<Space>rf\` | \`:TestFile\` | Run the tests of this file |
+| \`<Space>ra\` | \`:TestAll\` | Run all tests |
+| \`<Space>rt\` | \`test.last\` | Run the last test again |
+| \`<Space>rd\` | \`:DebugTest\` | Debug the Go test at the cursor |
+| \`<Space>dD\` | \`:DebugConfig\` | Choose a launch configuration |
+
+Launch configurations come from \`.ayaz/launch.json\` or \`.vscode/launch.json\` in VS Code's format; \`<Space>dd\` repeats the last choice.
+The \`tests\` key in \`settings.json\` replaces a runner's command per adapter (\`go\`, \`js\`, \`py\`) with \`\${file}\`, \`\${dir}\` and \`\${name}\`.
+A command with \`\${name}\` is used for \`<Space>rn\` only, one without it for \`<Space>rf\` only (\`<Space>rn\` then says there is no \`\${name}\`); \`<Space>ra\` always runs the built-in command.
 `;
 
 const VIM_DOC = `# Neovim Motions & Text Objects in Ayaz
@@ -140,6 +157,7 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`tabs\` | \`boolean\` | \`false\` | Indent with tabs instead of spaces. |
 | \`formatOnSave\` | \`boolean\` | \`false\` | Run language formatter automatically on file save. |
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
+| \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |
 | \`inlayHints\` | \`boolean\` | \`false\` | Display inline parameter names and type hints from LSP. |
 | \`semanticTokens\`| \`boolean\` | \`true\` | Semantic syntax highlighting from language servers. |

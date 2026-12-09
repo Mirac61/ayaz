@@ -1,7 +1,7 @@
 import { RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { EditorView, GutterMarker, gutter } from "@codemirror/view";
 import { adapterFor } from "../core/tests";
-import { testsIn } from "./tests";
+import { parsedTests } from "./tests";
 
 // One marker per test function, as the test runner last reported it: ▶ never run, ✓ pass, ✗ fail, ○ skipped.
 // Typing fades the markers (cm-test-stale) until the next run brings new results; the colours are not recomputed.
@@ -69,13 +69,15 @@ export function testGutter(path: string, run: (view: EditorView, line: number) =
       markers: (v) => {
         const { results, stale } = v.state.field(field);
         return RangeSet.of(
-          testsIn(v.state, path).map((t) => new Mark(results.get(t.name) ?? "idle", stale).range(v.state.doc.line(t.line).from)),
+          parsedTests(v.state, path).map((t) =>
+            new Mark(results.get(t.name) ?? "idle", stale).range(v.state.doc.line(t.line).from),
+          ),
         );
       },
       domEventHandlers: {
         mousedown(view, block) {
           const line = view.state.doc.lineAt(block.from).number;
-          if (!testsIn(view.state, path).some((t) => t.line === line)) {
+          if (!parsedTests(view.state, path).some((t) => t.line === line)) {
             return false;
           }
           view.dispatch({ selection: { anchor: block.from } });

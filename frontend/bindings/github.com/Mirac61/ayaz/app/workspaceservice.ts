@@ -74,6 +74,14 @@ export function FolderSummary(root: string): $CancellablePromise<git$0.Summary> 
 }
 
 /**
+ * Format resolves the configured external formatter for path from settings.json (or built-in defaults),
+ * runs it with content on stdin in the workspace root, and returns the formatted stdout.
+ */
+export function Format(ws: string, relPath: string, content: string): $CancellablePromise<string> {
+    return $Call.ByID(3350026318, ws, relPath, content);
+}
+
+/**
  * GitApplyHunk stages one hunk of a file in the index, or with reverse takes it out again (see git.ApplyHunk).
  */
 export function GitApplyHunk(ws: string, path: string, hunk: string, reverse: boolean): $CancellablePromise<void> {
@@ -230,6 +238,41 @@ export function GitStageAll(ws: string): $CancellablePromise<void> {
  */
 export function GitStageFile(ws: string, path: string): $CancellablePromise<void> {
     return $Call.ByID(1580124645, ws, path);
+}
+
+/**
+ * GitStashApply brings a stash back and keeps it.
+ */
+export function GitStashApply(ws: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(1837503756, ws, hash);
+}
+
+/**
+ * GitStashDrop deletes a stash.
+ */
+export function GitStashDrop(ws: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(3735058085, ws, hash);
+}
+
+/**
+ * GitStashPop brings a stash back and removes it.
+ */
+export function GitStashPop(ws: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(108450799, ws, hash);
+}
+
+/**
+ * GitStashPush puts all changes, new files included, into a new stash.
+ */
+export function GitStashPush(ws: string, msg: string): $CancellablePromise<void> {
+    return $Call.ByID(691821692, ws, msg);
+}
+
+/**
+ * GitStashes lists the stashes, newest first.
+ */
+export function GitStashes(ws: string): $CancellablePromise<git$0.StashEntry[] | null> {
+    return $Call.ByID(645290060, ws);
 }
 
 /**
@@ -396,6 +439,15 @@ export function RenderPlantUML(source: string): $CancellablePromise<string> {
  */
 export function Reveal(ws: string, path: string): $CancellablePromise<void> {
     return $Call.ByID(1586829996, ws, path);
+}
+
+/**
+ * RunCommand runs command through the login shell in the workspace root and waits for its exit code (launch.json's
+ * preLaunchTask). The error is only for a command that could not be run; a non-zero exit is a result.
+ * shortcut: no cancel, only the 10 min limit; upgrade with a CancelRunCommand when builds get long
+ */
+export function RunCommand(ws: string, command: string): $CancellablePromise<$models.RunResult> {
+    return $Call.ByID(1055492751, ws, command);
 }
 
 /**
