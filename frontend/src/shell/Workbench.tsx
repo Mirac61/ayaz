@@ -490,7 +490,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         () => settings().agent.command,
         async (p) => (await files.readText(p)).content,
         setAgentStatus,
-        (t) => sayRef.current(t),
+        (t, error) => (error ? fail(t) : sayRef.current(t)),
         {
           buffer: (p) => ed.bufferText(p),
           write: (p, text) => ed.agentWrite(p, text),

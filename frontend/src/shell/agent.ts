@@ -76,7 +76,7 @@ export class AgentSession {
     private command: () => string,
     private readFile: (relative: string) => Promise<string>,
     private onStatus: (s: AgentStatus) => void,
-    private say: (text: string) => void,
+    private say: (text: string, error?: boolean) => void,
     private edits: AgentEdits,
   ) {}
 
@@ -366,7 +366,7 @@ export class AgentSession {
     }
     this.drop(); // the next ask starts a fresh session
     this.set("error");
-    this.say(`Agent: ${(e as Error).message}`);
+    this.say(`Agent: ${(e as Error).message.replace(/^Internal error: /, "")}`, true);
   }
 
   // Starts the agent before the first question, so its models and modes can be chosen.
@@ -394,7 +394,7 @@ export class AgentSession {
         ...next.filter((n) => !this.opts.some((o) => o.id === n.id)),
       ];
     } catch (e) {
-      this.say(`Agent: ${(e as Error).message}`);
+      this.say(`Agent: ${(e as Error).message.replace(/^Internal error: /, "")}`, true);
     }
     this.show();
   }
