@@ -51,6 +51,9 @@ import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
 import { debugCommands } from "./commands/debug";
 import { dapStream } from "../debug/transport";
+import { AgentSession, type AgentStatus } from "./agent";
+import { agentStream } from "../agent/transport";
+import { agentCommands } from "./commands/agent";
 import { Debugger, type DebugStatus } from "./debugger";
 import { gitCommands } from "./commands/git";
 import { lspCommands } from "./commands/lsp";
@@ -452,6 +455,28 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       ),
     [ed],
   );
+  const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
+  const agent = useMemo(
+    () =>
+      new AgentSession(
+        ws.root,
+        ed,
+        (command) => agentStream(ws.id, command),
+        () => settings().agent.command,
+        async (p) => (await files.readText(p)).content,
+        setAgentStatus,
+        (t) => sayRef.current(t),
+      ),
+    [ed],
+  );
+  useEffect(() => {
+    // the agent's command isn't in PATH: the Go side says so on the lsp channel
+    const off = backend.onLspStatus(ws.id, (s) => s.lang === "agent" && s.state === "missing" && agent.missingCommand(s.command));
+    return () => {
+      off();
+      agent.dispose();
+    };
+  }, [agent]);
   useEffect(() => {
     ed.onBreakpointsChanged = (path, bps) => {
       dbg.breakpointsChanged(path, bps);
@@ -776,6 +801,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       files,
       ed,
       dbg,
+      agent,
       qf,
       tree,
       run,
@@ -882,6 +908,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       ...lspCommands(c, q),
       ...gitCommands(c),
       ...debugCommands(c),
+      ...agentCommands(c),
       ...viewCommands(c),
       {
         id: "ayaz.checkForUpdates",
@@ -1669,6 +1696,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
+        if (s.lang === "agent") {
+          return; // the agent session tells it itself
+        }
         if (s.state === "missing") {
           setLspMissing((m) => new Set(m).add(s.lang));
           // once per server: every further file of that language only shows the status line hint
@@ -1843,7 +1873,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       )}
     </Seg>
   );
-  const ft = status.path && !status.path.startsWith("term://") && !status.path.startsWith("debug://") ? extOf(status.path) : "";
+  const ft =
+    status.path &&
+    !status.path.startsWith("term://") &&
+    !status.path.startsWith("debug://") &&
+    !status.path.startsWith("agent://")
+      ? extOf(status.path)
+      : "";
   const server = status.path && serverFor(status.path)?.[1];
   const missing = !!server && lspMissing.has(server);
   const proseSupported = !!(status.path && proseLanguage(status.path));
@@ -1886,6 +1922,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         {debug !== "idle" && (
           <span className="debug" title="Debugger: <Space>dq stops it">
             DEBUG {debug}
+          </span>
+        )}
+        {agentStatus !== "idle" && (
+          <span className="debug" title="Agent: <Space>Ix stops it, <Space>It shows the thread">
+            AGENT {agentStatus}
           </span>
         )}
         {server && missing && (

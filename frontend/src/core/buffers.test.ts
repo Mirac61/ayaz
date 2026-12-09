@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { Buffers, diff, isDirty } from "./buffers";
+import { AGENT_THREAD, Buffers, diff, isDirty, isVirtual } from "./buffers";
 import type { Files } from "./backend";
 
 // In-memory Files with the same conflict rule as Go's WriteText.
@@ -281,4 +281,12 @@ test("two concurrent opens of one path share a single buffer and read", async ()
   const [a, b] = await Promise.all([bufs.open("big.go"), bufs.open("big.go")]);
   expect(a).toBe(b);
   expect(reads).toBe(1);
+});
+
+test("the agent thread is a virtual buffer: no file, never dirty", async () => {
+  expect(isVirtual(AGENT_THREAD)).toBe(true);
+  const bufs = new Buffers(fakeFiles({}).files, async (_p, doc) => EditorState.create({ doc }));
+  const b = await bufs.virtual(AGENT_THREAD);
+  expect(isDirty(b)).toBe(false);
+  expect(bufs.dirty()).toEqual([]);
 });

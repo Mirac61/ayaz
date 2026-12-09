@@ -7,7 +7,7 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
-import { Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
+import { AGENT_THREAD, Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
 import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
@@ -1380,6 +1380,27 @@ export class Editors {
   async showOutput() {
     await this.buffers.virtual(OUTPUT);
     await this.open(OUTPUT);
+  }
+
+  // Shows the agent's thread in the active pane.
+  async showThread() {
+    await this.buffers.virtual(AGENT_THREAD);
+    await this.open(AGENT_THREAD);
+  }
+
+  // Replaces the agent thread's text (the buffer is created with the first text).
+  async setThread(markdown: string) {
+    const b = await this.buffers.virtual(AGENT_THREAD);
+    const changes = { from: 0, to: b.state.doc.length, insert: markdown };
+    // saved first: the dispatch redraws the tabs, and they must not see a modified buffer
+    b.saved = b.state.update({ changes }).state.doc;
+    const shown = [...this.panes.values()].filter((p) => p.buf === b);
+    for (const p of shown) {
+      p.view!.dispatch({ changes });
+    }
+    if (!shown.length) {
+      b.state = b.state.update({ changes }).state;
+    }
   }
 
   // Adds program output to the debugger's output buffer (debug://output), which is created with the first text.
