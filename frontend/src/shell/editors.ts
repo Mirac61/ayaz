@@ -1661,7 +1661,8 @@ export class Editors {
     if (text === null || text === b.state.doc.toString()) {
       return;
     }
-    const changes = { from: 0, to: b.state.doc.length, insert: text };
+    // diff keeps cursor and selection of the read-only pane
+    const changes = diff(b.state.doc.toString(), text);
     // one dispatch is enough: dispatch() hands the change to the other panes on this buffer
     const view = [...this.panes.values()].find((p) => p.buf === b)?.view;
     if (view) {

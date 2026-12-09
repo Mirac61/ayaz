@@ -103,10 +103,14 @@ describe("diff split in a pane pair", () => {
     await vi.waitFor(() => expect(marked(file, "cm-diff-mod")).toEqual(["line 1 changed"]));
     expect(headView.state.doc.line(1).text).toBe("line 1");
 
+    const at = headView.state.doc.line(3).from;
+    headView.dispatch({ selection: { anchor: at } });
     // the first line is staged now
     staged.text = HEAD.replace("line 1", "line 1 changed");
     ed.gitChanged();
     await vi.waitFor(() => expect(headView.state.doc.line(1).text).toBe("line 1 changed"));
     await vi.waitFor(() => expect(marked(file, "cm-diff-mod")).toEqual([]));
+    // the cursor stays on its line instead of jumping to the start
+    expect(headView.state.doc.lineAt(headView.state.selection.main.head).number).toBe(3);
   });
 });
