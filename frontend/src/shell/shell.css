@@ -323,26 +323,28 @@
   inset: 0 0 auto;
   z-index: 1;
   display: flex;
+  padding-left: 0;
 }
 /* Many terminals scroll, the + and the tools stay. The padding is the room of the last tab's close box. */
 .panel-tabs {
   display: flex;
   align-items: stretch;
-  gap: 22px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-right: 18px;
-  scroll-padding-inline: 18px;
 }
 .panel-head .panel-tabs .tab {
   flex-shrink: 0;
   position: relative;
 }
-/* always there, unlike the title bar's: it says that more terminals are possible */
+/* always there: it says that more terminals are possible; a cell like the tabs */
 .tabbar.panel-head .tab-plus {
-  margin-left: -22px;
-  opacity: 1;
+  align-self: stretch;
+  width: 33px;
+  margin-left: 0;
+  padding: 0;
+  color: var(--fg-3);
+  border-radius: 0;
 }
 .panel-tools {
   display: flex;
@@ -2375,14 +2377,14 @@ nav .start-row:not(.more) {
   flex: 1;
   min-height: 0;
 }
-/* The files: names as text on the ground. The one in use is bright, with a hairline of ice under it. */
+/* Editor and terminal tabs are cells between full-height lines, like the sidebar's edge: the same room on both sides of the name. The files: names as text on the ground. The one in use is bright, with a hairline of ice under it. */
 .tabbar {
   height: var(--head);
   min-height: var(--head);
   box-sizing: border-box;
   display: flex;
   align-items: stretch;
-  gap: 22px;
+  gap: 0;
   flex: none;
   padding: 0 12px;
   overflow: hidden;
@@ -2401,16 +2403,19 @@ nav .start-row:not(.more) {
 .tabbar .tab {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  /* the close glyph has about 4px of its own room, so both visible sides come out equal */
+  gap: 4px;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 220px;
   margin: 0;
-  padding: 0;
+  padding: 0 14px 0 18px;
   font: var(--text-md) var(--font-ui);
   color: var(--fg-4);
   background: none;
   border: 0;
+  border-right: 1px solid var(--edge);
   white-space: nowrap;
   cursor: pointer;
   position: relative;
@@ -2423,30 +2428,6 @@ nav .start-row:not(.more) {
   flex-shrink: 0;
   color: var(--accent);
   font-weight: 500;
-}
-/* Editor tabs are cells between full-height lines, like the sidebar's edge: the same room on both sides of the name. */
-.tabbar:not(.panel-head) {
-  gap: 0;
-}
-.tabbar:not(.panel-head) .tab {
-  justify-content: center;
-  gap: 4px;
-  /* the close glyph has about 4px of its own room, so both visible sides come out equal */
-  padding: 0 14px 0 18px;
-  border-right: 1px solid var(--edge);
-}
-/* the close box is always there, after the name: name and box sit in the middle of the cell together */
-.tabbar:not(.panel-head) .tab-close {
-  display: flex;
-  position: relative;
-  right: 0;
-  top: 0;
-  width: 16px;
-  height: 16px;
-  opacity: 1;
-}
-.tabbar:not(.panel-head) .tab-close::after {
-  font-size: 13px;
 }
 /* no sidebar edge to the left of the first tab: it brings its own line */
 .workbench:is(.nosidebar, .zen, .sidebar-right) .titlebar .tab:first-child {
@@ -2586,39 +2567,27 @@ nav .start-row:not(.more) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Close box of the panel's tabs: only under the pointer, in the room its name keeps free, so nothing shifts */
+/* the close box is always there, after the name: name and box sit in the middle of the cell together */
 .tabbar .tab-close {
-  position: absolute;
-  right: -17px;
-  top: calc(50% - 7px);
-  z-index: 1;
-  width: 14px;
-  height: 14px;
+  position: relative;
+  width: 16px;
+  height: 16px;
   flex: none;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
   line-height: 1;
   color: var(--fg-3);
-  opacity: 0.5;
+  opacity: 1;
   transition:
     opacity var(--t-fast),
     background-color var(--t-fast),
     color var(--t-fast);
 }
-.tabbar .tab:hover .tab-close {
-  display: flex;
-}
-/* Bridge the 3px gap between .tab and .tab-close without invading .tab or .tab-plus. */
-.tabbar .tab-close::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 0 -3px;
-}
 .tabbar .tab-close::after {
   content: "\ea76"; /* codicon close, like the other icon buttons */
-  font: 11px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 .tabbar .tab-close:hover {
   opacity: 1;
@@ -2723,40 +2692,16 @@ body.dragging {
   background-color: transparent !important;
 }
 
-/* Update Dialog & Statusline Pills */
-.statusline .seg.update-available {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 1px 6px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.statusline .seg.update-available:hover {
-  background: color-mix(in srgb, var(--accent) 25%, transparent);
-}
+/* Update Dialog & Statusline Pills: a flat field like the others, only the colour says there is news */
+.statusline .seg.update-available,
 .statusline .seg.update-downloading {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 1px 6px;
   font-weight: 500;
 }
 .statusline .seg.update-ready {
-  background: color-mix(in srgb, var(--insert) 16%, transparent);
   color: var(--insert);
-  border: 1px solid color-mix(in srgb, var(--insert) 32%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 1px 7px;
   font-weight: 500;
-  cursor: pointer;
   animation: pulse-update 2.5s infinite ease-in-out;
-}
-.statusline .seg.update-ready:hover {
-  background: color-mix(in srgb, var(--insert) 26%, transparent);
-  border-color: color-mix(in srgb, var(--insert) 45%, transparent);
 }
 
 @keyframes pulse-update {

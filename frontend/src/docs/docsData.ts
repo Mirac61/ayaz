@@ -336,6 +336,7 @@ Ayaz features a complete, zero-terminal Git suite directly built into the editor
    - **Direct Commit Box:** Enter commit messages directly in the sidebar with \`Ctrl+Enter\`.
    - **Diff Splitting:** Press \`D\` on any changed item to inspect a side-by-side diff against HEAD.
    - **Inline Blame:** Toggle ghost blame info with \`<Space>ub\` or view blame on current line with \`<Space>gb\`.
+   - **File history:** \`<Space>gH\` lists the commits that touched the file; Enter diffs the buffer against that commit.
 `,
   },
   {

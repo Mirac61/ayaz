@@ -138,7 +138,7 @@
     "typ": { "wrap": true, "formatOnSave": true },
     "tex": { "wrap": true },
     "txt": { "wrap": true },
-    // "ts": { "tabWidth": 2 },
+    // "ts": { "tabWidth": 2, "formatOnSave": true, "formatter": "prettier --stdin-filepath ${file}" },
     // "py": { "formatOnSave": true, "formatter": "ruff format --stdin-filename ${file} -" },
   },
 }

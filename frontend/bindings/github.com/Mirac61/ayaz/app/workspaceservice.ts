@@ -187,6 +187,13 @@ export function GitFileAt(ws: string, rel: string, rev: string): $CancellablePro
     return $Call.ByID(2444026124, ws, rel, rev);
 }
 
+/**
+ * GitFileLog is the newest commits that touched path, following renames.
+ */
+export function GitFileLog(ws: string, rel: string, limit: number): $CancellablePromise<git$0.LogCommit[] | null> {
+    return $Call.ByID(1711108269, ws, rel, limit);
+}
+
 export function GitHead(ws: string, path: string): $CancellablePromise<$models.HeadFile> {
     return $Call.ByID(1952299173, ws, path);
 }
