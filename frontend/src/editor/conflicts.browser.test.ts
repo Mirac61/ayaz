@@ -83,3 +83,31 @@ test("]x and [x jump between conflicts and wrap around; none gives false", () =>
   mount("clean\nfile\n");
   expect(moveConflict(view!, 1)).toBe(false);
 });
+
+test("each block has Ours, Theirs and Both buttons; a click resolves that block only", () => {
+  const el = mount();
+  const rows = el.querySelectorAll(".cm-conflict-actions");
+  expect(rows).toHaveLength(2);
+  expect([...rows[0].querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Ours", "Theirs", "Both"]);
+  // the second block, theirs: the first stays
+  (rows[1].querySelectorAll("button")[1] as HTMLElement).click();
+  expect(view!.state.doc.toString()).toBe(
+    ["top", "<<<<<<< HEAD", "ours", "=======", "theirs", ">>>>>>> feature", "mid", "y", "end"].join("\n"),
+  );
+  expect(el.querySelectorAll(".cm-conflict-actions")).toHaveLength(1);
+  // the first block, both
+  (el.querySelectorAll(".cm-conflict-actions button")[2] as HTMLElement).click();
+  expect(view!.state.doc.toString()).toBe(["top", "ours", "theirs", "mid", "y", "end"].join("\n"));
+  expect(el.querySelectorAll(".cm-conflict-actions")).toHaveLength(0);
+});
+
+test("a read-only editor does not resolve from the buttons", () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({ doc: SRC, extensions: [editorExtensions(), EditorState.readOnly.of(true)] }),
+  });
+  (el.querySelector(".cm-conflict-action") as HTMLElement).click();
+  expect(view.state.doc.toString()).toBe(SRC);
+});

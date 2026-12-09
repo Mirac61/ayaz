@@ -1,5 +1,5 @@
 import { StateField, type Extension, type Range, type Text } from "@codemirror/state";
-import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 
 // Merge conflicts (M62): the markers git leaves in a file, coloured blocks, taking ours, theirs or both, and jumps.
 //   <<<<<<< ours          line numbers are 1-based
@@ -54,6 +54,47 @@ export function resolved(doc: Text, c: Conflict, pick: Pick): string {
   return pick === "ours" ? ours : pick === "theirs" ? theirs : ours + theirs;
 }
 
+const PICKS: [Pick, string, string][] = [
+  ["ours", "Ours", "Take ours (<Space>mo)"],
+  ["theirs", "Theirs", "Take theirs (<Space>mt)"],
+  ["both", "Both", "Take both (<Space>mb)"],
+];
+
+// The three buttons above a block. The block is found again by where the widget sits when a button is pressed, so the
+// widget needs no line number that edits above it would make wrong.
+class Actions extends WidgetType {
+  eq() {
+    return true;
+  }
+  toDOM(view: EditorView) {
+    const row = Object.assign(document.createElement("div"), { className: "cm-conflict-actions" });
+    for (const [pick, label, title] of PICKS) {
+      const b = Object.assign(document.createElement("button"), {
+        type: "button",
+        className: "cm-conflict-action",
+        textContent: label,
+        title,
+      });
+      b.tabIndex = -1;
+      // the editor keeps its focus and cursor
+      b.addEventListener("mousedown", (e) => e.preventDefault());
+      b.addEventListener("click", () => {
+        // the widget sits at the block's first line (or the end of the line above): the first block from there
+        const line = view.state.doc.lineAt(view.posAtDOM(row)).number;
+        const c = conflictsOf(view).find((x) => x.start >= line);
+        if (c && !view.state.readOnly) {
+          resolveAt(view, c, pick);
+        }
+      });
+      row.append(b);
+    }
+    return row;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
 interface Found {
   conflicts: readonly Conflict[];
   deco: DecorationSet;
@@ -63,13 +104,14 @@ function decorate(doc: Text, conflicts: readonly Conflict[]): DecorationSet {
   const line = (cls: string) => Decoration.line({ class: cls });
   const marks: Range<Decoration>[] = [];
   for (const c of conflicts) {
+    marks.push(Decoration.widget({ widget: new Actions(), block: true, side: -1 }).range(doc.line(c.start).from));
     for (let n = c.start; n <= c.end; n++) {
       const marker = n === c.start || n === c.base || n === c.mid || n === c.end;
       const part = n < (c.base ?? c.mid) ? "ours" : c.base !== null && n < c.mid ? "base" : "theirs";
       marks.push(line(marker ? `cm-conflict-marker cm-conflict-${part}-marker` : `cm-conflict-${part}`).range(doc.line(n).from));
     }
   }
-  return Decoration.set(marks);
+  return Decoration.set(marks, true);
 }
 
 const scan = (doc: Text): Found => {
@@ -105,6 +147,14 @@ const theme = EditorView.baseTheme({
   ".cm-conflict-ours-marker": { backgroundColor: "rgb(118 148 106 / 0.32)" },
   ".cm-conflict-theirs-marker": { backgroundColor: "rgb(126 156 216 / 0.32)" },
   ".cm-conflict-base-marker": { backgroundColor: "rgb(255 255 255 / 0.12)" },
+  ".cm-conflict-actions": { display: "flex", flexWrap: "wrap", gap: "2px 12px", padding: "2px 8px", fontSize: "var(--text-xs)" },
+  ".cm-conflict-action": {
+    all: "unset",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    color: "var(--fg-3)",
+    "&:hover": { color: "var(--accent)", textDecoration: "underline" },
+  },
 });
 
 export const conflictMarks: Extension = [field, theme];
@@ -118,11 +168,19 @@ export function resolveConflict(view: EditorView, pick: Pick): boolean {
   if (!c) {
     return false;
   }
-  const from = s.doc.line(c.start).from,
-    to = Math.min(s.doc.line(c.end).to + 1, s.doc.length);
-  const insert = resolved(s.doc, c, pick);
-  view.dispatch({ changes: { from, to, insert }, selection: { anchor: from }, userEvent: "git.resolve" });
+  resolveAt(view, c, pick);
   return true;
+}
+
+function resolveAt(view: EditorView, c: Conflict, pick: Pick) {
+  const s = view.state,
+    from = s.doc.line(c.start).from,
+    to = Math.min(s.doc.line(c.end).to + 1, s.doc.length);
+  view.dispatch({
+    changes: { from, to, insert: resolved(s.doc, c, pick) },
+    selection: { anchor: from },
+    userEvent: "git.resolve",
+  });
 }
 
 // ]x / [x: the next or previous conflict's first line, wrapping around. false: none in the file.
