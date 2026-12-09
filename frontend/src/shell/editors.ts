@@ -514,8 +514,13 @@ export class Editors {
       this.renderStrip();
     }
   }
+  // Groups only while the focused pane is one of them: a pane below has no place in the title bar, so then the
+  // single bar follows it, as it did before groups.
+  private grouped() {
+    return this.strips.length > 1 && this.strips.some((s) => s.id === this.stripPane());
+  }
   private stripIds() {
-    return this.strips.length > 1 ? this.strips.map((s) => s.id) : [this.stripPane()];
+    return this.grouped() ? this.strips.map((s) => s.id) : [this.stripPane()];
   }
 
   setTabHost(el: HTMLElement | null) {
@@ -528,7 +533,7 @@ export class Editors {
   // Each group sits exactly over its pane, so the border between two panes runs up through the title bar like in VS Code.
   private placeBars() {
     const host = this.tabHost;
-    if (!host || this.strips.length < 2) {
+    if (!host || !this.grouped()) {
       return;
     }
     const h = host.getBoundingClientRect();
@@ -630,7 +635,7 @@ export class Editors {
       return;
     }
     const ids = this.stripIds().filter((id) => this.panes.has(id));
-    const multi = this.strips.length > 1;
+    const multi = this.grouped();
     const old = [...host.querySelectorAll<HTMLElement>(":scope > .tabbar")];
     const kept = ids.map((id) => this.renderBar(host, id, old, multi));
     old.filter((b) => !kept.includes(b)).forEach((b) => b.remove());

@@ -69,7 +69,7 @@ const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
 // The built DLL of a project: <folder>/bin/Debug/<TargetFramework>/<AssemblyName>.dll
 export function dotnetDll(csproj: string, text: string): string {
-  const tag = (name: string) => new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`).exec(text)?.[1];
+  const tag = (name: string) => new RegExp(`<${name}>([^<]*)</${name}>`).exec(text)?.[1].trim();
   const framework = tag("TargetFramework") || tag("TargetFrameworks")?.split(";")[0].trim();
   if (!framework) {
     throw new Error(`No TargetFramework in ${csproj}`);
