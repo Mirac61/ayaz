@@ -2334,22 +2334,20 @@ nav .start-row:not(.more) {
 .hints .group.named {
   color: var(--fg-3);
 }
-/* line: one row over the status line; what does not fit wraps out of sight */
+/* line: over the status line; what does not fit in one row wraps onto more rows that grow upward */
 .hints.line {
   left: 0;
   right: 0;
   bottom: 0;
-  height: var(--row);
+  min-height: var(--row);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 16px;
-  padding: 0 14px;
+  padding: calc((var(--row) - var(--row-sm)) / 2) 14px;
 }
 .hints.line ul {
   flex: 1;
   min-width: 0;
-  height: var(--row-sm);
-  overflow: hidden;
   display: flex;
   flex-wrap: wrap;
   gap: 0 18px;
