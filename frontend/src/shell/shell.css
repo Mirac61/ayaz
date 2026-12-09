@@ -2179,7 +2179,7 @@ nav .start-row:not(.more) {
   border-radius: var(--radius);
   cursor: pointer;
 }
-.picker-item:not(.cursor):not(:hover) .picker-action {
+.picker-item:not(.cursor, :hover) .picker-action {
   visibility: hidden;
 }
 .picker-action:hover {
