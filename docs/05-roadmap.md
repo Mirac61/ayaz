@@ -142,7 +142,6 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 | Languages | C#/.NET | C#, Avalonia and ASP.NET: Roslyn language server, dotnet tasks, debugging. |
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
 | Editor | Agent (ACP) | A coding agent (Claude, Codex, Gemini, OpenCode) runs as a subprocess and talks to Ayaz over the Agent Client Protocol: thread, prompt, edits reviewed before they are saved. Replaces E11. |
-| Editor | Breadcrumb | The file path and the enclosing functions above the editor; a click jumps to one. |
 | Editor | Vim fidelity | Vim patterns instead of JavaScript patterns in `:s` and `:g`, `:retab`, and the text-object details that differ from Vim. |
 | Editor | Quality of life | Eight small everyday features, one PR each; some are done (M82). |
 

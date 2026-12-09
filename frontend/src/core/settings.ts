@@ -216,7 +216,16 @@ export function parseSettings(json: string): Settings {
   if (inlayHints !== undefined && typeof inlayHints !== "boolean") {
     throw new Error('settings.json: "inlayHints" must be a boolean');
   }
-  for (const [name, v] of Object.entries({ ligatures, semanticTokens, stickyScroll, prose, breadcrumb, glass, vim, gitHistory })) {
+  for (const [name, v] of Object.entries({
+    ligatures,
+    semanticTokens,
+    stickyScroll,
+    prose,
+    breadcrumb,
+    glass,
+    vim,
+    gitHistory,
+  })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
     }
