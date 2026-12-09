@@ -138,3 +138,8 @@ export function parseWatcherProblems(output: string, root: string): Loc[] {
 
   return parseProblems(output, root);
 }
+
+// What a debug adapter's runInTerminal asks for, as the terminal takes it.
+export function runInTerminalOptions({ args, cwd, env }: { args: string[]; cwd?: string; env?: Record<string, string | null> }) {
+  return { cmd: shellLine(args), dir: cwd, env };
+}

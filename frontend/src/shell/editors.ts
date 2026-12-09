@@ -1252,11 +1252,11 @@ export class Editors {
   onRunInTerminal?: (args: {
     args: string[];
     cwd?: string;
-    env?: Record<string, string>;
+    env?: Record<string, string | null>;
     title?: string;
   }) => Promise<{ processId?: number; shellProcessId?: number } | void>;
 
-  runInTerminal(args: { args: string[]; cwd?: string; env?: Record<string, string>; title?: string }) {
+  runInTerminal(args: { args: string[]; cwd?: string; env?: Record<string, string | null>; title?: string }) {
     return this.onRunInTerminal ? this.onRunInTerminal(args) : Promise.resolve();
   }
 

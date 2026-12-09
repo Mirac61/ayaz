@@ -305,6 +305,7 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
           ws: opts.ws ?? "",
           cmd: opts.cmd ?? "",
           dir: opts.dir ?? "",
+          env: opts.env,
           windowMs: opts.windowMs ?? 0,
           maxBytes: opts.maxBytes ?? 0,
         }),

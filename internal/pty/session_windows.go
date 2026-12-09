@@ -2,6 +2,7 @@ package pty
 
 import (
 	"context"
+	"os"
 	"sync"
 	"syscall"
 
@@ -17,11 +18,20 @@ type Session struct {
 
 // Start runs shell (with args) in dir on a new pseudo console of the given size.
 func Start(dir string, cols, rows uint16, shell string, args ...string) (*Session, error) {
+	return StartEnv(dir, cols, rows, nil, shell, args...)
+}
+
+// StartEnv is Start with changes to the environment: a value sets the variable, nil removes it.
+func StartEnv(dir string, cols, rows uint16, env map[string]*string, shell string, args ...string) (*Session, error) {
 	line := syscall.EscapeArg(shell)
 	for _, a := range args {
 		line += " " + syscall.EscapeArg(a)
 	}
-	c, err := conpty.Start(line, conpty.ConPtyDimensions(int(cols), int(rows)), conpty.ConPtyWorkDir(dir))
+	opts := []conpty.ConPtyOption{conpty.ConPtyDimensions(int(cols), int(rows)), conpty.ConPtyWorkDir(dir)}
+	if len(env) > 0 {
+		opts = append(opts, conpty.ConPtyEnv(merged(os.Environ(), env, true)))
+	}
+	c, err := conpty.Start(line, opts...)
 	if err != nil {
 		return nil, err
 	}

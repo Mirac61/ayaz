@@ -29,7 +29,8 @@ export interface RunInTerminalArgs {
   title?: string;
   cwd?: string;
   args: string[];
-  env?: Record<string, string>;
+  // null removes the variable
+  env?: Record<string, string | null>;
   argsCanBeMultivalued?: boolean;
 }
 

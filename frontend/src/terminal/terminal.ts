@@ -13,6 +13,8 @@ export interface TermOptions {
   renderer?: "dom" | "webgl";
   ws?: string; // workspace ID: start in its root; none = home
   cmd?: string; // run this instead of an interactive shell, e.g. "lazygit"
+  // changes to the environment, null removes; not part of the command line, where its values would show
+  env?: Record<string, string | null>;
   dir?: string; // start here instead of the workspace root (a folder the shell of another terminal had cd'ed to)
   onExit?(): void;
   onOpenFile?(path: string, line: number, col?: number, cwd?: string): void; // a click on path:line:col in the output

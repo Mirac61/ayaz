@@ -10,7 +10,7 @@ import { Commands } from "../core/commands";
 import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
 import { PREVIEW, previewPath } from "../core/viewers";
-import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
+import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
@@ -658,7 +658,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
 
     ed.onRunInTerminal = async (args) => {
-      termSplit(shellLine(args.args), { dir: args.cwd });
+      const { cmd, ...opts } = runInTerminalOptions(args);
+      termSplit(cmd, opts);
       return { processId: 1000 };
     };
 
