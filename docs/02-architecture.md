@@ -76,14 +76,16 @@ ayaz/
 | `core/backend.ts` | the only import of bindings/runtime; knows its workspace ID and adds it to every call |
 | `core/viewers` | provider registry, picks a provider per file |
 | `core/buffers` | buffer store (EditorState, path, mtime, dirty) |
+| `core/gitGraph` | `layout(commits)`: lane per commit and line segments per row for the history graph (pure) |
 | `core/quickfix` | one list for search hits, LSP references, later build errors; `:cn`/`:cp` |
 | `core/tests`, `core/testResults` | test adapters (command per scope, parser of the runner's text) and the last result per file; `shell/commands/tests.ts` runs them as tasks (`<Space>rn/rf/ra/rt`) |
 | `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette, status line |
+| `shell/GitHistory` | History page of the Git tab: commit rows with the SVG lanes from `core/gitGraph`; loading, cursor and keys live in `GitChanges` |
 | `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |
 | `lang` | table extension/filename → language package (lazy) + LSP server ID |
 | `terminal` | xterm.js provider, renderer choice, terminal normal mode. `terminal.ts` is in the start chunk and must not import xterm at run time; everything that does goes in `xterm.ts`, loaded with the first terminal |
 | `viewers/*` | PDF, image, HTML, browser, diagram (Mermaid, PlantUML) |
-| `debug` | DAP client and per-language adapters (Go, Python) |
+| `debug` | DAP client, per-language adapters (Go, Python, lldb) and `launch.json` (`launchConfig.ts`, the last choice in `launchStore.ts`) |
 
 ## Provider interface
 
@@ -146,6 +148,8 @@ Four channels, each for one job:
 | **Events** | Go → FE | `fs:changed`, `fs:rescan`, `index:ready`, `pty:exit`, `lsp:status` | small notifications |
 | **Streams** | both ways, bytes | PTY I/O, LSP messages, search results | ordered, no port, built for streams |
 | **HTTP `/fs/`** | FE → Go, bytes | PDFs, images, images in Markdown | Range, browser cache, no Base64 |
+
+Binding calls and streams are accepted only from the app's own page (`app.Guard`, an asset middleware): the desktop build of Wails checks no sender, and the HTML preview and browser tabs are frames that could otherwise call every binding. A new frame must never be unsandboxed or share the app's origin.
 
 ### Services (draft)
 
@@ -256,6 +260,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
   "tabWidth": 4,
   "tabs": false,
   "wrap": false,
+  "breadcrumb": true,
   "formatOnSave": false,
   "servers": {
     "zls": { "command": "zls", "extensions": ["zig"], "languageId": "zig" },
@@ -269,9 +274,38 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `tabWidth` is the shown width of a tab and the indent; `tabs` indents with tabs instead.
 - `wrap` is the default until `<Space>uw` toggles it; `formatOnSave` runs the language server's formatter on `:w`.
 - `servers` connects custom language servers (`setUserServers` in `frontend/src/lang/registry.ts`, `lookupServer` in `app/lsp.go`); `languageId` is optional and defaults to the first extension. Go reads only the global `settings.json` (never a file from the opened workspace), and a user entry overrides a built-in server of the same name or extension.
+- `markdownHybrid` (`["tables", "code"]` by default) lists the Markdown elements the live view renders (`headings`, `text`, `links`, `lists`, `code`, `tables`, `images`); the rest stays source. `[]` is all source. The reading view and the docs are not affected. The settings window's Markdown page sets it per element (`Hybrid`/`Editor`) with a live preview drawn by `mdlive` itself (`shell/MdPreview.tsx`); the default set writes no line.
+- The Git tab's Stash page (`shell/GitStash`) calls `internal/git/stash.go`; entries are addressed by hash, never by `stash@{n}`.
+- `gitHistory` (`true` by default) shows the Git tab's History page; its `⋯` menu and `git.toggleHistory` write the same key.
+- `tasks` maps names to shell commands for `<Space>rr`, which also reads `Makefile`, `Taskfile.yml` and shell/process tasks from `.vscode/tasks.json` (in priority order: `settings.json` before Makefile before Taskfile before VS Code).
 - `prose` (`false` by default; `<Space>up` toggles it per session) enables spelling and grammar checks in Markdown, Typst and plain text files through `harper-ls`.
+- `breadcrumb` (default `true`) shows the file path and enclosing classes/functions above the editor.
 - Built in: `go` indents with tabs and formats on save, `md` wraps. A broken file keeps the defaults and says why in the status line.
 - The settings window (`Cmd+,`) shows these keys as a form with a category sidebar that drags and resets like the file tree's, with the same width (`shell/sidebarWidth.ts`); its **JSON file** page edits the same file raw in the editor, and its **Keymaps** page does the same for `keymap.json`. `Cmd+W` or the close button closes the window, after asking once about unsaved edits (the window is hooked, so it must answer `app:close-request`). Saving writes only the changed keys and keeps comments and order (`core/settingsJsonc.ts`), so a hand-written file stays readable.
+
+### Launch configurations
+
+Debug runs can be described in `.ayaz/launch.json` or `.vscode/launch.json` (JSONC, VS Code's `configurations` list); for the same name `.ayaz` wins. Ayaz only reads these files. `<Space>dD` picks one, and `<Space>dd` repeats the last pick of the folder.
+
+```jsonc
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "Server", "type": "go", "request": "launch", "program": "${workspaceFolder}/cmd/server", "args": ["--port", "8080"], "env": { "DEBUG": "1" }, },
+    { "name": "Current file", "type": "python", "request": "launch", "program": "${file}", "cwd": "${fileDirname}" },
+  ],
+}
+```
+
+- Variables: `${workspaceFolder}`, `${file}`, `${fileDirname}`, `${fileBasename}`. Any other `${…}` stops the start.
+- `envFile` is one `KEY=value` file inside the folder; `env` wins over it.
+- `preLaunchTask` names a project task; it runs as its own process (`app/runcommand.go`) and only exit code 0 starts the debugger.
+- Ayaz handles `name`, `type`, `request`, `program`, `preLaunchTask`, `envFile` and `postDebugTask` (ignored) itself. Every other field goes to the debug adapter with the variables filled in; for Go, `mode: "auto"` becomes `debug` or `test`, and test mode gets a `cwd` if there is none.
+- For Go, `mode` `auto` or `test` on a `_test.go` file debugs the package's tests in the package folder.
+
+### Tests
+
+A new test language is an adapter in `frontend/src/core/tests.ts` plus a finder in `frontend/src/editor/tests.ts`.
 
 ## UI rules
 
@@ -299,7 +333,7 @@ Three ways, in order of effort:
 |---|---|---|
 | Another language | [Adding a language](#adding-a-language): `legacyLanguages` fallback, `servers` in `settings.json`, or a curated row in `lang/registry.ts` + `app/lsp.go` | none |
 | Another debug adapter | `debug/` adapter + `app/dap.go`, same pattern as `lsp` | none |
-| Project tasks | `tasks` in `settings.json` (`core/projectTasks.ts`, runs in a terminal) + quickfix parser | none |
+| Project tasks | `tasks` in `settings.json`, `Makefile`, `Taskfile.yml` and `.vscode/tasks.json` (`core/projectTasks.ts`, `settings.json` > Makefile > Taskfile > VS Code; runs in a terminal) + quickfix parser | none |
 | New Vim motions | `editor/vim/` | none |
 | New file type | a new provider in `viewers/` | none |
 

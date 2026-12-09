@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { goAdapter, lldbAdapter, pickAdapter, pythonAdapter } from "./adapters";
+import { dotnetAdapter, dotnetDll, goAdapter, lldbAdapter, pickAdapter, pythonAdapter } from "./adapters";
 
 test("pickAdapter returns goAdapter for .go files with package directory as target", () => {
   const root = pickAdapter("main.go");
@@ -73,4 +73,56 @@ test("lldbAdapter launch generates correct arguments", () => {
     cwd: "/root",
     console: "integratedTerminal",
   });
+});
+
+test("pickAdapter maps C# and its markup files to coreclr", () => {
+  for (const f of ["Web/Program.cs", "a.axaml", "a.razor"]) {
+    expect(pickAdapter(f).adapter.id, f).toBe("coreclr");
+  }
+});
+
+test("dotnetDll builds the bin path from the project file", () => {
+  const fw = "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>";
+  expect(dotnetDll("Web/Web.csproj", fw)).toBe("Web/bin/Debug/net10.0/Web.dll");
+  expect(dotnetDll("Web/Web.csproj", "<TargetFrameworks>net10.0;net8.0</TargetFrameworks>")).toBe(
+    "Web/bin/Debug/net10.0/Web.dll",
+  );
+  expect(dotnetDll("Web/Web.csproj", fw + "<AssemblyName>Site</AssemblyName>")).toBe("Web/bin/Debug/net10.0/Site.dll");
+  expect(dotnetDll("App.csproj", fw)).toBe("bin/Debug/net10.0/App.dll");
+  expect(() => dotnetDll("Web/Web.csproj", "<Project/>")).toThrow("No TargetFramework in Web/Web.csproj");
+});
+
+test("dotnetAdapter.resolve walks up to the csproj and checks the build exists", async () => {
+  const tree: Record<string, { name: string; dir: boolean }[]> = {
+    "Web/Pages": [{ name: "Index.cshtml.cs", dir: false }],
+    Web: [{ name: "Web.csproj", dir: false }],
+    "Web/bin/Debug/net10.0": [{ name: "Web.dll", dir: false }],
+    "": [{ name: "Web", dir: true }],
+  };
+  const io = {
+    list: async (d: string) => tree[d] ?? Promise.reject(new Error("nope")),
+    read: async () => "<TargetFramework>net10.0</TargetFramework>",
+  };
+  expect(await dotnetAdapter.resolve!("Web/Pages/Index.cshtml.cs", io)).toBe("Web/bin/Debug/net10.0/Web.dll");
+  delete tree["Web/bin/Debug/net10.0"];
+  await expect(dotnetAdapter.resolve!("Web/Pages/Index.cshtml.cs", io)).rejects.toThrow("run dotnet build first");
+  await expect(dotnetAdapter.resolve!("Other/a.cs", io)).rejects.toThrow("No .csproj above Other/a.cs");
+});
+
+test("dotnetAdapter.launch runs in the project folder with Development env", () => {
+  const l = dotnetAdapter.launch("/r/Web/bin/Debug/net10.0/Web.dll", "/r") as any;
+  expect(l.cwd).toBe("/r/Web");
+  expect(l.env.ASPNETCORE_ENVIRONMENT).toBe("Development");
+});
+
+test("dotnetDll: an unclosed TargetFramework followed by many spaces stays fast", () => {
+  const t0 = Date.now();
+  expect(() => dotnetDll("a.csproj", `<!-- <TargetFramework>${" ".repeat(20000)} -->`)).toThrow("No TargetFramework");
+  expect(Date.now() - t0).toBeLessThan(500);
+});
+
+test("dotnetDll: a commented-out TargetFramework is ignored, an unclosed comment runs to the end", () => {
+  const fw = "<!-- <TargetFramework>net8.0</TargetFramework> --><TargetFramework>net10.0</TargetFramework>";
+  expect(dotnetDll("Web/Web.csproj", fw)).toBe("Web/bin/Debug/net10.0/Web.dll");
+  expect(() => dotnetDll("a.csproj", "<!-- <TargetFramework>net8.0</TargetFramework>")).toThrow("No TargetFramework");
 });

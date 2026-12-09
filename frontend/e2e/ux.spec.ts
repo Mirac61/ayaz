@@ -164,7 +164,7 @@ test("open a picked file to the side", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "Files" }).getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Control+Enter");
   await expect(page.locator("[data-pane]")).toHaveCount(2);
-  await expect(page.locator(".titlebar .tab.active")).toContainText("notes.md");
+  await expect(page.locator(".titlebar .tabbar.on .tab.active")).toContainText("notes.md");
   await expect(page.locator("[data-pane]").first().locator(".cm-content")).toContainText("func hello");
 });
 

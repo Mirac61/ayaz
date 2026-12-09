@@ -77,6 +77,7 @@ The basics that must feel exactly like nvim:
 | Marks and jumps | `ma 'a`, `Ctrl-o Ctrl-i` |
 | Ex | `:w :q :wq :e`, `:s` / `:%s` with flags, `:{number}` |
 | Folds | `za zc zo zR zM` |
+| Added on top | `ZZ ZQ`, `& g; g, gp gP Ctrl-]`, `:ls :b :bn :bp :bd :only`, `:set nu rnu wrap` (kept across restarts) |
 
 Not needed for v1: `:g`, `:normal`, `gv`, `Ctrl-a/Ctrl-x`, `gq`, spell checking.
 
@@ -157,7 +158,7 @@ Five jobs in `ci.yml` run side by side on Ubuntu for every pull request and push
 3. **Go Vulnerability Check:** `govulncheck`
 4. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`
 5. **Frontend Tests:** `bun install --frozen-lockfile`, Node tests
-6. **Process tests (Windows):** `go test ./internal/proc ./internal/acp`
+6. **Process tests (Windows):** `go test ./internal/proc ./internal/acp` and the PTY environment test (`go test -run StartEnvWindows ./internal/pty`)
 
 A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`; the frontend jobs cache nothing, because restoring Bun's package cache cost ~5 s while `bun install` needs 1 s. The GTK/WebKit packages are installed in all three Go jobs because the Wails cgo build needs the headers; the downloaded `.deb` files are cached too (`APT_ARCHIVES`, see `scripts/ci-apt.sh`), so only the first run pays for them. The installs run in parallel, so they do not add wall-clock time.
 

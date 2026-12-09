@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, type Layout } from "./layout";
+import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, topStrips, type Layout } from "./layout";
 
 // 1 | 2      :vsplit from 1, then :split from 2
 //   | 3
@@ -79,4 +79,12 @@ test("neighbor still finds panes after resizing", () => {
 test("split before puts the new pane in front, in a leaf and next to siblings", () => {
   expect(split({ pane: 1 }, 1, "row", 2, true)).toEqual({ dir: "row", children: [{ pane: 2 }, { pane: 1 }] });
   expect(split(three, 2, "row", 4, true)).toEqual({ dir: "row", children: [{ pane: 1 }, { pane: 4 }, { pane: 2 }, { pane: 3 }] });
+});
+
+test("topStrips lists the panes on the top edge from left to right", () => {
+  expect(topStrips(l)).toEqual([
+    { id: 1, w: 0.5 },
+    { id: 2, w: 0.5 },
+  ]);
+  expect(topStrips({ pane: 7 })).toEqual([{ id: 7, w: 1 }]);
 });

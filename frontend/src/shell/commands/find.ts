@@ -24,6 +24,16 @@ const fileItem = (path: string, positions: number[] | null | undefined, hint?: s
   dir: true,
 });
 
+// :b name: the exact path or file name, else the only path containing it; otherwise all candidates.
+export function matchBuffer(paths: string[], name: string): string | string[] {
+  if (paths.includes(name)) {
+    return name;
+  }
+  const exact = paths.filter((p) => p === name || p.endsWith(`/${name}`));
+  const found = exact.length ? exact : paths.filter((p) => p.includes(name));
+  return found.length === 1 ? found[0] : found;
+}
+
 export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
   const { files, ed, qf, run, say, fail, setPicker } = c;
   let showIgnored = false;
@@ -166,6 +176,24 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
             (p) => (ed.buffers.get(p) && isDirty(ed.buffers.get(p)!) ? "[+]" : undefined),
           ),
         ),
+    },
+    {
+      id: "buffer.open",
+      title: "Switch buffer (:b name)",
+      async run(arg) {
+        const name = arg?.trim();
+        if (!name) {
+          return run("find.buffers");
+        }
+        const found = matchBuffer(
+          ed.bufferList().map((b) => b.path),
+          name,
+        );
+        if (typeof found !== "string") {
+          return fail(found.length ? `More than one buffer matches ${name}` : `No buffer matches ${name}`);
+        }
+        await ed.open(found);
+      },
     },
     { id: "qf.next", title: "Next quickfix entry (:cn)", run: () => q.move(1) },
     { id: "qf.prev", title: "Previous quickfix entry (:cp)", run: () => q.move(-1) },

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 
 	"github.com/Mirac61/ayaz/internal/watch"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -28,6 +29,55 @@ func (ConfigService) Keymap() (string, error) { return readConfig("keymap.json")
 
 // Settings returns settings.json as text, "" if there is none. The frontend parses and checks it.
 func (ConfigService) Settings() (string, error) { return readConfig("settings.json") }
+
+// textWriteMu makes check-then-replace one step: SaveSettings and WriteText write the same settings.json.
+var textWriteMu sync.Mutex
+
+// SaveSettings replaces settings.json (the Git panel's "Hide history"). The frontend edits and checks the text;
+// was is what it read, so a save made meanwhile is not overwritten.
+func (c ConfigService) SaveSettings(was, text string) error {
+	textWriteMu.Lock()
+	defer textWriteMu.Unlock()
+	dir, err := c.Folder()
+	if err != nil {
+		return err
+	}
+	now, err := readConfig("settings.json")
+	if err != nil {
+		return err
+	}
+	if now != was {
+		return errors.New("settings.json changed meanwhile, try again")
+	}
+	link := filepath.Join(dir, "settings.json")
+	// a linked dotfile stays a link
+	file, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		return err
+	}
+	st, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(file, []byte(text)); err != nil {
+		return err
+	}
+	// the temp file is 0600
+	if err := os.Chmod(file, st.Mode().Perm()); err != nil {
+		return err
+	}
+	// the watcher only sees the config folder, so a write through a link to elsewhere is announced here
+	if l, err := os.Lstat(link); err == nil && l.Mode()&os.ModeSymlink != 0 {
+		configChanged("settings.json")
+	}
+	return nil
+}
+
+func configChanged(file string) {
+	if a := application.Get(); a != nil {
+		a.Event.Emit("config:changed", ConfigChange{File: file})
+	}
+}
 
 // Snippets returns snippets.json as text, "" if there is none. The frontend parses and checks it.
 func (ConfigService) Snippets() (string, error) { return readConfig("snippets.json") }
@@ -111,11 +161,7 @@ func (ConfigService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 	if err != nil {
 		return nil // no config folder: nothing to watch, the defaults apply
 	}
-	err = watchConfig(ctx, dir, func(file string) {
-		if a := application.Get(); a != nil {
-			a.Event.Emit("config:changed", ConfigChange{File: file})
-		}
-	})
+	err = watchConfig(ctx, dir, configChanged)
 	if err != nil {
 		log.Printf("watch config: %v", err)
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"log"
+	"net/http"
 	"os"
 
 	"github.com/Mirac61/ayaz/app"
@@ -41,7 +42,7 @@ func main() {
 		},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),
-			Middleware: fsserve.Middleware(ws.Registry()),
+			Middleware: func(next http.Handler) http.Handler { return app.Guard(fsserve.Middleware(ws.Registry())(next)) },
 		},
 		ShouldQuit: ws.ShouldQuit, // Cmd+Q asks every window first, like its close button
 		Mac: application.MacOptions{

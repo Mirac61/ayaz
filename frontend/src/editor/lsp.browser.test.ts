@@ -257,7 +257,7 @@ test("formatDocument prefers connected LSP over external formatter, and propagat
         throw new Error("formatter not found: clang-format");
       },
     }),
-  ).rejects.toThrow("formatter not found: clang-format");
+  ).rejects.toThrow("clang-format is not installed");
 });
 
 test("formatDocument does not start external formatter when LSP already spent the save timeout budget", async () => {
@@ -852,4 +852,19 @@ test("a stale semanticTokens/full null response does not clear tokens of a newer
   reply({ id: firstReqId, result: null });
   await new Promise((r) => setTimeout(r, 80));
   expect(el.querySelectorAll(".cm-sem-function").length).toBe(1);
+});
+
+test("formatDocument names the install command when the formatter is missing", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({ parent: el, state: EditorState.create({ doc: "if true;then\n" }) });
+  await expect(
+    formatDocument(view, {
+      path: "a.sh",
+      force: true,
+      runExternal: async () => {
+        throw new Error("formatter not found: prettier");
+      },
+    }),
+  ).rejects.toThrow("prettier is not installed: npm i -g prettier");
 });

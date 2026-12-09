@@ -23,6 +23,7 @@ import { backend } from "../core/backend";
 import { serverFor, userServerCommand } from "../lang/registry";
 import type { Loc } from "../core/quickfix";
 import { diagnosticsFor, dropDiagnostics, type Published } from "./diagnostics";
+import { withPullDiagnostics } from "./pull";
 import { inlayHints } from "./inlay";
 import { lspCompletion } from "./completion";
 import { documentHighlight } from "./highlight";
@@ -67,6 +68,21 @@ const TS_HINTS = {
 };
 const SERVER_SETTINGS = { typescript: TS_HINTS, javascript: TS_HINTS };
 
+// roslyn's --autoLoadProjects looks in the workspace folders; lsp-client only sends rootUri
+export function addWorkspaceFolder(msg: string): string {
+  if (!msg.includes('"initialize"')) {
+    return msg;
+  }
+  const m = JSON.parse(msg);
+  const p = m.params;
+  if (m.method !== "initialize" || !p?.rootUri) {
+    return msg;
+  }
+  p.workspaceFolders = [{ uri: p.rootUri, name: p.rootUri.slice(p.rootUri.lastIndexOf("/") + 1) }];
+  p.capabilities = { ...p.capabilities, workspace: { ...p.capabilities?.workspace, workspaceFolders: true } };
+  return JSON.stringify(m);
+}
+
 // lsp-client answers every server request with "not implemented", so workspace/applyEdit (sent by commands of
 // code actions) and workspace/configuration are answered here; apply resolves to whether the edit was made.
 export function streamTransport(
@@ -102,6 +118,9 @@ export function streamTransport(
   sock.onclose = onClose;
   return {
     send(m) {
+      if ((hello as { lang?: string }).lang === "roslyn") {
+        m = addWorkspaceFolder(m);
+      }
       if (sock.readyState === WebSocket.OPEN) {
         sock.send(enc.encode(m));
       } else if (sock.readyState === WebSocket.CONNECTING) {
@@ -674,7 +693,10 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
     return "none";
   }
   const before = initialDoc.toString();
-  const formatted = await withFormatTimeout<string | null>(opts.runExternal(opts.path, before), remaining, !!opts.force, null);
+  const run = opts.runExternal(opts.path, before).catch((e) => {
+    throw withInstallHint(e);
+  });
+  const formatted = await withFormatTimeout<string | null>(run, remaining, !!opts.force, null);
   if (formatted === null) {
     return "none";
   }
@@ -687,6 +709,13 @@ export async function formatDocument(view: EditorView, opts: FormatOptions = {})
     view.dispatch({ changes: change, userEvent: "format" });
   }
   return "external";
+}
+
+// "formatter not found: shfmt" gets the install command when we know one.
+function withInstallHint(e: unknown): unknown {
+  const m = /formatter not found: (\S+)/.exec(e instanceof Error ? e.message : String(e));
+  const hint = m ? installHint(m[1]) : "";
+  return hint ? new Error(`${m![1]} is not installed: ${hint}`) : e;
 }
 
 // Formats the document before saving; gives up after 2 s so a hung server or formatter can't block saving.
@@ -741,7 +770,13 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   json: { all: "npm i -g vscode-langservers-extracted" },
   yaml: { all: "npm i -g yaml-language-server" },
   pyright: { all: "npm i -g pyright" },
+  roslyn: { all: "dotnet tool install --global roslyn-language-server --prerelease" },
   debugpy: { all: "pip install debugpy" },
+  netcoredbg: {
+    darwin: "no official Apple Silicon build: build github.com/Samsung/netcoredbg from source and put netcoredbg in PATH",
+    windows: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+    linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+  },
   "rust-analyzer": { all: "rustup component add rust-analyzer" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
 
@@ -784,6 +819,31 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-fedora": "sudo dnf install clang-tools-extra",
     "linux-debian": "sudo apt install clangd",
     linux: "install clangd with your package manager",
+  },
+  shfmt: {
+    darwin: "brew install shfmt",
+    windows: "winget install mvdan.shfmt",
+    "linux-arch": "sudo pacman -S shfmt",
+    linux: "install shfmt with your package manager",
+  },
+  ruff: {
+    darwin: "brew install ruff",
+    windows: "winget install astral-sh.ruff",
+    "linux-arch": "sudo pacman -S ruff",
+    linux: "pipx install ruff",
+  },
+  stylua: {
+    darwin: "brew install stylua",
+    windows: "scoop install stylua",
+    "linux-arch": "sudo pacman -S stylua",
+    linux: "cargo install stylua",
+  },
+  prettier: { all: "npm i -g prettier" },
+  "clang-format": {
+    darwin: "brew install clang-format",
+    windows: "winget install LLVM.LLVM",
+    "linux-arch": "sudo pacman -S clang",
+    linux: "install clang-format with your package manager",
   },
   jdtls: {
     darwin: "brew install jdtls",
@@ -921,6 +981,16 @@ export const CAPABILITIES = {
   },
 };
 
+// Servers that only answer textDocument/diagnostic (see pull.ts).
+const PULL_SERVERS = new Set(["roslyn"]);
+
+export function capabilitiesFor(server?: string): Record<string, unknown> {
+  if (!server || !PULL_SERVERS.has(server)) {
+    return CAPABILITIES;
+  }
+  return { ...CAPABILITIES, textDocument: { ...CAPABILITIES.textDocument, diagnostic: { dynamicRegistration: true } } };
+}
+
 // What languageServerExtensions() bundles, with our completion source in place of the library's (see completion.ts).
 export const clientExtensions = (): ReturnType<typeof languageServerExtensions> => [
   lspCompletion,
@@ -939,11 +1009,15 @@ export const sanitizeDocHTML = (html: string) =>
 type ClientConfig = NonNullable<ConstructorParameters<typeof LSPClient>[0]>;
 
 // The client the app connects: one place for the transport options the tests must also exercise.
-export function newLspClient(root: string, opts: Pick<ClientConfig, "workspace" | "notificationHandlers">): LSPClient {
+export function newLspClient(
+  root: string,
+  opts: Pick<ClientConfig, "workspace" | "notificationHandlers">,
+  server?: string,
+): LSPClient {
   return new LSPClient({
     ...opts,
     rootUri: fileUri(root),
-    extensions: [...clientExtensions(), { clientCapabilities: CAPABILITIES }],
+    extensions: [...clientExtensions(), { clientCapabilities: capabilitiesFor(server) }],
     sanitizeHTML: sanitizeDocHTML,
     // The default 3 s also bounds initialize, whose clock starts before Go has spawned the server: a cold
     // clangd (xcrun) or jdtls took longer, and the reply that came after the timeout was dropped.
@@ -958,10 +1032,14 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
   if (client) {
     return client;
   }
-  client = newLspClient(root, {
-    workspace: (c) => new Files(c, ws, root),
-    notificationHandlers: diagnosticHandlers(ws, server),
-  });
+  client = newLspClient(
+    root,
+    {
+      workspace: (c) => new Files(c, ws, root),
+      notificationHandlers: diagnosticHandlers(ws, server),
+    },
+    server,
+  );
   backend.onLspStatus(ws, (s) => s.lang === server && s.state === "missing" && missing.add(key));
   clients.set(key, client);
   let failures = 0;
@@ -969,7 +1047,7 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
   const connect = () => {
     const sock = backend.stream("lsp");
     sockets.set(key, sock);
-    const transport = streamTransport(
+    const raw = streamTransport(
       sock,
       { ws, lang: server },
       () => {
@@ -981,7 +1059,7 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
       },
       async (e) => (await hosts.get(ws)?.apply(e)) ?? false,
     );
-    c.connect(transport);
+    c.connect(PULL_SERVERS.has(server) ? withPullDiagnostics(raw) : raw);
     c.initializing.then(
       () => {
         failures = 0;

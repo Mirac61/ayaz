@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { parseKeys, type Binding } from "../core/keymap";
+import { settings } from "../core/settings";
 
 // Names for the leader groups, so "<Space>f" reads "+find" instead of "+11 keymaps". Other prefixes keep the count.
 const GROUPS: Record<string, string> = {
@@ -15,80 +16,8 @@ const GROUPS: Record<string, string> = {
   "<Space>t": "terminal",
 };
 
-// Nerd Font glyphs per leader group and per command, so a row can be found by its icon. A command without one takes its group's.
-const GROUP_ICONS: Record<string, string> = {
-  "<Space>b": "\uf0c5",
-  "<Space>c": "\uf121",
-  "<Space>d": "\uf188",
-  "<Space>f": "\uf002",
-  "<Space>g": "\ue702",
-  "<Space>h": "\uf440",
-  "<Space>m": "\uf48a",
-  "<Space>r": "\uf04b",
-  "<Space>u": "\uf06e",
-  "<Space>t": "\uf120",
-};
-const COMMAND_ICONS: Record<string, string> = {
-  "tree.focus": "\uf07b",
-  "tree.revealCurrent": "\uf07c",
-  "term.panel": "\uf120",
-  "term.split": "\uf120",
-  "term.lazygit": "\ue702",
-  "term.send": "\uf120",
-  "term.float": "\uf120",
-  "find.files": "\uf15b",
-  "find.grep": "\uf002",
-  "find.commands": "\uf0e7",
-  "find.recent": "\uf1da",
-  "find.buffers": "\uf0c5",
-  "folder.switch": "\uf07c",
-  "folder.open": "\uf07c",
-  "theme.switch": "\uf1fc",
-  "lsp.symbols": "\uf1b2",
-  "lsp.workspaceSymbols": "\uf1b3",
-  "lsp.diagnostics": "\uf071",
-  "file.history": "\uf1da",
-  "lsp.rename": "\uf040",
-  "lsp.codeAction": "\uf0eb",
-  "task.run": "\uf04b",
-  "task.last": "\uf01e",
-  "test.nearest": "\uf04b",
-  "test.file": "\uf04b",
-  "test.all": "\uf04b",
-  "test.last": "\uf01e",
-  "tab.close": "\uf00d",
-  "harpoon.toggle": "\uf02e",
-  "harpoon.menu": "\uf02e",
-  "debug.toggleBreakpoint": "\uf111",
-  "debug.start": "\uf04b",
-  "debug.test": "\uf04b",
-  "debug.continue": "\uf051",
-  "debug.stop": "\uf04d",
-  "debug.next": "\uf050",
-  "debug.stepIn": "\uf063",
-  "debug.stepOut": "\uf062",
-  "git.diff": "\uf440",
-  "git.diffSplit": "\uf440",
-  "git.commit": "\uf417",
-  "git.blame": "\uf007",
-  "git.status": "\ue725",
-  "git.stageHunk": "\uf067",
-  "git.unstageHunk": "\uf068",
-  "git.resetHunk": "\uf0e2",
-  "git.previewHunk": "\uf06e",
-  "md.reading": "\uf06e",
-  "md.preview": "\uf06e",
-  "md.skin": "\uf1fc",
-  "md.outline": "\uf0ca",
-  "view.wrap": "\uf039",
-  "view.diagnosticText": "\uf071",
-  "view.zen": "\uf06e",
-  "prose.toggle": "\uf0eb",
-  "git.toggleInlineBlame": "\uf007",
-};
-const COLUMN_AT = 8; // more rows than this flow into two columns
-
-// The which-key box: one row per next key, with an icon; a key that only leads further shows its group or how many bindings follow.
+// The which-key hints (settings "whichKey": a line over the status line, a bar above it, or a column at the side):
+// one row per next key; a key that only leads further shows its group or how many bindings follow.
 export function Hints({ keys, next, title }: { keys: string[]; next: Binding[]; title(id: string): string }) {
   const groups = new Map<string, Binding[]>();
   for (const b of next) {
@@ -96,11 +25,12 @@ export function Hints({ keys, next, title }: { keys: string[]; next: Binding[]; 
     groups.set(k, [...(groups.get(k) ?? []), b]);
   }
   const prefix = keys.join("");
-  const rows = [...groups].sort(([a], [b]) => a.localeCompare(b));
-  const columns = rows.length > COLUMN_AT;
+  // The four Harpoon slots are one row, "1-4", not four.
+  const slot = (bs: Binding[]) => /^harpoon\.goto\d$/.test(bs[0].command);
+  const rows = [...groups].filter(([k, bs]) => !(slot(bs) && k !== "1")).sort(([a], [b]) => a.localeCompare(b));
   return (
-    <div className={columns ? "hints wide" : "hints"} role="status" aria-label="Next keys">
-      <div className="hints-title label">
+    <div className={`hints ${settings().whichKey}`} role="status" aria-label="Next keys">
+      <div className="hints-title">
         {keys.map((k, i) => (
           <span key={i} className="hints-key">
             {k}
@@ -108,18 +38,22 @@ export function Hints({ keys, next, title }: { keys: string[]; next: Binding[]; 
         ))}
         {GROUPS[prefix] && <span className="group named">{GROUPS[prefix]}</span>}
       </div>
-      <ul style={columns ? { gridTemplateRows: `repeat(${Math.ceil(rows.length / 2)}, auto)` } : undefined}>
+      <ul>
         {rows.map(([k, bs]) => {
           const exact = bs.find((b) => parseKeys(b.keys).length === keys.length + 1);
           const more = bs.length - (exact ? 1 : 0);
           const group = GROUPS[prefix + k];
-          const icon = (exact && COMMAND_ICONS[exact.command]) || GROUP_ICONS[prefix + k] || GROUP_ICONS[prefix] || "\uf105";
           return (
             <li key={k} className={exact ? "leaf" : "branch"}>
-              <kbd>{k}</kbd>
-              <span className="hints-icon" data-glyph={icon} aria-hidden="true" />
+              <kbd>{slot(bs) ? "1-4" : k}</kbd>
               <span className={exact ? "hints-label" : group ? "hints-label group named" : "hints-label group"}>
-                {exact ? title(exact.command) : group ? `+${group}` : `+${more} keymap${more > 1 ? "s" : ""}`}
+                {slot(bs)
+                  ? "Harpoon: jump to slot"
+                  : exact
+                    ? title(exact.command).replace(/\s*\([^)]*\)$/, "")
+                    : group
+                      ? `+${group}`
+                      : `+${more} keymap${more > 1 ? "s" : ""}`}
                 {exact && more > 0 && <span className="group"> +{more}</span>}
               </span>
             </li>

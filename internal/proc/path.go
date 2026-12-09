@@ -322,6 +322,7 @@ func DiscoverDeveloperPaths() []string {
 			filepath.Join(home, "go", "bin"),
 			filepath.Join(home, ".cargo", "bin"),
 			filepath.Join(home, ".bun", "bin"),
+			filepath.Join(home, ".dotnet", "tools"),
 			filepath.Join(home, ".local", "bin"),
 			filepath.Join(home, "bin"),
 		)

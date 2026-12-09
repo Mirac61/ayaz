@@ -10,6 +10,13 @@ test("defaults: Go indents with tabs and formats on save, Markdown wraps", () =>
   expect(fileSettings(null, DEFAULTS).tabWidth).toBe(4);
 });
 
+test("defaults: shell, Python and Lua have a formatter but format on save only when asked", () => {
+  expect(fileSettings("a.sh", DEFAULTS)).toMatchObject({ formatOnSave: false, formatter: "shfmt" });
+  expect(fileSettings("a.py", DEFAULTS).formatter).toBe("ruff format --stdin-filename ${file} -");
+  expect(fileSettings("a.lua", DEFAULTS).formatter).toBe("stylua -");
+  expect(fileSettings("a.zsh", DEFAULTS).formatter).toBeUndefined();
+});
+
 test("defaults: C and C++ enable formatOnSave with clang-format, overridable per language", () => {
   for (const f of ["main.c", "a.h", "b.cc", "c.cpp", "d.cxx", "e.hh", "f.hpp", "g.hxx"]) {
     expect(fileSettings(f, DEFAULTS)).toEqual({
@@ -79,6 +86,19 @@ test("ligatures: on by default, a boolean", () => {
   expect(() => parseSettings('{"ligatures": "no"}')).toThrow('settings.json: "ligatures" must be a boolean');
 });
 
+test("whichKey is line by default and only takes the three layouts", () => {
+  expect(parseSettings("{}").whichKey).toBe("line");
+  expect(parseSettings('{"whichKey": "column"}').whichKey).toBe("column");
+  expect(() => parseSettings('{"whichKey": "box"}')).toThrow('settings.json: "whichKey" must be one of line, bar, column');
+});
+
+test("breadcrumb: on by default, a boolean", () => {
+  expect(DEFAULTS.breadcrumb).toBe(true);
+  expect(parseSettings('{"breadcrumb": false}').breadcrumb).toBe(false);
+  expect(() => parseSettings('{"breadcrumb": "no"}')).toThrow('settings.json: "breadcrumb" must be a boolean');
+  expect(parseSettings('{"breadcrumb": true}').breadcrumb).toBe(true);
+});
+
 test("terminalFontSize: optional, same range as fontSize", () => {
   expect(DEFAULTS.terminalFontSize).toBeUndefined();
   expect(parseSettings('{"terminalFontSize": 15}').terminalFontSize).toBe(15);
@@ -87,6 +107,9 @@ test("terminalFontSize: optional, same range as fontSize", () => {
 
 test("the file tree goes left or right", () => {
   expect(parseSettings('{"sidebar": "right"}').sidebar).toBe("right");
+  expect(parseSettings("{}").gitHistory).toBe(true);
+  expect(parseSettings('{"gitHistory": false}').gitHistory).toBe(false);
+  expect(() => parseSettings('{"gitHistory": "no"}')).toThrow('"gitHistory" must be a boolean');
   expect(() => parseSettings('{"sidebar": "top"}')).toThrow('"sidebar" must be "left" or "right"');
   expect(parseSettings('{"glassOpacity": 0.5}').glassOpacity).toBe(0.5);
   expect(() => parseSettings('{"glassOpacity": 0.1}')).toThrow('"glassOpacity" must be a number from 0.3 to 1');
@@ -132,6 +155,16 @@ test("markdown reading mode settings", () => {
     /"markdownReadingMode" must be "smart", "always" or "never"/,
   );
   expect(() => parseSettings('{"markdownReadingTimeout": -1}')).toThrow(/"markdownReadingTimeout" must be a non-negative number/);
+});
+
+test("markdownHybrid: tables and code by default, [] is all source, mistakes are named", () => {
+  expect(DEFAULTS.markdownHybrid).toEqual(["tables", "code"]);
+  expect(parseSettings("{}").markdownHybrid).toEqual(["tables", "code"]);
+  expect(parseSettings('{"markdownHybrid": []}').markdownHybrid).toEqual([]);
+  expect(parseSettings('{"markdownHybrid": ["images", "headings", "images"]}').markdownHybrid).toEqual(["images", "headings"]);
+  expect(() => parseSettings('{"markdownHybrid": ["table"]}')).toThrow(/"markdownHybrid" must be a list of headings, text/);
+  expect(() => parseSettings('{"markdownHybrid": "tables"}')).toThrow(/"markdownHybrid" must be a list/);
+  expect(() => parseSettings('{"markdownHybrid": [1]}')).toThrow(/"markdownHybrid" must be a list/);
 });
 
 test("vim mode setting: on by default, boolean", () => {

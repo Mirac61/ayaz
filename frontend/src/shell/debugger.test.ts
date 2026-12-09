@@ -357,3 +357,159 @@ test("start({ test }) with an adapter that can't debug a test fails before the a
   expect(t.connects()).toBe(0);
   expect(t.f.got).toEqual([]);
 });
+
+const launched = (f: ReturnType<typeof fakeAdapter>) => f.requests.find((r) => r.command === "launch")?.arguments;
+
+test("start with a launch configuration sends its program, args, env and cwd with the variables filled in", async () => {
+  const { f, dbg } = setup({}, "cmd/main.go");
+  await dbg.start({
+    config: {
+      name: "Server",
+      type: "go",
+      request: "launch",
+      program: "${fileDirname}",
+      args: ["--root", "${workspaceFolder}"],
+      env: { FILE: "${fileBasename}" },
+      cwd: "${workspaceFolder}/run",
+    },
+  });
+  expect(launched(f)).toEqual({
+    mode: "debug",
+    program: "/p/cmd",
+    cwd: "/p/run",
+    console: "integratedTerminal",
+    args: ["--root", "/p"],
+    env: { FILE: "main.go" },
+  });
+});
+
+test("start without a configuration still sends the adapter's own arguments", async () => {
+  const { f, dbg } = setup({}, "cmd/main.go");
+  await dbg.start();
+  expect(launched(f)).toEqual({ mode: "debug", program: "/p/cmd", cwd: "/p", console: "integratedTerminal" });
+});
+
+test("a configuration that cannot work starts no adapter", async () => {
+  const { dbg, connects } = setup();
+  const base = { name: "n", type: "go", request: "launch" as const };
+  await expect(dbg.start({ config: { ...base, args: ["${env:HOME}"] } })).rejects.toThrow("${env:HOME}");
+  await expect(dbg.start({ config: { ...base, type: "coreclr" } })).rejects.toThrow('No debug adapter for type "coreclr"');
+  await expect(dbg.start({ config: { ...base, request: "attach" } })).rejects.toThrow("Attach is not supported yet");
+  expect(connects()).toBe(0);
+  expect(dbg.status).toBe("idle");
+});
+
+test("a configuration's env wins over its envFile, and envFile never reaches the adapter", async () => {
+  const { f, dbg } = setup();
+  await dbg.start({
+    config: { name: "n", type: "go", request: "launch", envFile: "${workspaceFolder}/debug.env", env: { B: "config" } },
+    fileEnv: { A: "${not-a-variable}", B: "file" },
+  });
+  expect(launched(f).env).toEqual({ A: "${not-a-variable}", B: "config" });
+  expect(launched(f)).not.toHaveProperty("envFile");
+});
+
+test("envFile with an env that is no object starts nothing", async () => {
+  const { dbg, connects } = setup();
+  const config = { name: "n", type: "lldb", request: "launch" as const, env: ["A=1"] };
+  await expect(dbg.start({ config, fileEnv: { B: "2" } })).rejects.toThrow('"env" of "n" must be an object');
+  expect(connects()).toBe(0);
+});
+
+test("a disposed debugger starts no adapter, until it is attached again", async () => {
+  const { dbg, connects } = setup();
+  dbg.dispose();
+  await dbg.start();
+  expect(connects()).toBe(0);
+  dbg.attach();
+  await dbg.start();
+  expect(connects()).toBe(1);
+});
+
+test("a failing resolve says why and starts nothing; without io a Go file starts as before", async () => {
+  const f = fakeAdapter({ closeOnDisconnect: true });
+  let connects = 0;
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  const dbg = new Debugger(
+    "/p",
+    ed,
+    () => (connects++, f.transport),
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async () => [],
+      read: async () => "",
+    },
+  );
+  await dbg.start();
+  expect(said).toEqual(["No .csproj above Web/Program.cs"]);
+  expect(connects).toBe(0);
+
+  const go = setup({}, "main.go");
+  await go.dbg.start();
+  expect(go.connects()).toBe(1);
+});
+
+test("a second start while the project is still being read opens no second adapter", async () => {
+  const f = fakeAdapter({ closeOnDisconnect: true });
+  let connects = 0;
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const dbg = new Debugger(
+    "/p",
+    ed,
+    () => (connects++, f.transport),
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async (d) => (await gate, d === "Web" ? [{ name: "Web.csproj", dir: false }] : []),
+      read: async () => "",
+    },
+  );
+  const first = dbg.start();
+  await dbg.start();
+  expect(said).toEqual(["Already debugging: <Space>dq stops it"]);
+  release();
+  await first;
+  expect(connects).toBe(0);
+});
+
+test("a resolve that fails after dispose says nothing", async () => {
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  let holder!: Debugger;
+  holder = new Debugger(
+    "/p",
+    ed,
+    () => fakeAdapter({}).transport,
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async () => (holder.dispose(), []),
+      read: async () => "",
+    },
+  );
+  await holder.start();
+  expect(said).toEqual([]);
+});

@@ -2,12 +2,16 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Mirac61/ayaz/internal/lsp"
+	"github.com/Mirac61/ayaz/internal/proc"
 	"github.com/Mirac61/ayaz/internal/pty"
 )
 
@@ -135,5 +139,47 @@ func TestTrackServerRefusesClosedWorkspace(t *testing.T) {
 	s.trackServer(srv, b.ID, true)
 	if len(s.servers) != 0 {
 		t.Errorf("%d servers registered for a closed workspace", len(s.servers))
+	}
+}
+
+// A debug adapter's runInTerminal environment, as the frontend sends it, reaches the program of the terminal and wins
+// over what the login shell's profiles set.
+func TestTerminalEnv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh")
+	}
+	home := t.TempDir()
+	profile := "export AYAZ_ADDED=from-profile AYAZ_REMOVED=from-profile\n"
+	for _, name := range []string{".profile", ".zshenv", ".zprofile", ".bash_profile"} {
+		if err := os.WriteFile(filepath.Join(home, name), []byte(profile), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("ZDOTDIR", home)
+	var cfg termConfig
+	frame := `{"cols":200,"rows":24,"cmd":"echo \"[$AYAZ_ADDED][${AYAZ_REMOVED-gone}][${AYAZ_RUN-}${AYAZ_ENV_0-}]\"; echo done","env":{"AYAZ_ADDED":"a b'\"$x","AYAZ_REMOVED":null,"UID":"1","bad;name":"1"}}`
+	if err := json.Unmarshal([]byte(frame), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, shell := range []string{"/bin/sh", "/bin/bash", "/bin/zsh"} {
+		if _, err := os.Stat(shell); err != nil {
+			continue
+		}
+		sess, err := startTerm(home, shell, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		for b := range sess.Output() {
+			out.Write(b)
+		}
+		sess.Close()
+		if !strings.Contains(out.String(), `[a b'"$x][gone][]`) || !strings.Contains(out.String(), "done") {
+			t.Errorf("%s: output %q", shell, out.String())
+		}
+	}
+	if run, env := proc.AfterProfiles("prog", cfg.Env, false); strings.Contains(run+*env["AYAZ_RUN"], "a b") {
+		t.Error("a value got into a command line")
 	}
 }

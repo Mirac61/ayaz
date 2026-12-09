@@ -1,9 +1,12 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { go } from "@codemirror/lang-go";
 import { editorExtensions } from "./editor";
 import { setTestResults, testGutter, type TestStatus } from "./testgutter";
+import { testsIn } from "./tests";
+
+vi.mock("./tests", { spy: true });
 
 let view: EditorView | null = null;
 afterEach(() => {
@@ -104,4 +107,21 @@ test("a click on a marker runs that test, with the cursor on its line", async ()
   el.querySelectorAll<HTMLElement>(".cm-test")[1].parentElement!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
   expect(clicks).toEqual([9]);
   expect(view!.state.doc.lineAt(view!.state.selection.main.head).number).toBe(9);
+});
+
+test("a test far down a large file gets its marker after scrolling there", async () => {
+  const doc = `package p\n\nimport "testing"\n\n${"func helper() {\n\tx := 1\n\t_ = x\n}\n\n".repeat(8000)}func TestFar(t *testing.T) {}\n`;
+  const el = mount("a_test.go", doc);
+  el.style.cssText = "height:300px;display:flex;flex-direction:column";
+  view!.dom.style.height = "300px";
+  view!.dispatch({ selection: { anchor: doc.length }, scrollIntoView: true });
+  await expect.poll(() => el.querySelectorAll(".cm-test").length, { timeout: 10_000 }).toBe(1);
+});
+
+test("the gutter never waits for the parser: neither drawing nor clicking calls testsIn", async () => {
+  vi.mocked(testsIn).mockClear();
+  const el = mount("a_test.go");
+  await settle();
+  el.querySelector<HTMLElement>(".cm-test")!.parentElement!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  expect(testsIn).not.toHaveBeenCalled();
 });

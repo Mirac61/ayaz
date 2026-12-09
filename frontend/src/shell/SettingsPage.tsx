@@ -2,12 +2,20 @@ import { EditorView } from "@codemirror/view";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { backend, type Info } from "../core/backend";
 import { isMac, parseUserKeymap } from "../core/keymap";
-import { availableThemes, DEFAULTS, loadSettings, parseSettings, settings as currentSettings } from "../core/settings";
-import { changedValues, fromSettings, MARKDOWN_SKINS, toChanges, type FormValues } from "../core/settingsForm";
+import {
+  availableThemes,
+  DEFAULTS,
+  loadSettings,
+  parseSettings,
+  settings as currentSettings,
+  type MdElement,
+} from "../core/settings";
+import { changedValues, fromSettings, MARKDOWN_SKINS, toChanges, WHICH_KEY_LAYOUTS, type FormValues } from "../core/settingsForm";
 import { writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
 import { AyazLogo } from "./AyazLogo";
 import { errText } from "./commands/context";
+import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
 import "./shell.css"; // the band, its file cell and the tools cell
@@ -40,14 +48,27 @@ type Panel = (typeof SECTIONS)[number]["id"];
 
 const shorten = (root: string) => root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+// The Markdown elements the live view can render, with the words the page uses for them.
+const MD_ROWS: readonly [MdElement, string, string][] = [
+  ["headings", "Headings", "Hybrid hides the # marks."],
+  ["text", "Text styles", "Bold, italic, strikethrough, inline code, quotes and rules."],
+  ["links", "Links", "Hybrid shows the link text and hides the address."],
+  ["lists", "Lists", "Bullets and checkboxes."],
+  ["code", "Code blocks", "Hybrid hides the fences and shows a copy button."],
+  ["tables", "Tables", "Hybrid draws a table; Editor keeps the pipes."],
+  ["images", "Images", "Hybrid shows the picture instead of its path."],
+];
+
+// preview: a small look at the setting, beside the control and under the row when the window is narrow.
+function Row({ label, hint, preview, children }: { label: string; hint?: string; preview?: ReactNode; children: ReactNode }) {
   return (
-    <div className="set-row">
+    <div className={preview ? "set-row has-preview" : "set-row"}>
       <div className="set-copy">
         <div className="set-label">{label}</div>
         {hint && <div className="set-hint">{hint}</div>}
       </div>
       <div className="set-control">{children}</div>
+      {preview}
     </div>
   );
 }
@@ -545,6 +566,20 @@ export function SettingsPage({ ws }: { ws: Info }) {
                     onChange={(v) => set("sidebar", v)}
                   />
                 </Row>
+                <Row
+                  label="Key hints"
+                  hint="Where the keys that follow <Space> show: line (over the status line), bar or column."
+                >
+                  <Select
+                    label="Key hints"
+                    value={form.whichKey}
+                    options={WHICH_KEY_LAYOUTS}
+                    onChange={(v) => set("whichKey", v)}
+                  />
+                </Row>
+                <Row label="Git history" hint="The History page of the Git tab, with the commit graph.">
+                  <Switch label="Git history" on={form.gitHistory} onChange={(v) => set("gitHistory", v)} />
+                </Row>
                 <Row label="Glass" hint="Translucent chrome and blur on overlays.">
                   <Switch label="Glass" on={form.glass} onChange={(v) => set("glass", v)} />
                 </Row>
@@ -588,6 +623,29 @@ export function SettingsPage({ ws }: { ws: Info }) {
                     onChange={(v) => set("markdownReadingTimeout", v)}
                   />
                 </Row>
+                {MD_ROWS.map(([element, label, hint]) => {
+                  const on = form.markdownHybrid.includes(element);
+                  return (
+                    <Row
+                      key={element}
+                      label={label}
+                      hint={hint}
+                      preview={PREVIEW[element] && <MdPreview element={element} on={on} label={`${label} preview`} />}
+                    >
+                      <Select
+                        label={label}
+                        value={on ? "Hybrid" : "Editor"}
+                        options={["Hybrid", "Editor"] as const}
+                        onChange={(v) =>
+                          set(
+                            "markdownHybrid",
+                            v === "Hybrid" ? [...form.markdownHybrid, element] : form.markdownHybrid.filter((e) => e !== element),
+                          )
+                        }
+                      />
+                    </Row>
+                  );
+                })}
               </div>
             )}
 

@@ -2,12 +2,13 @@ package app
 
 import (
 	"encoding/json"
-	"github.com/Mirac61/ayaz/internal/proc"
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
+	"github.com/Mirac61/ayaz/internal/proc"
 	"github.com/Mirac61/ayaz/internal/pty"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -28,6 +29,8 @@ type termConfig struct {
 	WS       string `json:"ws"`  // workspace ID: the shell starts in its root; "" = home (spike views)
 	Cmd      string `json:"cmd"` // run this through the login shell instead of an interactive shell, e.g. "lazygit"
 	Dir      string `json:"dir"` // start here (an existing absolute folder) instead of the workspace root, see OSC 7
+	// Changes to the environment (a debug adapter's runInTerminal): a value sets, null removes. Never logged.
+	Env map[string]*string `json:"env"`
 }
 
 // HandleTerminal serves one shell per "pty" stream connection.
@@ -53,7 +56,7 @@ func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 		dir = w.Root
 	}
 	dir = startDir(dir, cfg.Dir)
-	sess, err := pty.Start(dir, cfg.Cols, cfg.Rows, shell, proc.ShellArgs(cfg.Cmd)...)
+	sess, err := startTerm(dir, shell, cfg)
 	if err != nil {
 		log.Println("pty:", err)
 		return
@@ -82,6 +85,15 @@ func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 			}
 		}
 	}
+}
+
+// startTerm starts the connection's shell, or its command, with its environment changes.
+func startTerm(dir, shell string, cfg termConfig) (*pty.Session, error) {
+	cmd, env := cfg.Cmd, cfg.Env
+	if cmd != "" && len(env) > 0 {
+		cmd, env = proc.AfterProfiles(cmd, env, runtime.GOOS == "windows")
+	}
+	return pty.StartEnv(dir, cfg.Cols, cfg.Rows, env, shell, proc.ShellArgs(cmd)...)
 }
 
 // startDir is want if it is an existing absolute folder (where another shell had cd'ed to), else the default.

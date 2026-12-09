@@ -1,12 +1,103 @@
 // The debugger (M48, M70): breakpoints, starting, stepping, stopping and the variables of the stopped program.
+import { notFound } from "../../core/buffers";
 import type { Command } from "../../core/commands";
+import { expandTask, parseProblems } from "../../core/tasks";
 import { pickAdapter } from "../../debug/adapters";
+import {
+  adapterForType,
+  isWindowsPath,
+  mergeConfigs,
+  parseEnvFile,
+  parseLaunch,
+  substitute,
+  type LaunchConfig,
+} from "../../debug/launchConfig";
+import { loadLast, saveLast } from "../../debug/launchStore";
 import { formatBreakpointPrompt, parseBreakpointPrompt } from "../../editor/breakpoints";
 import { lines, type Row } from "../../debug/variables";
 import { installHint } from "../../editor/lsp";
 import type { Item, PickerSource } from "../Picker";
 import { cursorTest } from "./tests";
 import { errText, type Ctx } from "./context";
+
+// The configurations of .ayaz/launch.json and .vscode/launch.json, the former winning. A missing file is fine.
+export async function loadLaunchConfigs(c: Ctx): Promise<LaunchConfig[]> {
+  const [own, vscode] = await Promise.all(
+    [".ayaz/launch.json", ".vscode/launch.json"].map(async (path) => {
+      try {
+        const { configs, errors } = parseLaunch((await c.files.readText(path)).content, path);
+        errors.forEach((e) => c.say(e));
+        return configs;
+      } catch (e) {
+        if (!notFound(errText(e))) {
+          c.say(`${path}: ${errText(e)}`);
+        }
+        return [];
+      }
+    }),
+  );
+  return mergeConfigs(own, vscode);
+}
+
+// The variables of the configuration's envFile, which must be a file of the folder. Its values appear in no message.
+async function readEnvFile(
+  c: Ctx,
+  { name, type, request, envFile }: LaunchConfig,
+  file: string | undefined,
+): Promise<Record<string, string>> {
+  if (typeof envFile !== "string") {
+    throw new Error(`"envFile" of "${name}" must be a string`);
+  }
+  const root = c.ws.root;
+  const at = { root, file };
+  const path = substitute({ name, type, request, envFile }, at).envFile as string;
+  // ${workspaceFolder}\\debug.env: Windows takes either separator
+  const slashes = (p: string) => (isWindowsPath(root) ? p.replace(/\\/g, "/") : p);
+  const rel = slashes(path).startsWith(`${slashes(root)}/`) ? slashes(path).slice(root.length + 1) : path;
+  // also a Windows drive or backslash path: ReadText would take any absolute path to the library folders
+  if (/^([a-z]:|[\\/])/i.test(rel) || rel.split(/[\\/]/).includes("..")) {
+    throw new Error(`envFile is outside the folder: ${path}`);
+  }
+  try {
+    return parseEnvFile((await c.files.readText(rel)).content);
+  } catch (e) {
+    throw new Error(`Can't read envFile ${path}: ${errText(e)}`);
+  }
+}
+
+// Runs the configuration's preLaunchTask as its own process (a terminal split gives no exit code) and says whether to
+// go on. Its output goes to debug://output, its file:line lines to the quickfix list when it fails.
+async function preLaunch(c: Ctx, name: string, at: { file?: string; line?: number }): Promise<boolean> {
+  const task = (await c.tasks()).find((t) => t.name === name);
+  if (!task) {
+    c.fail(`preLaunchTask "${name}" is not a task (settings.json tasks, Makefile, Taskfile.yml, .vscode/tasks.json)`);
+    return false;
+  }
+  let cmd: string | null;
+  try {
+    cmd = expandTask(task.cmd, at);
+  } catch (e) {
+    c.fail(`Task "${name}": ${errText(e)}`);
+    return false;
+  }
+  if (cmd === null) {
+    c.fail(`Task "${name}" needs an open file`);
+    return false;
+  }
+  c.say(`preLaunchTask "${name}": ${cmd}`);
+  const res = await c.files.runCommand(cmd);
+  if (c.dbg.disposed) {
+    return false;
+  }
+  // the next debugger output must not stick to the last line
+  await c.ed.appendOutput(res.output && !res.output.endsWith("\n") ? `${res.output}\n` : res.output);
+  if (res.code === 0 && !res.timedOut) {
+    return true;
+  }
+  c.qf.set(`preLaunchTask ${name}`, parseProblems(res.output, c.ws.root), false, false);
+  c.fail(`preLaunchTask "${name}" ${res.timedOut ? "timed out" : `failed (exit ${res.code})`}`);
+  return false;
+}
 
 export function debugCommands(c: Ctx): Command[] {
   // The variables as a list: Enter opens a variable that has something below it (the list comes back with it open),
@@ -64,6 +155,54 @@ export function debugCommands(c: Ctx): Command[] {
     c.fail(text.includes("ended") ? `${text}. Is ${binary} installed? ${installHint(binary)}` : text);
   };
 
+  const startFile = () => {
+    const { adapter } = pickAdapter(c.ed.activePath());
+    return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
+  };
+  // what was open when the start was asked for: reading envFile and building take time, and the user moves on
+  const context = () => {
+    const path = c.ed.current()?.path;
+    return {
+      file: c.ed.activePath() ?? undefined,
+      task: { file: path && !path.startsWith("/") ? path : undefined, line: c.ed.cursorLine() ?? undefined },
+    };
+  };
+  const launchNow = (config: LaunchConfig, { file }: ReturnType<typeof context>) => {
+    const start = (fileEnv?: Record<string, string>) =>
+      c.dbg.start({ config, fileEnv, file: file ?? null }).catch((e) => startFailed(e, adapterForType(config.type)?.binary));
+    return config.envFile === undefined ? start() : readEnvFile(c, config, file).then(start, (e) => c.fail(errText(e)));
+  };
+  // a second <Space>dd while the build runs must not start another one
+  let building = false;
+  const startConfig = (config: LaunchConfig) => {
+    const at = context();
+    // while debugging, launchNow says "Already debugging" without building first
+    if (config.preLaunchTask === undefined || c.dbg.status !== "idle") {
+      return launchNow(config, at);
+    }
+    if (building) {
+      return c.say("preLaunchTask is still running");
+    }
+    building = true;
+    return preLaunch(c, config.preLaunchTask, at.task)
+      .finally(() => (building = false))
+      .then(
+        (ok) => (ok ? launchNow(config, at) : undefined),
+        (e) => (c.dbg.disposed ? undefined : c.fail(errText(e))),
+      );
+  };
+  // The configuration chosen last in this folder, while it still exists; otherwise the active file.
+  const startLast = () => {
+    const last = loadLast(c.ws.root);
+    if (last === null) {
+      return startFile();
+    }
+    return loadLaunchConfigs(c).then((configs) => {
+      const config = configs.find((x) => x.name === last);
+      return config ? startConfig(config) : startFile();
+    });
+  };
+
   return [
     {
       id: "debug.toggleBreakpoint",
@@ -107,11 +246,30 @@ export function debugCommands(c: Ctx): Command[] {
     },
     {
       id: "debug.start",
-      title: "Debug the active file or Go package (<Space>dd)",
-      run: () => {
-        const { adapter } = pickAdapter(c.ed.activePath());
-        return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
-      },
+      title: "Debug: the chosen configuration or the active file (<Space>dd)",
+      run: startLast,
+    },
+    {
+      id: "debug.configs",
+      title: "Debug: choose a launch configuration (<Space>dD)",
+      run: () =>
+        loadLaunchConfigs(c).then((configs) => {
+          if (!configs.length) {
+            return c.say("No launch configurations (.ayaz/launch.json or .vscode/launch.json)");
+          }
+          const items = configs.map((x): Item => ({ label: x.name, hint: `${x.type} · ${x.request}` }));
+          c.setPicker({
+            title: "Launch configurations",
+            query: async (q) => items.filter((i) => i.label.toLowerCase().includes(q.toLowerCase())),
+            pick(item) {
+              const config = configs.find((x) => x.name === item.label);
+              if (config) {
+                saveLast(c.ws.root, config.name);
+                void startConfig(config);
+              }
+            },
+          });
+        }),
     },
     {
       id: "debug.test",
@@ -141,8 +299,7 @@ export function debugCommands(c: Ctx): Command[] {
       title: "Debug: continue, or start (F5, <Space>dc)",
       run: () => {
         if (c.dbg.status === "idle") {
-          const { adapter } = pickAdapter(c.ed.activePath());
-          return c.dbg.start().catch((e) => startFailed(e, adapter.binary));
+          return startLast();
         }
         return c.dbg.step("continue");
       },

@@ -13,6 +13,8 @@ const js =
 const jsPlain = js({});
 const python: Loader = () => import("@codemirror/lang-python").then((m) => m.python());
 const yaml: Loader = () => import("@codemirror/lang-yaml").then((m) => m.yaml());
+const html: Loader = () => import("@codemirror/lang-html").then((m) => m.html());
+const csharp = legacy(() => import("@codemirror/legacy-modes/mode/clike").then((m) => m.csharp));
 const xml: Loader = () => import("@codemirror/lang-xml").then((m) => m.xml());
 const sql: Loader = () => import("@codemirror/lang-sql").then((m) => m.sql());
 const php: Loader = () => import("@codemirror/lang-php").then((m) => m.php());
@@ -34,8 +36,10 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
   jsx: { load: js({ jsx: true }), lsp: ["javascriptreact", "ts"] },
   ts: { load: js({ typescript: true }), lsp: ["typescript", "ts"] },
   tsx: { load: js({ typescript: true, jsx: true }), lsp: ["typescriptreact", "ts"] },
-  html: { load: () => import("@codemirror/lang-html").then((m) => m.html()), lsp: ["html", "html"] },
-  htm: { load: () => import("@codemirror/lang-html").then((m) => m.html()), lsp: ["html", "html"] },
+  html: { load: html, lsp: ["html", "html"] },
+  htm: { load: html, lsp: ["html", "html"] },
+  cshtml: { load: html },
+  razor: { load: html },
   css: { load: () => import("@codemirror/lang-css").then((m) => m.css()), lsp: ["css", "css"] },
   json: { load: () => import("@codemirror/lang-json").then((m) => m.json()), lsp: ["json", "json"] },
   java: { load: () => import("@codemirror/lang-java").then((m) => m.java()), lsp: ["java", "jdtls"] },
@@ -51,6 +55,13 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
   zsh: { load: shell },
   sql: { load: sql },
   xml: { load: xml },
+  axaml: { load: xml },
+  xaml: { load: xml },
+  csproj: { load: xml },
+  props: { load: xml },
+  targets: { load: xml },
+  slnx: { load: xml },
+  cs: { load: csharp, lsp: ["csharp", "roslyn"] },
   svg: { load: xml },
   php: { load: php },
   lua: {
@@ -150,6 +161,7 @@ const names: Record<string, string[]> = {
   js: ["javascript"],
   ts: ["typescript"],
   cpp: ["c++"],
+  cs: ["csharp", "c#"],
   md: ["markdown"],
   py: ["python"],
   rs: ["rust"],

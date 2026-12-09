@@ -1,5 +1,156 @@
 # Changelog
 
+## [0.20.0](https://github.com/Mirac61/ayaz/compare/v0.19.0...v0.20.0) (2026-12-09)
+
+
+### Features
+
+* **debug:** C# debugging with netcoredbg ([#198](https://github.com/Mirac61/ayaz/issues/198)) ([83619cc](https://github.com/Mirac61/ayaz/commit/83619cca270bf73a2a85b1bd5f197f7f87f1ee48))
+* **editor:** breadcrumb above the editor ([#190](https://github.com/Mirac61/ayaz/issues/190)) ([a9ad4fe](https://github.com/Mirac61/ayaz/commit/a9ad4fefaabe87789e109ba0633dd7bc8c493912))
+* **editor:** run arrow beside Makefile targets and Compose services ([#186](https://github.com/Mirac61/ayaz/issues/186)) ([bee2923](https://github.com/Mirac61/ayaz/commit/bee2923699bd81a551c9efa9f51c724f254d0b9b))
+* **format:** install hints for missing formatters, prettier example ([#192](https://github.com/Mirac61/ayaz/issues/192)) ([89f375c](https://github.com/Mirac61/ayaz/commit/89f375c8d50b6dbaa87d7a653dbfbdfe762fca32))
+* **format:** shfmt, ruff and stylua as built-in formatters ([#188](https://github.com/Mirac61/ayaz/issues/188)) ([068cc0b](https://github.com/Mirac61/ayaz/commit/068cc0b89201b00398bea228e3c97cfc07da51e9))
+* **git:** &lt;Space&gt;gH shows the git history of a file ([#193](https://github.com/Mirac61/ayaz/issues/193)) ([54af661](https://github.com/Mirac61/ayaz/commit/54af661f2070f24109f6fe022382073ba44854a2))
+* **lsp:** C# highlighting, Roslyn server, icons and dotnet tools on PATH ([#195](https://github.com/Mirac61/ayaz/issues/195)) ([ef4d642](https://github.com/Mirac61/ayaz/commit/ef4d642967768ee993278d887fd6a85a100d7361))
+* **lsp:** pull diagnostics for Roslyn ([#196](https://github.com/Mirac61/ayaz/issues/196)) ([e4c209e](https://github.com/Mirac61/ayaz/commit/e4c209e0384434ade66860e29d49a32d31de5bde))
+* **tasks:** dotnet tasks from .sln, .slnx and .csproj ([#197](https://github.com/Mirac61/ayaz/issues/197)) ([07768d3](https://github.com/Mirac61/ayaz/commit/07768d3ccab84561332a31bac14e72b896360d51))
+* **tasks:** read .vscode/tasks.json in &lt;Space&gt;rr ([#189](https://github.com/Mirac61/ayaz/issues/189)) ([bc61abc](https://github.com/Mirac61/ayaz/commit/bc61abcbedda4bb8eac7017b900517c1ef67e002))
+* **ui:** one group of tabs per pane in the title bar ([#199](https://github.com/Mirac61/ayaz/issues/199)) ([e2ec5a0](https://github.com/Mirac61/ayaz/commit/e2ec5a06488a771dfbe1fb04a5d4cad469b60c33))
+* **ui:** which-key hints without a box, three layouts to choose from ([#194](https://github.com/Mirac61/ayaz/issues/194)) ([3696cd5](https://github.com/Mirac61/ayaz/commit/3696cd56f5ff6295943f1f5da55f9bd6131a7996))
+
+
+### Bug Fixes
+
+* CodeRabbit findings of the release PR ([#201](https://github.com/Mirac61/ayaz/issues/201)) ([ee8cb67](https://github.com/Mirac61/ayaz/commit/ee8cb676ddbeee9b132882a765a4acff198c4a87))
+* **lsp:** report a missing language server once, as a warning ([#187](https://github.com/Mirac61/ayaz/issues/187)) ([27ffa10](https://github.com/Mirac61/ayaz/commit/27ffa10042d7b21c32d98b394e35e699284ba077))
+* more CodeRabbit findings of the release PR ([#203](https://github.com/Mirac61/ayaz/issues/203)) ([e91708a](https://github.com/Mirac61/ayaz/commit/e91708a0738a3e1b4893fcf2c94527ed9bdb21df))
+* **ui:** tabs of a pane below the top edge ([#202](https://github.com/Mirac61/ayaz/issues/202)) ([de28034](https://github.com/Mirac61/ayaz/commit/de28034ab473e5f43681c88abd86394b7d78c844))
+* **ui:** terminal tabs like file tabs, flat update pill, raw table rows don't wrap ([#185](https://github.com/Mirac61/ayaz/issues/185)) ([ba1c292](https://github.com/Mirac61/ayaz/commit/ba1c2924d6307d117df26605ea3ab424a34fb6f2))
+
+## [0.19.0](https://github.com/Mirac61/ayaz/compare/v0.18.0...v0.19.0) (2026-12-09)
+
+
+### Features
+
+* envFile in launch.json [[#54](https://github.com/Mirac61/ayaz/issues/54)] ([3038aa3](https://github.com/Mirac61/ayaz/commit/3038aa3f4a3396609b64c3e631aedc98ea529aee))
+* envFile in launch.json configurations ([1281f74](https://github.com/Mirac61/ayaz/commit/1281f74027b940b4ad55fde735c0836d8df975a0))
+* Git-Tab: History als eigene Seite, abschaltbar ([c6f9ad9](https://github.com/Mirac61/ayaz/commit/c6f9ad9a1ce861c0566c41405b0422f71ff4e5ff))
+* Git-Tab: Stash-Seite ([9c3c520](https://github.com/Mirac61/ayaz/commit/9c3c520797df8bdb76f1ed388a746678fb302f27))
+* **git:** history as its own page, can be hidden ([e00ac13](https://github.com/Mirac61/ayaz/commit/e00ac13eac288d63142ad1a1cd3c915f6385f03a))
+* **git:** stash page ([89bc2c6](https://github.com/Mirac61/ayaz/commit/89bc2c6e4459e6432744ffd99668423d548611e6))
+* launch.json-Konfigurationen lesen (Modell) [[#52](https://github.com/Mirac61/ayaz/issues/52)] ([22c2c66](https://github.com/Mirac61/ayaz/commit/22c2c665b71a22c54f398a783c8203fb896771bd))
+* launch.json-Konfigurationen wählen und starten [[#53](https://github.com/Mirac61/ayaz/issues/53)] ([9002387](https://github.com/Mirac61/ayaz/commit/90023871aa909288269e256389cc35309b394645))
+* pick and start launch.json configurations ([bcb0dd3](https://github.com/Mirac61/ayaz/commit/bcb0dd32a7a99cd7fa0216dc0262fe3d78ca5708))
+* preLaunchTask vor dem Debug-Start [[#55](https://github.com/Mirac61/ayaz/issues/55)] ([c525702](https://github.com/Mirac61/ayaz/commit/c5257025bc23a0c1b8e55c3ef91506285e59165a))
+* read launch.json configurations (model) ([181f115](https://github.com/Mirac61/ayaz/commit/181f115deda3c8de8fa0fcd2e52113fbf9a66233))
+* report Go test builds that fail and runs without tests ([2417277](https://github.com/Mirac61/ayaz/commit/2417277298a4b1136a064be0aecc7930ae8a03c1))
+* run preLaunchTask before a launch.json configuration ([3a6a821](https://github.com/Mirac61/ayaz/commit/3a6a821a31eba084841308c5e87db35f920359d5))
+* Tab-Leiste scrollt, + immer sichtbar ([1aad65a](https://github.com/Mirac61/ayaz/commit/1aad65a2d6c0062e7183b7e93d4024d4373dedbd))
+* **tabs:** scrolling tab row with a permanent + button ([450ccc5](https://github.com/Mirac61/ayaz/commit/450ccc5fd21bf882d934e016386e26fedb60c4ab))
+* Test-Runner meldet Build-Fehler und leere Läufe [[#50](https://github.com/Mirac61/ayaz/issues/50)] ([95591dd](https://github.com/Mirac61/ayaz/commit/95591dd0582f475e4a860ecfaacf4c97a1201a66))
+
+
+### Bug Fixes
+
+* address the CodeRabbit review of the dev to main merge ([b204f50](https://github.com/Mirac61/ayaz/commit/b204f504a1c2b4b7930671367361ba7319268b99))
+* address the review of the fix branch ([5063c3c](https://github.com/Mirac61/ayaz/commit/5063c3c4cb8824e7e88b88f713bfff4701fa3de6))
+* Binding-Aufrufe aus Vorschau-Frames sperren und Review-Findings aus [#180](https://github.com/Mirac61/ayaz/issues/180) ([d459967](https://github.com/Mirac61/ayaz/commit/d459967041a0c6312f98496f21d54ec40a132c5f))
+* detect the test runner when a tests template falls back to the built-in command ([65f38b2](https://github.com/Mirac61/ayaz/commit/65f38b2d4f07db8c9bf4ba738db1d2af9d8e3bef))
+* env aus launch.json erreicht Programme im Debugger-Terminal [[#57](https://github.com/Mirac61/ayaz/issues/57)] ([c4e1ceb](https://github.com/Mirac61/ayaz/commit/c4e1ceb40fda2ca8964a7f097cb90ffbe45ba245))
+* **git:** safer stash delete and the other review findings ([69a69bb](https://github.com/Mirac61/ayaz/commit/69a69bb6897e86732e48c34278cfac513a875ad9))
+* **git:** Tab moves between Delete and Cancel on macOS ([2c06f85](https://github.com/Mirac61/ayaz/commit/2c06f856afc54743f73bb0c1b5cbe475d3c22227))
+* pass env from launch.json to programs in the debugger terminal ([8926ff7](https://github.com/Mirac61/ayaz/commit/8926ff798de257b30f4c9d69fda5a56323ba390c))
+* second round of review findings from the dev merge ([#182](https://github.com/Mirac61/ayaz/issues/182)) ([ba0f0ce](https://github.com/Mirac61/ayaz/commit/ba0f0ce674ff359e4f2e079992e78e63063f97d2))
+* **security:** refuse binding calls and streams from preview and browser frames ([8074cc0](https://github.com/Mirac61/ayaz/commit/8074cc0c0b9fea01da59565135d88d3eac0dbbfd))
+* tests-Vorlage übergeht die Runner-Erkennung nicht mehr ([a721965](https://github.com/Mirac61/ayaz/commit/a721965ee5d36adbd5b8daa1579d5045ee3ef90c))
+* third round of review findings from the dev merge ([#183](https://github.com/Mirac61/ayaz/issues/183)) ([48d6d7f](https://github.com/Mirac61/ayaz/commit/48d6d7fa567f11f9e3800d01bc5f003823674fc4))
+
+
+### Performance Improvements
+
+* test gutter reads the parsed tree without waiting ([7b13a12](https://github.com/Mirac61/ayaz/commit/7b13a122f8cb4bec8f9d129de6fac588dcbf5611))
+* Test-Gutter liest den Syntaxbaum ohne zu warten [[#51](https://github.com/Mirac61/ayaz/issues/51)] ([ff94db7](https://github.com/Mirac61/ayaz/commit/ff94db714844876b11b461c151b095d8c549bae9))
+
+## [0.18.0](https://github.com/Mirac61/ayaz/compare/v0.17.0...v0.18.0) (2026-12-08)
+
+
+### Features
+
+* Codeblock ohne Kopfbalken und leichtere Tabelle [[#41](https://github.com/Mirac61/ayaz/issues/41)] ([9402894](https://github.com/Mirac61/ayaz/commit/94028946459dfdf62d7aa6179d89d7b4663998ec))
+* Codeblock ohne Kopfbalken und leichtere Tabelle [task 41] ([206c286](https://github.com/Mirac61/ayaz/commit/206c2862b8083c891cf6756c7ff872d2e6759015))
+* Einstellung markdownHybrid [[#42](https://github.com/Mirac61/ayaz/issues/42)] ([74a9462](https://github.com/Mirac61/ayaz/commit/74a946205290eb18b2663e6a852c36d301ae3204))
+* Einstellung markdownHybrid [task 42] ([d1fbca8](https://github.com/Mirac61/ayaz/commit/d1fbca87209d0f56ee5396c4f281b122a9826db0))
+* Git-Graph: Go-API für Log, Commit-Dateien und alte Dateistände [[#67](https://github.com/Mirac61/ayaz/issues/67)] ([5f5fa1c](https://github.com/Mirac61/ayaz/commit/5f5fa1cb78c4ae41f899dac294ce2f2211d6caa5))
+* Git-Graph: Go-API für Log, Commit-Dateien und alte Dateistände [task 67] ([1d4ddf5](https://github.com/Mirac61/ayaz/commit/1d4ddf5434cf74180546af71d9c96c5acb7f3455))
+* Git-Graph: History-Abschnitt mit Spuren im Git-Tab [[#69](https://github.com/Mirac61/ayaz/issues/69)] ([c1cea82](https://github.com/Mirac61/ayaz/commit/c1cea825ada6bdf657797b3458b9a888f74346d1))
+* Git-Graph: History-Abschnitt mit Spuren im Git-Tab [task 69] ([12d09d4](https://github.com/Mirac61/ayaz/commit/12d09d43e92fac27d4b873a4fa18ea7585cff19c))
+* Git-Graph: Spurberechnung [[#68](https://github.com/Mirac61/ayaz/issues/68)] ([29a0cb6](https://github.com/Mirac61/ayaz/commit/29a0cb6c0311ab0291c471091b1c1dde254d4f47))
+* Git-Graph: Spurberechnung [task 68] ([4219246](https://github.com/Mirac61/ayaz/commit/42192460d0b3cb7af2dbc3f568efbea11fa63911))
+* Git-Striche pro Zeile in Markdown [[#40](https://github.com/Mirac61/ayaz/issues/40)] ([e46029b](https://github.com/Mirac61/ayaz/commit/e46029b4d7447015821498332823ae8a8a84ee06))
+* Git-Striche pro Zeile in Markdown [task 40] ([5a9e9df](https://github.com/Mirac61/ayaz/commit/5a9e9dfa65b5e5ae9193ffe175decfb3d1e5f4c2))
+* Markdown-Elemente auf der Settings-Seite mit Vorschau [[#43](https://github.com/Mirac61/ayaz/issues/43)] ([5cdc438](https://github.com/Mirac61/ayaz/commit/5cdc43876a494984a8218da41c80c88060c34de2))
+* Markdown-Elemente auf der Settings-Seite mit Vorschau [task 43] ([9edd74e](https://github.com/Mirac61/ayaz/commit/9edd74e2334730d19ddd21ab1d6d9ff09bcfcb51))
+* Markdown-Typografie und zentrierte Spalte [[#39](https://github.com/Mirac61/ayaz/issues/39)] ([a6367e5](https://github.com/Mirac61/ayaz/commit/a6367e5c2228d8a4fb409601bc05ddadc19d141c))
+* Markdown-Typografie und zentrierte Spalte [task 39] ([d766ce9](https://github.com/Mirac61/ayaz/commit/d766ce94e274475e233588660f18fb87161f71a8))
+* **vim:** buffer, window and option basics ([16a44e5](https://github.com/Mirac61/ayaz/commit/16a44e520dd226f815f5036bde770a6cf8ddc32e))
+
+
+### Bug Fixes
+
+* CodeRabbit findings on [#164](https://github.com/Mirac61/ayaz/issues/164) (git history, vim, markdown) ([872f062](https://github.com/Mirac61/ayaz/commit/872f062c12e073cd07517408676ae436add2f664))
+* CodeRabbit-Funde aus [#164](https://github.com/Mirac61/ayaz/issues/164) ([dd15174](https://github.com/Mirac61/ayaz/commit/dd1517448fe063925cc783dbaf3bf4d19bd23a69))
+* **editor:** keep the cursor at the line end, not behind the diagnostic text ([3c1ad0b](https://github.com/Mirac61/ayaz/commit/3c1ad0b883fc9c980d37fc8d6b9f180fb8484e0a))
+* **git:** allow GitFileAt to read paths in deleted folders ([dc49857](https://github.com/Mirac61/ayaz/commit/dc49857153f9865d2edc9fb5c3a0c922287050de))
+* **git:** clamp history cursor movements to visible row count ([cc69a4d](https://github.com/Mirac61/ayaz/commit/cc69a4df7525fee5d89cb93a02852b8d46ed3dec))
+* markdown settings preview follows the Editor choice ([b8c4c05](https://github.com/Mirac61/ayaz/commit/b8c4c05fe74c77e5ff0adb4b093b2e217925e8a4))
+* **markdown:** keep code block surfaces and quotes readable on light themes ([065a8cb](https://github.com/Mirac61/ayaz/commit/065a8cb730ecbfa4bdbade154161493db2dab184))
+* **markdown:** limit 72ch column cap to wrapped lines ([8edf4ee](https://github.com/Mirac61/ayaz/commit/8edf4eecefc36b6c0218f01e1e25677977d813cc))
+* **terminal:** hold several terminals as tabs in the bottom panel ([15428d3](https://github.com/Mirac61/ayaz/commit/15428d34a2ef2ce30a337ea7045b7607c6669d40))
+* **terminal:** preserve editor focus when a panel shell exits ([0f056b2](https://github.com/Mirac61/ayaz/commit/0f056b2808040b304d86df9253958a1c9b758ce2))
+* **ui:** keep editor tooltips opaque under glass ([1c90c25](https://github.com/Mirac61/ayaz/commit/1c90c256d6f15e3c815599e7d906fe37372f3086))
+* **ui:** match the Cmd+F search bar to the app design ([9bf1a6e](https://github.com/Mirac61/ayaz/commit/9bf1a6eb32a2e45298c8a79afd542e9f6cc69e2f))
+* **vim:** no empty panel box after switching files ([26996e2](https://github.com/Mirac61/ayaz/commit/26996e2d6321644d46222c20aca3eb567acff1e9))
+* **vim:** resolve :bd target, guard alternate file and :only focus ([3fbc665](https://github.com/Mirac61/ayaz/commit/3fbc66553e01e5ba05cff820f9f410d211d6ff7b))
+
+## [0.17.0](https://github.com/Mirac61/ayaz/compare/v0.16.0...v0.17.0) (2026-12-08)
+
+
+### Features
+
+* branch click and shortcut open the branch picker, window title names file and folder ([18a4aa3](https://github.com/Mirac61/ayaz/commit/18a4aa335437f8a57a38b2cf24b3cb18dd697ad7))
+* branch shortcut is Cmd/Ctrl+Shift+G on every platform; test it ([7a973e5](https://github.com/Mirac61/ayaz/commit/7a973e50cadf711fc4bc32571a2434d0d9e3e437))
+* **ui:** all messages as toasts ([7c010c2](https://github.com/Mirac61/ayaz/commit/7c010c2df3c9fa5174dc164a72b67734b3ec061f))
+* **ui:** branch in the status line, framed titlebar, flat icon buttons ([3db44e1](https://github.com/Mirac61/ayaz/commit/3db44e19db292cae9ca29ebb7ac98bc397ec86ed))
+* **ui:** one overlay for the palette and the ":" line ([34efeb4](https://github.com/Mirac61/ayaz/commit/34efeb4b11ffa536204e9cb96e8d9e618ca9e07f))
+* **ui:** picker sits lower, 8-row starter list for the palette ([2be9267](https://github.com/Mirac61/ayaz/commit/2be92676912a07ad338272c4a3bb44690ae12d0d))
+* **ui:** recent ex lines at the top of the bare ':' list ([ff516bd](https://github.com/Mirac61/ayaz/commit/ff516bdebca958d57a2173191e803c6f0bfe863a))
+* **ui:** see-through terminal, no dimming of the pane without focus ([dd4dc21](https://github.com/Mirac61/ayaz/commit/dd4dc211e256fbe0f1cae1c1abbb4ee858a124e4))
+* **ui:** short list when the palette opens empty ([02d7b2a](https://github.com/Mirac61/ayaz/commit/02d7b2a1ecd4a1dd0cae72b53b40349693ba0820))
+* **ui:** sidebar pinned by default, toast on pin and unpin ([af96914](https://github.com/Mirac61/ayaz/commit/af96914086ae5a202ddeab33f90d68ec261a2a24))
+* **vim:** read Vim patterns in :s, :g and :v ([a17bb09](https://github.com/Mirac61/ayaz/commit/a17bb0901c2953d4607be0c7d7749a3219d872de))
+
+
+### Bug Fixes
+
+* CI und e2e auf dev wieder grün ([#144](https://github.com/Mirac61/ayaz/issues/144)) ([5c1ab70](https://github.com/Mirac61/ayaz/commit/5c1ab70a6d2fbf268e79b00ba028675b8fb67888))
+* CodeRabbit findings on [#148](https://github.com/Mirac61/ayaz/issues/148) ([d06eda0](https://github.com/Mirac61/ayaz/commit/d06eda09960e66648b2d0dd878f58a940035dbcd))
+* keep :s/a/$$&/ literal and the floating shell opaque ([9e3da8a](https://github.com/Mirac61/ayaz/commit/9e3da8aef33a5b87deb221b8bb9c9918e002b365))
+* panel terminal drag survives the blur of the shell; update stale e2e ([0d28562](https://github.com/Mirac61/ayaz/commit/0d28562dd351a2b5cff9b5b66c612eff64466beb))
+* **ui:** ':' in the palette also matches commands again ([f487fc5](https://github.com/Mirac61/ayaz/commit/f487fc52399ecf4b9f069246fb7cd0b2d2bf9ba6))
+* **ui:** clear keyed config/swap error toasts when fixed and preserve pause on duplicates ([3eb946f](https://github.com/Mirac61/ayaz/commit/3eb946f7800850c522e2e92c65ad7d1cd820635e))
+* **ui:** clear xterm viewport background in floating shell; drop stray binding ([6cbcade](https://github.com/Mirac61/ayaz/commit/6cbcadea0d9a9ce25adadb7810711a7d1e6e6d34))
+* **ui:** fill incomplete ex templates in picker and use cross-platform palette shortcut ([72e6321](https://github.com/Mirac61/ayaz/commit/72e632150c46508d45c14ef4fcb3abf7c88e55d3))
+* **ui:** flat active tab, hover keeps its background ([a1e4444](https://github.com/Mirac61/ayaz/commit/a1e444425ca5b6a81ca9c0d42916f0a4f4385414))
+* **ui:** keep right-sidebar titlebar line clear of tabs and panel ([58db7a4](https://github.com/Mirac61/ayaz/commit/58db7a4e594a85c1c8813eaf2eaf1dab38a853f4))
+* **ui:** terminal transparency only under glass, opaque floating shell, drop dead peek rule; tests ([322d6ea](https://github.com/Mirac61/ayaz/commit/322d6ea3cd49f9bddc164516356d13aec5951e04))
+* **ui:** toast after the storage write, not inside its try ([a0d1cbd](https://github.com/Mirac61/ayaz/commit/a0d1cbdfb8e54ce17fdd696e5ffb56fd5f9ad7dd))
+* **ui:** toast sidebar pin state only when it changes; test pinning ([fd7e6d8](https://github.com/Mirac61/ayaz/commit/fd7e6d861778558814d8ee8a9d79eca7c5afd83a))
+* **ui:** toasts top right, same message restarts, sticky toasts stay, branch can shrink; e2e read toasts ([b39ce3a](https://github.com/Mirac61/ayaz/commit/b39ce3ae550198e250852c95add6e8bc1fcaea36))
+* **ui:** xterm sets its scrollable element's colour inline, override it ([1d2a29f](https://github.com/Mirac61/ayaz/commit/1d2a29f2ecc38c63ba8ea6662d4f95c8b14fee12))
+* **ui:** xterm's scrollable element keeps its own opaque colour under glass ([811af48](https://github.com/Mirac61/ayaz/commit/811af48158c9a23cabb3c2ef413281d3b0532219))
+* **vim:** honor \C and \l case rules, :g/\c, literal $ and unsupported escapes ([c4dc794](https://github.com/Mirac61/ayaz/commit/c4dc7947b77ea7eea161e66e6351b4b48517a3a4))
+* **window:** sanitize SetTitle input and reset title on start page ([b2df991](https://github.com/Mirac61/ayaz/commit/b2df99125c22f365f398c1edc43ad7ce985bc009))
+
 ## [0.16.0](https://github.com/Mirac61/ayaz/compare/v0.15.1...v0.16.0) (2026-12-06)
 
 

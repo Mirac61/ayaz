@@ -22,12 +22,19 @@
   // Functions and classes whose first line has scrolled out of view stay on top of the editor; a click jumps there.
   "stickyScroll": true,
 
+  // Where the keys that follow <Space> show: "line" over the status line, "bar" above it, "column" at the side.
+  "whichKey": "line",
+
   // Spelling and grammar check in Markdown, Typst and plain text files through harper-ls.
   "prose": false,
+  // The file path and the functions and classes around the cursor on top of the editor (Go, JS/TS, C/C++, Java); a click on a function jumps there.
+  "breadcrumb": true,
 
   // The file tree's side of the window: "left" or "right". Cmd+B hides and shows it.
   "sidebar": "left",
 
+  // The History page of the Git tab, with the commit graph.
+  // "gitHistory": true,
 
   // Optional translucent chrome and blur on floating overlays; solid is the default.
   // "glass": false,
@@ -134,7 +141,7 @@
     "typ": { "wrap": true, "formatOnSave": true },
     "tex": { "wrap": true },
     "txt": { "wrap": true },
-    // "ts": { "tabWidth": 2 },
+    // "ts": { "tabWidth": 2, "formatOnSave": true, "formatter": "prettier --stdin-filepath ${file}" },
     // "py": { "formatOnSave": true, "formatter": "ruff format --stdin-filename ${file} -" },
   },
 }

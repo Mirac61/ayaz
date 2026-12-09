@@ -26,10 +26,12 @@ function setup(path: string, at: string, tests: Record<string, string> = {}) {
   const failed: string[] = [];
   let onText: ((text: string, done: boolean) => void) | undefined;
   const sinks: NonNullable<typeof onText>[] = []; // every run's callback, oldest first
+  let replay: (() => void) | undefined;
   const c = {
     ed: { activePath: () => path, activeView: () => ({ state }) },
-    task: (t: { name: string; cmd: string }, o?: { onText?: typeof onText }) => {
+    task: (t: { name: string; cmd: string }, o?: { onText?: typeof onText; replay?: () => void }) => {
       ran.push(t);
+      replay = o?.replay;
       onText = o?.onText;
       sinks.push(onText!);
     },
@@ -44,6 +46,8 @@ function setup(path: string, at: string, tests: Record<string, string> = {}) {
     sinks,
     run: (id: string) => cmds.get(id)!.run(),
     text: (t: string, done = false) => onText!(t, done),
+    // the workbench's <Space>rl
+    replay: () => replay!(),
   };
 }
 
@@ -111,7 +115,9 @@ test("a run keeps results that left the scrollback, and a newer run of the file 
   const r = w.results.get("p_test.go")!.byName;
   expect([r.get("TestA")?.status, r.get("TestB")?.status]).toEqual(["fail", "pass"]);
   w.text("--- FAIL: TestA (0.00s)\n", true);
-  w.text("--- PASS: TestA (0.00s)\n"); // a replay of the same callback
+  w.replay(); // also after a run that never ended, it starts empty
+  w.replay();
+  w.text("--- PASS: TestA (0.00s)\n");
   expect(w.results.get("p_test.go")!.byName.get("TestA")?.status).toBe("pass");
   w.run("test.nearest");
   w.sinks[0]("--- PASS: TestC (0.00s)\n", false);
@@ -154,4 +160,44 @@ test("test.all stores only the results of tests this file declares", () => {
   w.run("test.all");
   w.text("--- PASS: TestA (0.00s)\n--- FAIL: TestElsewhere (0.00s)\n", true);
   expect([...w.results.get("p_test.go")!.byName.keys()]).toEqual(["TestA"]);
+});
+
+test("a finished run that did not build says so once, and an overtaken run says nothing", () => {
+  const out = "FAIL\texample/p [build failed]\nFAIL\n";
+  const w = setup("p_test.go", 't.Log("a")');
+  w.run("test.nearest");
+  w.text(out);
+  expect(w.failed).toEqual([]);
+  w.run("test.nearest");
+  w.sinks[0](out, true);
+  expect(w.failed).toEqual([]);
+  w.sinks[1](out, true);
+  expect(w.failed).toEqual(["Tests did not build"]);
+});
+
+test("a tests.js template still detects the runner where the built-in command runs (<Space>ra, <Space>rf)", async () => {
+  const ran: string[] = [];
+  const c = {
+    ed: { activePath: () => "a.test.ts", activeView: () => ({ state: EditorState.create({ extensions: [javascript()] }) }) },
+    files: {
+      list: async () => [{ name: "package.json", dir: false }],
+      readText: async () => ({ content: '{"devDependencies":{"vitest":"1"}}' }),
+    },
+    task: (t: { cmd: string }) => ran.push(t.cmd),
+    fail: () => {},
+  } as unknown as Ctx;
+  const cmds = new Map(testCommands(c, new TestResults(), () => ({ js: "t ${name}" })).map((x: Command) => [x.id, x]));
+  cmds.get("test.all")!.run();
+  await vi.waitFor(() => expect(ran).toEqual(["npx vitest run --reporter=verbose"]));
+  cmds.get("test.file")!.run();
+  await vi.waitFor(() => expect(ran[1]).toBe("npx vitest run --reporter=verbose a.test.ts"));
+});
+
+test("a build failure that scrolled out of the terminal is still reported at the end", () => {
+  const w = setup("p_test.go", 't.Log("a")');
+  w.run("test.nearest");
+  w.sinks[0]("FAIL\texample/p [build failed]\n", false);
+  expect(w.failed).toEqual([]);
+  w.sinks[0]("--- PASS: TestA (0.00s)\nPASS\n", true);
+  expect(w.failed).toEqual(["Tests did not build"]);
 });

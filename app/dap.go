@@ -32,9 +32,10 @@ func lldbAdapterSpec() dapAdapter {
 }
 
 var dapAdapters = map[string]dapAdapter{
-	"go":     {binary: "dlv", command: "dlv dap --listen=127.0.0.1:0", stdio: false},
-	"python": {binary: "debugpy", command: "python3 -m debugpy.adapter", check: "python3 -m debugpy --version", stdio: true},
-	"lldb":   lldbAdapterSpec(),
+	"go":      {binary: "dlv", command: "dlv dap --listen=127.0.0.1:0", stdio: false},
+	"python":  {binary: "debugpy", command: "python3 -m debugpy.adapter", check: "python3 -m debugpy --version", stdio: true},
+	"lldb":    lldbAdapterSpec(),
+	"coreclr": {binary: "netcoredbg", command: "netcoredbg --interpreter=vscode", stdio: true},
 }
 
 type dapConfig struct {

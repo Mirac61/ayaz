@@ -2,15 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -699,6 +703,98 @@ func (s *WorkspaceService) GitHead(ws, path string) (HeadFile, error) {
 	return HeadFile{Text: text, Tracked: tracked}, err
 }
 
+// GitLog is the newest commits for the History section: HEAD and its upstream, or with all every branch.
+func (s *WorkspaceService) GitLog(ws string, all bool, limit int) ([]git.LogCommit, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.Log(w.Root, all, limit)
+}
+
+// GitFileLog is the newest commits that touched path, following renames.
+func (s *WorkspaceService) GitFileLog(ws, rel string, limit int) ([]git.LogCommit, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	if err := resolveGitPath(w, rel); err != nil {
+		return nil, err
+	}
+	return git.FileLog(w.Root, rel, limit)
+}
+
+// GitStashes lists the stashes, newest first.
+func (s *WorkspaceService) GitStashes(ws string) ([]git.StashEntry, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.Stashes(w.Root)
+}
+
+// GitStashPush puts all changes, new files included, into a new stash.
+func (s *WorkspaceService) GitStashPush(ws, msg string) error {
+	return s.gitStash(ws, msg, git.StashPush)
+}
+
+// GitStashPop brings a stash back and removes it.
+func (s *WorkspaceService) GitStashPop(ws, hash string) error {
+	return s.gitStash(ws, hash, git.StashPop)
+}
+
+// GitStashApply brings a stash back and keeps it.
+func (s *WorkspaceService) GitStashApply(ws, hash string) error {
+	return s.gitStash(ws, hash, git.StashApply)
+}
+
+// GitStashDrop deletes a stash.
+func (s *WorkspaceService) GitStashDrop(ws, hash string) error {
+	return s.gitStash(ws, hash, git.StashDrop)
+}
+
+func (s *WorkspaceService) gitStash(ws, arg string, op func(root, arg string) error) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	// also after an error: a pop with a conflict has changed files
+	defer s.emit("git:changed", GitChange{WS: ws})
+	return op(w.Root, arg)
+}
+
+// GitCommitFiles is the files a commit touched (rev: a hash, optionally with ^ or ~N).
+func (s *WorkspaceService) GitCommitFiles(ws, rev string) ([]git.CommitFile, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.Files(w.Root, rev)
+}
+
+// resolveGitPath checks rel with w.Resolve, walking up folders that are gone from the working tree or are now files.
+func resolveGitPath(w *workspace.Workspace, rel string) error {
+	for cur := rel; ; cur = path.Dir(filepath.ToSlash(cur)) {
+		_, err := w.Resolve(cur)
+		if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) || cur == "." || cur == "/" {
+			return err
+		}
+	}
+}
+
+// GitFileAt is a file's text at a commit; Tracked is false when the file did not exist there.
+func (s *WorkspaceService) GitFileAt(ws, rel, rev string) (HeadFile, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return HeadFile{}, err
+	}
+	if err := resolveGitPath(w, rel); err != nil {
+		return HeadFile{}, err
+	}
+	text, ok, err := git.FileAt(w.Root, rel, rev)
+	return HeadFile{Text: text, Tracked: ok}, err
+}
+
 // GitIndex is a file's text in the index (staged); Tracked is false when it isn't in the index.
 func (s *WorkspaceService) GitIndex(ws, path string) (HeadFile, error) {
 	w, err := s.reg.Get(ws)
@@ -776,8 +872,10 @@ func (s *WorkspaceService) WriteText(ws, path, content string, expectedMtime int
 	if err != nil {
 		return 0, err
 	}
-	old, rerr := w.ReadText(path) // for the local history; a new file has none
+	old, rerr := w.ReadText(path) // for the local history; a new file has none; outside the lock, a stalled read blocks only this save
+	textWriteMu.Lock()
 	mtime, err := w.WriteText(path, content, expectedMtime)
+	textWriteMu.Unlock()
 	if err == nil && rerr == nil {
 		keepOld(w.Root, path, old.Content, content)
 	}

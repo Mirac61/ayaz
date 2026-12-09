@@ -86,3 +86,66 @@ func TestDocsFolderWritesMarkdownOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveSettingsKeepsALinkedFile(t *testing.T) {
+	dir, dotfile := t.TempDir(), filepath.Join(t.TempDir(), "settings.json")
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	if err := os.WriteFile(dotfile, []byte(`{"vim": false}`), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dotfile, filepath.Join(dir, "settings.json")); err != nil {
+		t.Skip(err)
+	}
+	if err := (ConfigService{}).SaveSettings(`{"vim": false}`, `{"gitHistory": false}`); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(dotfile)
+	if err != nil || string(b) != `{"gitHistory": false}` {
+		t.Fatalf("dotfile = %q, %v", b, err)
+	}
+	if st, err := os.Stat(dotfile); err != nil || st.Mode().Perm() != 0o640 {
+		t.Fatalf("mode changed: %v, %v", st.Mode().Perm(), err)
+	}
+}
+
+func TestSaveSettingsRefusesAStaleWrite(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	file := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(file, []byte(`{"fontSize": 15}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (ConfigService{}).SaveSettings(`{}`, `{"gitHistory": false}`); err == nil {
+		t.Fatal("overwrote a newer settings.json")
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != `{"fontSize": 15}` {
+		t.Fatalf("settings.json = %q, %v", b, err)
+	}
+}
+
+// SaveSettings and WorkspaceService.WriteText take turns, so neither replaces what the other just wrote.
+func TestSaveSettingsWaitsForOtherWrites(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	file := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(file, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	textWriteMu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- (ConfigService{}).SaveSettings(`{}`, `{"gitHistory": false}`) }()
+	select {
+	case err := <-done:
+		textWriteMu.Unlock()
+		t.Fatal("did not wait:", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	err := os.WriteFile(file, []byte(`{"vim": true}`), 0o644)
+	textWriteMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil {
+		t.Error("the other write was overwritten")
+	}
+}

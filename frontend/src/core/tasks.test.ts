@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { expandTask, parseProblems, parseWatcherProblems, shellLine } from "./tasks";
+import { expandTask, parseProblems, parseWatcherProblems, runInTerminalOptions, shellLine } from "./tasks";
 
 const loc = (path: string, line: number, col: number, text: string) => ({ path, line, col, len: 0, text });
 
@@ -168,4 +168,28 @@ test("shellLine keeps plain words and single-quotes the rest, so $() and backtic
   expect(shellLine(["dlv", "dap", "--client-addr=127.0.0.1:4000"])).toBe("dlv dap '--client-addr=127.0.0.1:4000'");
   expect(shellLine(["echo", "$(rm -rf ~)", "`id`", "it's"])).toBe("echo '$(rm -rf ~)' '`id`' 'it'\\''s'");
   expect(shellLine(["-test.run", "^TestA$"])).toBe("-test.run '^TestA$'");
+});
+
+test("runInTerminal keeps the adapter's folder and environment for the terminal", () => {
+  expect(runInTerminalOptions({ args: ["./a b"], cwd: "/p", env: { A: "1", B: null } })).toEqual({
+    cmd: shellLine(["./a b"]),
+    dir: "/p",
+    env: { A: "1", B: null },
+  });
+});
+
+test("parseProblems: MSBuild repeats errors and appends the project, which is dropped", () => {
+  const line = "/root/Web/Program.cs(3,5): error CS1002: ; expected [/root/Web/Web.csproj]";
+  expect(parseProblems(`${line}\n${line}\n`, "/root")).toEqual([loc("Web/Program.cs", 3, 4, "error CS1002: ; expected")]);
+});
+
+test("parseProblems: a long run of brackets in a message stays fast", () => {
+  const t0 = Date.now();
+  parseProblems(`/r/a.cs(1,1): error CS1: ${"[".repeat(40000)}`, "/r");
+  expect(Date.now() - t0).toBeLessThan(500);
+});
+
+test("parseProblems: paths after make's Entering directory are relative to that folder", () => {
+  const out = "make: Entering directory '/root/sub'\nsrc/main.c:3:2: error: failed\n/root/other.c:1:1: error: abs\n";
+  expect(parseProblems(out, "/root").map((l) => l.path)).toEqual(["sub/src/main.c", "other.c"]);
 });

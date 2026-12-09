@@ -1,7 +1,8 @@
 // Git in the buffer: hunks in the gutter and the diff against HEAD.
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
-import { blameText, showBlame } from "../../editor/blame";
+import { Text } from "@codemirror/state";
+import { ago, blameText, showBlame } from "../../editor/blame";
 import { moveConflict, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
 import { isDirty } from "../../core/buffers";
@@ -21,6 +22,37 @@ export function gitCommands(c: Ctx): Command[] {
       return c.say("No git history for this file");
     }
     showBlame(v, blameText(info));
+  };
+
+  // <Space>gH lists the commits that touched the file; Enter diffs the buffer against the file as that commit had it.
+  const fileHistory = async () => {
+    const b = c.ed.current();
+    if (!b || b.path.startsWith("/") || b.path.includes("://")) {
+      return c.fail("No file in this folder");
+    }
+    const commits = await c.files.gitFileLog(b.path);
+    if (!commits.length) {
+      return c.fail(`No commits for "${b.path}" yet`);
+    }
+    c.setPicker({
+      title: `Git history of ${b.path}`,
+      query: async () => commits.map((m) => ({ label: m.subject, hint: `${m.short} · ${m.author} · ${ago(m.time)}` })),
+      footer: "Enter diff against the working text",
+      pick: (_it, i) =>
+        void c.files
+          .gitFileAt(b.path, commits[i].hash)
+          .then((old) => {
+            if (c.ed.current() !== b) {
+              return;
+            }
+            if (!old.tracked) {
+              return c.fail(`${b.path} did not exist at ${commits[i].short} (renamed since?)`);
+            }
+            c.ed.diffWith(Text.of(old.text.replace(/\r\n/g, "\n").split("\n")));
+            c.say(`Diff against ${commits[i].short}, <Space>gd closes it`);
+          })
+          .catch((e) => c.fail(errText(e))),
+    });
   };
 
   // <Space>go opens the cursor line on origin's web view, <Space>gy copies a permalink to it (the commit, not the branch).
@@ -86,6 +118,11 @@ export function gitCommands(c: Ctx): Command[] {
     { id: "git.nextConflict", title: "Next merge conflict (]x)", run: () => onView(c, (v) => moveConflict(v, 1), none) },
     { id: "git.prevConflict", title: "Previous merge conflict ([x)", run: () => onView(c, (v) => moveConflict(v, -1), none) },
     { id: "git.blame", title: "Git blame of this line (<Space>gb)", run: () => blame().catch((e) => c.fail(errText(e))) },
+    {
+      id: "git.fileHistory",
+      title: "Git history of this file: diff against a commit (<Space>gH)",
+      run: () => fileHistory().catch((e) => c.fail(errText(e))),
+    },
     {
       id: "git.toggleInlineBlame",
       title: "Toggle inline ghost blame (<Space>ub)",

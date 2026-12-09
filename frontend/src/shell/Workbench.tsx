@@ -10,18 +10,33 @@ import { Commands } from "../core/commands";
 import { defaultKeymap, isMac, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
 import { diff, lf } from "../core/buffers";
 import { PREVIEW, previewPath } from "../core/viewers";
-import { expandTask, parseWatcherProblems, shellLine } from "../core/tasks";
+import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
+import { firstMissing } from "./lspMissing";
 import { proseLanguage } from "../editor/prose";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { Editors, PANEL, type Status } from "./editors";
-import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, type Dir, type Layout } from "./layout";
-import { isVim, loadSettings, proseOn, settings, settingsError } from "../core/settings";
+import {
+  borders,
+  close,
+  equalize,
+  neighbor,
+  panes,
+  rects,
+  resize,
+  setBorder,
+  split,
+  topStrips,
+  type Dir,
+  type Layout,
+} from "./layout";
+import { DEFAULTS, isVim, loadSettings, parseSettings, proseOn, settings, settingsError } from "../core/settings";
+import { writeSettings } from "../core/settingsJsonc";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type Item, type PickerSource } from "./Picker";
 import { Tree, type TreeHandle } from "./Tree";
@@ -162,7 +177,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [max, setMax] = useState(false); // the panel fills the editor area
   const panesEl = useRef<HTMLDivElement>(null);
   const panelEl = useRef<HTMLDivElement>(null);
-  const [panelTitle, setPanelTitle] = useState("");
+  const [panelTabs, setPanelTabs] = useState<{ list: string[]; cur?: string }>({ list: [] });
   const [floatTerm, setFloatTerm] = useState(false);
   const [floatMounted, setFloatMounted] = useState(false);
   const floatHandle = useRef<TermHandle | null>(null);
@@ -211,6 +226,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [changes, setChanges] = useState(0); // paths git reports as changed, untracked or conflicted
   const [gitStatus, setGitStatus] = useState<Record<string, string>>({});
   const [gitDetailed, setGitDetailed] = useState<FileStatus[]>([]);
+  // Bumped on every git:changed, so the History section reloads.
+  const [gitRev, setGitRev] = useState(0);
   const [sideTab, setSideTab] = useState<"files" | "git">("files");
   const [lspMissing, setLspMissing] = useState<ReadonlySet<string>>(new Set()); // servers not found in PATH
   const [showUpdateDialog, setShowUpdateDialog] = useState(false);
@@ -285,6 +302,16 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   }, [peek]);
   const [side, setSide] = useState(() => settings().sidebar);
+  const [gitHistory, setGitHistory] = useState(() => settings().gitHistory);
+  // graph lines beside the commits (kept per user)
+  const [graphLines, setGraphLines] = useState(() => {
+    try {
+      return localStorage.getItem("ayaz.gitGraph") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const graphLinesRef = useRef(graphLines);
   const [sidebarW, setSidebarW] = useSidebarWidth();
   const [zen, setZen] = useState(false);
   const sidebarOn = useRef(sidebar);
@@ -318,6 +345,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   };
   useEffect(() => restoreTabs(ed), [ed]);
+  useEffect(() => ed.setStrips(topStrips(layout)), [ed, layout]);
   useEffect(applyDiagText, []);
   const lay = useRef(layout);
   lay.current = layout;
@@ -426,6 +454,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         (adapter) => dapStream(ws.id, adapter),
         setDebug,
         (t) => sayRef.current(t),
+        { list: (d) => files.list(d), read: async (p) => (await files.readText(p)).content },
       ),
     [ed],
   );
@@ -434,6 +463,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       dbg.breakpointsChanged(path, bps);
     };
     ed.onTestClick = () => void run("test.nearest");
+    // StrictMode runs setup, cleanup, setup on the same instance
+    dbg.attach();
     return () => {
       dbg.dispose();
     };
@@ -476,8 +507,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
 
     const closePane = async (force: boolean, id = ed.active) => {
       if (id === PANEL) {
-        setPanel(null);
-        return ed.focus(lastSplit.current);
+        return ed.tabClose(undefined, PANEL);
       }
       const next = close(lay.current, id);
       if (!next) {
@@ -511,26 +541,21 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     // A shell that exits closes its pane (Editors finds the pane, it may have moved); the last pane turns back into an editor.
     mdLinks.open = (p) => run("file.open", p);
     setDropHandler((path, id, zone, fromPane) => {
-      const isPanel = path === "__panel_term__" || fromPane === PANEL;
-      const isTerm = isPanel || path.startsWith("term://");
-      const termTitle = isPanel ? ed.termTitle(PANEL) || panelTitle || "shell" : path.slice(7);
+      const isPanel = fromPane === PANEL;
+      const isTerm = path.startsWith("term://");
+      const termTitle = path.slice(7);
 
-      if (fromPane === id && zone === "center") {
+      if (fromPane === id && (zone === "center" || id === PANEL)) {
         ed.focus(id);
         return;
       }
 
       if (isTerm) {
         const fromId = isPanel ? PANEL : fromPane;
-        if (isPanel && !ed.isTerm(PANEL)) {
-          return;
-        }
-
         if (id === PANEL) {
           const ok = ed.moveTerminal(fromId, PANEL, termTitle);
           if (ok) {
             setPanel("shown");
-            setPanelTitle(termTitle);
             ed.focus(PANEL);
             say("Moved terminal to bottom panel");
           }
@@ -549,10 +574,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         } else {
           const ok = ed.moveTerminal(fromId, id, termTitle);
           if (ok) {
-            if (isPanel) {
+            if (isPanel && !ed.tabPaths(PANEL).length) {
               setPanel(null);
               setMax(false);
-              setPanelTitle("");
             }
             ed.focus(id);
             say("Moved terminal to editor tab");
@@ -574,7 +598,19 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         (e) => fail(errText(e)),
       );
     });
-    ed.onTermExit = (id) => (panes(lay.current).length > 1 ? void closePane(true, id) : ed.replace(id));
+    ed.onPanelTabs = (list, cur) => setPanelTabs({ list, cur });
+    ed.onTermExit = (id) => {
+      if (id === PANEL) {
+        const focused = ed.active === PANEL;
+        setPanel(null);
+        setMax(false);
+        if (focused) {
+          ed.focus(lastSplit.current);
+        }
+        return;
+      }
+      return panes(lay.current).length > 1 ? void closePane(true, id) : ed.replace(id);
+    };
     ed.onTabMenu = (at, path, id) => {
       const items: MenuItem[] = [{ label: "Close", run: () => void ed.tabClose(path, id) }];
       if (path.startsWith("term://")) {
@@ -583,13 +619,20 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           run: () => {
             const title = path.slice(7);
             const cwd = ed.termCwd(id) || undefined;
+            const fresh = panelRef.current === null;
             setPanel("shown");
             requestAnimationFrame(() => {
               const moved = ed.moveTerminal(id, PANEL, title);
               if (!moved) {
-                ed.replace(PANEL, { ws: ws.id, dir: cwd });
+                ed.replace(PANEL, { ws: ws.id, dir: cwd }, true);
+              } else if (fresh) {
+                // opening the panel started a shell nobody asked for
+                for (const other of ed.tabPaths(PANEL)) {
+                  if (other !== path) {
+                    void ed.tabClose(other, PANEL);
+                  }
+                }
               }
-              setPanelTitle(title);
               ed.focus(PANEL);
               say("Moved terminal to bottom panel");
             });
@@ -614,7 +657,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       setTabMenu({ ...at, items });
     };
-    ed.onTabsMore = () => void run("find.buffers");
     ed.onPaneClose = (id) => {
       ed.focus(id);
       void run("pane.close");
@@ -638,7 +680,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
 
     ed.onRunInTerminal = async (args) => {
-      termSplit(shellLine(args.args), { dir: args.cwd });
+      const { cmd, ...opts } = runInTerminalOptions(args);
+      termSplit(cmd, opts);
       return { processId: 1000 };
     };
 
@@ -666,6 +709,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
     const termTab = (cmd?: string) => {
+      if (ed.active === PANEL) {
+        return ed.replace(PANEL, { ws: ws.id, cmd, dir: cmd ? undefined : ed.termCwd(PANEL) || undefined }, true);
+      }
       if (ed.active <= 0) {
         return termSplit(cmd);
       }
@@ -744,7 +790,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       setPicker,
       prompt,
       closePane,
-      task: (t, o) => runTask(t, false, o?.onText),
+      task: (t, o) => runTask(t, false, o?.onText, o?.replay),
+      tasks: () => loadTasks(),
     };
     const q = quickfixTools(c);
 
@@ -757,8 +804,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         settings().tasks,
       );
     // expand is off for generated commands, whose quoted file names may contain ${line} themselves
-    const runTask = ({ name, cmd: raw }: ProjectTask, expand = true, onText?: (text: string, done: boolean) => void) => {
-      lastTask = () => runTask({ name, cmd: raw }, expand, onText); // unexpanded, so <Space>rl uses the file that is active then
+    const runTask = (
+      { name, cmd: raw }: ProjectTask,
+      expand = true,
+      onText?: (text: string, done: boolean) => void,
+      replay?: () => void,
+    ) => {
+      lastTask = replay ?? (() => runTask({ name, cmd: raw }, expand, onText)); // unexpanded, so <Space>rl uses the file that is active then
       const path = ed.current()?.path;
       const at = { file: path && !path.startsWith("/") ? path : undefined, line: ed.cursorLine() ?? undefined };
       let cmd: string | null;
@@ -797,6 +849,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       });
     };
+
+    ed.onRunClick = (cmd) => runTask({ name: cmd, cmd }, false);
 
     // <Space>mp on .typ/.tex: the watcher runs as a task; the PDF opens beside the source once the first build has written it.
     const buildDoc = async (path: string, { cmd, pdf }: DocBuild) => {
@@ -1006,6 +1060,31 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       { id: "pane.close", title: "Close pane (:q)", run: (a) => closePane(bang(a).force) },
       { id: "pane.splitDown", title: "Split pane down (:split)", run: () => splitPane("col") },
       { id: "pane.splitRight", title: "Split pane right (:vsplit)", run: () => splitPane("row") },
+      {
+        id: "pane.next",
+        title: "Go to next pane (<C-w>w)",
+        run() {
+          const ids = panes(lay.current);
+          ed.focus(ids[(ids.indexOf(ed.active) + 1) % ids.length]);
+        },
+      },
+      {
+        id: "pane.only",
+        title: "Close all other panes (:only, <C-w>o)",
+        run() {
+          const ids = panes(lay.current);
+          const keep = ids.includes(ed.active) ? ed.active : ids.includes(lastSplit.current) ? lastSplit.current : ids[0];
+          // One layout update: lay.current only follows after a render, so closePane in a loop would undo itself.
+          let next = lay.current;
+          for (const id of ids) {
+            if (id !== keep) {
+              next = close(next, id) ?? next;
+            }
+          }
+          ed.focus(keep);
+          setLayout(next);
+        },
+      },
       { id: "pane.left", title: "Go to left pane", run: () => move("left") },
       { id: "pane.down", title: "Go to pane below", run: () => move("down") },
       { id: "pane.up", title: "Go to pane above", run: () => move("up") },
@@ -1037,6 +1116,44 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         run() {
           showDrawer();
           setSideTab("git");
+        },
+      },
+      {
+        id: "git.toggleHistory",
+        title: "Show or hide git history",
+        async run() {
+          // written to settings.json, so the settings page shows the same switch
+          try {
+            await backend.configFolder(); // creates the explained file if there is none
+            const text = await backend.settings();
+            const on = !(text.trim() ? parseSettings(text) : DEFAULTS).gitHistory;
+            const next = writeSettings(text, { gitHistory: on ? undefined : false });
+            parseSettings(next);
+            await backend.saveSettings(text, next);
+            setGitHistory(on);
+            if (on) {
+              showDrawer();
+              setSideTab("git");
+            }
+            say(on ? "Git history shown" : "Git history hidden (turn it on again in Settings, Window)");
+          } catch (e) {
+            fail(errText(e));
+          }
+        },
+      },
+      {
+        id: "git.toggleGraphLines",
+        title: "Toggle git graph lines",
+        run() {
+          const lines = !graphLinesRef.current;
+          graphLinesRef.current = lines;
+          setGraphLines(lines);
+          try {
+            localStorage.setItem("ayaz.gitGraph", lines ? "on" : "off");
+          } catch {
+            /* a convenience */
+          }
+          say(lines ? "Git graph lines on" : "Git graph lines off");
         },
       },
       {
@@ -1151,7 +1268,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             void ed.tabClose(cur, ed.active);
           }
           setPanel("shown");
-          ed.replace(PANEL, { ws: ws.id, dir: cwd });
+          ed.replace(PANEL, { ws: ws.id, dir: cwd }, true);
           ed.focus(PANEL);
           say("Moved terminal to bottom panel");
         },
@@ -1175,11 +1292,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       },
       {
         id: "task.run",
-        title: "Run a task (settings.json, Makefile, Taskfile)",
+        title: "Run a task (settings.json, Makefile, Taskfile, .vscode/tasks.json)",
         async run() {
           const tasks = await loadTasks();
           if (!tasks.length) {
-            return fail('No tasks yet: add "tasks" to settings.json (Cmd+,) or a Makefile or Taskfile.yml');
+            return fail('No tasks yet: add "tasks" to settings.json (Cmd+,) a Makefile, Taskfile.yml or .vscode/tasks.json');
           }
           setPicker({
             title: "Run task",
@@ -1342,6 +1459,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         notify.dismissKey("settings.json");
       }
       setSide(settings().sidebar);
+      setGitHistory(settings().gitHistory);
       ed.settingsChanged();
     });
     return () => {
@@ -1429,6 +1547,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     load();
     return backend.onGitChanged(ws.id, () => {
       load();
+      setGitRev((r) => r + 1);
       ed.gitChanged();
     });
   }, [ed, ws.id]);
@@ -1552,17 +1671,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   );
 
   const cdbToldRef = useRef(false);
+  const lspToldRef = useRef<Set<string>>(new Set());
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
         if (s.state === "missing") {
           setLspMissing((m) => new Set(m).add(s.lang));
-          const text = `${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`;
-          // marksman and harper are extras on top of Markdown/prose editing: opening a file is no error without them
-          if (s.lang === "marksman" || s.lang === "harper") {
-            notify.warn(text);
-          } else {
-            fail(text);
+          // once per server: every further file of that language only shows the status line hint
+          if (firstMissing(lspToldRef.current, s.lang)) {
+            notify.warn(`${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`);
           }
         }
         // clangd guesses the flags without a compilation database: say it once, not on every file
@@ -1708,10 +1825,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       )}
     </>
   );
-  const click = (id: string, arg?: string) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    run(id, arg);
-  };
   const tip = (text: string, id: string) => {
     const keys = bindings.find((b) => b.command === id)?.keys;
     return keys ? `${text} (${keys})` : text;
@@ -2019,6 +2132,31 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onFetch={() => run("git.fetch")}
             onBranch={() => run("git.branch")}
             onRebase={() => run("git.rebase")}
+            loadLog={files.gitLog}
+            loadStashes={files.gitStashes}
+            onStash={async (op, arg) => {
+              const [call, done] = {
+                push: [files.gitStashPush, "Changes stashed"],
+                pop: [files.gitStashPop, "Stash brought back"],
+                apply: [files.gitStashApply, "Stash applied, still in the list"],
+                drop: [files.gitStashDrop, "Stash deleted"],
+              }[op] as [(arg: string) => Promise<void>, string];
+              try {
+                await call(arg);
+                say(done);
+                return true;
+              } catch (e) {
+                fail(errText(e));
+                return false;
+              } finally {
+                loadGit();
+              }
+            }}
+            gitRev={gitRev}
+            historyHidden={!gitHistory}
+            graphLines={graphLines}
+            onToggleHistory={() => run("git.toggleHistory")}
+            onToggleGraph={() => run("git.toggleGraphLines")}
             onStageFile={async (p) => {
               try {
                 await files.gitStageFile(p);
@@ -2160,10 +2298,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 termFor.current.delete(id);
                 ed.attach(id, el);
                 if (ed.moveTerminal(termMove.fromId, id, termMove.title)) {
-                  if (termMove.fromId === PANEL) {
+                  if (termMove.fromId === PANEL && !ed.tabPaths(PANEL).length) {
                     setPanel(null);
                     setMax(false);
-                    setPanelTitle("");
                   }
                   ed.focus(id);
                   say("Moved terminal to editor tab");
@@ -2311,20 +2448,59 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             }}
           />
           <header className="tabbar panel-head">
+            <div className="panel-tabs">
+              {panelTabs.list.map((path) => {
+                const title = path.slice(7);
+                return (
+                  <button
+                    key={path}
+                    // a long row scrolls: the shell in use stays in sight
+                    ref={path === panelTabs.cur ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
+                    type="button"
+                    className={`tab term${path === panelTabs.cur ? " active" : ""}`}
+                    tabIndex={-1}
+                    onMouseDown={(e) => {
+                      if (e.button === 0) {
+                        e.preventDefault();
+                        void ed.open(path, PANEL);
+                        startDrag(e, path, PANEL, title);
+                      }
+                    }}
+                  >
+                    <span className="tab-name">{title}</span>
+                    <span
+                      className="tab-close"
+                      title="Close terminal"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void ed.tabClose(path, PANEL);
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
             <button
               type="button"
-              className="tab active term"
+              className="tab-plus"
               tabIndex={-1}
+              aria-label="New terminal"
+              title={tip("New terminal", "term.tab")}
               onMouseDown={(e) => {
-                if (e.button === 0) {
-                  startDrag(e, "__panel_term__", PANEL, panelTitle);
-                }
+                e.preventDefault();
+                ed.replace(PANEL, { ws: ws.id, dir: ed.termCwd(PANEL) || undefined }, true);
               }}
             >
-              <span className="tab-name">{panelTitle}</span>
-              <span className="tab-close" title="Hide terminal panel" onMouseDown={click("term.panel")} />
+              +
             </button>
             <span className="panel-tools">
+              <IconButton
+                glyph={"\ueab4"}
+                label="Hide terminal panel"
+                tip={tip("Hide terminal panel", "term.panel")}
+                onPress={go("term.panel")}
+              />
               <IconButton
                 glyph={dock === "bottom" ? "\uf061" : dock === "right" ? "\uf062" : "\uf063"}
                 label="Move terminal panel"
@@ -2345,17 +2521,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             style={{ inset: "var(--head) 0 0 0" }}
             edge={{ left: false, top: false }}
             mount={(el) => {
-              ed.attach(PANEL, el, undefined, {
-                ws: ws.id,
-                onExit: () => {
-                  const focused = ed.active === PANEL;
-                  setPanel(null);
-                  if (focused) {
-                    ed.focus(lastSplit.current);
-                  }
-                },
-              });
-              setPanelTitle(ed.termTitle(PANEL));
+              ed.attach(PANEL, el, undefined, { ws: ws.id });
               return () => ed.detach(PANEL);
             }}
           />

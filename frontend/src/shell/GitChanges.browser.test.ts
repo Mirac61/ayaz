@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import type { FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import "../theme/tokens.css";
 import { GitChanges } from "./GitChanges";
@@ -318,4 +319,315 @@ test("closing the discard prompt restores focus to the panel for shortcuts", asy
 
   (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
   await vi.waitFor(() => expect(onStageFile).toHaveBeenCalledWith("src/a.ts"));
+});
+
+const commit = (hash: string, parents: string[], subject: string, refs: string[] = []) => ({
+  hash,
+  short: hash.slice(0, 7),
+  author: "Ada",
+  time: 1_700_000_000,
+  subject,
+  parents,
+  refs,
+});
+
+const LOG = [
+  commit("c3c3c3c3", ["b2b2b2b2"], "Third", ["HEAD -> main"]),
+  commit("b2b2b2b2", ["a1a1a1a1"], "Second", ["origin/main"]),
+  commit("a1a1a1a1", [], "First"),
+];
+
+const press = (el: HTMLElement, key: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+const unstaged: FileStatus[] = [
+  {
+    path: "src/a.ts",
+    status: "M",
+    staged: false,
+    unstaged: true,
+    stagedAdditions: 0,
+    stagedDeletions: 0,
+    unstagedAdditions: 2,
+    unstagedDeletions: 1,
+  },
+];
+
+describe("History page", () => {
+  beforeEach(() => localStorage.setItem("ayaz.gitPage", "history"));
+  afterEach(() => localStorage.removeItem("ayaz.gitPage"));
+
+  const rows = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>(".git-history-row"));
+
+  test("shows commit rows with refs and a title, without changes or the commit box", async () => {
+    const loadLog = vi.fn(async () => LOG);
+    const host = mount({ loadLog, detailedFiles: unstaged, onCommit() {} });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(loadLog).toHaveBeenCalledWith(false);
+    expect(rows(host)[0].textContent).toContain("Third");
+    expect(rows(host)[0].textContent).toContain("HEAD -> main");
+    expect(rows(host)[1].textContent).toContain("origin/main");
+    expect(rows(host)[0].title).toContain("Ada");
+    expect(rows(host)[0].title).toContain("c3c3c3c");
+    expect(rows(host)[0].querySelector("svg circle")).not.toBeNull();
+    expect(host.querySelector(".git-changes-list")).toBeNull();
+    expect(host.querySelector(".git-commit-box")).toBeNull();
+  });
+
+  test("Changes is the default page; H switches and the page is kept", async () => {
+    localStorage.removeItem("ayaz.gitPage");
+    const loadLog = vi.fn(async () => LOG);
+    const host = mount({ loadLog, detailedFiles: unstaged });
+    await vi.waitFor(() => expect(host.querySelector(".git-changes-list")).not.toBeNull());
+    expect(loadLog).not.toHaveBeenCalled();
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "H");
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(localStorage.getItem("ayaz.gitPage")).toBe("history");
+    host.querySelector<HTMLButtonElement>('[role="tab"]')!.click();
+    await vi.waitFor(() => expect(host.querySelector(".git-changes-list")).not.toBeNull());
+    expect(rows(host)).toHaveLength(0);
+  });
+
+  // With tabs the count sits in the Changes tab, and the header only shows to tell staged and unstaged apart.
+  test("the Changes tab carries the count; stage all sits next to the branch", async () => {
+    localStorage.removeItem("ayaz.gitPage");
+    const onStageAll = vi.fn(async () => {});
+    const host = mount({ loadLog: vi.fn(async () => LOG), detailedFiles: unstaged, onStageAll });
+    await vi.waitFor(() => expect(host.querySelector(".git-page-count")?.textContent).toBe(String(unstaged.length)));
+    expect(host.querySelector(".git-section-header")).toBeNull();
+    host.querySelector<HTMLButtonElement>('[aria-label="Stage all changes"]')!.click();
+    await vi.waitFor(() => expect(onStageAll).toHaveBeenCalledTimes(1));
+    const both = mount({
+      loadLog: vi.fn(async () => LOG),
+      detailedFiles: [...unstaged, { ...unstaged[0], path: "s.go", staged: true, unstaged: false }],
+    });
+    await vi.waitFor(() => expect(both.querySelectorAll(".git-section-header")).toHaveLength(2));
+  });
+
+  test("hidden history: no switcher, no git log, H does nothing", async () => {
+    const loadLog = vi.fn(async () => LOG);
+    const host = mount({ loadLog, historyHidden: true, detailedFiles: unstaged });
+    await vi.waitFor(() => expect(host.querySelector(".git-changes-list")).not.toBeNull());
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "H");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(host.querySelector('[role="tablist"]')).toBeNull();
+    expect(host.querySelector(".git-history")).toBeNull();
+    expect(loadLog).not.toHaveBeenCalled();
+  });
+
+  test("graph lines off lists the commits without the graph", async () => {
+    const host = mount({ loadLog: async () => LOG, graphLines: false });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(host.querySelector(".git-graph")).toBeNull();
+  });
+
+  test("the view menu toggles graph lines and hides the history", async () => {
+    const onToggleGraph = vi.fn();
+    const onToggleHistory = vi.fn();
+    const host = mount({ loadLog: async () => LOG, onToggleGraph, onToggleHistory });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    for (const label of ["graph lines", "Hide history"]) {
+      host.querySelector<HTMLButtonElement>('[aria-label="History view options"]')!.click();
+      const item = await vi.waitFor(() => {
+        const found = Array.from(host.querySelectorAll('[role="menuitem"]')).find((b) => b.textContent?.includes(label));
+        expect(found).toBeDefined();
+        return found!;
+      });
+      item.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(host.querySelector('[role="menu"]')).toBeNull());
+    }
+    expect(onToggleGraph).toHaveBeenCalledTimes(1);
+    expect(onToggleHistory).toHaveBeenCalledTimes(1);
+  });
+
+  test("A loads all branches", async () => {
+    const loadLog = vi.fn(async (all: boolean) => (all ? LOG : LOG.slice(0, 1)));
+    const host = mount({ loadLog });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(1));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "A");
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(loadLog).toHaveBeenLastCalledWith(true);
+  });
+
+  test("reloads when gitRev changes", async () => {
+    const loadLog = vi.fn(async () => LOG);
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    const render = (gitRev: number) =>
+      root.render(
+        createElement(GitChanges, {
+          status: {},
+          branch: "main",
+          onOpen() {},
+          onDiff() {},
+          onLeave() {},
+          onLazygit() {},
+          loadLog,
+          gitRev,
+        }),
+      );
+    render(0);
+    await vi.waitFor(() => expect(loadLog).toHaveBeenCalledTimes(1));
+    render(1);
+    await vi.waitFor(() => expect(loadLog).toHaveBeenCalledTimes(2));
+    root.unmount();
+  });
+
+  test("a failed load keeps the section with a retry", async () => {
+    const loadLog = vi.fn(async () => LOG).mockRejectedValueOnce(new Error("boom"));
+    const host = mount({ loadLog });
+    await vi.waitFor(() => expect(host.querySelector("[role=alert]")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>("[role=alert] button")!.click();
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    expect(host.querySelector("[role=alert]")).toBeNull();
+  });
+
+  test("Enter on a history button is left to the button", async () => {
+    const host = mount({ loadLog: async () => LOG });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    host.querySelector('[role="tab"]')!.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  test("no repository: no switcher; no commits: says so", async () => {
+    const loadLog = vi.fn(async () => []);
+    const none = mount({ loadLog, branch: "" });
+    const empty = mount({ loadLog });
+    await vi.waitFor(() => expect(empty.textContent).toContain("No commits yet"));
+    expect(none.querySelector('[role="tablist"]')).toBeNull();
+    expect(loadLog).toHaveBeenCalledTimes(1);
+  });
+
+  test("change keys do nothing on the history page", async () => {
+    const onDiscardFile = vi.fn();
+    const onStageFile = vi.fn();
+    const onStageAll = vi.fn();
+    const onUnstageAll = vi.fn();
+    const onOpen = vi.fn();
+    const onDiff = vi.fn();
+    const host = mount({
+      loadLog: async () => LOG,
+      detailedFiles: unstaged,
+      onDiscardFile,
+      onStageFile,
+      onStageAll,
+      onUnstageAll,
+      onOpen,
+      onDiff,
+    });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "G");
+    await vi.waitFor(() => expect(rows(host)[2].classList.contains("cursor")).toBe(true));
+    for (const key of ["x", "X", "s", "a", "+", "u", "-", "o", "d", "D", "Enter"]) {
+      press(panel, key);
+    }
+    await new Promise((r) => setTimeout(r, 0));
+    expect(host.querySelector(".git-confirm-discard")).toBeNull();
+    for (const fn of [onDiscardFile, onStageFile, onStageAll, onUnstageAll, onOpen, onDiff]) {
+      expect(fn).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe("Stash page", () => {
+  beforeEach(() => localStorage.setItem("ayaz.gitPage", "stash"));
+  afterEach(() => localStorage.removeItem("ayaz.gitPage"));
+
+  const entry = { hash: "h1", message: "On main: first", time: 1_700_000_000 };
+  test("the note survives a look at another page", async () => {
+    const host = mount({ loadStashes: async () => [], onStash: vi.fn(async () => true) });
+    const note = () => host.querySelector<HTMLInputElement>('[aria-label="Stash note"]');
+    const tab = (name: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === name)!;
+    await vi.waitFor(() => expect(note()).not.toBeNull());
+    await userEvent.type(note()!, "half done");
+    tab("Changes").click();
+    await vi.waitFor(() => expect(note()).toBeNull());
+    tab("Stash").click();
+    await vi.waitFor(() => expect(note()?.value).toBe("half done"));
+  });
+
+  const rows = (host: HTMLElement) => host.querySelectorAll(".git-stash-row");
+  const open = async (props: Record<string, unknown> = {}) => {
+    const onStash = vi.fn(async () => true);
+    const host = mount({ loadStashes: async () => [entry], onStash, ...props });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(1));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    return { host, panel, onStash };
+  };
+
+  test("p brings back, a applies; delete asks first", async () => {
+    const { host, panel, onStash } = await open();
+    press(panel, "p");
+    await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("pop", "h1"));
+    await new Promise((r) => setTimeout(r, 20));
+    press(panel, "a");
+    await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("apply", "h1"));
+    await new Promise((r) => setTimeout(r, 20));
+
+    press(panel, "x");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+    press(panel, "Escape");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).toBeNull());
+    expect(onStash).toHaveBeenCalledTimes(2);
+
+    press(panel, "x");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-btn.danger")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>(".git-confirm-btn.danger")!.click();
+    await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("drop", "h1"));
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Enter on the panel answers the question too
+    press(panel, "x");
+    await vi.waitFor(() => expect(host.querySelector(".git-confirm-discard")).not.toBeNull());
+    press(panel, "Enter");
+    await vi.waitFor(() => expect(onStash).toHaveBeenCalledTimes(4));
+  });
+
+  test("Stash changes needs changes and sends the note", async () => {
+    const clean = await open();
+    expect(clean.host.querySelector<HTMLButtonElement>(".git-stash-new button")!.disabled).toBe(true);
+
+    const { host, onStash } = await open({ detailedFiles: unstaged });
+    const note = host.querySelector<HTMLInputElement>(".git-stash-note")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note, "wip");
+    note.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    host.querySelector<HTMLButtonElement>(".git-stash-new button")!.click();
+    await vi.waitFor(() => expect(onStash).toHaveBeenLastCalledWith("push", "wip"));
+    await vi.waitFor(() => expect(note.value).toBe(""));
+  });
+
+  test("a failed push keeps the note", async () => {
+    const onStash = vi.fn(async () => false);
+    const { host } = await open({ detailedFiles: unstaged, onStash });
+    const note = host.querySelector<HTMLInputElement>(".git-stash-note")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note, "wip");
+    note.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    host.querySelector<HTMLButtonElement>(".git-stash-new button")!.click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(onStash).toHaveBeenCalledWith("push", "wip");
+    expect(note.value).toBe("wip");
+  });
+
+  test("Tab moves from Delete to Cancel, Enter then cancels", async () => {
+    const { host, panel, onStash } = await open();
+    press(panel, "x");
+    const button = (sel: string) => host.querySelector<HTMLButtonElement>(sel);
+    await vi.waitFor(() => expect(document.activeElement).toBe(button(".git-confirm-btn.danger")));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(button(".git-confirm-btn:not(.danger)"));
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(button(".git-confirm-discard")).toBeNull());
+    expect(onStash).not.toHaveBeenCalled();
+  });
 });

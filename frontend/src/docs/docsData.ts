@@ -58,6 +58,12 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<C-w>s\` / \`:split\` | \`pane.splitDown\` | Split current pane horizontally |
 | \`<C-w>v\` / \`:vsplit\` | \`pane.splitRight\` | Split current pane vertically |
 | \`<C-w>c\` / \`:q\` | \`pane.close\` | Close active pane (or exit if last) |
+| \`<C-w>w\` | \`pane.next\` | Go to the next pane |
+| \`<C-w>o\` / \`:only\` | \`pane.only\` | Close all other panes |
+| \`ZZ\` / \`ZQ\` | \`file.saveClose\` / \`pane.close\` | Save and close / close without saving |
+| \`:ls\` \`:b name\` \`:bn\` \`:bp\` \`:bd\` | \`find.buffers\`, \`buffer.open\`, \`tab.*\` | List, switch and close buffers |
+| \`<C-^>\` | \`tab.alternate\` | Back to the alternate file |
+| \`:set nu\` \`rnu\` \`wrap\` | \`view.*\` | Line numbers and wrap (\`nonu\`, \`nowrap\` turn off) |
 | \`<C-w>=\` | \`pane.equal\` | Equalize split pane proportions |
 | \`<C-w>+\` / \`<C-w>-\` | \`pane.taller\` / \`shorter\` | Adjust split heights |
 | \`<C-w>>\` / \`<C-w><\` | \`pane.wider\` / \`narrower\` | Adjust split widths |
@@ -81,6 +87,25 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>gc\` | \`:Gcommit\` / \`:Gc\` | Commit staged changes |
 | \`<Space>gD\` | \`:Gvdiffsplit\` | Split diff view against HEAD |
 | \`<Space>gg\` | \`term.lazygit\` | Open Lazygit terminal interface |
+
+The Git tab has three pages under the branch row: **Changes** (staging and commit), **Stash** and **History** (the latest commits with their branch lanes). \`H\` switches between Changes and History, \`S\` between Changes and Stash, \`j\`/\`k\` move, \`A\` switches between the current branch with its upstream and all branches (also **All branches** above the list). The \`⋯\` button turns the graph lines off or hides the history. It stays hidden until you turn **Git history** on again under Settings, Window (or run **Show or hide git history**). On **Stash**, **Stash changes** puts everything away, new files included, with an optional note; each entry can be brought back and removed (\`p\`), applied and kept (\`a\`) or deleted after a question (\`x\`).
+
+---
+
+## Tests and Debug Configurations
+
+| Command | Ex Alias | Action |
+|---|---|---|
+| \`<Space>rn\` | \`:TestNearest\` | Run the test at the cursor |
+| \`<Space>rf\` | \`:TestFile\` | Run the tests of this file |
+| \`<Space>ra\` | \`:TestAll\` | Run all tests |
+| \`<Space>rt\` | \`test.last\` | Run the last test again |
+| \`<Space>rd\` | \`:DebugTest\` | Debug the Go test at the cursor |
+| \`<Space>dD\` | \`:DebugConfig\` | Choose a launch configuration |
+
+Launch configurations come from \`.ayaz/launch.json\` or \`.vscode/launch.json\` in VS Code's format; \`<Space>dd\` repeats the last choice.
+The \`tests\` key in \`settings.json\` replaces a runner's command per adapter (\`go\`, \`js\`, \`py\`) with \`\${file}\`, \`\${dir}\` and \`\${name}\`.
+A command with \`\${name}\` is used for \`<Space>rn\` only, one without it for \`<Space>rf\` only (\`<Space>rn\` then says there is no \`\${name}\`); \`<Space>ra\` always runs the built-in command.
 `;
 
 const VIM_DOC = `# Neovim Motions & Text Objects in Ayaz
@@ -132,8 +157,11 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`tabWidth\` | \`number\` | \`4\` | Tab / indentation width in spaces (1–16). |
 | \`tabs\` | \`boolean\` | \`false\` | Indent with tabs instead of spaces. |
 | \`formatOnSave\` | \`boolean\` | \`false\` | Run language formatter automatically on file save. |
+| \`whichKey\` | \`"line" \| "bar" \| "column"\` | \`"line"\` | Where the keys after \`<Space>\` show: one line over the status line, a bar above it, or a column at the side. |
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
+| \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |
+| \`breadcrumb\` | \`boolean\` | \`true\` | Show file path and enclosing scopes above the editor. |
 | \`inlayHints\` | \`boolean\` | \`false\` | Display inline parameter names and type hints from LSP. |
 | \`semanticTokens\`| \`boolean\` | \`true\` | Semantic syntax highlighting from language servers. |
 | \`glass\` | \`boolean\` | \`false\` | Enable translucent frosted glass surfaces and blur. |
@@ -310,6 +338,7 @@ Ayaz features a complete, zero-terminal Git suite directly built into the editor
    - **Direct Commit Box:** Enter commit messages directly in the sidebar with \`Ctrl+Enter\`.
    - **Diff Splitting:** Press \`D\` on any changed item to inspect a side-by-side diff against HEAD.
    - **Inline Blame:** Toggle ghost blame info with \`<Space>ub\` or view blame on current line with \`<Space>gb\`.
+   - **File history:** \`<Space>gH\` lists the commits that touched the file; Enter diffs the buffer against that commit.
 `,
   },
   {

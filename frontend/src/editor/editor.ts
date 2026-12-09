@@ -18,13 +18,14 @@ import { CodeMirror, getCM, vim } from "@replit/codemirror-vim";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import { cmTheme } from "../theme/cm-theme";
 import { inlineBlame } from "./blame";
+import { breadcrumb } from "./breadcrumb";
 import { breakpointGutter } from "./breakpoints";
 import { conflictMarks } from "./conflicts";
 import { debugLine } from "./debugline";
 import { snippetCompletion } from "./snippets";
 import { stickyScroll } from "./sticky";
 import { extOf, loadLanguage } from "../lang/registry";
-import { mdImages, mdlive } from "./mdlive";
+import { mdHybrid, mdImages, mdlive } from "./mdlive";
 import { pasteImage } from "./pasteImage";
 import { mdLinkCompletion } from "./mdlinks";
 import { mdRender } from "./mdrender";
@@ -32,12 +33,14 @@ import { lspExtension } from "./lsp";
 import { proseCheck, proseLanguage } from "./prose";
 import { gitGutter } from "./gitgutter";
 import { testGutter } from "./testgutter";
+import { runGutter } from "./rungutter";
 import { swatches } from "./swatches";
 import { diagnosticText } from "./diagtext";
 import { editorConfigIndent } from "../core/editorconfig";
 import { detectIndent, INDENT_SAMPLE } from "../core/indent";
 import { hasLongLine, isVirtual, LONG_LINE } from "../core/buffers";
-import { fileSettings, isVim, proseOn } from "../core/settings";
+import { fileSettings, isVim, proseOn, settings, type MdElement } from "../core/settings";
+import { changeList } from "./vim/changes";
 
 class Num extends GutterMarker {
   constructor(readonly text: string) {
@@ -52,24 +55,58 @@ class Num extends GutterMarker {
 }
 
 // nvim's `number relativenumber`: absolute on the cursor line, distance everywhere else.
-const hybridLineNumbers = gutter({
-  class: "cm-lineNumbers",
-  lineMarker(view, block) {
-    const doc = view.state.doc;
-    const cur = doc.lineAt(view.state.selection.main.head).number;
-    const n = doc.lineAt(block.from).number;
-    return new Num(String(n === cur ? n : Math.abs(n - cur)));
-  },
-  lineMarkerChange: (u) => u.selectionSet || u.docChanged,
-  initialSpacer: (view) => new Num(String(view.state.doc.lines)),
-  updateSpacer: (_, u) => new Num(String(u.state.doc.lines)),
-});
+const relativeGutter = (absolute: boolean) =>
+  gutter({
+    class: "cm-lineNumbers",
+    lineMarker(view, block) {
+      const doc = view.state.doc;
+      const cur = doc.lineAt(view.state.selection.main.head).number;
+      const n = doc.lineAt(block.from).number;
+      return new Num(String(n === cur ? (absolute ? n : 0) : Math.abs(n - cur)));
+    },
+    lineMarkerChange: (u) => u.selectionSet || u.docChanged,
+    initialSpacer: (view) => new Num(String(view.state.doc.lines)),
+    updateSpacer: (_, u) => new Num(String(u.state.doc.lines)),
+  });
 
 export const vimCompartment = new Compartment();
 export const lineNumbersCompartment = new Compartment();
 
 export const vimExtensions = (on = isVim()): Extension => (on ? [vim(), EditorState.allowMultipleSelections.of(true)] : []);
-export const lineNumbersExtension = (on = isVim()): Extension => (on ? hybridLineNumbers : lineNumbers());
+
+// :set nu / rnu, like Vim's: both is the hybrid default. Standard mode has no relative numbers.
+const NUMBERS = { number: "ayaz.number", relative: "ayaz.relativenumber" };
+// A value the storage refused still has to apply for this session.
+const unsaved = new Map<string, boolean>();
+function stored(key: string): boolean {
+  const kept = unsaved.get(key);
+  if (kept !== undefined) {
+    return kept;
+  }
+  try {
+    return localStorage.getItem(key) !== "off";
+  } catch {
+    return true;
+  }
+}
+export const numbers = () => ({ number: stored(NUMBERS.number), relative: stored(NUMBERS.relative) });
+export function setNumbers(which: keyof typeof NUMBERS, on: boolean) {
+  try {
+    localStorage.setItem(NUMBERS[which], on ? "on" : "off");
+    unsaved.delete(NUMBERS[which]);
+  } catch {
+    unsaved.set(NUMBERS[which], on);
+  }
+  return lineNumbersCompartment.reconfigure(lineNumbersExtension());
+}
+// Built once, so reconfiguring with unchanged settings keeps the same extension.
+const hybridNumbers = relativeGutter(true),
+  relativeOnly = relativeGutter(false),
+  absolute = lineNumbers();
+export function lineNumbersExtension(vimOn = isVim()): Extension {
+  const { number, relative } = numbers();
+  return vimOn && relative ? (number ? hybridNumbers : relativeOnly) : number ? absolute : [];
+}
 
 // Puts a saved state back into a view. The state remembers that a Vim message or prompt was open, but the text lived
 // in the old plugin: without the signal the panel comes back as an empty box.
@@ -89,6 +126,7 @@ export const INDENT_ACTIVE_COLOR = "color-mix(in srgb, var(--fg-3, #939db0) 55%,
 export const editorExtensions = (): Extension[] => [
   vimCompartment.of(vimExtensions()),
   lineNumbersCompartment.of(lineNumbersExtension()),
+  changeList,
   breakpointGutter,
   gitGutter,
   highlightActiveLineGutter(),
@@ -157,7 +195,16 @@ function indentFor(path: string | null, sample = ""): Extension {
 const prosing = new Compartment();
 const recheckProse = StateEffect.define<null>();
 
+// The Markdown elements shown rendered, from settings.json; the docs always show all of them.
+const hybrid = new Compartment();
+const isLiveMd = (path: string | null) => !!path && extOf(path) === "md" && !path.startsWith("docs://");
+const hybridFor = () => mdHybrid.of(settings().markdownHybrid);
+
+// A buffer's rendered Markdown elements set from outside settings.json: the settings page's preview.
+export const setHybrid = (on: readonly MdElement[]) => hybrid.reconfigure(mdHybrid.of(on));
+
 export const settingsEffects = (path: string | null, doc?: Text) => [
+  ...(isLiveMd(path) ? [hybrid.reconfigure(hybridFor())] : []),
   indenting.reconfigure(indentFor(path, doc?.sliceString(0, INDENT_SAMPLE))),
   wrapping.reconfigure(wrapFor(path) ? EditorView.lineWrapping : []),
   vimCompartment.reconfigure(vimExtensions()),
@@ -185,11 +232,14 @@ export async function createState(
   ws?: string,
   root?: string,
   runTest?: (view: EditorView, line: number) => void,
+  runCmd?: (cmd: string) => void,
 ): Promise<EditorState> {
   const lang = path && !hasLongLine(doc) ? await loadLanguage(path) : null;
   return EditorState.create({
     doc,
     extensions: [
+      // before editorExtensions(), whose sticky scroll panel then comes below it
+      path ? breadcrumb(path) : [],
       editorExtensions(),
       indenting.of(indentFor(path, doc.slice(0, INDENT_SAMPLE))),
       wrapping.of(wrapFor(path) ? EditorView.lineWrapping : []),
@@ -214,10 +264,12 @@ export async function createState(
       path?.startsWith("/") || (path && isVirtual(path)) ? EditorState.readOnly.of(true) : [],
       path ? snippetCompletion(extOf(path)) : [],
       path && runTest && !path.startsWith("/") && !isVirtual(path) ? testGutter(path, runTest) : [],
+      path && runCmd && !path.startsWith("/") && !isVirtual(path) ? runGutter(path, runCmd) : [],
       path && SWATCHED.has(extOf(path)) ? swatches : [],
       path && (extOf(path) === "md" || path.startsWith("docs://"))
         ? [
             mdlive,
+            isLiveMd(path) ? hybrid.of(hybridFor()) : [],
             mdRender,
             ws ? [mdImages.of({ ws, file: path }), pasteImage(ws, path)] : [],
             // links are written relative to a workspace file, so not in the docs or a file outside the folder

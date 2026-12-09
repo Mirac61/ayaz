@@ -32,7 +32,11 @@ export interface TestAdapter {
   // The shell line for a scope. `file` is workspace-relative.
   command(scope: Scope, at: TestAt): string;
   parse(output: string): TestResult[];
+  // Why a finished run reported nothing useful, as a message for the user; null when there is nothing to say.
+  problem?(output: string): string | null;
 }
+
+export const NOT_BUILT = "Tests did not build";
 
 // shortcut: POSIX sh quoting only, like expandTask
 const q = escape.none;
@@ -83,6 +87,15 @@ export const goAdapter: TestAdapter = {
       }
     }
     return out;
+  },
+  // shortcut: only Go tells a broken build apart from an empty run, add problem() to another adapter when its silence bites
+  problem(output) {
+    const text = output.replace(ANSI, "");
+    // the package line only: a test may log these words itself
+    if (/^FAIL\s+\S+ \[(?:build|setup) failed\]/m.test(text)) {
+      return NOT_BUILT;
+    }
+    return /^testing: warning: no tests to run\r?$/m.test(text) && !this.parse(text).length ? "No tests ran" : null;
   },
 };
 
@@ -221,14 +234,18 @@ export const pyAdapter: TestAdapter = {
 
 export const adapters = [goAdapter, jsAdapter, pyAdapter];
 
+// Whether testCommand takes the adapter's own command, which is when `detect` has to run first.
+export function usesBuiltin(scope: Scope, template?: string): boolean {
+  return template === undefined || scope === "all" || (scope === "file" && template.includes("${name}"));
+}
+
 // The shell line for a scope: the adapter's own, or the user's `tests` template from settings.json.
 // A template with ${name} is for "nearest" only and one without it for "file"; "all" is always the adapter's own.
 export function testCommand(a: TestAdapter, scope: Scope, at: TestAt, template?: string): string {
-  const named = template?.includes("${name}") ?? false;
-  if (template === undefined || scope === "all" || (named && scope !== "nearest")) {
+  if (template === undefined || usesBuiltin(scope, template)) {
     return a.command(scope, at);
   }
-  if (scope === "nearest" && !named) {
+  if (scope === "nearest" && !template.includes("${name}")) {
     throw new Error(`No \${name} in your tests.${a.id} command`);
   }
   return expandTask(template, { file: at.file, name: at.name }) ?? template;
