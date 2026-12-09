@@ -219,3 +219,12 @@ func TestRunFormatterClangFormat(t *testing.T) {
 		t.Fatalf("expected formatted C++ output, got %q", out)
 	}
 }
+
+func TestRunFormatterRejectsEmptyOutput(t *testing.T) {
+	if _, err := runFormatter(t.TempDir(), "a.sh", "true", "echo hi\n", time.Second); err == nil {
+		t.Fatal("empty output for non-empty input must fail")
+	}
+	if out, err := runFormatter(t.TempDir(), "a.sh", "true", "", time.Second); err != nil || out != "" {
+		t.Fatalf("empty file stays empty: %q %v", out, err)
+	}
+}

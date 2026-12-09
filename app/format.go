@@ -133,6 +133,10 @@ func runFormatterWithShell(dir, filePath, shell, command, content string, timeou
 		}
 		return "", errors.New("formatter failed: " + msg)
 	}
+	// a formatter that exits 0 without output would empty the file
+	if strings.TrimSpace(out.String()) == "" && strings.TrimSpace(content) != "" {
+		return "", errors.New("formatter returned nothing")
+	}
 	return out.String(), nil
 }
 
