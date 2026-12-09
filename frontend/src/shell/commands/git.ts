@@ -3,7 +3,7 @@ import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
 import { Text } from "@codemirror/state";
 import { ago, blameText, showBlame } from "../../editor/blame";
-import { moveConflict, resolveConflict, type Pick } from "../../editor/conflicts";
+import { moveConflict, resolveAll, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
 import { diffSide, isDirty } from "../../core/buffers";
 import type { Item } from "../Picker";
@@ -115,6 +115,16 @@ export function gitCommands(c: Ctx): Command[] {
     { id: "git.conflictOurs", title: "Merge conflict: take ours (<Space>mo)", run: take("ours") },
     { id: "git.conflictTheirs", title: "Merge conflict: take theirs (<Space>mt)", run: take("theirs") },
     { id: "git.conflictBoth", title: "Merge conflict: take both (<Space>mb)", run: take("both") },
+    {
+      id: "git.conflictAllOurs",
+      title: "Merge conflicts: take ours in the whole file",
+      run: () => onView(c, (v) => resolveAll(v, "ours"), none),
+    },
+    {
+      id: "git.conflictAllTheirs",
+      title: "Merge conflicts: take theirs in the whole file",
+      run: () => onView(c, (v) => resolveAll(v, "theirs"), none),
+    },
     { id: "git.nextConflict", title: "Next merge conflict (]x)", run: () => onView(c, (v) => moveConflict(v, 1), none) },
     { id: "git.prevConflict", title: "Previous merge conflict ([x)", run: () => onView(c, (v) => moveConflict(v, -1), none) },
     { id: "git.blame", title: "Git blame of this line (<Space>gb)", run: () => blame().catch((e) => c.fail(errText(e))) },

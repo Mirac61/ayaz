@@ -55,20 +55,29 @@ export function resolved(doc: Text, c: Conflict, pick: Pick): string {
 }
 
 const PICKS: [Pick, string, string][] = [
-  ["ours", "Ours", "Take ours (<Space>mo)"],
-  ["theirs", "Theirs", "Take theirs (<Space>mt)"],
-  ["both", "Both", "Take both (<Space>mb)"],
+  ["ours", "Accept ours", "Accept ours (<Space>mo)"],
+  ["theirs", "Accept theirs", "Accept theirs (<Space>mt)"],
+  ["both", "Accept both", "Accept both (<Space>mb)"],
+];
+// For the whole file; only on the first block, and only when there is more than one.
+const ALL: [Pick, string, string][] = [
+  ["ours", "Accept all ours", "Accept ours in every conflict of this file"],
+  ["theirs", "Accept all theirs", "Accept theirs in every conflict of this file"],
 ];
 
-// The three buttons above a block. The block is found again by where the widget sits when a button is pressed, so the
+// The buttons above a block. The block is found again by where the widget sits when a button is pressed, so the
 // widget needs no line number that edits above it would make wrong.
 class Actions extends WidgetType {
-  eq() {
-    return true;
+  constructor(readonly all: boolean) {
+    super();
+  }
+  eq(o: Actions) {
+    return o.all === this.all;
   }
   toDOM(view: EditorView) {
     const row = Object.assign(document.createElement("div"), { className: "cm-conflict-actions" });
-    for (const [pick, label, title] of PICKS) {
+    for (const [pick, label, title] of [...PICKS, ...(this.all ? ALL : [])]) {
+      const whole = ALL.some((a) => a[1] === label);
       const b = Object.assign(document.createElement("button"), {
         type: "button",
         className: "cm-conflict-action",
@@ -82,7 +91,12 @@ class Actions extends WidgetType {
         // the widget sits at the block's first line (or the end of the line above): the first block from there
         const line = view.state.doc.lineAt(view.posAtDOM(row)).number;
         const c = conflictsOf(view).find((x) => x.start >= line);
-        if (c && !view.state.readOnly) {
+        if (view.state.readOnly) {
+          return;
+        }
+        if (whole) {
+          resolveAll(view, pick);
+        } else if (c) {
           resolveAt(view, c, pick);
         }
       });
@@ -104,7 +118,11 @@ function decorate(doc: Text, conflicts: readonly Conflict[]): DecorationSet {
   const line = (cls: string) => Decoration.line({ class: cls });
   const marks: Range<Decoration>[] = [];
   for (const c of conflicts) {
-    marks.push(Decoration.widget({ widget: new Actions(), block: true, side: -1 }).range(doc.line(c.start).from));
+    marks.push(
+      Decoration.widget({ widget: new Actions(c === conflicts[0] && conflicts.length > 1), block: true, side: -1 }).range(
+        doc.line(c.start).from,
+      ),
+    );
     for (let n = c.start; n <= c.end; n++) {
       const marker = n === c.start || n === c.base || n === c.mid || n === c.end;
       const part = n < (c.base ?? c.mid) ? "ours" : c.base !== null && n < c.mid ? "base" : "theirs";
@@ -169,6 +187,22 @@ export function resolveConflict(view: EditorView, pick: Pick): boolean {
     return false;
   }
   resolveAt(view, c, pick);
+  return true;
+}
+
+// Every conflict of the file at once, one undo step. false: there is none.
+export function resolveAll(view: EditorView, pick: Pick): boolean {
+  const s = view.state,
+    cs = conflictsOf(view);
+  if (!cs.length) {
+    return false;
+  }
+  const changes = cs.map((c) => ({
+    from: s.doc.line(c.start).from,
+    to: Math.min(s.doc.line(c.end).to + 1, s.doc.length),
+    insert: resolved(s.doc, c, pick),
+  }));
+  view.dispatch({ changes, selection: { anchor: changes[0].from }, userEvent: "git.resolve" });
   return true;
 }
 

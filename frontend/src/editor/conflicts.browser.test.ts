@@ -85,11 +85,19 @@ test("]x and [x jump between conflicts and wrap around; none gives false", () =>
   expect(moveConflict(view!, 1)).toBe(false);
 });
 
-test("each block has Ours, Theirs and Both buttons; a click resolves that block only", () => {
+test("each block has Accept ours, theirs and both buttons; a click resolves that block only", () => {
   const el = mount();
   const rows = el.querySelectorAll(".cm-conflict-actions");
   expect(rows).toHaveLength(2);
-  expect([...rows[0].querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Ours", "Theirs", "Both"]);
+  // the whole-file buttons are on the first block only
+  expect(rows[1].querySelectorAll("button")).toHaveLength(3);
+  expect([...rows[0].querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+    "Accept ours",
+    "Accept theirs",
+    "Accept both",
+    "Accept all ours",
+    "Accept all theirs",
+  ]);
   // the second block, theirs: the first stays
   (rows[1].querySelectorAll("button")[1] as HTMLElement).click();
   expect(view!.state.doc.toString()).toBe(
@@ -130,4 +138,27 @@ test("a click is one undo step", () => {
   expect(view!.state.doc.toString()).not.toBe(SRC);
   undo(view!);
   expect(view!.state.doc.toString()).toBe(SRC);
+});
+
+test("Accept all theirs resolves every block in one undo step; the all-buttons go when one block is left", () => {
+  const el = mount();
+  const all = [...el.querySelectorAll(".cm-conflict-actions button")].find(
+    (b) => b.textContent === "Accept all theirs",
+  ) as HTMLElement;
+  all.click();
+  expect(view!.state.doc.toString()).toBe(["top", "theirs", "mid", "y", "end"].join("\n"));
+  undo(view!);
+  expect(view!.state.doc.toString()).toBe(SRC);
+  // with one block left there is nothing "all" about it
+  (el.querySelectorAll(".cm-conflict-actions")[0].querySelectorAll("button")[0] as HTMLElement).click();
+  expect(el.querySelectorAll(".cm-conflict-actions")).toHaveLength(1);
+  expect(el.querySelectorAll(".cm-conflict-actions button")).toHaveLength(3);
+});
+
+test("Accept all ours takes ours everywhere", () => {
+  const el = mount();
+  (
+    [...el.querySelectorAll(".cm-conflict-actions button")].find((b) => b.textContent === "Accept all ours") as HTMLElement
+  ).click();
+  expect(view!.state.doc.toString()).toBe(["top", "ours", "mid", "x", "end"].join("\n"));
 });

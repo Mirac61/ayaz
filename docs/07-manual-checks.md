@@ -68,7 +68,7 @@ Throwaway repository: commit a file with three lines, change the first line, sta
 2. `<Space>gI`: the HEAD side is replaced by `INDEX`; one comparison is open at a time. Stage another line (`<Space>ga`): the index side reads again and the cursor stays.
 3. `:Gdiff` opens the HEAD comparison, `:Gdiffi` the one against the index. The same key again closes it.
 4. Merge conflict (branch `a` and `main` change line 2 differently, `git merge a`): `<Space>mv` shows `OURS`, `RESULT <file>` with the conflict markers, `THEIRS`; the lines that differ are marked; scrolling any of the three moves the others.
-5. Above each conflict block there are the buttons `Ours`, `Theirs` and `Both`: a click resolves that block only, the cursor stays in the editor, undo brings it back. Then `:w`, `<Space>gA`; `<Space>mv` again closes both sides. In a file without a conflict `<Space>mv` says `No merge conflict in <path>` and opens nothing.
+5. Above each conflict block there are the buttons `Accept ours`, `Accept theirs` and `Accept both`: a click resolves that block only, the cursor stays in the editor, undo brings it back. On the first block of a file with several conflicts `Accept all ours` and `Accept all theirs` resolve every block in one undo step. Then `:w`, `<Space>gA`; `<Space>mv` again closes both sides. In a file without a conflict `<Space>mv` says `No merge conflict in <path>` and opens nothing.
 6. `<Space>gD`, then `<Space>mv` on a conflicted file: the HEAD pane is replaced, no empty pane.
 
 ## Before a release
