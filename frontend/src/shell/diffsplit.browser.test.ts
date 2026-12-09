@@ -21,7 +21,7 @@ afterEach(() => {
   }
 });
 
-async function split() {
+async function split(side: "head" | "idx" = "head", staged = { text: HEAD, tracked: true }) {
   const host = document.createElement("div");
   host.style.cssText = "display:flex;width:700px;height:260px";
   const els = [1, 2].map((id) => {
@@ -36,7 +36,8 @@ async function split() {
     list: async () => [],
     readText: async () => ({ content: FILE, mtime: 1000 }),
     gitHead: async () => ({ tracked: false, text: "" }),
-    gitIndex: async () => ({ tracked: false, text: "" }),
+    gitIndex: async () => staged,
+    gitBlame: async () => null,
     write: async () => ({ mtime: 2000 }),
   } as unknown as Files;
   const ed = new Editors(files, "/ws", "", () => {});
@@ -47,9 +48,11 @@ async function split() {
     ed.detach(2, true);
     host.remove();
   });
-  await ed.buffers.virtual("head://a.txt", HEAD);
+  if (side === "head") {
+    await ed.buffers.virtual("head://a.txt", HEAD);
+  }
   await ed.open("a.txt", 1);
-  await ed.open("head://a.txt", 2);
+  await ed.open(`${side}://a.txt`, 2);
   const view = (el: HTMLElement) => EditorView.findFromDOM(el)!;
   return { ed, file: els[0], head: els[1], fileView: view(els[0]), headView: view(els[1]) };
 }
@@ -93,5 +96,40 @@ describe("diff split in a pane pair", () => {
     await vi.waitFor(() => expect(marked(file, "cm-diff-mod").length).toBe(1));
     ed.detach(2, true);
     expect(file.querySelectorAll(".cm-diff-add, .cm-diff-mod, .cm-diff-del").length).toBe(0);
+  });
+
+  test("an index side is read again after a stage, and the marks follow", async () => {
+    const staged = { text: HEAD, tracked: true };
+    const { ed, file, headView } = await split("idx", staged);
+    await vi.waitFor(() => expect(marked(file, "cm-diff-mod")).toEqual(["line 1 changed"]));
+    expect(headView.state.doc.line(1).text).toBe("line 1");
+
+    const at = headView.state.doc.line(3).from;
+    headView.dispatch({ selection: { anchor: at } });
+    // the first line is staged now
+    staged.text = HEAD.replace("line 1", "line 1 changed");
+    ed.gitChanged();
+    await vi.waitFor(() => expect(headView.state.doc.line(1).text).toBe("line 1 changed"));
+    await vi.waitFor(() => expect(marked(file, "cm-diff-mod")).toEqual([]));
+    // the cursor stays on its line instead of jumping to the start
+    expect(headView.state.doc.lineAt(headView.state.selection.main.head).number).toBe(3);
+  });
+
+  test("a comparison names the file once: the snapshot says only its version, and neither side has a +", async () => {
+    const { ed } = await split("idx");
+    const tabHost = document.createElement("div");
+    document.body.append(tabHost);
+    cleanup.push(() => tabHost.remove());
+    ed.setTabHost(tabHost);
+    ed.setStrips([
+      { id: 1, w: 350 },
+      { id: 2, w: 350 },
+    ]);
+    const bar = (id: number) => tabHost.querySelector<HTMLElement>(`.tabbar[data-group="${id}"]`)!;
+    await vi.waitFor(() => expect(bar(2)).not.toBeNull());
+    expect(bar(2).querySelector(".tab-name")!.textContent).toBe("INDEX");
+    expect(bar(2).querySelectorAll(".tab")).toHaveLength(1);
+    expect(bar(1).querySelector(".tab.active .tab-name")!.textContent).toBe("WORKINGa.txt");
+    expect(tabHost.querySelector(".tab-plus")).toBeNull();
   });
 });

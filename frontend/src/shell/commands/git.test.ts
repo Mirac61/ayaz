@@ -67,3 +67,42 @@ test("file history refuses library files and reports a file without commits", as
   const none = await fileHistory("new.txt", [], { text: "", tracked: false });
   expect(none.log).toEqual(["log new.txt", 'fail No commits for "new.txt" yet']);
 });
+
+// A Ctx with just what git.diffIndex touches.
+function ctx(path: string | null) {
+  const log: string[] = [];
+  const c = {
+    ed: {
+      current: () => (path ? ({ path } as Buffer) : null),
+      diffIndex: async (p: string) => void log.push(`index ${p}`),
+    },
+    fail: (t: string) => void log.push(`fail ${t}`),
+  } as unknown as Ctx;
+  const run = () =>
+    gitCommands(c)
+      .find((x) => x.id === "git.diffIndex")!
+      .run();
+  return { log, run };
+}
+
+test("git.diffIndex opens the split for the file; without a file it says so", async () => {
+  const none = ctx(null);
+  await none.run();
+  expect(none.log).toEqual(["fail No file open"]);
+
+  const f = ctx("src/a.go");
+  await f.run();
+  expect(f.log).toEqual(["index src/a.go"]);
+});
+
+test("git.diffIndex from a snapshot side uses the real file; absolute paths are refused", async () => {
+  const side = ctx("idx://src/a.go");
+  await side.run();
+  expect(side.log).toEqual(["index src/a.go"]);
+  const head = ctx("head://src/a.go");
+  await head.run();
+  expect(head.log).toEqual(["index src/a.go"]);
+  const abs = ctx("/etc/hosts");
+  await abs.run();
+  expect(abs.log).toEqual(["fail Cannot diff absolute paths"]);
+});

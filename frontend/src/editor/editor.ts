@@ -39,7 +39,7 @@ import { swatches } from "./swatches";
 import { diagnosticText } from "./diagtext";
 import { editorConfigIndent } from "../core/editorconfig";
 import { detectIndent, INDENT_SAMPLE } from "../core/indent";
-import { hasLongLine, isVirtual, LONG_LINE } from "../core/buffers";
+import { diffSide, hasLongLine, isVirtual, LONG_LINE } from "../core/buffers";
 import { fileSettings, isVim, proseOn, settings, type MdElement } from "../core/settings";
 import { changeList } from "./vim/changes";
 
@@ -247,7 +247,8 @@ export async function createState(
       wrapping.of(wrapFor(path) ? EditorView.lineWrapping : []),
       spellchecking.of(spellcheckFor(path) ? spellcheckAttr : noSpellcheckAttr),
       lang ?? [],
-      path && ws && root && !path.startsWith("docs://")
+      // a diff side is a snapshot: no language server, no prose check
+      path && ws && root && !path.startsWith("docs://") && !diffSide(path)
         ? [
             lspExtension(ws, root, path),
             prosing.of(proseCheck(ws, root, path)),
@@ -273,7 +274,7 @@ export async function createState(
             mdlive,
             isLiveMd(path) ? hybrid.of(hybridFor()) : [],
             mdRender,
-            ws ? [mdImages.of({ ws, file: path }), pasteImage(ws, path)] : [],
+            ws ? [mdImages.of({ ws, file: diffSide(path)?.real ?? path }), pasteImage(ws, path)] : [],
             // links are written relative to a workspace file, so not in the docs or a file outside the folder
             ws && !path.startsWith("/") && !isVirtual(path) ? mdLinkCompletion(ws, path) : [],
           ]

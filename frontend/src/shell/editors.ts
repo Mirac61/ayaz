@@ -8,7 +8,7 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
-import { Buffers, DOCS, diff, isDirty, isVirtual, type Buffer } from "../core/buffers";
+import { Buffers, DOCS, diff, diffSide, isDiffPair, isDirty, isVirtual, type Buffer } from "../core/buffers";
 import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
@@ -121,9 +121,6 @@ export function cursorAt(doc: Text, line: number, col: number): number {
 }
 
 const KEEP_CLOSED = 15;
-
-// head://<path> and <path> are the two sides of a diff split.
-export const isDiffPair = (a: string, b: string) => a === `head://${b}` || b === `head://${a}`;
 
 type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
 
@@ -672,7 +669,8 @@ export class Editors {
     const all = this.tabs.get(id) ?? [];
     const open = this.currentTab(id);
     // With the tab bar switched off the line still says which file this is.
-    const shown = this.tabsOn ? all : all.filter((t) => t === open);
+    // a snapshot side is its own view: just its tab, not the files that were open in that pane
+    const shown = this.tabsOn && !diffSide(open ?? "") ? all : all.filter((t) => t === open);
     // the bar stays without tabs too: its + is always there
     let bar = old.find((b) => b.dataset.group === String(id)) ?? (multi ? undefined : old[0]);
     if (!bar) {
@@ -700,6 +698,10 @@ export class Editors {
       this.onPlus(plus.getBoundingClientRect(), id);
     });
     const cur = open;
+    // a comparison names the file once, on the working side; the snapshot side only says which version it is
+    const compared = new Set(
+      [...this.panes.keys()].map((i) => diffSide(this.currentTab(i) ?? "")?.real).filter((r): r is string => !!r),
+    );
     const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER)));
     // many tabs scroll in their own row, the + stays
     let strip = bar.querySelector<HTMLElement>(":scope > .tab-strip");
@@ -725,18 +727,15 @@ export class Editors {
         t.setAttribute("aria-selected", String(active));
         t.title = path;
         const name = Object.assign(document.createElement("span"), { className: "tab-name" });
-        const isHead = path.startsWith("head://");
-        const real = isHead ? path.slice("head://".length) : isPreview ? path.slice(PREVIEW.length) : path;
-        const headSlash = isHead || isPreview ? real.lastIndexOf("/") : slash;
-        if (isHead) {
+        const diff = diffSide(path);
+        const real = diff ? diff.real : isPreview ? path.slice(PREVIEW.length) : path;
+        const headSlash = diff || isPreview ? real.lastIndexOf("/") : slash;
+        if (diff) {
           const badge = document.createElement("span");
           badge.className = "tab-head-badge";
-          badge.textContent = "HEAD";
-          const base = Object.assign(document.createElement("span"), {
-            className: "base",
-            textContent: real.slice(headSlash + 1),
-          });
-          name.append(badge, base);
+          badge.textContent = diff.side;
+          // the snapshot side keeps its version badge only
+          name.append(badge);
         } else if (isPreview) {
           const badge = document.createElement("span");
           badge.className = "tab-preview-badge";
@@ -746,6 +745,9 @@ export class Editors {
             textContent: real.slice(headSlash + 1),
           });
           name.append(badge, base);
+        } else if (active && compared.has(path)) {
+          const badge = Object.assign(document.createElement("span"), { className: "tab-head-badge", textContent: "WORKING" });
+          name.append(badge, path.slice(slash + 1));
         } else if (dirs.get(path)) {
           name.append(
             Object.assign(document.createElement("span"), { className: "dir", textContent: dirs.get(path) }),
@@ -764,7 +766,7 @@ export class Editors {
           t.classList.add("term");
         }
         t.append(name);
-        const b = isHead ? undefined : this.buffers.get(real);
+        const b = diff ? undefined : this.buffers.get(real);
         if (b && isDirty(b)) {
           t.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
         }
@@ -794,7 +796,10 @@ export class Editors {
       bar.replaceChildren(strip);
     }
     bar.querySelectorAll(":scope > .tab-plus, :scope > .pane-close").forEach((el) => el.remove());
-    bar.append(plus);
+    // no + on either side of a comparison: it is one view, not a place for new files
+    if (!diffSide(cur ?? "") && !compared.has(cur ?? "")) {
+      bar.append(plus);
+    }
     if (multi || own) {
       // the pane's own name line is hidden, so closing the pane lives here
       const x = Object.assign(document.createElement("button"), { type: "button", className: "pane-close", title: "Close pane" });
@@ -969,7 +974,7 @@ export class Editors {
         o.view.dispatch({ effects: v.scrollSnapshot() });
       } else if (o.buf && isDiffPair(b.path, o.buf.path)) {
         o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
-        this.scrollToLine(v, o.view, b.path.startsWith("head://"));
+        this.scrollToLine(v, o.view, !!diffSide(b.path));
       }
     }
   }
@@ -995,7 +1000,7 @@ export class Editors {
   private diffPairs(): [EditorView, EditorView][] {
     const out: [EditorView, EditorView][] = [];
     for (const h of this.panes.values()) {
-      if (!h.view || !h.buf?.path.startsWith("head://")) {
+      if (!h.view || !h.buf || !diffSide(h.buf.path)) {
         continue;
       }
       for (const f of this.panes.values()) {
@@ -1175,8 +1180,8 @@ export class Editors {
     }
     if (path.startsWith(DOCS) && !isReading(v.state)) {
       toggleReading(v); // docs always read rendered, like a help page
-    } else if (extOf(path) === "md" && !path.startsWith("head://")) {
-      // head:// is a side of the diff split, which the reading view would hide
+    } else if (extOf(path) === "md" && !diffSide(path)) {
+      // head:// and idx:// are sides of a diff split, which the reading view would hide
       const mode = settings().markdownReadingMode;
       if (mode === "always") {
         if (!isReading(v.state)) {
@@ -1358,7 +1363,7 @@ export class Editors {
   // The active editor's file, workspace-relative; null if there is none or it lies outside the folder.
   activePath(): string | null {
     const path = this.current()?.path;
-    return path && !path.startsWith("/") && !path.includes("://") ? path : null; // not outside the folder, not a head:// view
+    return path && !path.startsWith("/") && !path.includes("://") ? path : null; // not outside the folder, not a head:// or idx:// view
   }
 
   // Every loaded buffer's breakpoints (files without any are left out): what the debugger is given.
@@ -1415,6 +1420,10 @@ export class Editors {
   }
 
   onDiffSplit?: (path: string) => Promise<void>;
+  onDiffIndex?: (path: string) => Promise<void>;
+  diffIndex(path: string): Promise<void> {
+    return this.onDiffIndex ? this.onDiffIndex(path) : Promise.resolve();
+  }
 
   diffSplit(path: string): Promise<void> {
     return this.onDiffSplit ? this.onDiffSplit(path) : Promise.resolve();
@@ -1650,8 +1659,26 @@ export class Editors {
   // HEAD moved (a commit, checkout): every loaded buffer compares against the new HEAD.
   gitChanged() {
     for (const b of this.buffers.list()) {
-      void this.loadHead(b.path);
+      void (diffSide(b.path) ? this.refreshSide(b) : this.loadHead(b.path));
     }
+  }
+
+  // A diff side is a snapshot; after a stage or a commit it is read again, in place.
+  private async refreshSide(b: Buffer) {
+    const text = await this.buffers.sideText(b.path).catch(() => null);
+    if (text === null || text === b.state.doc.toString()) {
+      return;
+    }
+    // diff keeps cursor and selection of the read-only pane
+    const changes = diff(b.state.doc.toString(), text);
+    // one dispatch is enough: dispatch() hands the change to the other panes on this buffer
+    const view = [...this.panes.values()].find((p) => p.buf === b)?.view;
+    if (view) {
+      view.dispatch({ changes, annotations: Transaction.addToHistory.of(false) });
+    } else {
+      b.state = b.state.update({ changes }).state;
+    }
+    b.saved = b.state.doc;
   }
 
   // Brings loaded buffers in line with disk after a watcher event (null = check all). Clean buffers reload in place,

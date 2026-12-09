@@ -679,27 +679,41 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       return { processId: 1000 };
     };
 
-    ed.onDiffSplit = async (path: string) => {
-      const headPath = `head://${path}`;
-      const existing = ed.findPaneWithPath(headPath);
+    // One comparison of a file at a time (the file pane has one set of marks): opening another kind closes the open one.
+    const closeSides = async (path: string) => {
+      for (const p of [`head://${path}`, `idx://${path}`]) {
+        const id = ed.findPaneWithPath(p);
+        if (id !== null && panes(lay.current).includes(id) && panes(lay.current).length > 1) {
+          await closePane(true, id);
+        }
+      }
+    };
+
+    // The same split against HEAD or against the index; an open one of that kind closes.
+    const diffSplit = async (scheme: "head" | "idx", path: string) => {
+      const sidePath = `${scheme}://${path}`;
+      const existing = ed.findPaneWithPath(sidePath);
       if (existing !== null && panes(lay.current).includes(existing)) {
         if (panes(lay.current).length > 1) {
           await closePane(true, existing);
           return;
         }
       }
+      await closeSides(path);
       try {
-        await files.gitHead(path);
+        await (scheme === "head" ? files.gitHead(path) : files.gitIndex(path));
       } catch (e) {
-        fail(`HEAD version not available for ${path}: ${errText(e)}`);
+        fail(`${scheme === "head" ? "HEAD" : "Index"} version not available for ${path}: ${errText(e)}`);
         return;
       }
       if (ed.isReading()) {
         ed.toggleReading(); // it would hide this side of the diff
       }
       const nid = splitPane("row", undefined, ed.active, true);
-      openNext.current.set(nid, headPath);
+      openNext.current.set(nid, sidePath);
     };
+    ed.onDiffSplit = (path) => diffSplit("head", path);
+    ed.onDiffIndex = (path) => diffSplit("idx", path);
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
     const termTab = (cmd?: string) => {
