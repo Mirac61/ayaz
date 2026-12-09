@@ -141,6 +141,13 @@ export function borders(l: Layout, r: Rect = { x: 0, y: 0, w: 1, h: 1 }, path: n
 
 const EPS = 1e-9;
 
+// The panes along the top edge, left to right, with their width share: each gets its own tab group in the title bar.
+export const topStrips = (l: Layout) =>
+  [...rects(l)]
+    .filter(([, r]) => r.y < EPS)
+    .sort(([, a], [, b]) => a.x - b.x)
+    .map(([id, r]) => ({ id, w: r.w }));
+
 // The pane next to `id` in direction d (Ctrl-w h/j/k/l), or null at the edge.
 // Of several touching panes it picks the one that overlaps most, then the top/left one.
 export function neighbor(l: Layout, id: number, d: Dir): number | null {

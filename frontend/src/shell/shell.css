@@ -412,6 +412,7 @@
   white-space: nowrap;
   user-select: none;
 }
+.pane.strip > .pane-name,
 .single-pane .pane-name,
 .panel .pane-name {
   display: none;
@@ -2430,6 +2431,34 @@ nav .start-row:not(.more) {
   min-width: 0;
   flex: 1;
   padding: 0;
+}
+.titlebar .tabbar.group {
+  padding: 0 8px;
+  border-left: 1px solid var(--edge-split);
+}
+.tabbar .pane-close {
+  all: unset;
+  align-self: center;
+  width: 14px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--fg-4);
+  opacity: 0;
+}
+.pane-close::after {
+  content: "\00d7";
+}
+.tabbar:hover .pane-close {
+  opacity: 1;
+}
+.pane-close:hover {
+  color: var(--fg-1);
+}
+.titlebar .tabbar.group:first-of-type {
+  border-left: 0;
+}
+.titlebar .tabbar.group:not(.on) .tab.active {
+  opacity: 0.7;
 }
 .tabbar .tab {
   display: flex;
