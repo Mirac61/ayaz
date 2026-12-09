@@ -68,6 +68,21 @@ const TS_HINTS = {
 };
 const SERVER_SETTINGS = { typescript: TS_HINTS, javascript: TS_HINTS };
 
+// roslyn's --autoLoadProjects looks in the workspace folders; lsp-client only sends rootUri
+export function addWorkspaceFolder(msg: string): string {
+  if (!msg.includes('"initialize"')) {
+    return msg;
+  }
+  const m = JSON.parse(msg);
+  const p = m.params;
+  if (m.method !== "initialize" || !p?.rootUri) {
+    return msg;
+  }
+  p.workspaceFolders = [{ uri: p.rootUri, name: p.rootUri.slice(p.rootUri.lastIndexOf("/") + 1) }];
+  p.capabilities = { ...p.capabilities, workspace: { ...p.capabilities?.workspace, workspaceFolders: true } };
+  return JSON.stringify(m);
+}
+
 // lsp-client answers every server request with "not implemented", so workspace/applyEdit (sent by commands of
 // code actions) and workspace/configuration are answered here; apply resolves to whether the edit was made.
 export function streamTransport(
@@ -103,6 +118,9 @@ export function streamTransport(
   sock.onclose = onClose;
   return {
     send(m) {
+      if ((hello as { lang?: string }).lang === "roslyn") {
+        m = addWorkspaceFolder(m);
+      }
       if (sock.readyState === WebSocket.OPEN) {
         sock.send(enc.encode(m));
       } else if (sock.readyState === WebSocket.CONNECTING) {
@@ -752,7 +770,13 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   json: { all: "npm i -g vscode-langservers-extracted" },
   yaml: { all: "npm i -g yaml-language-server" },
   pyright: { all: "npm i -g pyright" },
+  roslyn: { all: "dotnet tool install --global roslyn-language-server --prerelease" },
   debugpy: { all: "pip install debugpy" },
+  netcoredbg: {
+    darwin: "no official Apple Silicon build: build github.com/Samsung/netcoredbg from source and put netcoredbg in PATH",
+    windows: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+    linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+  },
   "rust-analyzer": { all: "rustup component add rust-analyzer" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
 

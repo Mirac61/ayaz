@@ -1,5 +1,5 @@
 import type { Breakpoint } from "../editor/breakpoints";
-import { pickAdapter } from "../debug/adapters";
+import { pickAdapter, type DebugIO } from "../debug/adapters";
 import { DapClient, type RunInTerminalArgs, type Transport } from "../debug/dap";
 import { adapterForType, launchArgs, substitute, type LaunchConfig } from "../debug/launchConfig";
 import { DebugSession, type DebugState, type Step } from "../debug/session";
@@ -31,6 +31,7 @@ export class Debugger {
     private connect: (adapter: string) => Transport,
     private onStatus: (s: DebugStatus) => void,
     private say: (text: string) => void,
+    private io?: DebugIO,
   ) {}
 
   get status(): DebugStatus {
@@ -91,9 +92,22 @@ export class Debugger {
       return this.say("Already debugging: <Space>dq stops it");
     }
     // a configuration is filled in completely before an adapter is started, so a mistake in it starts nothing
-    const { adapter, program, args } = config
+    const picked = config
       ? this.configured(config, fileEnv, file === undefined ? this.ed.activePath() : file)
       : this.activeFile();
+    const { adapter, args } = picked;
+    let program = picked.program;
+    const active = this.ed.activePath();
+    if (!config && adapter.resolve && this.io && active) {
+      try {
+        program = `${this.root}/${await adapter.resolve(active, this.io)}`;
+      } catch (e) {
+        return this.say(e instanceof Error ? e.message : String(e));
+      }
+      if (this.disposed) {
+        return;
+      }
+    }
     if (test !== undefined && !adapter.launchTest) {
       throw new Error(`No debug-test support for ${adapter.id}`); // before the adapter is started
     }

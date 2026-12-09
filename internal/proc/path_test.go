@@ -166,3 +166,27 @@ func TestProgramOf(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoverDeveloperPathsDotnetTools(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	tools := filepath.Join(home, ".dotnet", "tools")
+	has := func() bool {
+		for _, p := range DiscoverDeveloperPaths() {
+			if p == tools {
+				return true
+			}
+		}
+		return false
+	}
+	if has() {
+		t.Fatal("missing dir must not be listed")
+	}
+	if err := os.MkdirAll(tools, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !has() {
+		t.Fatal(".dotnet/tools not discovered")
+	}
+}

@@ -124,6 +124,44 @@ export function vscodeTasks(text: string): ProjectTask[] {
   return out;
 }
 
+// shortcut: C# projects only, F# and VB need their own rows
+export function slnProjects(text: string): string[] {
+  const out: string[] = [];
+  for (const re of [/^\s*Project\("[^"]*"\)\s*=\s*"[^"]*",\s*"([^"]+)"/gm, /<Project\s+Path="([^"]+)"/g]) {
+    for (const m of text.matchAll(re)) {
+      const path = m[1].replace(/\\/g, "/");
+      if (/\.csproj$/i.test(path)) {
+        out.push(path);
+      }
+    }
+  }
+  return out;
+}
+
+// shortcut: guessed from the name, upgrade by reading IsTestProject
+const isTestProject = (csproj: string) => /tests?$/i.test(csproj.slice(csproj.lastIndexOf("/") + 1).replace(/\.csproj$/i, ""));
+
+export async function dotnetTasks(rootFiles: string[], read: (name: string) => Promise<string>): Promise<ProjectTask[]> {
+  const sln = rootFiles.filter((n) => /\.slnx?$/i.test(n)).sort()[0];
+  if (sln) {
+    const s = quoteArg(sln);
+    const tasks = [
+      { name: "dotnet build", cmd: `dotnet build ${s}` },
+      { name: "dotnet test", cmd: `dotnet test ${s}` },
+    ];
+    const projects = slnProjects(await read(sln).catch(() => "")).filter((p) => !isTestProject(p));
+    for (const verb of ["run", "watch"]) {
+      for (const p of projects) {
+        const name = p.slice(p.lastIndexOf("/") + 1).replace(/\.csproj$/i, "");
+        tasks.push({ name: `dotnet ${verb} ${name}`, cmd: `dotnet ${verb} --project ${quoteArg(p)}` });
+      }
+    }
+    return tasks;
+  }
+  const csprojs = rootFiles.filter((n) => /\.csproj$/i.test(n));
+  return csprojs.length === 1 ? ["build", "run", "watch", "test"].map((v) => ({ name: `dotnet ${v}`, cmd: `dotnet ${v}` })) : [];
+}
+
 const MAKEFILES = ["Makefile", "makefile", "GNUmakefile"];
 const TASKFILES = ["Taskfile.yml", "Taskfile.yaml"];
 
@@ -147,6 +185,7 @@ export async function projectTasks(
       tasks.push({ name: `task ${t}`, cmd: `task ${t}` });
     }
   }
+  tasks.push(...(await dotnetTasks([...names], read)));
   const seen = new Set(tasks.map((t) => t.name));
   for (const t of vscodeTasks(await read(".vscode/tasks.json").catch(() => ""))) {
     if (!seen.has(t.name)) {

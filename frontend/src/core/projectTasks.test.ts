@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { makeTargets, projectTasks, taskfileTasks, vscodeTasks } from "./projectTasks";
+import { makeTargets, projectTasks, slnProjects, taskfileTasks, vscodeTasks } from "./projectTasks";
 
 test("makeTargets reads plain targets and skips variables, patterns and dot targets", () => {
   const text = "CC := gcc\n.PHONY: all\nall build: deps\n\techo hi\n%.o: %.c\ntest:\nFOO = a:b\n";
@@ -209,4 +209,44 @@ test("projectTasks appends .vscode/tasks.json after Makefile targets and lets se
 test("vscodeTasks: labels are trimmed and ${workspaceFolder} is resolved, a long gap after a trailing comma is fine", () => {
   const text = `{"tasks":[{"label":"  a  b ","command":"x"},{"label":"in \${workspaceFolder}","command":"y"},{"label":"z","command":"z"},${" ".repeat(300)}]}`;
   expect(vscodeTasks(text).map((t) => t.name)).toEqual(["a b", "in .", "z"]);
+});
+
+test("slnProjects reads .sln and .slnx, backslashes become slashes, folders and non-C# are skipped", () => {
+  const sln = [
+    'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Desk", "src\\Desk\\Desk.csproj", "{1}"',
+    'Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{2}"',
+    'Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Lib", "Lib\\Lib.fsproj", "{3}"',
+  ].join("\n");
+  expect(slnProjects(sln)).toEqual(["src/Desk/Desk.csproj"]);
+  const slnx =
+    '<Solution><Folder Name="/x/"><Project Path="src/Web/Web.csproj" /></Folder><Project Path="A/A.fsproj" /></Solution>';
+  expect(slnProjects(slnx)).toEqual(["src/Web/Web.csproj"]);
+});
+
+test("projectTasks offers dotnet tasks: solution, single csproj, nothing for several csproj", async () => {
+  const files =
+    (...n: string[]) =>
+    async () =>
+      n.map((name) => ({ name, dir: false }));
+  const slnText =
+    '<Solution><Project Path="Desk/Desk.csproj" /><Project Path="Web/Web.csproj" /><Project Path="Web.Tests/Web.Tests.csproj" /></Solution>';
+  const t = await projectTasks(files("Makefile", "Demo.slnx"), async (n) => (n === "Makefile" ? "all:\n" : slnText), {});
+  expect(t.map((x) => x.name)).toEqual([
+    "make all",
+    "dotnet build",
+    "dotnet test",
+    "dotnet run Desk",
+    "dotnet run Web",
+    "dotnet watch Desk",
+    "dotnet watch Web",
+  ]);
+  expect(t.find((x) => x.name === "dotnet run Web")!.cmd).toBe("dotnet run --project Web/Web.csproj");
+  expect(t.find((x) => x.name === "dotnet test")!.cmd).toBe("dotnet test Demo.slnx");
+
+  const one = await projectTasks(files("App.csproj"), async () => "", {});
+  expect(one.map((x) => x.cmd)).toEqual(["dotnet build", "dotnet run", "dotnet watch", "dotnet test"]);
+  expect(await projectTasks(files("A.csproj", "B.csproj"), async () => "", {})).toEqual([]);
+
+  const spaced = await projectTasks(files("D.slnx"), async () => '<Project Path="My App/My App.csproj" />', {});
+  expect(spaced.find((x) => x.name === "dotnet run My App")!.cmd).toBe("dotnet run --project 'My App/My App.csproj'");
 });

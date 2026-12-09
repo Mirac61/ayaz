@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { Text } from "@codemirror/state";
 import {
+  addWorkspaceFolder,
   CAPABILITIES,
   capabilitiesFor,
   fileOps,
@@ -218,4 +219,23 @@ test("capabilitiesFor: only pull servers announce textDocument.diagnostic", () =
   expect(capabilitiesFor("roslyn").workspace).toBe(CAPABILITIES.workspace);
   expect(capabilitiesFor("gopls")).toBe(CAPABILITIES);
   expect(capabilitiesFor()).toBe(CAPABILITIES);
+});
+
+test("addWorkspaceFolder: initialize gets the root as workspace folder, other messages stay", () => {
+  const init = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: { rootUri: "file:///Users/x/Demo", capabilities: { workspace: { applyEdit: true }, textDocument: {} } },
+  });
+  const p = JSON.parse(addWorkspaceFolder(init)).params;
+  expect(p.workspaceFolders).toEqual([{ uri: "file:///Users/x/Demo", name: "Demo" }]);
+  expect(p.capabilities.workspace).toEqual({ applyEdit: true, workspaceFolders: true });
+  expect(p.capabilities.textDocument).toEqual({});
+  const other = JSON.stringify({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { text: '"initialize"' } });
+  expect(addWorkspaceFolder(other)).toBe(other);
+});
+
+test("installHint: roslyn installs as a dotnet tool", () => {
+  expect(installHint("roslyn", "darwin")).toContain("roslyn-language-server");
 });

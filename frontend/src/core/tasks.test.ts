@@ -177,3 +177,8 @@ test("runInTerminal keeps the adapter's folder and environment for the terminal"
     env: { A: "1", B: null },
   });
 });
+
+test("parseProblems: MSBuild repeats errors and appends the project, which is dropped", () => {
+  const line = "/root/Web/Program.cs(3,5): error CS1002: ; expected [/root/Web/Web.csproj]";
+  expect(parseProblems(`${line}\n${line}\n`, "/root")).toEqual([loc("Web/Program.cs", 3, 4, "error CS1002: ; expected")]);
+});
