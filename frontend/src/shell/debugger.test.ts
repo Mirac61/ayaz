@@ -456,3 +456,35 @@ test("a failing resolve says why and starts nothing; without io a Go file starts
   await go.dbg.start();
   expect(go.connects()).toBe(1);
 });
+
+test("a second start while the project is still being read opens no second adapter", async () => {
+  const f = fakeAdapter({ closeOnDisconnect: true });
+  let connects = 0;
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const dbg = new Debugger(
+    "/p",
+    ed,
+    () => (connects++, f.transport),
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async (d) => (await gate, d === "Web" ? [{ name: "Web.csproj", dir: false }] : []),
+      read: async () => "",
+    },
+  );
+  const first = dbg.start();
+  await dbg.start();
+  expect(said).toEqual(["Already debugging: <Space>dq stops it"]);
+  release();
+  await first;
+  expect(connects).toBe(0);
+});

@@ -23,7 +23,9 @@ export function parseProblems(output: string, root: string): Loc[] {
       path = path.slice(normRoot.length + 1);
     }
     // MSBuild appends the project, "... [/root/Web/Web.csproj]", and repeats every error in its summary
-    const text = m[4].replace(/\s*\[[^\]]*\.csproj\]\s*$/, "").trim();
+    const msg = m[4].trim();
+    const open = msg.lastIndexOf("[");
+    const text = open >= 0 && msg.endsWith(".csproj]") ? msg.slice(0, open).trim() : msg;
     const loc = { path, line: Number(m[2]), col: m[3] ? Number(m[3]) - 1 : 0, len: 0, text };
     if (!out.some((o) => o.path === loc.path && o.line === loc.line && o.col === loc.col && o.text === loc.text)) {
       out.push(loc);

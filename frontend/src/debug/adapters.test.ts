@@ -114,3 +114,9 @@ test("dotnetAdapter.launch runs in the project folder with Development env", () 
   expect(l.cwd).toBe("/r/Web");
   expect(l.env.ASPNETCORE_ENVIRONMENT).toBe("Development");
 });
+
+test("dotnetDll: an unclosed TargetFramework followed by many spaces stays fast", () => {
+  const t0 = Date.now();
+  expect(() => dotnetDll("a.csproj", `<!-- <TargetFramework>${" ".repeat(20000)} -->`)).toThrow("No TargetFramework");
+  expect(Date.now() - t0).toBeLessThan(500);
+});

@@ -182,3 +182,9 @@ test("parseProblems: MSBuild repeats errors and appends the project, which is dr
   const line = "/root/Web/Program.cs(3,5): error CS1002: ; expected [/root/Web/Web.csproj]";
   expect(parseProblems(`${line}\n${line}\n`, "/root")).toEqual([loc("Web/Program.cs", 3, 4, "error CS1002: ; expected")]);
 });
+
+test("parseProblems: a long run of brackets in a message stays fast", () => {
+  const t0 = Date.now();
+  parseProblems(`/r/a.cs(1,1): error CS1: ${"[".repeat(40000)}`, "/r");
+  expect(Date.now() - t0).toBeLessThan(500);
+});

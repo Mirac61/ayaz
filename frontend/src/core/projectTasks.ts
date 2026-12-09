@@ -44,7 +44,7 @@ const SAFE_ARG = /^[A-Za-z0-9_./:=@%+-]+$/;
 const OTHER_VAR = /\$\{(?!workspaceFolder\})/;
 const ENV_NAME = /^[A-Za-z_]\w*$/;
 const quoteSingle = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
-const quoteArg = (s: string) => (SAFE_ARG.test(s) ? s : quoteSingle(s));
+export const quoteArg = (s: string) => (SAFE_ARG.test(s) ? s : quoteSingle(s));
 const subWs = (s: string) => s.replace(/\$\{workspaceFolder\}/g, ".");
 
 // shortcut: shell and process tasks only; platform overrides, problem matchers, dependsOn and ${command:…} are ignored

@@ -34,6 +34,8 @@ export class Debugger {
     private io?: DebugIO,
   ) {}
 
+  private starting = false;
+
   get status(): DebugStatus {
     return this.session?.state ?? "idle";
   }
@@ -88,7 +90,7 @@ export class Debugger {
     if (this.disposed) {
       return;
     }
-    if (this.session && this.session.state !== "ended") {
+    if (this.starting || (this.session && this.session.state !== "ended")) {
       return this.say("Already debugging: <Space>dq stops it");
     }
     // a configuration is filled in completely before an adapter is started, so a mistake in it starts nothing
@@ -99,10 +101,14 @@ export class Debugger {
     let program = picked.program;
     const active = this.ed.activePath();
     if (!config && adapter.resolve && this.io && active) {
+      // reserved while the project is read, so a second start can't open a second adapter
+      this.starting = true;
       try {
         program = `${this.root}/${await adapter.resolve(active, this.io)}`;
       } catch (e) {
         return this.say(e instanceof Error ? e.message : String(e));
+      } finally {
+        this.starting = false;
       }
       if (this.disposed) {
         return;
