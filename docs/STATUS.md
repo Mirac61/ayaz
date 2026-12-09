@@ -18,10 +18,10 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 
 ## Roadmap: geplant (docs/05-roadmap.md, Plan-Dokumente in `docs/plans/`)
 
-- [ ] Git-Log: Verlauf von Datei und Zeilenauswahl (Projektverlauf ist als Seite da, #167)
+- [ ] Git-Log: Verlauf der Zeilenauswahl (Projekt als Seite #167, Datei mit `<Space>gH` #193)
 - [ ] Diff- und Merge-Ansicht (Side-by-side, Merge-Konflikte)
 - [ ] Embedded-Debugger (Pico: OpenOCD, GDB)
-- [ ] Formatter: prettier (shfmt, ruff, stylua sind da, #188)
+- [x] Formatter: shfmt, ruff, stylua (#188), prettier per `formatter` in den Einstellungen (#192)
 - [ ] C#/.NET
 - [ ] Embedded-Basics (Pico-SDK, ESP32 später)
 - [ ] Agent (ACP): Go-Brücke da, Frontend (Client, Tab, Rechte-Dialog) fehlt

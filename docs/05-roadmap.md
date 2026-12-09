@@ -135,10 +135,10 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 
 | Group | Plan | What it is about |
 |:--|:--|:--|
-| Git and review | Git log | The project history is a page (#167); the history of a file and of a line selection, and comparing a file at an old commit, are still missing. |
+| Git and review | Git log | The project history is a page (#167) and the history of a file is `<Space>gH` (#193); the history of a line selection is still missing. |
 | Git and review | Diff and merge view | Side-by-side diff that marks changes and scrolls in step, comparison against the index, help with merge conflicts. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
-| Languages | Formatters | shfmt, ruff and stylua are built in (PR #188); prettier is still missing. |
+| Languages | Formatters | shfmt, ruff and stylua are built in (PR #188); prettier is opt-in through `formatter` in `settings.json` (#192). |
 | Languages | C#/.NET | C#, Avalonia and ASP.NET: Roslyn language server, dotnet tasks, debugging. |
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
 | Editor | Agent (ACP) | A coding agent (Claude, Codex, Gemini, OpenCode) runs as a subprocess and talks to Ayaz over the Agent Client Protocol: thread, prompt, edits reviewed before they are saved. Replaces E11. |
