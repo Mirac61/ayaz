@@ -2494,6 +2494,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onStop={() => agent.cancel()}
             onNew={() => void agent.reset()}
             onSelect={() => run("agent.select")}
+            onHistory={() => run("agent.history")}
             onClose={() => showAgent(false, false)}
             onBack={() => ed.focus(ed.active)}
           />

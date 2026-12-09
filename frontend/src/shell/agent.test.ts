@@ -242,3 +242,24 @@ test("a config_option_update from the agent replaces the options; reset forgets 
   await s.reset();
   expect(s.options).toEqual([]);
 });
+
+test("an earlier conversation opens read-only; the next question starts a new one", async () => {
+  const { a, s, thread } = setup();
+  s.open({
+    id: "old",
+    title: "old",
+    at: 1,
+    entries: [
+      { kind: "user", text: "before" },
+      { kind: "agent", text: "answer" },
+    ],
+  });
+  expect(thread[thread.length - 1]).toContain("before");
+  expect(a.got).toEqual([]);
+  const p = s.ask("now");
+  await tick();
+  a.end();
+  await p;
+  expect(thread[thread.length - 1]).not.toContain("before");
+  expect(thread[thread.length - 1]).toContain("now");
+});

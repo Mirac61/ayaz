@@ -120,6 +120,33 @@ export function agentCommands(c: Ctx): Command[] {
         });
       },
     },
+    {
+      id: "agent.history",
+      title: "Agent: earlier conversations (<Space>Ih, :AgentHistory)",
+      run() {
+        const all = c.agent.history();
+        if (all.length === 0) {
+          return c.say("No earlier conversations yet");
+        }
+        c.setPicker({
+          title: "Conversations",
+          query: async (q) =>
+            all
+              .filter((s) => s.title.toLowerCase().includes(q.toLowerCase()))
+              .map((s) => ({
+                label: s.title,
+                hint: new Date(s.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }),
+              })),
+          pick(item) {
+            const s = all.find((x) => x.title === item.label);
+            if (s) {
+              c.agentPanel.show();
+              void c.agent.open(s);
+            }
+          },
+        });
+      },
+    },
     { id: "agent.reset", title: "Agent: new conversation (<Space>In)", run: () => void c.agent.reset() },
   ];
 }

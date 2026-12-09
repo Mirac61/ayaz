@@ -3284,14 +3284,26 @@ body.dragging {
   padding: 14px 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
   user-select: text;
 }
-/* what you asked: muted with a thin accent line, no box; the answer below it is plain text in the full colour */
+/* one question and its answer; a hairline and room divide it from the next */
+.agent-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agent-turn + .agent-turn {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--edge);
+}
+.agent-turn .agent-tool + .agent-tool {
+  margin-top: -6px;
+}
+/* what you asked: heavier type, no box and no line; the answer below it is regular weight */
 .agent-user {
-  padding-left: 10px;
-  border-left: 2px solid var(--accent);
-  color: var(--fg-3);
+  color: var(--fg-1);
+  font-weight: 600;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -3300,7 +3312,7 @@ body.dragging {
 }
 .agent-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   margin-top: 2px;
   opacity: 0;
   transition: opacity var(--t-fast) var(--ease);

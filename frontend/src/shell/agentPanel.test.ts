@@ -17,3 +17,14 @@ test("agentName: a preset by its name, else the command's first word", () => {
   expect(agentName("opencode acp")).toBe("OpenCode");
   expect(agentName("my-agent --acp")).toBe("my-agent");
 });
+
+test("turns: one per question, tool calls before the text, indexes kept", async () => {
+  const { turns } = await import("./AgentPanel");
+  const t = turns([
+    { kind: "user", text: "a" },
+    { kind: "agent", text: "x" },
+    { kind: "tool", call: { toolCallId: "1" } },
+    { kind: "user", text: "b" },
+  ]);
+  expect(t.map((x) => x.map((i) => i.n))).toEqual([[0, 2, 1], [3]]);
+});

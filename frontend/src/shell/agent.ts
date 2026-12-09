@@ -1,4 +1,5 @@
 import { AcpClient, parseOptions, sliceLines, type AgentHost, type ConfigOption, type ContentBlock } from "../agent/acp";
+import { loadHistory, saveConversation, type Saved } from "../agent/history";
 import { Thread, type Entry } from "../agent/thread";
 import type { Transport } from "../agent/transport";
 
@@ -26,6 +27,9 @@ export class AgentSession {
   private opts: ConfigOption[] = [];
   private stopAsked = false;
   private thread = new Thread();
+  private id = String(Date.now());
+  // an earlier conversation is shown: the agent knows nothing of it, so the next question starts a new one
+  private past = false;
   private state: AgentStatus = "idle";
   // set once the workbench is gone: nothing may start or say anything after that
   disposed = false;
@@ -45,6 +49,11 @@ export class AgentSession {
     this.disposed = false;
   }
 
+  // Earlier conversations in this workspace, newest first.
+  history(): Saved[] {
+    return loadHistory(this.root);
+  }
+
   // What the agent lets you choose for this session: model, thinking depth, mode.
   get options(): readonly ConfigOption[] {
     return this.opts;
@@ -60,6 +69,9 @@ export class AgentSession {
 
   private set(s: AgentStatus) {
     this.state = s;
+    if (s !== "working" && !this.past) {
+      saveConversation(this.root, this.id, this.thread.entries);
+    }
     if (!this.disposed) {
       this.onStatus(s);
     }
@@ -125,6 +137,9 @@ export class AgentSession {
   async ask(text: string, ctx?: AskContext) {
     if (this.state === "working") {
       return this.say("The agent is still working: <Space>Ix stops it");
+    }
+    if (this.past) {
+      void this.reset(); // synchronous: a second ask in this tick still meets "working"
     }
     this.set("working"); // before the first await: a second ask in the same tick is refused
     this.stopAsked = false;
@@ -207,6 +222,23 @@ export class AgentSession {
     this.drop();
     this.opts = [];
     this.thread = new Thread();
+    this.id = String(Date.now());
+    this.past = false;
+    this.set("idle");
+    this.show();
+  }
+
+  // Shows an earlier conversation, read-only.
+  async open(saved: Saved) {
+    if (this.state === "working") {
+      return this.say("The agent is still working: <Space>Ix stops it");
+    }
+    this.drop();
+    this.opts = [];
+    this.thread = new Thread();
+    this.thread.entries = structuredClone(saved.entries);
+    this.id = saved.id;
+    this.past = true;
     this.set("idle");
     this.show();
   }

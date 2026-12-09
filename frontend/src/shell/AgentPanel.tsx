@@ -5,6 +5,7 @@ import {
   Circle,
   Copy,
   FileText,
+  History,
   Loader,
   Pencil,
   Plus,
@@ -35,6 +36,20 @@ export function segments(text: string): { code: boolean; lang: string; body: str
     out.push({ code: false, lang: "", body: text.slice(at) });
   }
   return out;
+}
+
+// One turn per question: the question, then what the agent looked at, then its answer. Each item keeps its index.
+export function turns(entries: readonly Entry[]): { e: Entry; n: number }[][] {
+  const out: { e: Entry; n: number }[][] = [];
+  entries.forEach((e, n) => {
+    if (e.kind === "user" || out.length === 0) {
+      out.push([]);
+    }
+    out[out.length - 1].push({ e, n });
+  });
+  // a stable sort: the question stays first, tool calls come before the text
+  const rank = (e: Entry) => (e.kind === "user" ? 0 : e.kind === "tool" ? 1 : 2);
+  return out.map((t) => t.sort((a, b) => rank(a.e) - rank(b.e) || a.n - b.n));
 }
 
 // `code` in a line of text
@@ -174,6 +189,7 @@ export function AgentPanel(props: {
   onStop(): void;
   onNew(): void;
   onSelect(): void;
+  onHistory(): void;
   onClose(): void;
   onBack(): void;
 }) {
@@ -214,6 +230,7 @@ export function AgentPanel(props: {
         {props.status === "working" && <span className="agent-state">working…</span>}
         {(props.status === "error" || props.status === "missing") && <span className="agent-state bad">{props.status}</span>}
         <span className="sidebar-tools">
+          <IconButton icon={<History />} label="Earlier conversations (<Space>Ih)" onPress={props.onHistory} />
           <IconButton icon={<Plus />} label="New conversation (<Space>In)" onPress={props.onNew} />
           <IconButton icon={<X />} label="Close (<Space>It)" onPress={props.onClose} />
         </span>
@@ -243,7 +260,13 @@ export function AgentPanel(props: {
             </div>
           </div>
         ) : (
-          props.entries.map((e, n) => <Row key={n} e={e} done={!working && n === lastAgent} />)
+          turns(props.entries).map((t, i) => (
+            <section key={i} className="agent-turn">
+              {t.map(({ e, n }) => (
+                <Row key={n} e={e} done={!working && n === lastAgent} />
+              ))}
+            </section>
+          ))
         )}
       </div>
       <div className="agent-composer">
