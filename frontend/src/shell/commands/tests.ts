@@ -72,6 +72,10 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
               const own = scope === "all" ? [...seen.values()].filter((r) => declared.includes(r.name)) : [...seen.values()];
               results.set(path, own, Date.now());
               if (done) {
+                const problem = adapter.problem?.(text);
+                if (problem) {
+                  c.fail(problem);
+                }
                 seen.clear(); // <Space>rl replays this callback: the next run starts empty
               }
             },

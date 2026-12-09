@@ -317,3 +317,49 @@ test("py parse: the status after the last `]`, and nothing from the summary sect
     ["test_summary", "fail"],
   ]);
 });
+
+// Real `go test -v` output (go 1.27): a type error, a syntax error, `-run` without a match, a green run.
+const GO_BUILD = `# example/broken [example/broken.test]
+broken/b_test.go:5:40: cannot use "a" (untyped string constant) as int value in variable declaration
+FAIL\texample/broken [build failed]
+FAIL
+`;
+const GO_SETUP = `# example/broken
+broken/b_test.go:5:33: expected operand, found '}'
+FAIL\texample/broken [setup failed]
+FAIL
+`;
+const GO_NONE = `testing: warning: no tests to run
+PASS
+ok  \texample/ok\t0.078s [no tests to run]
+`;
+// `./...` over one broken and one green package
+const GO_ALL = `# example/broken [example/broken.test]
+broken/b_test.go:5:40: cannot use "a" (untyped string constant) as int value in variable declaration
+FAIL\texample/broken [build failed]
+=== RUN   TestA
+--- PASS: TestA (0.00s)
+PASS
+ok  \texample/ok\t(cached)
+FAIL
+`;
+const GO_GREEN = `=== RUN   TestA
+--- PASS: TestA (0.00s)
+PASS
+ok  \texample/ok\t0.222s
+`;
+
+test("go problem: a broken build, an empty run, and silence on green", () => {
+  expect(goAdapter.problem!(GO_BUILD)).toBe("Tests did not build");
+  expect(goAdapter.problem!(GO_SETUP.replace(/\n/g, "\r\n"))).toBe("Tests did not build");
+  expect(goAdapter.problem!(`\x1b[31m${GO_BUILD}\x1b[0m`)).toBe("Tests did not build");
+  expect(goAdapter.problem!(GO_NONE)).toBe("No tests ran");
+  expect(goAdapter.problem!(GO_GREEN)).toBeNull();
+  expect(goAdapter.problem!("")).toBeNull();
+  expect(goAdapter.problem!("    a_test.go:3: got [build failed]\n" + GO_GREEN)).toBeNull();
+});
+
+test("go problem: ./... reports one broken package, and an unmatched package beside results is fine", () => {
+  expect(goAdapter.problem!(GO_ALL)).toBe("Tests did not build");
+  expect(goAdapter.problem!(GO_NONE + GO_GREEN)).toBeNull();
+});
