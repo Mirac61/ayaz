@@ -1975,9 +1975,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           </span>
         )}
         {agentStatus !== "idle" && (
-          <span className="debug" title="Agent: <Space>Ix stops it, <Space>It shows the thread">
-            AGENT {agentStatus}
-          </span>
+          <Seg className="lsp" onPress={go("agent.thread")} title="Agent: <Space>Ix stops it, <Space>It shows the thread">
+            agent {agentStatus === "working" ? "working…" : agentStatus}
+          </Seg>
         )}
         {server && missing && (
           <Seg className="lsp missing" onPress={palette} title={`${server} not found in PATH`}>

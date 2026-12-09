@@ -14,6 +14,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
+import { colorLines, type Span } from "./preview";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
@@ -100,8 +101,36 @@ function Inline({ text }: { text: string }) {
   );
 }
 
+// the names a fence uses, as the file extension the editor knows the language by
+const EXT: Record<string, string> = {
+  golang: "go",
+  python: "py",
+  typescript: "ts",
+  javascript: "js",
+  rust: "rs",
+  bash: "sh",
+  shell: "sh",
+  zsh: "sh",
+  yaml: "yml",
+  markdown: "md",
+  csharp: "cs",
+  ruby: "rb",
+};
+
 function Code({ lang, body }: { lang: string; body: string }) {
   const [copied, setCopied] = useState(false);
+  const [spans, setSpans] = useState<Span[][] | null>(null);
+  // the editor's own colors; plain text until they are there, and for a language it doesn't know
+  useEffect(() => {
+    let live = true;
+    const ext = EXT[lang.toLowerCase()] ?? lang.toLowerCase();
+    if (ext && /^[a-z0-9+#-]+$/.test(ext)) {
+      void colorLines(`code.${ext}`, body).then((s) => live && setSpans(s));
+    }
+    return () => {
+      live = false;
+    };
+  }, [lang, body]);
   return (
     <figure className="agent-code">
       <figcaption>
@@ -120,7 +149,20 @@ function Code({ lang, body }: { lang: string; body: string }) {
           {copied ? <Check /> : <Copy />}
         </button>
       </figcaption>
-      <pre>{body}</pre>
+      <pre>
+        {spans
+          ? spans.map((l, i) => (
+              <div key={i}>
+                {l.map(([text, cls], j) => (
+                  <span key={j} className={cls || undefined}>
+                    {text}
+                  </span>
+                ))}
+                {!l.length && " "}
+              </div>
+            ))
+          : body}
+      </pre>
     </figure>
   );
 }
