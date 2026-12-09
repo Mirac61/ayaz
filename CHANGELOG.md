@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.20.0](https://github.com/Mirac61/ayaz/compare/v0.19.0...v0.20.0) (2026-12-09)
+
+
+### Features
+
+* **debug:** C# debugging with netcoredbg ([#198](https://github.com/Mirac61/ayaz/issues/198)) ([83619cc](https://github.com/Mirac61/ayaz/commit/83619cca270bf73a2a85b1bd5f197f7f87f1ee48))
+* **editor:** breadcrumb above the editor ([#190](https://github.com/Mirac61/ayaz/issues/190)) ([a9ad4fe](https://github.com/Mirac61/ayaz/commit/a9ad4fefaabe87789e109ba0633dd7bc8c493912))
+* **editor:** run arrow beside Makefile targets and Compose services ([#186](https://github.com/Mirac61/ayaz/issues/186)) ([bee2923](https://github.com/Mirac61/ayaz/commit/bee2923699bd81a551c9efa9f51c724f254d0b9b))
+* **format:** install hints for missing formatters, prettier example ([#192](https://github.com/Mirac61/ayaz/issues/192)) ([89f375c](https://github.com/Mirac61/ayaz/commit/89f375c8d50b6dbaa87d7a653dbfbdfe762fca32))
+* **format:** shfmt, ruff and stylua as built-in formatters ([#188](https://github.com/Mirac61/ayaz/issues/188)) ([068cc0b](https://github.com/Mirac61/ayaz/commit/068cc0b89201b00398bea228e3c97cfc07da51e9))
+* **git:** &lt;Space&gt;gH shows the git history of a file ([#193](https://github.com/Mirac61/ayaz/issues/193)) ([54af661](https://github.com/Mirac61/ayaz/commit/54af661f2070f24109f6fe022382073ba44854a2))
+* **lsp:** C# highlighting, Roslyn server, icons and dotnet tools on PATH ([#195](https://github.com/Mirac61/ayaz/issues/195)) ([ef4d642](https://github.com/Mirac61/ayaz/commit/ef4d642967768ee993278d887fd6a85a100d7361))
+* **lsp:** pull diagnostics for Roslyn ([#196](https://github.com/Mirac61/ayaz/issues/196)) ([e4c209e](https://github.com/Mirac61/ayaz/commit/e4c209e0384434ade66860e29d49a32d31de5bde))
+* **tasks:** dotnet tasks from .sln, .slnx and .csproj ([#197](https://github.com/Mirac61/ayaz/issues/197)) ([07768d3](https://github.com/Mirac61/ayaz/commit/07768d3ccab84561332a31bac14e72b896360d51))
+* **tasks:** read .vscode/tasks.json in &lt;Space&gt;rr ([#189](https://github.com/Mirac61/ayaz/issues/189)) ([bc61abc](https://github.com/Mirac61/ayaz/commit/bc61abcbedda4bb8eac7017b900517c1ef67e002))
+* **ui:** one group of tabs per pane in the title bar ([#199](https://github.com/Mirac61/ayaz/issues/199)) ([e2ec5a0](https://github.com/Mirac61/ayaz/commit/e2ec5a06488a771dfbe1fb04a5d4cad469b60c33))
+* **ui:** which-key hints without a box, three layouts to choose from ([#194](https://github.com/Mirac61/ayaz/issues/194)) ([3696cd5](https://github.com/Mirac61/ayaz/commit/3696cd56f5ff6295943f1f5da55f9bd6131a7996))
+
+
+### Bug Fixes
+
+* CodeRabbit findings of the release PR ([#201](https://github.com/Mirac61/ayaz/issues/201)) ([ee8cb67](https://github.com/Mirac61/ayaz/commit/ee8cb676ddbeee9b132882a765a4acff198c4a87))
+* **lsp:** report a missing language server once, as a warning ([#187](https://github.com/Mirac61/ayaz/issues/187)) ([27ffa10](https://github.com/Mirac61/ayaz/commit/27ffa10042d7b21c32d98b394e35e699284ba077))
+* more CodeRabbit findings of the release PR ([#203](https://github.com/Mirac61/ayaz/issues/203)) ([e91708a](https://github.com/Mirac61/ayaz/commit/e91708a0738a3e1b4893fcf2c94527ed9bdb21df))
+* **ui:** tabs of a pane below the top edge ([#202](https://github.com/Mirac61/ayaz/issues/202)) ([de28034](https://github.com/Mirac61/ayaz/commit/de28034ab473e5f43681c88abd86394b7d78c844))
+* **ui:** terminal tabs like file tabs, flat update pill, raw table rows don't wrap ([#185](https://github.com/Mirac61/ayaz/issues/185)) ([ba1c292](https://github.com/Mirac61/ayaz/commit/ba1c2924d6307d117df26605ea3ab424a34fb6f2))
+
 ## [0.19.0](https://github.com/Mirac61/ayaz/compare/v0.18.0...v0.19.0) (2026-12-09)
 
 
