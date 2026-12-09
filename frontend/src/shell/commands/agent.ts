@@ -42,6 +42,8 @@ async function chooseAgent(c: Ctx, command: string) {
     await backend.saveSettings(text, next);
     loadSettings(next);
     await c.agent.reset();
+    // also after a failed or idle one, so the new agent's models and modes show
+    void c.agent.prepare();
     c.say(`Agent: ${command}`);
   } catch (e) {
     c.fail(`Agent: ${(e as Error).message}`);
