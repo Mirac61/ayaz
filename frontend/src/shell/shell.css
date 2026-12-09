@@ -3498,6 +3498,38 @@ body.dragging {
 .agent-box {
   min-width: 0;
 }
+/* the selection the question will carry: one quiet line above the field */
+.agent-selected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 6px 2px;
+  font-size: var(--text-sm);
+  color: var(--fg-3);
+}
+.agent-selected span:last-of-type {
+  flex: 1;
+  color: var(--fg-4);
+}
+.agent-selected button {
+  display: grid;
+  place-items: center;
+  width: var(--row-sm);
+  height: var(--row-sm);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--fg-4);
+  cursor: pointer;
+}
+.agent-selected button:hover {
+  color: var(--fg-1);
+  background: var(--hover);
+}
+.agent-selected svg {
+  width: 13px;
+  height: 13px;
+}
 .agent-box textarea {
   display: block;
   box-sizing: border-box;

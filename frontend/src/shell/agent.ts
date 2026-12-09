@@ -12,6 +12,9 @@ export interface AgentView {
 export type AgentStatus = "idle" | "working" | "missing" | "error";
 
 // What the user is looking at when they ask: the file and cursor line, or the selected text.
+const MENTIONS = 8; // files one question can bring
+const MENTION_CHARS = 200_000; // of each
+
 export interface AskContext {
   path: string;
   line: number;
@@ -154,7 +157,7 @@ export class AgentSession {
       if (this.stopAsked) {
         return this.set("idle"); // stopped while the agent was still starting
       }
-      const blocks: ContentBlock[] = [{ type: "text", text }];
+      const blocks: ContentBlock[] = [{ type: "text", text }, ...(await this.mentioned(text))];
       if (ctx?.selection) {
         blocks.push({ type: "resource", resource: { uri: fileUri(this.root, ctx.path), text: ctx.selection } });
       } else if (ctx) {
@@ -167,6 +170,23 @@ export class AgentSession {
     } catch (e) {
       await this.failed(e, gen);
     }
+  }
+
+  // The files named as @path in the question, read and sent along. A name that isn't a readable file stays plain text.
+  private async mentioned(text: string): Promise<ContentBlock[]> {
+    const paths = [...new Set([...text.matchAll(/(?:^|\s)@(\S+)/g)].map((m) => m[1]))].slice(0, MENTIONS);
+    const out: ContentBlock[] = [];
+    for (const p of paths) {
+      try {
+        out.push({
+          type: "resource",
+          resource: { uri: fileUri(this.root, p), text: (await this.readFile(p)).slice(0, MENTION_CHARS) },
+        });
+      } catch {
+        // not a file
+      }
+    }
+    return out;
   }
 
   private async failed(e: unknown, gen: number) {

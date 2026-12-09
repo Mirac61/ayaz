@@ -199,9 +199,16 @@ export function AgentPanel(props: {
   onHistory(): void;
   onClose(): void;
   onBack(): void;
+  // typing @ asks for a file; the answer comes back through insertRef
+  onMention(): void;
+  insertRef: { current: ((path: string) => void) | null };
+  // the editor's selection ("3 lines") the question will carry, and a way to drop it
+  selected: string;
+  onClearSelection(): void;
 }) {
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
+  props.insertRef.current = (path) => setText((t) => `${t.endsWith("@") ? t.slice(0, -1) : t}@${path} `);
   const working = props.status === "working";
   const lastAgent = props.entries.reduce((at, e, n) => (e.kind === "agent" ? n : at), -1);
   const first = props.entries.find((e) => e.kind === "user");
@@ -277,6 +284,21 @@ export function AgentPanel(props: {
         )}
       </div>
       <div className="agent-composer">
+        {props.selected && (
+          <div className="agent-selected">
+            <span>{props.looking.split(":")[0]}</span>
+            <span>{props.selected} selected</span>
+            <button
+              type="button"
+              title="Leave the selection out"
+              aria-label="Leave the selection out"
+              tabIndex={-1}
+              onClick={props.onClearSelection}
+            >
+              <X />
+            </button>
+          </div>
+        )}
         <div className="agent-box">
           <textarea
             ref={props.input}
@@ -284,7 +306,14 @@ export function AgentPanel(props: {
             value={text}
             placeholder={working ? "Answering…" : "Ask about your code, Enter sends"}
             spellCheck={false}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              setText(v);
+              // an @ at the start of a word asks for a file
+              if (v.endsWith("@") && v.length > text.length && /(^|\s)@$/.test(v)) {
+                props.onMention();
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();

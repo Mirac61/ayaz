@@ -461,6 +461,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   // the panel beside the panes: shown or not is kept for the next start
   const [agentOpen, setAgentOpen] = useState(() => localStorage.getItem("ayaz.agentPanel") === "1");
   const agentInput = useRef<HTMLTextAreaElement>(null);
+  const agentInsert = useRef<((path: string) => void) | null>(null);
   const agentOpenRef = useRef(agentOpen);
   agentOpenRef.current = agentOpen;
   const [agentFocus, setAgentFocus] = useState(0);
@@ -832,6 +833,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       agentPanel: {
         show: () => showAgent(true),
         toggle: () => showAgent(!agentOpenRef.current),
+        insert: (p) => {
+          agentInsert.current?.(p);
+          setAgentFocus((n) => n + 1);
+        },
       },
       qf,
       tree,
@@ -2495,6 +2500,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onNew={() => void agent.reset()}
             onSelect={() => run("agent.select")}
             onHistory={() => run("agent.history")}
+            onMention={() => run("agent.mention")}
+            insertRef={agentInsert}
+            selected={status.selected ?? ""}
+            onClearSelection={() => {
+              const v = ed.activeView();
+              v?.dispatch({ selection: { anchor: v.state.selection.main.head } });
+            }}
             onClose={() => showAgent(false, false)}
             onBack={() => ed.focus(ed.active)}
           />

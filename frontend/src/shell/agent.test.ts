@@ -263,3 +263,21 @@ test("an earlier conversation opens read-only; the next question starts a new on
   expect(thread[thread.length - 1]).not.toContain("before");
   expect(thread[thread.length - 1]).toContain("now");
 });
+
+test("a file named as @path goes along as a resource; a name that is no file stays text", async () => {
+  const { a, s } = setup({
+    read: async (p) => {
+      if (p !== "src/a.go") {
+        throw new Error("no such file");
+      }
+      return "package a";
+    },
+  });
+  const p = s.ask("explain @src/a.go and @nothing, mail me@x.org");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.find((m) => m.method === "session/prompt")!.params.prompt;
+  expect(prompt[0].text).toContain("@src/a.go");
+  expect(prompt.slice(1)).toEqual([{ type: "resource", resource: { uri: "file:///ws/src/a.go", text: "package a" } }]);
+});
