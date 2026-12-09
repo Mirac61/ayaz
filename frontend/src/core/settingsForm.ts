@@ -19,6 +19,7 @@ export interface FormValues {
   stickyScroll: boolean;
   theme: string;
   sidebar: "left" | "right";
+  gitHistory: boolean;
   glass: boolean;
   glassOpacity: string;
   markdownSkin: Settings["markdownSkin"];
@@ -43,6 +44,7 @@ export function fromSettings(s: Settings): FormValues {
     stickyScroll: s.stickyScroll,
     theme: s.theme,
     sidebar: s.sidebar,
+    gitHistory: s.gitHistory,
     glass: !!s.glass,
     glassOpacity: String(s.glassOpacity),
     markdownSkin: s.markdownSkin,
@@ -94,6 +96,7 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
     stickyScroll: f.stickyScroll === DEFAULTS.stickyScroll ? undefined : f.stickyScroll,
     theme: f.theme === DEFAULTS.theme ? undefined : f.theme,
     sidebar: f.sidebar === DEFAULTS.sidebar ? undefined : f.sidebar,
+    gitHistory: f.gitHistory === DEFAULTS.gitHistory ? undefined : f.gitHistory,
     glass: f.glass ? true : undefined, // off is the default, and the default is no line
     glassOpacity: opacity === DEFAULTS.glassOpacity ? undefined : opacity,
     markdownSkin: f.markdownSkin === DEFAULTS.markdownSkin ? undefined : f.markdownSkin,

@@ -82,6 +82,7 @@ export interface Backend {
   keymap(): Promise<string>; // the user's keymap.json, "" if none
   settings(): Promise<string>; // the user's settings.json, "" if none
   snippets(): Promise<string>; // the user's snippets.json, "" if none
+  saveSettings(text: string): Promise<void>; // replaces the user's settings.json
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
@@ -214,6 +215,7 @@ export const backend: Backend = {
   keymap: () => ConfigService.Keymap(),
   settings: () => ConfigService.Settings(),
   snippets: () => ConfigService.Snippets(),
+  saveSettings: (text) => ConfigService.SaveSettings(text),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
   openSettings: () => ConfigService.OpenSettings(),

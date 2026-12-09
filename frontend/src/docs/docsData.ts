@@ -87,7 +87,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>gD\` | \`:Gvdiffsplit\` | Split diff view against HEAD |
 | \`<Space>gg\` | \`term.lazygit\` | Open Lazygit terminal interface |
 
-In the Git tab, the **History** section lists the latest commits with their branch lanes. \`j\`/\`k\` move on from the changes into it, \`H\` folds it (the state is kept), \`A\` switches between the current branch with its upstream and all branches.
+The Git tab has two pages under the branch row: **Changes** (staging and commit) and **History** (the latest commits with their branch lanes). \`H\` switches between them, \`j\`/\`k\` move, \`A\` switches between the current branch with its upstream and all branches (also **All branches** above the list). The \`⋯\` button turns the graph lines off or hides the history. It stays hidden until you turn **Git history** on again under Settings, Window (or run **Show or hide git history**).
 `;
 
 const VIM_DOC = `# Neovim Motions & Text Objects in Ayaz
@@ -140,6 +140,7 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`tabs\` | \`boolean\` | \`false\` | Indent with tabs instead of spaces. |
 | \`formatOnSave\` | \`boolean\` | \`false\` | Run language formatter automatically on file save. |
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
+| \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |
 | \`inlayHints\` | \`boolean\` | \`false\` | Display inline parameter names and type hints from LSP. |
 | \`semanticTokens\`| \`boolean\` | \`true\` | Semantic syntax highlighting from language servers. |

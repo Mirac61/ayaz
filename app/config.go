@@ -29,6 +29,28 @@ func (ConfigService) Keymap() (string, error) { return readConfig("keymap.json")
 // Settings returns settings.json as text, "" if there is none. The frontend parses and checks it.
 func (ConfigService) Settings() (string, error) { return readConfig("settings.json") }
 
+// SaveSettings replaces settings.json (the Git panel's "Hide history"). The frontend edits and checks the text.
+func (c ConfigService) SaveSettings(text string) error {
+	dir, err := c.Folder()
+	if err != nil {
+		return err
+	}
+	// a linked dotfile stays a link
+	file, err := filepath.EvalSymlinks(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		return err
+	}
+	st, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(file, []byte(text)); err != nil {
+		return err
+	}
+	// the temp file is 0600
+	return os.Chmod(file, st.Mode().Perm())
+}
+
 // Snippets returns snippets.json as text, "" if there is none. The frontend parses and checks it.
 func (ConfigService) Snippets() (string, error) { return readConfig("snippets.json") }
 

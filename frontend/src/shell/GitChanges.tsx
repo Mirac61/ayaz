@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Ellipsis, Plus } from "lucide-react";
 import type { FileStatus, LogCommit } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import { ContextMenu, type MenuItem } from "../ui/ui";
 import { GitHistory } from "./GitHistory";
@@ -36,20 +37,30 @@ interface Props {
   // the History section: `git log`, and a counter that changes on every `git:changed`
   loadLog?(all: boolean): Promise<LogCommit[]>;
   gitRev?: number;
+  historyHidden?: boolean;
+  graphLines?: boolean;
+  onToggleHistory?(): void;
+  onToggleGraph?(): void;
 }
 
-const HISTORY_KEY = "ayaz.gitHistory";
+const PAGE_KEY = "ayaz.gitPage";
+type Page = "changes" | "history";
+const PAGES: Record<Page, { label: string; title: string }> = {
+  changes: { label: "Changes", title: "Changes and commit" },
+  history: { label: "History", title: "Commit history (H)" },
+};
 
-const readHistoryOpen = (): boolean => {
+const readPage = (): Page => {
   try {
-    return localStorage.getItem(HISTORY_KEY) !== "closed";
+    const saved = localStorage.getItem(PAGE_KEY);
+    return saved === "history" ? saved : "changes";
   } catch {
-    return true;
+    return "changes";
   }
 };
 
-// Keys that act on a change; on a commit row they do nothing.
-const CHANGE_KEYS = ["s", "+", "a", "-", "u", "x", "X"];
+// Keys that act on a change; on the history page they do nothing.
+const CHANGE_KEYS = ["s", "+", "a", "-", "u", "x", "X", "o", "c", "d", "D", "Enter"];
 
 const GIT_BADGE: Record<string, string> = {
   M: "M",
@@ -91,6 +102,10 @@ export const GitChanges: React.FC<Props> = ({
   onRebase,
   loadLog,
   gitRev = 0,
+  historyHidden = false,
+  graphLines = true,
+  onToggleHistory,
+  onToggleGraph,
 }) => {
   const el = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(0);
@@ -100,9 +115,11 @@ export const GitChanges: React.FC<Props> = ({
   const [committing, setCommitting] = useState(false);
   const [busyRemote, setBusyRemote] = useState<string | null>(null);
   const commitInputRef = useRef<HTMLTextAreaElement>(null);
-  const [histOpen, setHistOpen] = useState(readHistoryOpen);
+  const [page, setPage] = useState(readPage);
+  const [histCursor, setHistCursor] = useState(0);
   const [histAll, setHistAll] = useState(false);
-  const [commits, setCommits] = useState<LogCommit[]>([]);
+  // null until the first `git log` is back
+  const [commits, setCommits] = useState<LogCommit[] | null>(null);
   const [histFailed, setHistFailed] = useState(false);
   const [histTry, setHistTry] = useState(0);
 
@@ -150,12 +167,16 @@ export const GitChanges: React.FC<Props> = ({
   }
 
   const allItems: GitItem[] = [...stagedItems, ...unstagedItems];
-  // The cursor runs over the changes, then on into the history rows.
-  const histRows = histOpen ? commits : [];
-  const total = allItems.length + histRows.length;
-  const cur = Math.max(0, Math.min(cursor, total - 1));
-  const inHist = histRows.length > 0 && cur >= allItems.length;
-  const showHist = !!loadLog && !!branch && (!histOpen || histFailed || commits.length > 0);
+  // Changes and history are separate pages, each with its own cursor.
+  const hasHistory = !historyHidden && !!loadLog && !!branch;
+  const onHistory = hasHistory && page === "history";
+  const pages: Page[] = ["changes", ...(hasHistory ? ["history" as const] : [])];
+  // with tabs, the Changes tab carries the count; the headers only tell staged and unstaged apart
+  const sectionHeaders = stagedItems.length > 0 || pages.length < 2;
+  const shown: Page = onHistory ? "history" : "changes";
+  const total = onHistory ? (commits?.length ?? 0) : allItems.length;
+  const cur = Math.max(0, Math.min(onHistory ? histCursor : cursor, total - 1));
+  const moveTo = onHistory ? setHistCursor : setCursor;
   const stagedAdded = stagedItems.reduce((n, item) => n + item.added, 0);
   const stagedRemoved = stagedItems.reduce((n, item) => n + item.removed, 0);
 
@@ -163,9 +184,9 @@ export const GitChanges: React.FC<Props> = ({
     el.current?.focus();
   }, []);
 
-  // Closed: no `git log` runs at all.
+  // `git log` runs only while the history page shows.
   useEffect(() => {
-    if (!loadLog || !histOpen || !branch) {
+    if (!loadLog || !onHistory) {
       return;
     }
     let stale = false;
@@ -186,16 +207,31 @@ export const GitChanges: React.FC<Props> = ({
     return () => {
       stale = true;
     };
-  }, [loadLog, histOpen, histAll, gitRev, branch, histTry]);
+  }, [loadLog, onHistory, histAll, gitRev, branch, histTry]);
 
-  const toggleHistory = () => {
-    const next = !histOpen;
-    setHistOpen(next);
+  const showPage = (next: Page) => {
+    setPage(next);
+    setConfirmDiscard(null);
     try {
-      localStorage.setItem(HISTORY_KEY, next ? "open" : "closed");
+      localStorage.setItem(PAGE_KEY, next);
     } catch {
-      // storage unavailable: the state lasts until the panel closes
+      // storage unavailable: the page lasts until the panel closes
     }
+  };
+
+  const openViewMenu = (x: number, y: number) => {
+    // right click on the Changes page: nothing to set up there
+    if (!onHistory) {
+      return;
+    }
+    setMenu({
+      x,
+      y,
+      items: [
+        { label: graphLines ? "Hide graph lines" : "Show graph lines", run: () => onToggleGraph?.() },
+        { label: "Hide history", run: () => onToggleHistory?.() },
+      ],
+    });
   };
 
   const openItem = (path: string) => {
@@ -266,33 +302,36 @@ export const GitChanges: React.FC<Props> = ({
       return;
     }
 
-    if (inHist && CHANGE_KEYS.includes(e.key)) {
+    if (onHistory && CHANGE_KEYS.includes(e.key)) {
       e.preventDefault();
       return;
     }
 
     switch (e.key) {
       case "H":
-        toggleHistory();
+        if (hasHistory) {
+          showPage(onHistory ? "changes" : "history");
+          el.current?.focus();
+        }
         break;
       case "A":
-        if (histOpen) {
+        if (onHistory) {
           setHistAll((v) => !v);
         }
         break;
       case "j":
       case "ArrowDown":
-        setCursor(Math.max(0, Math.min(total - 1, cur + 1)));
+        moveTo(Math.max(0, Math.min(total - 1, cur + 1)));
         break;
       case "k":
       case "ArrowUp":
-        setCursor(Math.max(0, cur - 1));
+        moveTo(Math.max(0, cur - 1));
         break;
       case "g":
-        setCursor(0);
+        moveTo(0);
         break;
       case "G":
-        setCursor(Math.max(0, total - 1));
+        moveTo(Math.max(0, total - 1));
         break;
       case "Enter":
         if (e.target === e.currentTarget && allItems[cur]) {
@@ -381,39 +420,29 @@ export const GitChanges: React.FC<Props> = ({
 
     return (
       <div className="git-changes-section" key={title}>
-        <div className="git-section-header">
-          <span className="git-section-title">
-            {title}
-            <span className="git-section-count">{items.length}</span>
-          </span>
-          <div className="git-section-actions">
-            {isStagedSection ? (
-              <button
-                type="button"
-                className="git-action-btn"
-                title="Unstage all changes"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void onUnstageAll?.();
-                }}
-              >
-                Unstage all
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="git-action-btn"
-                title="Stage all changes"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void onStageAll?.();
-                }}
-              >
-                Stage all
-              </button>
-            )}
+        {sectionHeaders && (
+          <div className="git-section-header">
+            <span className="git-section-title">
+              {title}
+              <span className="git-section-count">{items.length}</span>
+            </span>
+            <div className="git-section-actions">
+              {isStagedSection && (
+                <button
+                  type="button"
+                  className="git-action-btn"
+                  title="Unstage all changes"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void onUnstageAll?.();
+                  }}
+                >
+                  Unstage all
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
         {items.map((item, localIdx) => {
           const globalIdx = startIndex + localIdx;
           const isSelected = globalIdx === cur;
@@ -510,6 +539,17 @@ export const GitChanges: React.FC<Props> = ({
           </span>
         </button>
         <div className="git-remote-toolbar">
+          {shown === "changes" && unstagedItems.length > 0 && onStageAll && (
+            <button
+              type="button"
+              className="git-remote-btn"
+              aria-label="Stage all changes"
+              title="Stage all changes (a)"
+              onClick={() => void onStageAll()}
+            >
+              <Plus />
+            </button>
+          )}
           {onPush && (
             <button
               type="button"
@@ -570,112 +610,167 @@ export const GitChanges: React.FC<Props> = ({
         </div>
       </div>
 
-      {confirmDiscard && (
-        <div className="git-confirm-discard">
-          <div className="git-confirm-text">
-            Discard changes to <strong>{confirmDiscard}</strong>?
-          </div>
-          <div className="git-confirm-sub">This cannot be undone.</div>
-          <div className="git-confirm-actions">
-            <button
-              type="button"
-              autoFocus // the prompt takes the focus, so typing in the commit box can never confirm it
-              className="git-confirm-btn danger"
-              onClick={() => {
-                const p = confirmDiscard;
-                setConfirmDiscard(null);
-                el.current?.focus();
-                void onDiscardFile?.(p);
-              }}
-            >
-              Discard (Enter)
-            </button>
-            <button
-              type="button"
-              className="git-confirm-btn"
-              onClick={() => {
-                setConfirmDiscard(null);
-                el.current?.focus();
-              }}
-            >
-              Cancel (Esc)
-            </button>
-          </div>
-        </div>
-      )}
-
-      {allItems.length === 0 ? (
-        <div className={`git-changes-empty${showHist ? " compact" : ""}`}>
-          <div className="empty-icon">✓</div>
-          <div className="empty-title">Working tree clean</div>
-          <div className="empty-sub">No staged or unstaged changes</div>
-        </div>
-      ) : (
-        <div className="git-changes-list">
-          {renderSection("Staged", stagedItems, 0, true)}
-          {renderSection("Changes", unstagedItems, stagedItems.length, false)}
-        </div>
-      )}
-
-      {showHist && (
-        <GitHistory
-          commits={histRows}
-          open={histOpen}
-          failed={histFailed}
-          onRetry={() => setHistTry((n) => n + 1)}
-          all={histAll}
-          cursor={inHist ? cur - allItems.length : -1}
-          alone={allItems.length === 0}
-          onToggle={toggleHistory}
-          onAll={() => setHistAll((v) => !v)}
-          onCursor={(i) => {
-            setCursor(allItems.length + i);
-            el.current?.focus();
+      {pages.length > 1 && (
+        <div
+          className="git-pages"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            openViewMenu(e.clientX, e.clientY);
           }}
-        />
-      )}
-
-      {onCommit && (
-        <div className="git-commit-box">
-          <textarea
-            ref={commitInputRef}
-            className="git-commit-input"
-            placeholder="Commit message"
-            value={commitMsg}
-            onChange={(e) => setCommitMsg(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                void handleCommit();
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                setConfirmDiscard(null);
-                el.current?.focus();
-              }
-            }}
-            rows={2}
-          />
-          <div className="git-commit-actions">
-            <span className="git-commit-meta">
-              {stagedItems.length} {stagedItems.length === 1 ? "staged change" : "staged changes"}
-              {(stagedAdded > 0 || stagedRemoved > 0) && (
-                <>
-                  {" · "}
-                  <span className="git-add-count">+{stagedAdded}</span> <span className="git-del-count">−{stagedRemoved}</span>
-                </>
-              )}
-            </span>
-            <button
-              type="button"
-              className="git-commit-btn"
-              disabled={committing || !commitMsg.trim() || stagedItems.length === 0}
-              onClick={() => void handleCommit()}
-              title={stagedItems.length === 0 ? "Stage changes first to commit" : "Commit staged changes (Ctrl+Enter)"}
-            >
-              {committing ? "Committing..." : "Commit"}
-            </button>
+        >
+          <div className="git-page-tabs" role="tablist" aria-label="Git views">
+            {pages.map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="tab"
+                className="git-page-tab"
+                aria-selected={shown === p}
+                title={PAGES[p].title}
+                onClick={() => {
+                  showPage(p);
+                  el.current?.focus();
+                }}
+              >
+                {PAGES[p].label}
+                {p === "changes" && allItems.length > 0 && <span className="git-page-count">{allItems.length}</span>}
+              </button>
+            ))}
           </div>
         </div>
+      )}
+
+      {onHistory ? (
+        <>
+          <div className="git-history-bar">
+            <button
+              type="button"
+              className="git-history-scope"
+              aria-pressed={histAll}
+              title={histAll ? "Show the current branch only (A)" : "Show all branches (A)"}
+              onClick={() => setHistAll((v) => !v)}
+            >
+              All branches
+            </button>
+            <button
+              type="button"
+              className="git-remote-btn"
+              aria-label="History view options"
+              aria-haspopup="menu"
+              title="History view options"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                openViewMenu(r.left, r.bottom + 2);
+              }}
+            >
+              <Ellipsis />
+            </button>
+          </div>
+          <GitHistory
+            commits={commits}
+            failed={histFailed}
+            onRetry={() => setHistTry((n) => n + 1)}
+            cursor={total ? cur : -1}
+            lines={graphLines}
+            onCursor={(i) => {
+              setHistCursor(i);
+              el.current?.focus();
+            }}
+          />
+        </>
+      ) : (
+        <>
+          {confirmDiscard && (
+            <div className="git-confirm-discard">
+              <div className="git-confirm-text">
+                Discard changes to <strong>{confirmDiscard}</strong>?
+              </div>
+              <div className="git-confirm-sub">This cannot be undone.</div>
+              <div className="git-confirm-actions">
+                <button
+                  type="button"
+                  autoFocus // the prompt takes the focus, so typing in the commit box can never confirm it
+                  className="git-confirm-btn danger"
+                  onClick={() => {
+                    const p = confirmDiscard;
+                    setConfirmDiscard(null);
+                    el.current?.focus();
+                    void onDiscardFile?.(p);
+                  }}
+                >
+                  Discard (Enter)
+                </button>
+                <button
+                  type="button"
+                  className="git-confirm-btn"
+                  onClick={() => {
+                    setConfirmDiscard(null);
+                    el.current?.focus();
+                  }}
+                >
+                  Cancel (Esc)
+                </button>
+              </div>
+            </div>
+          )}
+
+          {allItems.length === 0 ? (
+            <div className="git-changes-empty">
+              <div className="empty-icon">✓</div>
+              <div className="empty-title">Working tree clean</div>
+              <div className="empty-sub">No staged or unstaged changes</div>
+            </div>
+          ) : (
+            <div className="git-changes-list">
+              {renderSection("Staged", stagedItems, 0, true)}
+              {renderSection("Changes", unstagedItems, stagedItems.length, false)}
+            </div>
+          )}
+
+          {onCommit && (
+            <div className="git-commit-box">
+              <textarea
+                ref={commitInputRef}
+                className="git-commit-input"
+                placeholder="Commit message"
+                value={commitMsg}
+                onChange={(e) => setCommitMsg(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    void handleCommit();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setConfirmDiscard(null);
+                    el.current?.focus();
+                  }
+                }}
+                rows={2}
+              />
+              <div className="git-commit-actions">
+                <span className="git-commit-meta">
+                  {stagedItems.length} {stagedItems.length === 1 ? "staged change" : "staged changes"}
+                  {(stagedAdded > 0 || stagedRemoved > 0) && (
+                    <>
+                      {" · "}
+                      <span className="git-add-count">+{stagedAdded}</span>{" "}
+                      <span className="git-del-count">−{stagedRemoved}</span>
+                    </>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="git-commit-btn"
+                  disabled={committing || !commitMsg.trim() || stagedItems.length === 0}
+                  onClick={() => void handleCommit()}
+                  title={stagedItems.length === 0 ? "Stage changes first to commit" : "Commit staged changes (Ctrl+Enter)"}
+                >
+                  {committing ? "Committing..." : "Commit"}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {menu && <ContextMenu at={{ x: menu.x, y: menu.y }} items={menu.items} onClose={() => setMenu(null)} />}
