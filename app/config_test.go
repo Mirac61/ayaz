@@ -86,3 +86,24 @@ func TestDocsFolderWritesMarkdownOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveSettingsKeepsALinkedFile(t *testing.T) {
+	dir, dotfile := t.TempDir(), filepath.Join(t.TempDir(), "settings.json")
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	if err := os.WriteFile(dotfile, []byte(`{"vim": false}`), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dotfile, filepath.Join(dir, "settings.json")); err != nil {
+		t.Skip(err)
+	}
+	if err := (ConfigService{}).SaveSettings(`{"gitHistory": false}`); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(dotfile)
+	if err != nil || string(b) != `{"gitHistory": false}` {
+		t.Fatalf("dotfile = %q, %v", b, err)
+	}
+	if st, err := os.Stat(dotfile); err != nil || st.Mode().Perm() != 0o640 {
+		t.Fatalf("mode changed: %v, %v", st.Mode().Perm(), err)
+	}
+}

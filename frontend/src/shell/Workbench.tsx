@@ -21,7 +21,8 @@ import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { Editors, PANEL, type Status } from "./editors";
 import { borders, close, equalize, neighbor, panes, rects, resize, setBorder, split, type Dir, type Layout } from "./layout";
-import { isVim, loadSettings, proseOn, settings, settingsError } from "../core/settings";
+import { DEFAULTS, isVim, loadSettings, parseSettings, proseOn, settings, settingsError } from "../core/settings";
+import { writeSettings } from "../core/settingsJsonc";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type Item, type PickerSource } from "./Picker";
 import { Tree, type TreeHandle } from "./Tree";
@@ -281,6 +282,16 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   }, [peek]);
   const [side, setSide] = useState(() => settings().sidebar);
+  const [gitHistory, setGitHistory] = useState(() => settings().gitHistory);
+  // graph lines beside the commits (kept per user)
+  const [graphLines, setGraphLines] = useState(() => {
+    try {
+      return localStorage.getItem("ayaz.gitGraph") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const graphLinesRef = useRef(graphLines);
   const [sidebarW, setSidebarW] = useSidebarWidth();
   const [zen, setZen] = useState(false);
   const sidebarOn = useRef(sidebar);
@@ -624,7 +635,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       setTabMenu({ ...at, items });
     };
-    ed.onTabsMore = () => void run("find.buffers");
     ed.onPaneClose = (id) => {
       ed.focus(id);
       void run("pane.close");
@@ -1080,6 +1090,44 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
+        id: "git.toggleHistory",
+        title: "Show or hide git history",
+        async run() {
+          // written to settings.json, so the settings page shows the same switch
+          try {
+            await backend.configFolder(); // creates the explained file if there is none
+            const text = await backend.settings();
+            const on = !(text.trim() ? parseSettings(text) : DEFAULTS).gitHistory;
+            const next = writeSettings(text, { gitHistory: on ? undefined : false });
+            parseSettings(next);
+            await backend.saveSettings(next);
+            setGitHistory(on);
+            if (on) {
+              showDrawer();
+              setSideTab("git");
+            }
+            say(on ? "Git history shown" : "Git history hidden (turn it on again in Settings, Window)");
+          } catch (e) {
+            fail(errText(e));
+          }
+        },
+      },
+      {
+        id: "git.toggleGraphLines",
+        title: "Toggle git graph lines",
+        run() {
+          const lines = !graphLinesRef.current;
+          graphLinesRef.current = lines;
+          setGraphLines(lines);
+          try {
+            localStorage.setItem("ayaz.gitGraph", lines ? "on" : "off");
+          } catch {
+            /* a convenience */
+          }
+          say(lines ? "Git graph lines on" : "Git graph lines off");
+        },
+      },
+      {
         id: "ayaz.whatsNew",
         title: "What's new in Ayaz (Feature highlights)",
         run: () => setShowWhatsNew(true),
@@ -1382,6 +1430,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         notify.dismissKey("settings.json");
       }
       setSide(settings().sidebar);
+      setGitHistory(settings().gitHistory);
       ed.settingsChanged();
     });
     return () => {
@@ -2057,7 +2106,30 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onBranch={() => run("git.branch")}
             onRebase={() => run("git.rebase")}
             loadLog={files.gitLog}
+            loadStashes={files.gitStashes}
+            onStash={async (op, arg) => {
+              const [call, done] = {
+                push: [files.gitStashPush, "Changes stashed"],
+                pop: [files.gitStashPop, "Stash brought back"],
+                apply: [files.gitStashApply, "Stash applied, still in the list"],
+                drop: [files.gitStashDrop, "Stash deleted"],
+              }[op] as [(arg: string) => Promise<void>, string];
+              try {
+                await call(arg);
+                say(done);
+                return true;
+              } catch (e) {
+                fail(errText(e));
+                return false;
+              } finally {
+                loadGit();
+              }
+            }}
             gitRev={gitRev}
+            historyHidden={!gitHistory}
+            graphLines={graphLines}
+            onToggleHistory={() => run("git.toggleHistory")}
+            onToggleGraph={() => run("git.toggleGraphLines")}
             onStageFile={async (p) => {
               try {
                 await files.gitStageFile(p);

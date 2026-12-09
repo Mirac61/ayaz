@@ -84,6 +84,15 @@ export interface LogCommit {
 }
 
 /**
+ * StashEntry is one entry of `git stash list`, newest first.
+ */
+export interface StashEntry {
+    "hash": string;
+    "message": string;
+    "time": number;
+}
+
+/**
  * Summary is what the start page shows about a recent folder.
  */
 export interface Summary {

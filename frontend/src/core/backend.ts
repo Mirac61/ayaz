@@ -2,7 +2,14 @@
 import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { HeadFile, Info, Match, OpenEvent, Swap, UpdateInfo, Version } from "../../bindings/github.com/Mirac61/ayaz/app";
-import type { Blame, CommitFile, FileStatus, LogCommit, Summary } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type {
+  Blame,
+  CommitFile,
+  FileStatus,
+  LogCommit,
+  StashEntry,
+  Summary,
+} from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import type { Entry, Preview, TextFile } from "../../bindings/github.com/Mirac61/ayaz/internal/workspace";
 import type { Match as FileMatch } from "../../bindings/github.com/Mirac61/ayaz/internal/index";
 import type { Loc } from "./quickfix";
@@ -82,6 +89,7 @@ export interface Backend {
   keymap(): Promise<string>; // the user's keymap.json, "" if none
   settings(): Promise<string>; // the user's settings.json, "" if none
   snippets(): Promise<string>; // the user's snippets.json, "" if none
+  saveSettings(text: string): Promise<void>; // replaces the user's settings.json
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
@@ -155,6 +163,11 @@ export interface Files {
   gitStageAll(): Promise<void>;
   gitUnstageAll(): Promise<void>;
   gitCommit(msg: string): Promise<void>;
+  gitStashes(): Promise<StashEntry[]>; // newest first
+  gitStashPush(msg: string): Promise<void>; // all changes, new files too
+  gitStashPop(hash: string): Promise<void>;
+  gitStashApply(hash: string): Promise<void>;
+  gitStashDrop(hash: string): Promise<void>;
   gitPush(): Promise<void>;
   gitBrowseURL(path: string, line: number, permalink: boolean): Promise<string>; // the file line on origin's web view
   gitPull(): Promise<void>;
@@ -216,6 +229,7 @@ export const backend: Backend = {
   keymap: () => ConfigService.Keymap(),
   settings: () => ConfigService.Settings(),
   snippets: () => ConfigService.Snippets(),
+  saveSettings: (text) => ConfigService.SaveSettings(text),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
   openSettings: () => ConfigService.OpenSettings(),
@@ -307,6 +321,11 @@ export const backend: Backend = {
     gitStageAll: () => WorkspaceService.GitStageAll(ws),
     gitUnstageAll: () => WorkspaceService.GitUnstageAll(ws),
     gitCommit: (msg) => WorkspaceService.GitCommit(ws, msg),
+    gitStashes: async () => (await WorkspaceService.GitStashes(ws)) ?? [],
+    gitStashPush: (msg) => WorkspaceService.GitStashPush(ws, msg),
+    gitStashPop: (hash) => WorkspaceService.GitStashPop(ws, hash),
+    gitStashApply: (hash) => WorkspaceService.GitStashApply(ws, hash),
+    gitStashDrop: (hash) => WorkspaceService.GitStashDrop(ws, hash),
     gitPush: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitPush", ws),
     gitBrowseURL: (path, line, permalink) =>
       Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBrowseURL", ws, path, line, permalink),

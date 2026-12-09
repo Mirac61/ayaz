@@ -712,6 +712,45 @@ func (s *WorkspaceService) GitLog(ws string, all bool, limit int) ([]git.LogComm
 	return git.Log(w.Root, all, limit)
 }
 
+// GitStashes lists the stashes, newest first.
+func (s *WorkspaceService) GitStashes(ws string) ([]git.StashEntry, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.Stashes(w.Root)
+}
+
+// GitStashPush puts all changes, new files included, into a new stash.
+func (s *WorkspaceService) GitStashPush(ws, msg string) error {
+	return s.gitStash(ws, msg, git.StashPush)
+}
+
+// GitStashPop brings a stash back and removes it.
+func (s *WorkspaceService) GitStashPop(ws, hash string) error {
+	return s.gitStash(ws, hash, git.StashPop)
+}
+
+// GitStashApply brings a stash back and keeps it.
+func (s *WorkspaceService) GitStashApply(ws, hash string) error {
+	return s.gitStash(ws, hash, git.StashApply)
+}
+
+// GitStashDrop deletes a stash.
+func (s *WorkspaceService) GitStashDrop(ws, hash string) error {
+	return s.gitStash(ws, hash, git.StashDrop)
+}
+
+func (s *WorkspaceService) gitStash(ws, arg string, op func(root, arg string) error) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	// also after an error: a pop with a conflict has changed files
+	defer s.emit("git:changed", GitChange{WS: ws})
+	return op(w.Root, arg)
+}
+
 // GitCommitFiles is the files a commit touched (rev: a hash, optionally with ^ or ~N).
 func (s *WorkspaceService) GitCommitFiles(ws, rev string) ([]git.CommitFile, error) {
 	w, err := s.reg.Get(ws)

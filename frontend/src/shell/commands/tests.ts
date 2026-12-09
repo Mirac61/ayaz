@@ -2,7 +2,7 @@
 import type { Command } from "../../core/commands";
 import { settings } from "../../core/settings";
 import { testResults, type TestResults } from "../../core/testResults";
-import { adapterFor, testCommand, type Scope, type TestAt, type TestResult } from "../../core/tests";
+import { adapterFor, testCommand, usesBuiltin, type Scope, type TestAt, type TestResult } from "../../core/tests";
 import { testAt, testsIn } from "../../editor/tests";
 import type { Ctx } from "./context";
 
@@ -72,6 +72,10 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
               const own = scope === "all" ? [...seen.values()].filter((r) => declared.includes(r.name)) : [...seen.values()];
               results.set(path, own, Date.now());
               if (done) {
+                const problem = adapter.problem?.(text);
+                if (problem) {
+                  c.fail(problem);
+                }
                 seen.clear(); // <Space>rl replays this callback: the next run starts empty
               }
             },
@@ -81,8 +85,8 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
       last = run;
       run();
     };
-    // A user template needs no detection; without one the project says which runner it has.
-    if (adapter.detect && template === undefined) {
+    // A user template needs no detection; the built-in command needs the project to say which runner it has.
+    if (adapter.detect && usesBuiltin(scope, template)) {
       void adapter.detect(path, c.files).then(launch);
     } else {
       launch({});

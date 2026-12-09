@@ -241,6 +241,41 @@ export function GitStageFile(ws: string, path: string): $CancellablePromise<void
 }
 
 /**
+ * GitStashApply brings a stash back and keeps it.
+ */
+export function GitStashApply(ws: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(1837503756, ws, hash);
+}
+
+/**
+ * GitStashDrop deletes a stash.
+ */
+export function GitStashDrop(ws: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(3735058085, ws, hash);
+}
+
+/**
+ * GitStashPop brings a stash back and removes it.
+ */
+export function GitStashPop(ws: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(108450799, ws, hash);
+}
+
+/**
+ * GitStashPush puts all changes, new files included, into a new stash.
+ */
+export function GitStashPush(ws: string, msg: string): $CancellablePromise<void> {
+    return $Call.ByID(691821692, ws, msg);
+}
+
+/**
+ * GitStashes lists the stashes, newest first.
+ */
+export function GitStashes(ws: string): $CancellablePromise<git$0.StashEntry[] | null> {
+    return $Call.ByID(645290060, ws);
+}
+
+/**
  * GitStatus is each changed, untracked or ignored path's state for the tree (see git.Status).
  */
 export function GitStatus(ws: string): $CancellablePromise<{ [_ in string]?: string } | null> {

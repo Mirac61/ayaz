@@ -200,6 +200,14 @@
   grid-column: 2;
   grid-row: 2;
 }
+/* a line under the whole top row, sidebar included; inset keeps the row's height */
+.workbench:has(.titlebar-tabs .tabbar) .titlebar {
+  box-shadow: inset 0 -1px 0 var(--edge);
+}
+.pane > .tabbar {
+  padding-left: 0;
+  border-bottom: 1px solid var(--edge);
+}
 /* No file tree: the editor takes the whole width */
 .workbench.nosidebar {
   grid-template-columns: 1fr;
@@ -410,13 +418,11 @@
   height: 22px;
   display: inline-flex;
   align-items: center;
-  border-bottom: 2px solid transparent;
   cursor: pointer;
 }
 .pane.active .pane-label {
-  color: var(--fg-1);
+  color: var(--accent);
   font-weight: 500;
-  border-bottom-color: var(--accent);
 }
 .pane-name .tab-close {
   width: 14px;
@@ -648,9 +654,12 @@
   --scrollbar-thumb: transparent;
 }
 /* The previewed file stands in italics beside the open ones, whose underline waits */
-.titlebar.peeking .tab.active::after,
 .titlebar.peeking .tab-plus {
   display: none;
+}
+/* the previewed file has the colour while it shows */
+.titlebar.peeking .tabbar .tab.active {
+  color: var(--fg-1);
 }
 .titlebar.peeking .titlebar-tabs {
   flex: 0 1 auto;
@@ -662,8 +671,7 @@
   align-items: center;
   margin-right: auto;
   font: italic var(--text-md) var(--font-ui);
-  color: var(--fg-1);
-  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--accent);
 }
 .sidebar-edge {
   display: contents; /* only carries the double click that resets the width */
@@ -776,7 +784,6 @@
   padding: 6px 14px;
   font-size: 11px;
   color: var(--fg-3);
-  border-bottom: 1px solid var(--edge);
   background: var(--bg-tabs);
 }
 .git-changes-branch {
@@ -948,48 +955,134 @@
   overflow-y: auto;
   padding: 4px 0;
 }
-.git-changes-empty.compact {
+/* Changes | History | Stash under the branch row: equal cells over the whole width, the active one in the accent colour. */
+.git-pages {
+  display: flex;
   flex: none;
-  padding: 12px 16px;
+  height: var(--row-lg);
+  border-bottom: 1px solid var(--edge);
 }
-/* History: at most half the panel next to changes, all the free room without them; the list scrolls on its own. */
+.git-page-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.git-page-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-4);
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--edge);
+  cursor: pointer;
+}
+/* the sidebar's own edge is there already */
+.git-page-tab:last-child {
+  border-right: 0;
+}
+.git-page-tab:hover {
+  color: var(--fg-2);
+}
+.git-page-tab[aria-selected="true"] {
+  color: var(--accent);
+  font-weight: 500;
+}
+.git-page-count {
+  margin-left: 6px;
+  color: var(--fg-4);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.git-remote-btn > svg {
+  width: 15px;
+  height: 15px;
+}
 .git-history {
   display: flex;
   flex-direction: column;
-  flex: 0 1 auto;
-  max-height: 50%;
-  min-height: 0;
-  border-top: 1px solid var(--edge);
-}
-.git-history.alone {
   flex: 1;
-  max-height: none;
+  min-height: 0;
 }
-.git-history-header {
+/* the History page's own row under the tabs */
+.git-history-bar {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  flex: none;
-  padding: 6px 12px 4px;
-  gap: 6px;
+  padding: 4px 6px 4px 14px;
 }
-.git-history-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.git-history-scope {
   padding: 0;
-  font: 600 11px var(--font-mono);
-  color: var(--fg-3);
+  font: var(--text-xs) var(--font-ui);
+  color: var(--fg-4);
   background: none;
   border: 0;
   cursor: pointer;
 }
-.git-history-title:hover {
-  color: var(--fg-1);
+.git-history-scope:hover {
+  color: var(--fg-2);
 }
-.git-action-btn[aria-pressed="true"] {
-  color: var(--fg-1);
-  border-color: var(--accent);
+.git-history-scope[aria-pressed="true"] {
+  color: var(--accent);
+}
+.git-stash {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+/* laid out like the Changes page: rows on the ground, the note and its button docked at the bottom like the commit box */
+.git-stash-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.git-stash-list[hidden] {
+  display: none;
+}
+.git-stash-note {
+  min-height: 0;
+  resize: none;
+}
+.git-stash-index {
+  width: 12px;
+  flex: none;
+  font: 10.5px var(--font-mono);
+  color: var(--fg-4);
+  text-align: center;
+}
+.git-stash-time {
+  flex: none;
+  font: 10px var(--font-mono);
+  color: var(--fg-4);
+}
+/* the actions take the time's place on hover or on the cursor row, so the note keeps the width */
+.git-stash-actions {
+  display: none;
+  flex: none;
+}
+.git-stash-row:is(:hover, :focus-within) .git-stash-actions,
+.git-changes:focus .git-stash-row.cursor .git-stash-actions {
+  display: flex;
+}
+.git-stash-row:is(:hover, :focus-within) .git-stash-time,
+.git-changes:focus .git-stash-row.cursor .git-stash-time {
+  display: none;
+}
+.git-stash-actions .git-remote-btn {
+  width: 22px;
+}
+.git-history-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: var(--text-xs);
+  color: var(--fg-3);
 }
 .git-history-list {
   flex: 1;
@@ -1017,6 +1110,10 @@
   fill: none;
   stroke-width: 1.5;
   stroke-linecap: round;
+}
+/* without graph lines the subject lines up with the header */
+.git-history-subject:first-child {
+  margin-left: 4px;
 }
 .git-history-subject {
   flex: 0 1 auto;
@@ -1152,8 +1249,7 @@
   border: 1px solid var(--edge);
   padding: 2px 7px;
   border-radius: 4px;
-  font-size: 10px;
-  font-family: var(--font-mono);
+  font: var(--text-xs) var(--font-ui);
   color: var(--fg-3);
   cursor: pointer;
   transition:
@@ -2292,12 +2388,15 @@ nav .start-row:not(.more) {
   overflow: hidden;
   position: relative;
 }
+.workbench.sidebar-left:not(.nosidebar, .zen) .titlebar-tabs {
+  margin-left: 0;
+}
 .titlebar .tabbar {
   height: 100%;
   min-height: 0;
   min-width: 0;
   flex: 1;
-  padding: 0 18px 0 0;
+  padding: 0;
 }
 .tabbar .tab {
   display: flex;
@@ -2322,41 +2421,76 @@ nav .start-row:not(.more) {
 }
 .tabbar .tab.active {
   flex-shrink: 0;
-  color: var(--fg-1);
+  color: var(--accent);
   font-weight: 500;
 }
-.tabbar .tab.active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 6px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--accent);
+/* Editor tabs are cells between full-height lines, like the sidebar's edge: the same room on both sides of the name. */
+.tabbar:not(.panel-head) {
+  gap: 0;
 }
-.tabbar .tab-more,
+.tabbar:not(.panel-head) .tab {
+  justify-content: center;
+  gap: 4px;
+  /* the close glyph has about 4px of its own room, so both visible sides come out equal */
+  padding: 0 14px 0 18px;
+  border-right: 1px solid var(--edge);
+}
+/* the close box is always there, after the name: name and box sit in the middle of the cell together */
+.tabbar:not(.panel-head) .tab-close {
+  display: flex;
+  position: relative;
+  right: 0;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  opacity: 1;
+}
+.tabbar:not(.panel-head) .tab-close::after {
+  font-size: 13px;
+}
+/* no sidebar edge to the left of the first tab: it brings its own line */
+.workbench:is(.nosidebar, .zen, .sidebar-right) .titlebar .tab:first-child {
+  border-left: 1px solid var(--edge);
+}
 .tabbar .tab-plus {
   flex: none;
   align-self: center;
+  margin-left: 8px;
   padding: 0 4px;
-  font: var(--text-sm) var(--font-mono);
+  font: 15px var(--font-mono);
   color: var(--fg-4);
   background: none;
   border: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.tabbar .tab-plus {
-  margin-left: -4px;
-  font-size: 15px;
-  opacity: 0;
-  transition: opacity var(--t) var(--ease);
+/* Many files scroll, the + stays. The 1px overlap keeps the last tab's line and the one of the + from doubling. */
+.tab-strip {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  margin-right: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.titlebar:hover .tab-plus {
-  opacity: 1;
+.tabbar .tab-strip .tab {
+  flex-shrink: 0;
 }
-.tabbar .tab-more:hover,
+/* always there, at the right end, one step of the tool icons away from them: new file, folder or terminal */
+.tabbar:not(.panel-head) .tab-plus {
+  position: relative;
+  align-self: stretch;
+  width: 33px;
+  margin-left: auto;
+  padding: 0 0 0 8px;
+  color: var(--fg-3);
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+}
+/* the title bar's 12px gap would set the + apart from the icons; 2px is their own gap */
+.workbench:not(.sidebar-right) .titlebar-tabs + .titlebar-tools {
+  margin-left: -10px;
+}
 .tabbar .tab-plus:hover {
   color: var(--fg-1);
 }
@@ -2452,7 +2586,7 @@ nav .start-row:not(.more) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Close box: only under the pointer, in the room its name keeps free, so nothing shifts */
+/* Close box of the panel's tabs: only under the pointer, in the room its name keeps free, so nothing shifts */
 .tabbar .tab-close {
   position: absolute;
   right: -17px;

@@ -28,6 +28,8 @@
   // The file tree's side of the window: "left" or "right". Cmd+B hides and shows it.
   "sidebar": "left",
 
+  // The History page of the Git tab, with the commit graph.
+  // "gitHistory": true,
 
   // Optional translucent chrome and blur on floating overlays; solid is the default.
   // "glass": false,
