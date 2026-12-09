@@ -3301,7 +3301,7 @@ body.dragging {
 /* what you asked: on the right, muted, no box; the answer is on the left in the full colour */
 .agent-user {
   align-self: flex-end;
-  max-width: 80%;
+  max-width: 85%;
   color: var(--fg-1);
   display: flex;
   flex-direction: column;
