@@ -22,6 +22,9 @@
   // Functions and classes whose first line has scrolled out of view stay on top of the editor; a click jumps there.
   "stickyScroll": true,
 
+  // Where the keys that follow <Space> show: "line" over the status line, "bar" above it, "column" at the side.
+  "whichKey": "line",
+
   // Spelling and grammar check in Markdown, Typst and plain text files through harper-ls.
   "prose": false,
   // The file path and the functions and classes around the cursor on top of the editor (Go, JS/TS, C/C++, Java); a click on a function jumps there.

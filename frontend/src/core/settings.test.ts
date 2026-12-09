@@ -86,6 +86,12 @@ test("ligatures: on by default, a boolean", () => {
   expect(() => parseSettings('{"ligatures": "no"}')).toThrow('settings.json: "ligatures" must be a boolean');
 });
 
+test("whichKey is line by default and only takes the three layouts", () => {
+  expect(parseSettings("{}").whichKey).toBe("line");
+  expect(parseSettings('{"whichKey": "column"}').whichKey).toBe("column");
+  expect(() => parseSettings('{"whichKey": "box"}')).toThrow('settings.json: "whichKey" must be one of line, bar, column');
+});
+
 test("breadcrumb: on by default, a boolean", () => {
   expect(DEFAULTS.breadcrumb).toBe(true);
   expect(parseSettings('{"breadcrumb": false}').breadcrumb).toBe(false);
