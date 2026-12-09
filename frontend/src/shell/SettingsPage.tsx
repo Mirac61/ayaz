@@ -10,7 +10,15 @@ import {
   settings as currentSettings,
   type MdElement,
 } from "../core/settings";
-import { changedValues, fromSettings, MARKDOWN_SKINS, toChanges, WHICH_KEY_LAYOUTS, type FormValues } from "../core/settingsForm";
+import {
+  AUTH_LABELS,
+  changedValues,
+  fromSettings,
+  MARKDOWN_SKINS,
+  toChanges,
+  WHICH_KEY_LAYOUTS,
+  type FormValues,
+} from "../core/settingsForm";
 import { writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
 import { AyazLogo } from "./AyazLogo";
@@ -33,6 +41,7 @@ const SECTIONS = [
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
+  { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
   {
     id: "keymaps",
     title: "Keymaps",
@@ -223,6 +232,32 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // the agent's API key: whether one is in the keychain, what is being typed, what the keychain answered
+  const [hasKey, setHasKey] = useState(false);
+  const [keyInput, setKeyInput] = useState("");
+  const [keyNote, setKeyNote] = useState("");
+  useEffect(() => {
+    backend.agentKeyHas().then(setHasKey, () => setHasKey(false));
+  }, []);
+  const saveKey = async () => {
+    try {
+      await backend.agentKeySet(keyInput.trim());
+      setKeyInput("");
+      setHasKey(true);
+      setKeyNote("");
+    } catch (e) {
+      setKeyNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const removeKey = async () => {
+    try {
+      await backend.agentKeyClear();
+      setHasKey(false);
+      setKeyNote("");
+    } catch (e) {
+      setKeyNote(e instanceof Error ? e.message : String(e));
+    }
+  };
   const [sidebarW, setSidebarW] = useSidebarWidth(); // the same width as the file tree, dragged the same way
 
   // Only the keys this session moved are written; a switch that is back where it was leaves its line alone.
@@ -653,6 +688,42 @@ export function SettingsPage({ ws }: { ws: Info }) {
               <div className="settings-group" aria-label="Editing">
                 <Row label="Vim mode" hint="Off gives modeless typing. <Space>uv switches for this session.">
                   <Switch label="Vim mode" on={form.vim} onChange={(v) => set("vim", v)} />
+                </Row>
+              </div>
+            )}
+
+            {panel === "agent" && (
+              <div className="settings-group" aria-label="Agent">
+                <Row
+                  label="Sign in"
+                  hint="Automatic uses what the environment has. Login uses the agent's own account (claude /login). API key uses the key below."
+                >
+                  <Select label="Sign in" value={form.agentAuth} options={AUTH_LABELS} onChange={(v) => set("agentAuth", v)} />
+                </Row>
+                <Row
+                  label="API key"
+                  hint={
+                    keyNote || (hasKey ? "In the system keychain." : "Goes into the system keychain, never into settings.json.")
+                  }
+                >
+                  <input
+                    type="password"
+                    aria-label="API key"
+                    value={keyInput}
+                    placeholder={hasKey ? "••••••••••••" : "sk-ant-…"}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => setKeyInput(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && keyInput.trim() && void saveKey()}
+                  />
+                  <button type="button" className="set-button" disabled={!keyInput.trim()} onClick={() => void saveKey()}>
+                    Save
+                  </button>
+                  {hasKey && (
+                    <button type="button" className="set-button" onClick={() => void removeKey()}>
+                      Remove
+                    </button>
+                  )}
                 </Row>
               </div>
             )}

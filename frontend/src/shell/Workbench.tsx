@@ -486,7 +486,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       new AgentSession(
         ws.root,
         { changed: () => setAgentTick((n) => n + 1) },
-        (command) => agentStream(ws.id, command),
+        (command) => agentStream(ws.id, command, settings().agent.auth),
         () => settings().agent.command,
         async (p) => (await files.readText(p)).content,
         setAgentStatus,

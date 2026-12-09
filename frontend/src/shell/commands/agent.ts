@@ -36,7 +36,8 @@ async function chooseAgent(c: Ctx, command: string) {
   try {
     await backend.configFolder();
     const text = await backend.settings();
-    const next = writeSettings(text, { agent: { command } });
+    const auth = settings().agent.auth;
+    const next = writeSettings(text, { agent: { command, ...(auth !== "auto" && { auth }) } });
     parseSettings(next);
     await backend.saveSettings(text, next);
     loadSettings(next);

@@ -372,3 +372,37 @@
   background: none;
   border-color: var(--edge);
 }
+
+.set-control input[type="password"] {
+  height: var(--row-sm);
+  width: 200px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  background: var(--bg-2);
+  color: var(--fg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  font: var(--text-sm) var(--font-mono);
+  outline: none;
+}
+.set-control input[type="password"]:focus-visible {
+  border-color: var(--accent);
+}
+.set-button {
+  height: var(--row-sm);
+  padding: 0 10px;
+  background: var(--bg-2);
+  color: var(--fg-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  font: var(--text-sm) var(--font-ui);
+  cursor: pointer;
+}
+.set-button:hover:not(:disabled) {
+  color: var(--fg-1);
+  border-color: var(--edge-overlay);
+}
+.set-button:disabled {
+  color: var(--fg-4);
+  cursor: default;
+}
