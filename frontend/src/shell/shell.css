@@ -2441,12 +2441,21 @@ nav .start-row:not(.more) {
   bottom: 0;
   flex: none;
   box-sizing: border-box;
-  padding: 0 8px;
+  padding: 0;
   border-left: 1px solid var(--edge-split);
+}
+.titlebar .tabbar.group .tab-plus {
+  padding: 0;
 }
 .tabbar .pane-close {
   all: unset;
-  align-self: center;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 14px;
   text-align: center;
   cursor: pointer;
