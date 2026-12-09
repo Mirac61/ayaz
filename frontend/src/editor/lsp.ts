@@ -23,6 +23,7 @@ import { backend } from "../core/backend";
 import { serverFor, userServerCommand } from "../lang/registry";
 import type { Loc } from "../core/quickfix";
 import { diagnosticsFor, dropDiagnostics, type Published } from "./diagnostics";
+import { withPullDiagnostics } from "./pull";
 import { inlayHints } from "./inlay";
 import { lspCompletion } from "./completion";
 import { documentHighlight } from "./highlight";
@@ -980,6 +981,16 @@ export const CAPABILITIES = {
   },
 };
 
+// Servers that only answer textDocument/diagnostic (see pull.ts).
+const PULL_SERVERS = new Set(["roslyn"]);
+
+export function capabilitiesFor(server?: string): Record<string, unknown> {
+  if (!server || !PULL_SERVERS.has(server)) {
+    return CAPABILITIES;
+  }
+  return { ...CAPABILITIES, textDocument: { ...CAPABILITIES.textDocument, diagnostic: { dynamicRegistration: true } } };
+}
+
 // What languageServerExtensions() bundles, with our completion source in place of the library's (see completion.ts).
 export const clientExtensions = (): ReturnType<typeof languageServerExtensions> => [
   lspCompletion,
@@ -998,11 +1009,15 @@ export const sanitizeDocHTML = (html: string) =>
 type ClientConfig = NonNullable<ConstructorParameters<typeof LSPClient>[0]>;
 
 // The client the app connects: one place for the transport options the tests must also exercise.
-export function newLspClient(root: string, opts: Pick<ClientConfig, "workspace" | "notificationHandlers">): LSPClient {
+export function newLspClient(
+  root: string,
+  opts: Pick<ClientConfig, "workspace" | "notificationHandlers">,
+  server?: string,
+): LSPClient {
   return new LSPClient({
     ...opts,
     rootUri: fileUri(root),
-    extensions: [...clientExtensions(), { clientCapabilities: CAPABILITIES }],
+    extensions: [...clientExtensions(), { clientCapabilities: capabilitiesFor(server) }],
     sanitizeHTML: sanitizeDocHTML,
     // The default 3 s also bounds initialize, whose clock starts before Go has spawned the server: a cold
     // clangd (xcrun) or jdtls took longer, and the reply that came after the timeout was dropped.
@@ -1017,10 +1032,14 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
   if (client) {
     return client;
   }
-  client = newLspClient(root, {
-    workspace: (c) => new Files(c, ws, root),
-    notificationHandlers: diagnosticHandlers(ws, server),
-  });
+  client = newLspClient(
+    root,
+    {
+      workspace: (c) => new Files(c, ws, root),
+      notificationHandlers: diagnosticHandlers(ws, server),
+    },
+    server,
+  );
   backend.onLspStatus(ws, (s) => s.lang === server && s.state === "missing" && missing.add(key));
   clients.set(key, client);
   let failures = 0;
@@ -1028,7 +1047,7 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
   const connect = () => {
     const sock = backend.stream("lsp");
     sockets.set(key, sock);
-    const transport = streamTransport(
+    const raw = streamTransport(
       sock,
       { ws, lang: server },
       () => {
@@ -1040,7 +1059,7 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
       },
       async (e) => (await hosts.get(ws)?.apply(e)) ?? false,
     );
-    c.connect(transport);
+    c.connect(PULL_SERVERS.has(server) ? withPullDiagnostics(raw) : raw);
     c.initializing.then(
       () => {
         failures = 0;
