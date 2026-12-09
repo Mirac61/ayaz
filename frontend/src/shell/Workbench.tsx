@@ -8,7 +8,7 @@ import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
-import { diff, lf } from "../core/buffers";
+import { AGENT_THREAD, diff, lf } from "../core/buffers";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
@@ -703,6 +703,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       const { cmd, ...opts } = runInTerminalOptions(args);
       termSplit(cmd, opts);
       return { processId: 1000 };
+    };
+
+    ed.onThreadSplit = async () => {
+      openNext.current.set(splitPane("row"), AGENT_THREAD);
     };
 
     ed.onDiffSplit = async (path: string) => {

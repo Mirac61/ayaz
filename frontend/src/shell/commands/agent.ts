@@ -1,6 +1,9 @@
 // The coding agent (ACP): ask it, stop it, show its thread, start over.
+import { backend } from "../../core/backend";
+import { AGENT_THREAD, isVirtual } from "../../core/buffers";
 import type { Command } from "../../core/commands";
-import { isVirtual } from "../../core/buffers";
+import { DEFAULTS, loadSettings, parseSettings, settings } from "../../core/settings";
+import { writeSettings } from "../../core/settingsJsonc";
 import type { AskContext } from "../agent";
 import type { Ctx } from "./context";
 
@@ -17,6 +20,28 @@ function context(c: Ctx): AskContext | undefined {
     line: v.state.doc.lineAt(main.head).number,
     selection: main.empty ? undefined : v.state.sliceDoc(main.from, main.to),
   };
+}
+
+// The agents offered by <Space>Ia. Claude goes through Zed's adapter, OpenCode speaks ACP itself.
+export const AGENTS = [
+  { name: "Claude", command: DEFAULTS.agent.command },
+  { name: "OpenCode", command: "opencode acp" },
+];
+
+// Writes agent.command to settings.json (comments stay) and starts the next conversation with it.
+async function chooseAgent(c: Ctx, command: string) {
+  try {
+    await backend.configFolder();
+    const text = await backend.settings();
+    const next = writeSettings(text, { agent: { command } });
+    parseSettings(next);
+    await backend.saveSettings(text, next);
+    loadSettings(next);
+    await c.agent.reset();
+    c.say(`Agent: ${command}`);
+  } catch (e) {
+    c.fail(`Agent: ${(e as Error).message}`);
+  }
 }
 
 export function agentCommands(c: Ctx): Command[] {
@@ -39,7 +64,41 @@ export function agentCommands(c: Ctx): Command[] {
       run: (arg) => (arg?.trim() ? void ask(arg) : c.prompt("Ask the agent", "", ask)),
     },
     { id: "agent.cancel", title: "Agent: stop the answer (<Space>Ix)", run: () => c.agent.cancel() },
-    { id: "agent.thread", title: "Agent: show the thread (<Space>It)", run: () => void c.ed.showThread() },
+    {
+      id: "agent.thread",
+      title: "Agent: show or hide the thread (<Space>It)",
+      run() {
+        const at = c.ed.findPaneWithPath(AGENT_THREAD);
+        void (at === null ? c.ed.showThread() : c.closePane(true, at));
+      },
+    },
+    {
+      id: "agent.select",
+      title: "Agent: choose which agent to talk to (<Space>Ia, :AgentSelect)",
+      run() {
+        const now = settings().agent.command;
+        const items = [
+          ...AGENTS.map((a) => ({ label: a.name, hint: a.command === now ? "in use" : a.command })),
+          { label: "Custom command…", hint: AGENTS.some((a) => a.command === now) ? "" : "in use" },
+        ];
+        c.setPicker({
+          title: "Agent",
+          query: async (q) => items.filter((i) => i.label.toLowerCase().includes(q.toLowerCase())),
+          pick(item) {
+            const a = AGENTS.find((x) => x.name === item.label);
+            if (a) {
+              void chooseAgent(c, a.command);
+            } else {
+              c.prompt("Agent command (speaks ACP on stdio)", now, async (text) => {
+                if (text.trim()) {
+                  await chooseAgent(c, text.trim());
+                }
+              });
+            }
+          },
+        });
+      },
+    },
     { id: "agent.reset", title: "Agent: new conversation (<Space>In)", run: () => void c.agent.reset() },
   ];
 }

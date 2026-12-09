@@ -1382,9 +1382,18 @@ export class Editors {
     await this.open(OUTPUT);
   }
 
-  // Shows the agent's thread in the active pane.
+  // Set by the workbench: opens the thread in a split to the right.
+  onThreadSplit?: () => Promise<void>;
+
+  // Shows the agent's thread beside the code (nothing happens when it is already there).
   async showThread() {
     await this.buffers.virtual(AGENT_THREAD);
+    if (this.findPaneWithPath(AGENT_THREAD) !== null) {
+      return;
+    }
+    if (this.onThreadSplit) {
+      return this.onThreadSplit();
+    }
     await this.open(AGENT_THREAD);
   }
 
