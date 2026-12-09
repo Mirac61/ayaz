@@ -5,8 +5,7 @@ import type { Command } from "../../core/commands";
 import { DEFAULTS, loadSettings, parseSettings, settings } from "../../core/settings";
 import { writeSettings } from "../../core/settingsJsonc";
 import type { AskContext } from "../agent";
-import { fileIcon } from "../../theme/icons";
-import { LIMIT, type Ctx } from "./context";
+import type { Ctx } from "./context";
 
 // What the user looks at: the selection, else the file and the cursor line. Nothing for a tab with no file.
 function context(c: Ctx): AskContext | undefined {
@@ -60,24 +59,6 @@ export function agentCommands(c: Ctx): Command[] {
       title: "Agent: ask (<Space>I, :Agent)",
       // with no text the panel opens and its question field takes the keys
       run: (arg) => (arg?.trim() ? ask(arg) : c.agentPanel.show()),
-    },
-    {
-      id: "agent.mention",
-      title: "Agent: bring a file into the question (@ in the panel)",
-      run() {
-        c.setPicker({
-          title: "File for the agent",
-          query: async (q) =>
-            (await c.files.find(q, LIMIT, false)).map((m) => ({
-              label: m.path,
-              positions: m.positions ?? [],
-              icon: fileIcon(m.path),
-            })),
-          pick: (it) => c.agentPanel.insert(it.label),
-          close: () => c.agentPanel.show(),
-          limit: LIMIT,
-        });
-      },
     },
     { id: "agent.cancel", title: "Agent: stop the answer (<Space>Ix)", run: () => c.agent.cancel() },
     {

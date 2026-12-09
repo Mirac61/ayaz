@@ -199,16 +199,40 @@ export function AgentPanel(props: {
   onHistory(): void;
   onClose(): void;
   onBack(): void;
-  // typing @ asks for a file; the answer comes back through insertRef
-  onMention(): void;
-  insertRef: { current: ((path: string) => void) | null };
+  // files whose name matches what follows an @ in the question
+  find(query: string): Promise<string[]>;
   // the editor's selection ("3 lines") the question will carry, and a way to drop it
   selected: string;
   onClearSelection(): void;
 }) {
   const [text, setText] = useState("");
   const list = useRef<HTMLDivElement>(null);
-  props.insertRef.current = (path) => setText((t) => `${t.endsWith("@") ? t.slice(0, -1) : t}@${path} `);
+  // @name at the end of the question: a short list of matching files above the field, like fzf
+  const mention = /(?:^|\s)@(\S*)$/.exec(text)?.[1];
+  const [hits, setHits] = useState<string[]>([]);
+  const [cur, setCur] = useState(0);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    let stale = false;
+    if (mention === undefined) {
+      setHits([]);
+    } else {
+      void props.find(mention).then((h) => {
+        if (!stale) {
+          setHits(h);
+          setCur(0);
+        }
+      });
+    }
+    return () => {
+      stale = true;
+    };
+  }, [mention]);
+  const listing = mention !== undefined && !hidden && hits.length > 0;
+  const accept = (path: string) => {
+    setText((t) => t.replace(/@\S*$/, `@${path} `));
+    setHidden(false);
+  };
   const working = props.status === "working";
   const lastAgent = props.entries.reduce((at, e, n) => (e.kind === "agent" ? n : at), -1);
   const first = props.entries.find((e) => e.kind === "user");
@@ -299,6 +323,28 @@ export function AgentPanel(props: {
             </button>
           </div>
         )}
+        {listing && (
+          <ul className="agent-mentions" role="listbox">
+            {hits.map((p, n) => {
+              const slash = p.lastIndexOf("/") + 1;
+              return (
+                <li
+                  key={p}
+                  role="option"
+                  aria-selected={n === cur}
+                  className={n === cur ? "on" : ""}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    accept(p);
+                  }}
+                >
+                  <span className="dir">{p.slice(0, slash)}</span>
+                  {p.slice(slash)}
+                </li>
+              );
+            })}
+          </ul>
+        )}
         <div className="agent-box">
           <textarea
             ref={props.input}
@@ -307,15 +353,20 @@ export function AgentPanel(props: {
             placeholder={working ? "Answering…" : "Ask about your code, Enter sends"}
             spellCheck={false}
             onChange={(e) => {
-              const v = e.target.value;
-              setText(v);
-              // an @ at the start of a word asks for a file
-              if (v.endsWith("@") && v.length > text.length && /(^|\s)@$/.test(v)) {
-                props.onMention();
-              }
+              setText(e.target.value);
+              setHidden(false);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (listing && (e.key === "ArrowDown" || e.key === "ArrowUp" || (e.ctrlKey && (e.key === "n" || e.key === "p")))) {
+                e.preventDefault();
+                const down = e.key === "ArrowDown" || e.key === "n";
+                setCur((c) => (c + (down ? 1 : hits.length - 1)) % hits.length);
+              } else if (listing && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
+                e.preventDefault();
+                accept(hits[cur]);
+              } else if (listing && e.key === "Escape") {
+                setHidden(true);
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 send();
               } else if (e.key === "Escape") {
