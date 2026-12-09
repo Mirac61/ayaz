@@ -434,6 +434,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         (adapter) => dapStream(ws.id, adapter),
         setDebug,
         (t) => sayRef.current(t),
+        { list: (d) => files.list(d), read: async (p) => (await files.readText(p)).content },
       ),
     [ed],
   );

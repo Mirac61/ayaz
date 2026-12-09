@@ -771,6 +771,11 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   pyright: { all: "npm i -g pyright" },
   roslyn: { all: "dotnet tool install --global roslyn-language-server --prerelease" },
   debugpy: { all: "pip install debugpy" },
+  netcoredbg: {
+    darwin: "no official Apple Silicon build: build github.com/Samsung/netcoredbg from source and put netcoredbg in PATH",
+    windows: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+    linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+  },
   "rust-analyzer": { all: "rustup component add rust-analyzer" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
 

@@ -425,3 +425,34 @@ test("a disposed debugger starts no adapter, until it is attached again", async 
   await dbg.start();
   expect(connects()).toBe(1);
 });
+
+test("a failing resolve says why and starts nothing; without io a Go file starts as before", async () => {
+  const f = fakeAdapter({ closeOnDisconnect: true });
+  let connects = 0;
+  const said: string[] = [];
+  const ed: DebugEditor = {
+    breakpoints: () => ({}),
+    activePath: () => "Web/Program.cs",
+    openAt: async () => {},
+    setDebugLine: () => {},
+    appendOutput: async () => {},
+  };
+  const dbg = new Debugger(
+    "/p",
+    ed,
+    () => (connects++, f.transport),
+    () => {},
+    (t) => said.push(t),
+    {
+      list: async () => [],
+      read: async () => "",
+    },
+  );
+  await dbg.start();
+  expect(said).toEqual(["No .csproj above Web/Program.cs"]);
+  expect(connects).toBe(0);
+
+  const go = setup({}, "main.go");
+  await go.dbg.start();
+  expect(go.connects()).toBe(1);
+});
