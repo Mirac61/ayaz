@@ -3,9 +3,9 @@ import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
 import { Text } from "@codemirror/state";
 import { ago, blameText, showBlame } from "../../editor/blame";
-import { moveConflict, resolveConflict, type Pick } from "../../editor/conflicts";
+import { moveConflict, resolveAll, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
-import { isDirty } from "../../core/buffers";
+import { diffSide, isDirty } from "../../core/buffers";
 import type { Item } from "../Picker";
 import { errText, onView, type Ctx } from "./context";
 
@@ -62,7 +62,7 @@ export function gitCommands(c: Ctx): Command[] {
     if (!b || line === null || b.path.startsWith("/")) {
       return c.fail("No file in this folder");
     }
-    const path = b.path.startsWith("head://") ? b.path.slice("head://".length) : b.path;
+    const path = diffSide(b.path)?.real ?? b.path;
     let url: string;
     try {
       url = await c.files.gitBrowseURL(path, line, permalink);
@@ -115,6 +115,16 @@ export function gitCommands(c: Ctx): Command[] {
     { id: "git.conflictOurs", title: "Merge conflict: take ours (<Space>mo)", run: take("ours") },
     { id: "git.conflictTheirs", title: "Merge conflict: take theirs (<Space>mt)", run: take("theirs") },
     { id: "git.conflictBoth", title: "Merge conflict: take both (<Space>mb)", run: take("both") },
+    {
+      id: "git.conflictAllOurs",
+      title: "Merge conflicts: take ours in the whole file",
+      run: () => onView(c, (v) => resolveAll(v, "ours"), none),
+    },
+    {
+      id: "git.conflictAllTheirs",
+      title: "Merge conflicts: take theirs in the whole file",
+      run: () => onView(c, (v) => resolveAll(v, "theirs"), none),
+    },
     { id: "git.nextConflict", title: "Next merge conflict (]x)", run: () => onView(c, (v) => moveConflict(v, 1), none) },
     { id: "git.prevConflict", title: "Previous merge conflict ([x)", run: () => onView(c, (v) => moveConflict(v, -1), none) },
     { id: "git.blame", title: "Git blame of this line (<Space>gb)", run: () => blame().catch((e) => c.fail(errText(e))) },
@@ -251,12 +261,50 @@ export function gitCommands(c: Ctx): Command[] {
         if (!buf) {
           return c.fail("No file open");
         }
-        const path = buf.path.startsWith("head://") ? buf.path.slice("head://".length) : buf.path;
+        const path = diffSide(buf.path)?.real ?? buf.path;
         if (path.startsWith("/")) {
           return c.fail("Cannot diff absolute paths");
         }
         try {
           await c.ed.diffSplit(path);
+        } catch (e) {
+          c.fail(errText(e));
+        }
+      },
+    },
+    {
+      id: "git.diffIndex",
+      title: "Diff split against the index (<Space>gI, :Gdiffindex)",
+      run: async () => {
+        const buf = c.ed.current();
+        if (!buf) {
+          return c.fail("No file open");
+        }
+        const path = diffSide(buf.path)?.real ?? buf.path;
+        if (path.startsWith("/")) {
+          return c.fail("Cannot diff absolute paths");
+        }
+        try {
+          await c.ed.diffIndex(path);
+        } catch (e) {
+          c.fail(errText(e));
+        }
+      },
+    },
+    {
+      id: "git.mergeView",
+      title: "Merge view: ours, result, theirs (<Space>mv, :Gmerge)",
+      run: async () => {
+        const buf = c.ed.current();
+        if (!buf) {
+          return c.fail("No file open");
+        }
+        const path = diffSide(buf.path)?.real ?? buf.path;
+        if (path.startsWith("/")) {
+          return c.fail("Cannot diff absolute paths");
+        }
+        try {
+          await c.ed.mergeView(path);
         } catch (e) {
           c.fail(errText(e));
         }

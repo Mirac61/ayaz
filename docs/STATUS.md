@@ -15,14 +15,14 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [x] E10 Details, E5 Toasts (schweben, blenden aus), E8 Fenstertitel
 - [x] Test-Runner, Launch-Konfigurationen, VS-Code-Tasks, Breadcrumb (M86–M89)
 - [x] Quality of Life (8 Features, M82)
+- [x] Formatter: shfmt, ruff, stylua (#188), prettier per `formatter` in den Einstellungen (#192)
+- [x] C#/.NET: Roslyn, dotnet-Tasks, Debugging mit netcoredbg (#195–#198)
 
 ## Roadmap: geplant (docs/05-roadmap.md, Plan-Dokumente in `docs/plans/`)
 
 - [ ] Git-Log: Verlauf der Zeilenauswahl (Projekt als Seite #167, Datei mit `<Space>gH` #193)
-- [ ] Diff- und Merge-Ansicht (Side-by-side, Merge-Konflikte)
+- [x] Diff- und Merge-Ansicht: Markierungen, Index-Vergleich `<Space>gI`, Merge-Ansicht `<Space>mv` (M92)
 - [ ] Embedded-Debugger (Pico: OpenOCD, GDB)
-- [x] Formatter: shfmt, ruff, stylua (#188), prettier per `formatter` in den Einstellungen (#192)
-- [ ] C#/.NET
 - [ ] Embedded-Basics (Pico-SDK, ESP32 später)
 - [ ] Agent (ACP): Go-Brücke da, Frontend (Client, Tab, Rechte-Dialog) fehlt
 - [ ] Vim-Treue (`:retab`)

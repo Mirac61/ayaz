@@ -234,6 +234,13 @@ export function GitRebase(ws: string): $CancellablePromise<void> {
 }
 
 /**
+ * GitStage is a file's text in merge stage n (1 base, 2 ours, 3 theirs); Tracked is false when that stage is missing.
+ */
+export function GitStage(ws: string, path: string, n: number): $CancellablePromise<$models.HeadFile> {
+    return $Call.ByID(1791701867, ws, path, n);
+}
+
+/**
  * GitStageAll stages all changes in the repository.
  */
 export function GitStageAll(ws: string): $CancellablePromise<void> {

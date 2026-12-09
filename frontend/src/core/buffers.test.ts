@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { Buffers, diff, isDirty } from "./buffers";
+import { Buffers, diff, diffSide, isDiffPair, isDirty } from "./buffers";
 import type { Files } from "./backend";
 
 // In-memory Files with the same conflict rule as Go's WriteText.
@@ -23,6 +23,7 @@ function fakeFiles(init: Record<string, string>) {
     gitHead: async () => ({ text: "", tracked: false }),
     gitBlame: async () => null,
     gitIndex: async () => ({ text: "", tracked: false }),
+    gitStage: async () => ({ text: "", tracked: false }),
     gitApplyHunk: async () => {},
     gitStatus: async () => ({}),
     gitDetailedStatus: async () => [],
@@ -256,6 +257,40 @@ test("head:// virtual buffer loads text from gitHead and is marked virtual", asy
   await expect(bufs.save(b)).rejects.toThrow();
 });
 
+test("idx:// virtual buffer loads the staged text; an untracked file gives an empty buffer", async () => {
+  const { bufs, files } = make({ "a.go": "work" });
+  files.gitIndex = async (p: string) => (p === "a.go" ? { text: "staged", tracked: true } : { text: "", tracked: false });
+  const b = await bufs.open("idx://a.go");
+  expect(b.state.doc.toString()).toBe("staged");
+  await expect(bufs.save(b)).rejects.toThrow();
+  expect((await bufs.open("idx://new.go")).state.doc.toString()).toBe("");
+});
+
+test("stage:// virtual buffers load ours and theirs; a missing stage is empty; all are read-only", async () => {
+  const { bufs, files } = make({ "a.go": "work" });
+  files.gitStage = async (p: string, n: number) =>
+    p === "a.go" && n !== 1 ? { text: n === 2 ? "ours" : "theirs", tracked: true } : { text: "", tracked: false };
+  const ours = await bufs.open("stage://2/a.go");
+  expect(ours.state.doc.toString()).toBe("ours");
+  expect((await bufs.open("stage://3/a.go")).state.doc.toString()).toBe("theirs");
+  expect((await bufs.open("stage://1/a.go")).state.doc.toString()).toBe("");
+  await expect(bufs.save(ours)).rejects.toThrow();
+  expect(diffSide("stage://2/a.go")).toEqual({ real: "a.go", side: "OURS", stage: 2 });
+  expect(diffSide("stage://3/x/b.go")).toMatchObject({ real: "x/b.go", side: "THEIRS" });
+  // a path that only starts like a stage is a head side of a file named 2/a.go
+  expect(diffSide("head://2/a.go")).toEqual({ real: "2/a.go", side: "HEAD" });
+  expect(diffSide("stage://4/a.go")).toBeNull();
+});
+
+test("isDiffPair: a snapshot and its file, never two snapshots", () => {
+  expect(isDiffPair("idx://a.go", "a.go")).toBe(true);
+  expect(isDiffPair("a.go", "head://a.go")).toBe(true);
+  expect(isDiffPair("idx://a.go", "head://a.go")).toBe(false);
+  expect(isDiffPair("idx://a.go", "b.go")).toBe(false);
+  expect(isDiffPair("stage://2/a.go", "a.go")).toBe(true);
+  expect(isDiffPair("stage://3/a.go", "stage://2/a.go")).toBe(false);
+});
+
 describe("plain (a line too long to highlight)", () => {
   test("is set on load and on reload, not for normal files", async () => {
     const { bufs, touch } = make({ "long.json": "x".repeat(20_001), "a.go": "package a\n" });
@@ -281,4 +316,13 @@ test("two concurrent opens of one path share a single buffer and read", async ()
   const [a, b] = await Promise.all([bufs.open("big.go"), bufs.open("big.go")]);
   expect(a).toBe(b);
   expect(reads).toBe(1);
+});
+
+test("sideText reads the snapshot again after the index changed", async () => {
+  const { bufs, files } = make({ "a.go": "work" });
+  let staged = "one";
+  files.gitIndex = async () => ({ text: staged, tracked: true });
+  expect(await bufs.sideText("idx://a.go")).toBe("one");
+  staged = "two";
+  expect(await bufs.sideText("idx://a.go")).toBe("two");
 });

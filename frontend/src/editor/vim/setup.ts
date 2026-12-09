@@ -106,6 +106,8 @@ const EX: [name: string, prefix: string, command: string][] = [
   ["Gcommit", "Gc", "git.commit"],
   ["Gvdiffsplit", "Gvd", "git.diffSplit"],
   ["Gdiffsplit", "Gd", "git.diffSplit"],
+  ["Gdiffindex", "Gdiffi", "git.diffIndex"],
+  ["Gmerge", "Gm", "git.mergeView"],
   ["checkupdate", "checkupdate", "ayaz.checkForUpdates"],
   ["whatsnew", "whatsnew", "ayaz.whatsNew"],
   ["Gpush", "Gp", "git.push"],
