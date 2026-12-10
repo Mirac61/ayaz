@@ -202,6 +202,7 @@ func (s *LspService) Ensure(ws, lang string) (streamName string, err error) // s
 - Vim stays in control inside the editor. We hook in via `Vim.defineEx` and `Vim.map`.
 - The terminal has two modes like nvim: insert (everything goes to the shell) and normal (scrollback, copy, switch panes). Switch with `Ctrl-\ Ctrl-n` and `i`. `Ctrl-h/j/k/l` switch panes even from insert mode.
 - Leader (`<Space>`) in Vim normal mode → commands. In insert mode Space is just a space.
+- `⌘K` (`Alt+K`) mirrors every leader binding as a global chord (`withLeader` in `core/keymap.ts`), also in insert mode and without Vim; a shell keeps `<C-w>`, `<C-s>` and `Alt+K`. The Commands page in the settings lists every binding with its keys.
 - Global shortcuts for places where Vim doesn't apply (terminal, insert mode): `Cmd+…` on macOS, `Ctrl+Shift+…` on Linux.
 - Every key is configurable; the above are only defaults (Q22).
 

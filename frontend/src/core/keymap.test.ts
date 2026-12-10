@@ -1,6 +1,16 @@
 import { afterEach, expect, test, vi } from "vitest";
 import template from "../../../app/keymap.default.json?raw";
-import { defaultKeymap, keyName, keysFor, mergeKeymap, parseKeys, parseUserKeymap, Sequencer, type Binding } from "./keymap";
+import {
+  defaultKeymap,
+  keyName,
+  keysFor,
+  mergeKeymap,
+  parseKeys,
+  parseUserKeymap,
+  Sequencer,
+  type Binding,
+  withLeader,
+} from "./keymap";
 
 const ev = (key: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}, code = "") => ({
   key,
@@ -219,4 +229,25 @@ test("defaultKeymap binds <Space>go and <Space>gy to the GitHub line links", () 
   const km = defaultKeymap();
   expect(km.find((b) => b.keys === "<Space>go")?.command).toBe("git.browse");
   expect(km.find((b) => b.keys === "<Space>gy")?.command).toBe("git.copyLink");
+});
+
+test("⌘K mirrors every leader binding, unless keymap.json uses ⌘K itself", () => {
+  const all = withLeader(defaultKeymap(true), [], true);
+  expect(all).toContainEqual(expect.objectContaining({ keys: "<D-k>gp", command: "git.push", context: "global" }));
+  const own = [{ keys: "<D-k>", command: "file.save", context: "global" as const }];
+  expect(withLeader(defaultKeymap(true), own, true).some((b) => b.keys === "<D-k>gp")).toBe(false);
+  // a binding in normal mode would be swallowed by the capture handler all the same
+  const normal = [{ keys: "<D-k>", command: "file.save", context: "normal" as const }];
+  expect(withLeader(defaultKeymap(true), normal, true).some((b) => b.keys === "<D-k>gp")).toBe(false);
+});
+
+test("the terminal keeps <C-w> and <C-s>, and hides the Alt+K leader", () => {
+  const term = keysFor(withLeader(defaultKeymap(false), [], false), "terminal");
+  expect(term.some((b) => b.keys === "<C-w>")).toBe(false);
+  expect(term.some((b) => b.keys === "<C-s>")).toBe(false);
+  expect(term.some((b) => b.keys.startsWith("<A-k>"))).toBe(false);
+  expect(term.length).toBeGreaterThan(0);
+  // on macOS the leader is ⌘K, which a shell does not use
+  const mac = keysFor(withLeader(defaultKeymap(true), [], true), "terminal");
+  expect(mac.some((b) => b.keys === "<D-k>gp")).toBe(true);
 });
