@@ -203,6 +203,8 @@ export class Editors {
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
   private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
+  // the sides of the commit diffs opened so far, each mapped to its counterpart: the paths cannot tell them apart
+  private revPairs = new Map<string, string>();
   // buffer → its latest side refresh: an older read must not show over it
   private refreshSeq = new WeakMap<Buffer, number>();
   onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes
@@ -1034,7 +1036,7 @@ export class Editors {
       }
       if (o.buf === b && isReading(o.view.state) !== isReading(v.state)) {
         o.view.dispatch({ effects: v.scrollSnapshot() });
-      } else if (o.buf && isDiffPair(b.path, o.buf.path)) {
+      } else if (o.buf && isDiffPair(b.path, o.buf.path, this.revPairs)) {
         o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
         this.scrollToLine(v, o.view, isBaseSide(b.path));
       } else if (o.buf && isSiblingSides(b.path, o.buf.path)) {
@@ -1085,7 +1087,7 @@ export class Editors {
         continue;
       }
       for (const f of this.panes.values()) {
-        if (f.view && f.buf && isDiffPair(h.buf.path, f.buf.path)) {
+        if (f.view && f.buf && isDiffPair(h.buf.path, f.buf.path, this.revPairs)) {
           out.push([h.view, f.view]);
         }
       }
@@ -1505,6 +1507,12 @@ export class Editors {
   // A commit's file before and after, side by side.
   diffRev(hash: string, f: { path: string; oldPath?: string }): Promise<void> {
     return this.onDiffRev ? this.onDiffRev(hash, f) : Promise.resolve();
+  }
+
+  // The one pair a commit diff may couple: before and after of the same file, also after a rename.
+  pairRevSides(left: string, right: string) {
+    this.revPairs.set(left, right);
+    this.revPairs.set(right, left);
   }
 
   onDiffSplit?: (path: string) => Promise<void>;

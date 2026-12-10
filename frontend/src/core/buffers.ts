@@ -59,17 +59,11 @@ export const isSiblingSides = (a: string, b: string) => {
     y = diffSide(b);
   return !!x && !!y && x.real === y.real && a !== b;
 };
-// Two buffers of one diff split: a side and its file, or a commit and its parent.
-export function isDiffPair(a: string, b: string): boolean {
-  if (diffSide(a)?.real === b || diffSide(b)?.real === a) {
-    return true;
-  }
-  const ra = parseRev(a),
-    rb = parseRev(b);
-  // shortcut: a pair is told by its revisions only, so a rename pairs too.
-  // TODO: the path does not carry the old path, so two files of one commit pair like a rename does. A pair registry
-  // or a path format that names the pair would fix it.
-  return !!ra && !!rb && (ra.rev === `${rb.rev}^` || rb.rev === `${ra.rev}^`);
+// Two buffers of one diff split: a side and its file, or a commit's file before and after.
+// A commit's sides are paired by their opener, not by their paths: a rename has two names, and two different files of
+// one commit must not pair. `pairs` maps a side to the side it was opened with.
+export function isDiffPair(a: string, b: string, pairs?: ReadonlyMap<string, string>): boolean {
+  return diffSide(a)?.real === b || diffSide(b)?.real === a || pairs?.get(a) === b;
 }
 
 // The left side of a diff split, the one the line map starts from: a snapshot, or a commit's parent.

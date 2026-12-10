@@ -114,6 +114,8 @@ describe("diff split in a pane pair", () => {
       ed.detach(2, true);
       host.remove();
     });
+    // the diff opener names the pair; the paths alone do not tell a rename from two files
+    ed.pairRevSides("rev://abcdef1234^/a.txt", "rev://abcdef1234/a.txt");
     await ed.open("rev://abcdef1234/a.txt", 1);
     await ed.open("rev://abcdef1234^/a.txt", 2);
     const after = EditorView.findFromDOM(els[0])!,
@@ -136,6 +138,48 @@ describe("diff split in a pane pair", () => {
     await scrollToLine(after, 50);
     ed.syncScroll(1);
     await vi.waitFor(() => expect(before.state.doc.lineAt(topBlock(before).from).number).toBe(30));
+  });
+
+  test("two files of one commit are no diff pair, even side by side", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "display:flex;width:700px;height:260px";
+    const els = [1, 2].map(() => {
+      const el = document.createElement("div");
+      el.className = "pane";
+      el.style.cssText = "position:relative;width:350px;height:260px";
+      host.append(el);
+      return el;
+    });
+    document.body.append(host);
+    const files = {
+      list: async () => [],
+      gitFileAt: async (path: string, rev: string) => ({
+        tracked: true,
+        text: path === "b.txt" || rev.endsWith("^") ? HEAD : FILE,
+      }),
+    } as unknown as Files;
+    const ed = new Editors(files, "/ws", "", () => {});
+    ed.attach(1, els[0]);
+    ed.attach(2, els[1]);
+    cleanup.push(() => {
+      ed.detach(1, true);
+      ed.detach(2, true);
+      host.remove();
+    });
+    // a.txt at the commit and b.txt at its parent: unrelated files, so no marks and no coupled scrolling
+    ed.pairRevSides("rev://abcdef1234^/b.txt", "rev://abcdef1234/b.txt");
+    await ed.open("rev://abcdef1234/b.txt", 1);
+    await ed.open("rev://abcdef1234^/a.txt", 2);
+    await frame();
+    await frame();
+    expect(els[0].querySelectorAll(".cm-diff-add, .cm-diff-mod, .cm-diff-del").length).toBe(0);
+    expect(els[1].querySelectorAll(".cm-diff-add, .cm-diff-mod, .cm-diff-del").length).toBe(0);
+    const after = EditorView.findFromDOM(els[0])!,
+      before = EditorView.findFromDOM(els[1])!;
+    await scrollToLine(after, 50);
+    ed.syncScroll(1);
+    await frame();
+    expect(before.state.doc.lineAt(topBlock(before).from).number).toBe(1);
   });
 
   test("closing one side takes the marks off the other", async () => {

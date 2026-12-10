@@ -339,8 +339,16 @@ test("a commit's file: both sides, rename, pairing", () => {
   expect(parseRev("rev://abc1234^/dir/a.ts")).toEqual({ rev: "abc1234^", file: "dir/a.ts" });
   // git prints a name with a line terminator NUL-delimited, so it can reach the path
   expect(parseRev("rev://abc1234^/a\nb.ts")).toEqual({ rev: "abc1234^", file: "a\nb.ts" });
-  expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/b.ts")).toBe(true);
-  expect(isDiffPair("rev://abc1234/b.ts", "b.ts")).toBe(false);
+  // the opener names the pair: a rename's two names would never meet on their own
+  const pairs = new Map([
+    ["rev://abc1234^/a.ts", "rev://abc1234/b.ts"],
+    ["rev://abc1234/b.ts", "rev://abc1234^/a.ts"],
+  ]);
+  expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/b.ts", pairs)).toBe(true);
+  expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/b.ts")).toBe(false);
+  // two files of one commit are no pair, even side by side
+  expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/c.ts", pairs)).toBe(false);
+  expect(isDiffPair("rev://abc1234/b.ts", "b.ts", pairs)).toBe(false);
   expect(isVirtual("rev://abc1234/b.ts")).toBe(true);
 });
 

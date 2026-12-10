@@ -853,6 +853,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     // A commit's file: before on the left, after on the right. Open sides keep their pane, whichever has the focus.
     ed.onDiffRev = async (hash, f) => {
       const { left, right } = revSides(hash, f);
+      // the paths alone cannot tell a rename from two files of one commit, so the pair is named here
+      ed.pairRevSides(left, right);
       const sidePane = (base: boolean) =>
         panes(lay.current).find((id) => parseRev(ed.pathOf(id) ?? "")?.rev.endsWith("^") === base);
       const before = sidePane(true),
