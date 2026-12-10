@@ -38,6 +38,19 @@ func Summarize(root string) (Summary, error) {
 	return s, nil
 }
 
+// Upstream is the branch and its distance to the remote tracking branch, without reading the changed paths:
+// Changed stays empty. One status call that skips untracked files keeps this cheap enough for every commit.
+func Upstream(root string) (Summary, error) {
+	out, ok, err := run(root, "--no-optional-locks", "status", "--porcelain=v1", "-b", "--untracked-files=no")
+	if !ok {
+		return Summary{}, err
+	}
+	s := Summary{Repo: true, Changed: []string{}}
+	header, _, _ := strings.Cut(string(out), "\n")
+	s.Branch, s.Ahead, s.Behind = parseHeader(strings.TrimPrefix(header, "## "))
+	return s, nil
+}
+
 // parseHeader reads "main...origin/main [ahead 2, behind 1]", "main", "HEAD (no branch)" or "No commits yet on main".
 func parseHeader(h string) (branch string, ahead, behind int) {
 	if rest, ok := strings.CutPrefix(h, "No commits yet on "); ok {

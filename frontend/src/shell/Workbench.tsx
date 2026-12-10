@@ -21,6 +21,7 @@ import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
+import { StatuslineGit } from "./StatuslineGit";
 import { Editors, PANEL, revPanePlan, type Status } from "./editors";
 import {
   borders,
@@ -228,6 +229,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   };
   const [layout, setLayout] = useState<Layout>(session?.layout ?? { pane: 1 });
   const [branch, setBranch] = useState("");
+  const [upstream, setUpstream] = useState({ ahead: 0, behind: 0 }); // commits to push and to pull
+  const [changesRequest, setChangesRequest] = useState(0); // the statusline's changed count asks the panel for its Changes page
   const [diag, setDiag] = useState({ errors: 0, warnings: 0 });
   const [changes, setChanges] = useState(0); // paths git reports as changed, untracked or conflicted
   const [gitStatus, setGitStatus] = useState<Record<string, string>>({});
@@ -1739,18 +1742,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     return () => (progress(), dropped());
   }, [ws.id]);
 
-  // A commit or checkout (lazygit in the terminal, too): new HEAD for the gutter, maybe a new branch.
+  // A commit, checkout or fetch (lazygit in the terminal, too): new HEAD for the gutter, maybe a new branch and new
+  // push/pull counts.
   useEffect(() => {
+    let gen = 0; // two loads overlap: only the newest answer reaches the statusline
     const load = () => {
+      const mine = ++gen;
       void files.gitBranch().then(setBranch, () => setBranch(""));
+      void files.gitUpstream?.().then(
+        (u) => mine === gen && setUpstream({ ahead: u.ahead, behind: u.behind }),
+        () => mine === gen && setUpstream({ ahead: 0, behind: 0 }),
+      );
       loadGit();
     };
     load();
-    return backend.onGitChanged(ws.id, () => {
+    const off = backend.onGitChanged(ws.id, () => {
       load();
       setGitRev((r) => r + 1);
       ed.gitChanged();
     });
+    return () => {
+      gen++; // a late answer after the workspace changed stays out
+      off();
+    };
   }, [ed, ws.id]);
 
   // E/W counts for the status line, from every server of this folder.
@@ -2037,20 +2051,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const branchEl = branch && (
     <Seg
       className={`branch ${changes > 0 ? "changed" : "clean"}`}
-      title={tip(
-        changes > 0
-          ? `Git branch: ${branch} (${changes} changed paths), click to switch`
-          : `Git branch: ${branch} (clean), click to switch`,
-        "git.branch",
-      )}
+      title={tip(`Git branch: ${branch}, click to switch`, "git.branch")}
       onPress={go("git.branch")}
     >
       {branch}
-      {changes > 0 && (
-        <span className="changes" title={`${changes} changed paths`}>
-          ±{changes}
-        </span>
-      )}
     </Seg>
   );
   const ft = status.path && !status.path.startsWith("term://") && !status.path.startsWith("debug://") ? extOf(status.path) : "";
@@ -2092,6 +2096,19 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     <div className="corners" style={{ marginLeft: `${corner.x * 100}%`, width: `${corner.w * 100}%` }}>
       {mode}
       {branchEl}
+      {branch && (
+        <StatuslineGit
+          changes={changes}
+          ahead={upstream.ahead}
+          behind={upstream.behind}
+          onChanges={() => {
+            setChangesRequest((n) => n + 1);
+            run("git.status");
+          }}
+          onPush={go("git.push")}
+          onPull={go("git.pull")}
+        />
+      )}
       <span className="meta">
         {debug !== "idle" && (
           <span className="debug" title="Debugger: <Space>dq stops it">
@@ -2312,6 +2329,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             status={gitStatus}
             detailedFiles={gitDetailed}
             branch={branch}
+            ahead={upstream.ahead}
+            behind={upstream.behind}
+            pageRequest={changesRequest}
+            onPageRequest={() => setChangesRequest(0)}
             onOpen={(p) => run("file.open", p)}
             onDiff={async (p) => {
               await run("file.open", p);

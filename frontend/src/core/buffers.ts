@@ -8,6 +8,7 @@ export interface Buffer {
   saved: Text; // doc as on disk, for the dirty flag
   eol: Eol; // the file's line ending: the doc holds "\n" only, save writes eol back
   plain: boolean; // a line over LONG_LINE: opened without highlighting. Set where the text is read, not per status update.
+  pendingCreate?: boolean; // the file is not on disk yet and waits for a save, even when the text is empty
 }
 
 export type Eol = "\n" | "\r\n";
@@ -83,7 +84,8 @@ export const revSides = (hash: string, f: { path: string; oldPath?: string }) =>
   right: `rev://${hash}/${f.path}`,
 });
 
-export const isDirty = (b: Buffer) => !b.state.doc.eq(b.saved);
+// A file that is not on disk yet counts as unsaved even with empty text, so :wa creates it.
+export const isDirty = (b: Buffer) => !!b.pendingCreate || !b.state.doc.eq(b.saved);
 
 // Go's text for a missing file or folder, on POSIX and on Windows.
 export const notFound = (e: unknown) => /no such file|cannot find the (file|path) specified/i.test(String(e));
@@ -245,6 +247,7 @@ export class Buffers {
     if (content === b.state.doc.toString()) {
       b.mtime = f.mtime;
       b.saved = b.state.doc;
+      b.pendingCreate = false;
       return { kind: "same" };
     }
     if (isDirty(b)) {
@@ -313,5 +316,6 @@ export class Buffers {
       expected,
     );
     b.saved = doc;
+    b.pendingCreate = false;
   }
 }

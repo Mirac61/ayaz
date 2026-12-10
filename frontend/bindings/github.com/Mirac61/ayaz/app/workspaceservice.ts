@@ -325,6 +325,13 @@ export function GitUnstageFile(ws: string, path: string): $CancellablePromise<vo
 }
 
 /**
+ * GitUpstream reports the branch and its distance to the remote tracking branch (how many commits to push and to pull).
+ */
+export function GitUpstream(ws: string): $CancellablePromise<git$0.Summary> {
+    return $Call.ByID(639733202, ws);
+}
+
+/**
  * HandleACP serves one agent per "acp" stream connection: the configured command runs in the workspace's root and
  * bare JSON-RPC messages travel in both directions (Go adds and strips the newline framing). The agent ends with the
  * stream, the workspace or the app.

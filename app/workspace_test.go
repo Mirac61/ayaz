@@ -29,6 +29,7 @@ func TestUnknownWorkspaceIsAnError(t *testing.T) {
 		"GitUnstageAll":     func() error { return s.GitUnstageAll(ws) },
 		"GitCommit":         func() error { return s.GitCommit(ws, "m") },
 		"GitPush":           func() error { return s.GitPush(ws) },
+		"GitUpstream":       func() error { _, err := s.GitUpstream(ws); return err },
 		"GitPull":           func() error { return s.GitPull(ws) },
 		"GitFetch":          func() error { return s.GitFetch(ws) },
 		"GitRebase":         func() error { return s.GitRebase(ws) },

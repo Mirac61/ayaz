@@ -57,6 +57,47 @@ test("the branch chip opens the branch picker", async () => {
   expect((await branchButton(off)).disabled).toBe(true);
 });
 
+test("the push and pull buttons count the commits that wait", async () => {
+  const onPush = vi.fn(async () => {});
+  const onPull = vi.fn(async () => {});
+  const host = mount({ onPush, onPull, ahead: 3, behind: 2 });
+  const push = await vi.waitFor(() => {
+    const button = host.querySelector<HTMLButtonElement>('[aria-label="Push"]');
+    expect(button).not.toBeNull();
+    return button!;
+  });
+  const pull = host.querySelector<HTMLButtonElement>('[aria-label="Pull"]')!;
+  // The counts live in the statusline and the tooltips, not next to the branch.
+  expect(host.querySelector(".branch-distance")).toBeNull();
+  expect(push.title).toBe("Push 3 commits to the remote");
+  expect(pull.title).toBe("Pull 2 commits from the remote");
+
+  const clean = mount({ onPush, onPull });
+  await vi.waitFor(() => expect(clean.querySelector('[aria-label="Push"]')).not.toBeNull());
+  expect(clean.querySelector<HTMLButtonElement>('[aria-label="Push"]')!.title).toBe("Push commits to the remote");
+});
+
+test("the changed count in the statusline asks for the Changes page", async () => {
+  localStorage.setItem("ayaz.gitPage", "history");
+  try {
+    // Without a request the panel opens where it was left: on History.
+    const plain = mount({ loadLog: async () => [], pageRequest: 0 });
+    await vi.waitFor(() => {
+      expect(plain.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("History");
+    });
+
+    const onPageRequest = vi.fn();
+    const asked = mount({ loadLog: async () => [], pageRequest: 1, onPageRequest });
+    await vi.waitFor(() => {
+      expect(asked.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Changes");
+    });
+    // The panel says the request is served, so the caller drops it and it cannot replay over a later pick.
+    expect(onPageRequest).toHaveBeenCalledTimes(1);
+  } finally {
+    localStorage.removeItem("ayaz.gitPage");
+  }
+});
+
 test("the commit dock stays disabled until there is a message and a staged change", async () => {
   const onCommit = vi.fn(async () => {});
   const staged: FileStatus[] = [

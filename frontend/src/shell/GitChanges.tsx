@@ -19,6 +19,8 @@ interface Props {
   status: Record<string, string>;
   detailedFiles?: FileStatus[];
   branch: string;
+  ahead?: number; // commits the remote does not have yet
+  behind?: number; // commits the remote has and the branch does not
   onOpen(path: string): void;
   onDiff(path: string): void;
   onDiffSplit?(path: string): void;
@@ -40,6 +42,8 @@ interface Props {
   // y and o on a history row
   onCommitAction?(action: "copy" | "open", commit: LogCommit): void;
   gitRev?: number;
+  pageRequest?: number; // bumps when the statusline's changed count asks for the Changes page
+  onPageRequest?(): void; // the page shows: the caller drops the request, so it never replays
   historyHidden?: boolean;
   graphLines?: boolean;
   onToggleHistory?(): void;
@@ -95,6 +99,8 @@ export const GitChanges: React.FC<Props> = ({
   status,
   detailedFiles,
   branch,
+  ahead = 0,
+  behind = 0,
   onOpen,
   onDiff,
   onDiffSplit,
@@ -114,6 +120,8 @@ export const GitChanges: React.FC<Props> = ({
   loadLog,
   onCommitAction,
   gitRev = 0,
+  pageRequest = 0,
+  onPageRequest,
   historyHidden = false,
   graphLines = true,
   onToggleHistory,
@@ -259,6 +267,15 @@ export const GitChanges: React.FC<Props> = ({
       // storage unavailable: the page lasts until the panel closes
     }
   };
+
+  // The statusline's changed count asks for this page, also while History or Stash shows. The request is spent here,
+  // so a later reopen keeps the page the user picked in between.
+  useEffect(() => {
+    if (pageRequest > 0) {
+      showPage("changes");
+      onPageRequest?.();
+    }
+  }, [pageRequest]);
 
   const loadFiles = (hash: string) => {
     const running = loading.current.get(hash);
@@ -662,7 +679,9 @@ export const GitChanges: React.FC<Props> = ({
                   setBusyRemote(null);
                 }
               }}
-              title="Push commits to the remote"
+              title={
+                ahead > 0 ? `Push ${ahead} ${ahead === 1 ? "commit" : "commits"} to the remote` : "Push commits to the remote"
+              }
             />
           )}
           {onPull && (
@@ -681,7 +700,11 @@ export const GitChanges: React.FC<Props> = ({
                   setBusyRemote(null);
                 }
               }}
-              title="Pull changes from the remote"
+              title={
+                behind > 0
+                  ? `Pull ${behind} ${behind === 1 ? "commit" : "commits"} from the remote`
+                  : "Pull changes from the remote"
+              }
             />
           )}
           {onFetch && (

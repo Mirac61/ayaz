@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -335,6 +336,61 @@ func TestSummarize(t *testing.T) {
 	}
 	if s, _ = Summarize(t.TempDir()); s.Repo {
 		t.Error("a plain folder is no repository")
+	}
+}
+
+func TestUpstream(t *testing.T) {
+	root := repo(t)
+	if s, err := Upstream(root); err != nil || !s.Repo || s.Branch != "main" || s.Ahead != 0 || s.Behind != 0 {
+		t.Fatalf("no upstream: %+v, %v", s, err)
+	}
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	// "main": with init.defaultBranch=master the clone would sit on an unborn master and its push would fail.
+	gitIn(t, t.TempDir(), "init", "-q", "-b", "main", "--bare", bare)
+	gitIn(t, root, "remote", "add", "origin", bare)
+	gitIn(t, root, "push", "-q", "-u", "origin", "main")
+	write(t, filepath.Join(root, "a.txt"), "ahead\n")
+	gitIn(t, root, "commit", "-q", "-am", "one")
+	if s, _ := Upstream(root); s.Ahead != 1 || s.Behind != 0 {
+		t.Errorf("after a local commit: %+v, want 1 ahead", s)
+	}
+	// A second clone pushes a commit: the branch is behind once the fetch brings the ref in.
+	other := filepath.Join(t.TempDir(), "other")
+	gitIn(t, t.TempDir(), "clone", "-q", bare, other)
+	gitIn(t, other, "config", "user.name", "t")
+	gitIn(t, other, "config", "user.email", "t@t")
+	gitIn(t, other, "push", "-q")
+	write(t, filepath.Join(other, "a.txt"), "behind\n")
+	gitIn(t, other, "commit", "-q", "-am", "two")
+	gitIn(t, other, "push", "-q")
+	gitIn(t, root, "fetch", "-q")
+	if s, _ := Upstream(root); s.Ahead != 1 || s.Behind != 1 {
+		t.Errorf("after a fetch: %+v, want 1 ahead and 1 behind", s)
+	}
+	// A dirty working tree and an untracked file do not move the distance and stay out of Changed.
+	write(t, filepath.Join(root, "a.txt"), "dirty\n")
+	write(t, filepath.Join(root, "new.txt"), "new\n")
+	if s, _ := Upstream(root); s.Ahead != 1 || s.Behind != 1 || len(s.Changed) != 0 {
+		t.Errorf("with a dirty tree: %+v, want 1 ahead, 1 behind and no changed paths", s)
+	}
+	if s, err := Upstream(t.TempDir()); s.Repo || err != nil {
+		t.Errorf("a plain folder: %+v, %v; want no repository and no error", s, err)
+	}
+}
+
+// A fetch in the terminal writes FETCH_HEAD and no worktree file, so Watch must look at that file too.
+func TestWatchSeesAFetch(t *testing.T) {
+	root := repo(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	seen := make(chan struct{}, 4)
+	go Watch(ctx, root, func() { seen <- struct{}{} })
+	time.Sleep(2 * Poll) // let Watch stamp the files before the fetch
+	write(t, filepath.Join(root, ".git", "FETCH_HEAD"), "abc123\t\tbranch 'main' of origin\n")
+	select {
+	case <-seen:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a fetch in the terminal did not reach Watch")
 	}
 }
 

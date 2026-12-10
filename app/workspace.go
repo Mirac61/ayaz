@@ -567,6 +567,15 @@ func (s *WorkspaceService) GitCommit(ws, msg string) error {
 	return nil
 }
 
+// GitUpstream reports the branch and its distance to the remote tracking branch (how many commits to push and to pull).
+func (s *WorkspaceService) GitUpstream(ws string) (git.Summary, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return git.Summary{}, err
+	}
+	return git.Upstream(w.Root)
+}
+
 // GitPush pushes committed changes to the remote.
 func (s *WorkspaceService) GitPush(ws string) error {
 	w, err := s.reg.Get(ws)

@@ -179,6 +179,8 @@ export interface Files {
   gitBrowseURL(path: string, line: number, permalink: boolean): Promise<string>; // the file line on origin's web view
   gitPull(): Promise<void>;
   gitFetch(): Promise<void>;
+  // The branch and how many commits it is ahead of and behind its upstream; Changed stays empty.
+  gitUpstream?(): Promise<Summary>;
   gitRebase(): Promise<void>;
   // Commits newest first, parents included; all=false: HEAD and its upstream. limit 0 = 100.
   gitLog(all?: boolean, limit?: number): Promise<LogCommit[]>;
@@ -347,6 +349,7 @@ export const backend: Backend = {
       Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBrowseURL", ws, path, line, permalink),
     gitPull: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitPull", ws),
     gitFetch: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitFetch", ws),
+    gitUpstream: async () => (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitUpstream", ws)) as Summary,
     gitRebase: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitRebase", ws),
     gitLog: async (all = false, limit = 0) => (await WorkspaceService.GitLog(ws, all, limit)) ?? [],
     gitFileLog: async (path, limit = 0) => (await WorkspaceService.GitFileLog(ws, path, limit)) ?? [],

@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -76,7 +77,7 @@ func StartWith(dir, shell, command string, o Options) (*Agent, error) {
 			drop += " -u " + private
 		}
 		// a profile with tracing on would print the key into the log
-		cmd = proc.ShellCommand(shell, "set +x; "+set+"exec env"+drop+" "+run)
+		cmd = proc.ShellCommand(shell, quietShell(shell)+set+"exec env"+drop+" "+run)
 	} else {
 		cmd = proc.Command(shell, run)
 	}
@@ -112,6 +113,15 @@ func StartWith(dir, shell, command string, o Options) (*Agent, error) {
 		}
 	}()
 	return &Agent{cmd: cmd, in: in, out: bufio.NewReaderSize(out, 64<<10)}, nil
+}
+
+// quietShell turns tracing off before the credential is expanded: a profile with `set -x` would print the export line
+// into the log. fish has no `set +x` and traces while fish_trace is set and not empty, so it gets an empty global.
+func quietShell(shell string) string {
+	if filepath.Base(shell) == "fish" {
+		return "set -g fish_trace; "
+	}
+	return "set +x; "
 }
 
 // Send writes one message plus the newline that ends it. A message must not contain a newline itself (JSON.stringify
