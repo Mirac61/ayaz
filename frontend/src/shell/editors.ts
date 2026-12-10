@@ -1698,8 +1698,9 @@ export class Editors {
     return !!v;
   }
 
-  // What the agent wrote and nobody has accepted or rejected yet: the file's text from before, and as the agent left it.
-  private agentFiles = new Map<string, { before: Text; after: Text }>();
+  // What the agent wrote and nobody has accepted or rejected yet: the file's text from before, as the agent left it,
+  // and the texts the user typed in between (a redo of one must not pass for the agent's own text).
+  private agentFiles = new Map<string, { before: Text; after: Text; userDocs: Set<string> }>();
 
   // The text of a loaded buffer, unsaved edits included; null when the file isn't open.
   bufferText(path: string) {
@@ -1719,6 +1720,11 @@ export class Editors {
     if (!view) {
       throw new Error(`${path} could not be opened`);
     }
+    const buf = this.buffers.get(path);
+    if (buf && !buf.mtime) {
+      // the file is not on disk yet: an empty write waits for a save too, or :wa would skip it
+      buf.pendingCreate = true;
+    }
     const have = this.agentFiles.get(path);
     // edited since the agent's last write: only what comes now can be undone, the edits stay
     const before = have && view.state.doc.eq(have.after) ? have.before : view.state.doc;
@@ -1726,7 +1732,7 @@ export class Editors {
       closeDiff(view);
     }
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "agent.write" });
-    this.agentFiles.set(path, { before, after: view.state.doc });
+    this.agentFiles.set(path, { before, after: view.state.doc, userDocs: new Set() });
     agentDiff(view, before);
     this.uncover(view);
   }
@@ -1744,13 +1750,19 @@ export class Editors {
         file.before = getOriginalDoc(tr.state);
         continue;
       }
-      // only a block decision that started at the text the agent left, and its undo or redo
-      if (!tr.startState.doc.eq(file.after) || !isDiffing(tr.state)) {
+      const decision = tr.isUserEvent("revert") || tr.isUserEvent("undo") || tr.isUserEvent("redo");
+      if (!decision) {
+        // the user's own edit: a redo that brings it back must not count as the agent's text
+        if (tr.docChanged && !tr.isUserEvent("agent.write")) {
+          file.userDocs.add(tr.state.doc.toString());
+        }
         continue;
       }
-      if (tr.isUserEvent("revert") || tr.isUserEvent("undo") || tr.isUserEvent("redo")) {
-        file.after = tr.state.doc;
+      // only a block decision that started at the text the agent left, and its undo or redo
+      if (!tr.startState.doc.eq(file.after) || !isDiffing(tr.state) || file.userDocs.has(tr.state.doc.toString())) {
+        continue;
       }
+      file.after = tr.state.doc;
     }
   }
 
@@ -1802,6 +1814,10 @@ export class Editors {
         view.dispatch(spec);
       } else {
         b.state = b.state.update(spec).state;
+      }
+      if (!b.mtime) {
+        // the file never reached the disk: nothing waits for a save any more
+        b.pendingCreate = false;
       }
       this.agentFiles.delete(path);
     }

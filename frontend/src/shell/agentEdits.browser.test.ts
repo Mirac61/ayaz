@@ -1,14 +1,21 @@
-import { undo } from "@codemirror/commands";
+import { redo, undo } from "@codemirror/commands";
 import { afterEach, expect, test } from "vitest";
 import type { Files } from "../core/backend";
+import { isDirty } from "../core/buffers";
 import { Editors } from "./editors";
 
+const open: Editors[] = [];
 afterEach(() => {
+  // detach first: a delayed blame lookup must not take a pane that is gone for the active one
+  for (const ed of open.splice(0)) {
+    ed.detach(1, true);
+  }
   document.body.replaceChildren();
 });
 
 function setup(orig: Record<string, string> = {}) {
   const created: string[] = [];
+  const written: string[] = [];
   const files = {
     list: async () => [],
     readText: async (path: string) => {
@@ -18,17 +25,20 @@ function setup(orig: Record<string, string> = {}) {
       return { content: orig[path] ?? `${path} orig\n`, mtime: 1000 };
     },
     create: async (path: string) => void created.push(path),
+    writeText: async (path: string) => (written.push(path), 2000),
     gitHead: async () => ({ content: "", tracked: false }),
     gitIndex: async () => ({ content: "", staged: false }),
+    gitBlame: async () => null,
   } as unknown as Files;
   const el = Object.assign(document.createElement("div"), { className: "pane" });
   document.body.append(el);
   const ed = new Editors(files, "/ws", "", () => {});
+  open.push(ed);
   ed.attach(1, el);
   const view = () =>
     (ed as unknown as { panes: Map<number, { view: import("@codemirror/view").EditorView }> }).panes.get(1)!.view;
   const diffShown = () => !!el.querySelector(".cm-deletedChunk");
-  return { ed, view, diffShown, created };
+  return { ed, view, diffShown, created, written };
 }
 
 test("undo reaches the files no pane shows, and a new file is not written to disk, only its folder made", async () => {
@@ -60,6 +70,35 @@ test("a second write after the user's edit undoes only that write", async () => 
   await ed.agentWrite("a.ts", "agent two\n");
   expect(ed.agentReject()).toEqual([]);
   expect(ed.bufferText("a.ts")).toBe("mine\nagent one\n");
+});
+
+test("an empty write to a new file waits for a save, and a reject drops it", async () => {
+  const { ed, written } = setup();
+  await ed.agentWrite("new/keep.ts", "");
+  const b = ed.buffers.get("new/keep.ts")!;
+  expect(b.state.doc.toString()).toBe("");
+  // save-all (<Space>wa) writes the dirty buffers: the file does not exist yet, so it is one of them
+  expect(isDirty(b)).toBe(true);
+  await ed.buffers.save(b);
+  expect(written).toEqual(["new/keep.ts"]);
+  expect(isDirty(b)).toBe(false);
+
+  await ed.agentWrite("new/gone.ts", "");
+  expect(ed.agentReject()).toEqual([]);
+  expect(isDirty(ed.buffers.get("new/gone.ts")!)).toBe(false);
+});
+
+test("a redo of the user's own edit is not taken for the agent's text", async () => {
+  const { ed, view } = setup();
+  await ed.agentWrite("a.ts", "agent a\n");
+  view().dispatch({ changes: { from: 0, insert: "mine\n" } });
+  undo(view());
+  redo(view());
+  expect(ed.bufferText("a.ts")).toBe("mine\nagent a\n");
+  // the file changed since the agent wrote it: a reject must leave the user's line alone
+  expect(ed.agentReject()).toEqual(["a.ts"]);
+  expect(ed.bufferText("a.ts")).toBe("mine\nagent a\n");
+  expect(ed.agentPending).toEqual(["a.ts"]);
 });
 
 test("keep closes the diff of a file no pane shows", async () => {
