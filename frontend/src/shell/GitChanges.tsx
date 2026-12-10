@@ -41,6 +41,7 @@ interface Props {
   loadLog?(all: boolean): Promise<LogCommit[]>;
   gitRev?: number;
   pageRequest?: number; // bumps when the statusline's changed count asks for the Changes page
+  onPageRequest?(): void; // the page shows: the caller drops the request, so it never replays
   historyHidden?: boolean;
   graphLines?: boolean;
   onToggleHistory?(): void;
@@ -113,6 +114,7 @@ export const GitChanges: React.FC<Props> = ({
   loadLog,
   gitRev = 0,
   pageRequest = 0,
+  onPageRequest,
   historyHidden = false,
   graphLines = true,
   onToggleHistory,
@@ -237,10 +239,12 @@ export const GitChanges: React.FC<Props> = ({
     }
   };
 
-  // The statusline's changed count asks for this page, also while History or Stash shows.
+  // The statusline's changed count asks for this page, also while History or Stash shows. The request is spent here,
+  // so a later reopen keeps the page the user picked in between.
   useEffect(() => {
     if (pageRequest > 0) {
       showPage("changes");
+      onPageRequest?.();
     }
   }, [pageRequest]);
 

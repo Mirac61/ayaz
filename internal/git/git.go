@@ -66,8 +66,9 @@ func Head(root, rel string) (text string, tracked bool, err error) {
 // Poll is how often Watch looks at the repository's HEAD, index and reflog.
 const Poll = time.Second
 
-// Watch calls fn when HEAD, the index or the reflog change, until ctx is cancelled. The file watcher skips .git/,
-// and a commit from lazygit changes no working file, so this is how the gutter and branch learn about it.
+// Watch calls fn when HEAD, the index, the reflog or a fetched upstream changes, until ctx is cancelled. The file
+// watcher skips .git/, and a commit or fetch from the terminal changes no working file, so this is how the gutter,
+// the branch and the push/pull counts learn about it.
 // Outside a repository it waits for root/.git to appear (git init), then calls fn once and watches that.
 func Watch(ctx context.Context, root string, fn func()) {
 	gitDir := func() string {
@@ -93,10 +94,22 @@ func Watch(ctx context.Context, root string, fn func()) {
 		}
 		return filepath.Join(dir, "logs", "refs", "stash")
 	}
+	// A fetch in the terminal moves the upstream and writes no worktree file: FETCH_HEAD and packed-refs (both in the
+	// common git folder, so a linked worktree finds them there) are what tells Watch about a new pull.
+	gitPath := func(dir, rel string) string {
+		out, ok, _ := run(root, "rev-parse", "--path-format=absolute", "--git-path", rel)
+		if p := strings.TrimSpace(string(out)); ok && p != "" {
+			return p
+		}
+		return filepath.Join(dir, rel)
+	}
 	var files []string
 	watched := func(dir string) {
 		if dir != "" {
-			files = []string{filepath.Join(dir, "HEAD"), filepath.Join(dir, "index"), filepath.Join(dir, "logs", "HEAD"), stashLog(dir)}
+			files = []string{
+				filepath.Join(dir, "HEAD"), filepath.Join(dir, "index"), filepath.Join(dir, "logs", "HEAD"), stashLog(dir),
+				gitPath(dir, "FETCH_HEAD"), gitPath(dir, "packed-refs"),
+			}
 		}
 	}
 	dir := gitDir()

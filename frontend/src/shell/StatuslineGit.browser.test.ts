@@ -72,3 +72,19 @@ test("each field calls its own handler", async () => {
   expect(onPush).toHaveBeenCalledTimes(1);
   expect(onPull).toHaveBeenCalledTimes(1);
 });
+
+// A pointer press keeps the editor focus; the same field still works from Tab with Enter.
+test("a field runs from the keyboard too, and a pointer click runs it once", async () => {
+  const onPush = vi.fn();
+  const host = mount({ ahead: 2, onPush });
+  const push = byLabel(host, "Push 2 commits")!;
+  expect(push.tabIndex).toBe(0);
+  push.focus();
+  expect(document.activeElement).toBe(push);
+
+  await userEvent.keyboard("{Enter}");
+  expect(onPush).toHaveBeenCalledTimes(1);
+
+  await userEvent.click(push);
+  expect(onPush).toHaveBeenCalledTimes(2);
+});

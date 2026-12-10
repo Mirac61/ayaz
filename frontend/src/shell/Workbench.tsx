@@ -1710,22 +1710,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     return () => (progress(), dropped());
   }, [ws.id]);
 
-  // A commit or checkout (lazygit in the terminal, too): new HEAD for the gutter, maybe a new branch.
+  // A commit, checkout or fetch (lazygit in the terminal, too): new HEAD for the gutter, maybe a new branch and new
+  // push/pull counts.
   useEffect(() => {
+    let gen = 0; // two loads overlap: only the newest answer reaches the statusline
     const load = () => {
+      const mine = ++gen;
       void files.gitBranch().then(setBranch, () => setBranch(""));
       void files.gitUpstream?.().then(
-        (u) => setUpstream({ ahead: u.ahead, behind: u.behind }),
-        () => setUpstream({ ahead: 0, behind: 0 }),
+        (u) => mine === gen && setUpstream({ ahead: u.ahead, behind: u.behind }),
+        () => mine === gen && setUpstream({ ahead: 0, behind: 0 }),
       );
       loadGit();
     };
     load();
-    return backend.onGitChanged(ws.id, () => {
+    const off = backend.onGitChanged(ws.id, () => {
       load();
       setGitRev((r) => r + 1);
       ed.gitChanged();
     });
+    return () => {
+      gen++; // a late answer after the workspace changed stays out
+      off();
+    };
   }, [ed, ws.id]);
 
   // E/W counts for the status line, from every server of this folder.
@@ -2293,6 +2300,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             ahead={upstream.ahead}
             behind={upstream.behind}
             pageRequest={changesRequest}
+            onPageRequest={() => setChangesRequest(0)}
             onOpen={(p) => run("file.open", p)}
             onDiff={async (p) => {
               await run("file.open", p);

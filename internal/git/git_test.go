@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -344,7 +345,8 @@ func TestUpstream(t *testing.T) {
 		t.Fatalf("no upstream: %+v, %v", s, err)
 	}
 	bare := filepath.Join(t.TempDir(), "origin.git")
-	gitIn(t, t.TempDir(), "init", "-q", "--bare", bare)
+	// "main": with init.defaultBranch=master the clone would sit on an unborn master and its push would fail.
+	gitIn(t, t.TempDir(), "init", "-q", "-b", "main", "--bare", bare)
 	gitIn(t, root, "remote", "add", "origin", bare)
 	gitIn(t, root, "push", "-q", "-u", "origin", "main")
 	write(t, filepath.Join(root, "a.txt"), "ahead\n")
@@ -373,6 +375,22 @@ func TestUpstream(t *testing.T) {
 	}
 	if s, err := Upstream(t.TempDir()); s.Repo || err != nil {
 		t.Errorf("a plain folder: %+v, %v; want no repository and no error", s, err)
+	}
+}
+
+// A fetch in the terminal writes FETCH_HEAD and no worktree file, so Watch must look at that file too.
+func TestWatchSeesAFetch(t *testing.T) {
+	root := repo(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	seen := make(chan struct{}, 4)
+	go Watch(ctx, root, func() { seen <- struct{}{} })
+	time.Sleep(2 * Poll) // let Watch stamp the files before the fetch
+	write(t, filepath.Join(root, ".git", "FETCH_HEAD"), "abc123\t\tbranch 'main' of origin\n")
+	select {
+	case <-seen:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a fetch in the terminal did not reach Watch")
 	}
 }
 

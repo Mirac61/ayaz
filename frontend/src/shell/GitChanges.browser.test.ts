@@ -86,10 +86,13 @@ test("the changed count in the statusline asks for the Changes page", async () =
       expect(plain.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("History");
     });
 
-    const asked = mount({ loadLog: async () => [], pageRequest: 1 });
+    const onPageRequest = vi.fn();
+    const asked = mount({ loadLog: async () => [], pageRequest: 1, onPageRequest });
     await vi.waitFor(() => {
       expect(asked.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Changes");
     });
+    // The panel says the request is served, so the caller drops it and it cannot replay over a later pick.
+    expect(onPageRequest).toHaveBeenCalledTimes(1);
   } finally {
     localStorage.removeItem("ayaz.gitPage");
   }
