@@ -488,7 +488,15 @@ function installRepeats() {
   Vim.mapCommand("gP", "action", "putAfterText", { after: false } as never, { context: "normal" });
 }
 
+// normal bindings that also work on a visual selection
+const IN_VISUAL = new Set(["git.lineHistory"]);
+let mappedVisual: string[] = [];
+
 function mapBindings(normal: Binding[]) {
+  for (const keys of mappedVisual) {
+    Vim.unmap(keys, "visual");
+  }
+  mappedVisual = normal.filter((b) => IN_VISUAL.has(b.command)).map((b) => b.keys);
   for (const keys of mapped) {
     Vim.unmap(keys, "normal");
   }
@@ -503,5 +511,8 @@ function mapBindings(normal: Binding[]) {
     });
     Vim.defineAction(action, () => (isPrefix ? prime(b.keys) : run(b.command, b.arg)));
     Vim.mapCommand(b.keys, "action", action, {}, { context: "normal" });
+    if (IN_VISUAL.has(b.command)) {
+      Vim.mapCommand(b.keys, "action", action, {}, { context: "visual" });
+    }
   });
 }

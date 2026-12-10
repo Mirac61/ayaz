@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
-import { Editors, PANEL } from "./editors";
+import { Editors, PANEL, revPanePlan } from "./editors";
 import { UndoSteps } from "./undoSteps";
 import { Waits } from "./waits";
 
@@ -27,6 +27,37 @@ function fakeEditors(
   });
   return { ed, getDoc: () => state.doc.toString() };
 }
+
+test("revPanePlan keeps an open side and stacks only the missing one", () => {
+  // neither side is open: the commit opens, the parent splits off to its left
+  expect(revPanePlan("P", "C")).toEqual({
+    first: { path: "C", pane: undefined },
+    second: { path: "P", pane: undefined },
+    keep: false,
+    splitBefore: true,
+  });
+  // only the parent is open: it stays, the commit splits off to its right
+  expect(revPanePlan("P", "C", 7)).toEqual({
+    first: { path: "P", pane: 7 },
+    second: { path: "C", pane: undefined },
+    keep: false,
+    splitBefore: false,
+  });
+  // only the commit is open: it stays, the parent splits off to its left
+  expect(revPanePlan("P", "C", undefined, 8)).toEqual({
+    first: { path: "C", pane: 8 },
+    second: { path: "P", pane: undefined },
+    keep: false,
+    splitBefore: true,
+  });
+  // both are open: each side goes back into its pane and nothing splits
+  expect(revPanePlan("P", "C", 7, 8)).toEqual({
+    first: { path: "C", pane: 8 },
+    second: { path: "P", pane: 7 },
+    keep: true,
+    splitBefore: false,
+  });
+});
 
 test("Editors.format and Editors.cleanup skip when targetBuf no longer matches the pane buffer", async () => {
   const bufA = { path: "a.cpp" };

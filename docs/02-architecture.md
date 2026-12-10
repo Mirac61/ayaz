@@ -138,7 +138,7 @@ Why it looks like this:
 - Splits are a tree of horizontal/vertical divisions (`:split`, `:vsplit`, `Ctrl-w h/j/k/l`).
 - The optional tab bar shows the buffers recently shown in a pane. It's only a view, not a separate model, so turning it on or off is a setting, not a rebuild.
 - **Bottom panel** (like VS Code/Zed): a pane below the split tree, toggled with `Cmd+J` / `Ctrl+Shift+J`. It shows a buffer like any other pane, usually a terminal. A terminal can also open as a normal pane in the splits (`:terminal`). Same buffer model, two places to show it (Q23).
-- **Comparisons** use virtual buffers with their own scheme instead of a second editor: `head://<path>` (the file at HEAD), `idx://<path>` (as staged) and `stage://<n>/<path>` (merge stage 1 base, 2 ours, 3 theirs). They are read-only, never dirty and read again after a stage or commit. A side and its file are a pair (`isDiffPair`); `lineMap` turns the chunks of `@codemirror/merge` into a line-to-line map that marks the changed lines and scrolls both panes by line. `MergeView` is not used because it creates its own editors, while Ayaz' editors belong to buffers, panes and Vim.
+- **Comparisons** use virtual buffers with their own scheme instead of a second editor: `head://<path>` (the file at HEAD), `idx://<path>` (as staged), `stage://<n>/<path>` (merge stage 1 base, 2 ours, 3 theirs) and `rev://<rev>/<path>` (a file at a commit, `<rev>^` for its first parent). They are read-only, never dirty and read again after a stage or commit. A side and its file are a pair (`isDiffPair`); `lineMap` turns the chunks of `@codemirror/merge` into a line-to-line map that marks the changed lines and scrolls both panes by line. `MergeView` is not used because it creates its own editors, while Ayaz' editors belong to buffers, panes and Vim.
 - No persistent undo and no session restore in v1.
 
 ## Go ↔ frontend
@@ -202,6 +202,7 @@ func (s *LspService) Ensure(ws, lang string) (streamName string, err error) // s
 - Vim stays in control inside the editor. We hook in via `Vim.defineEx` and `Vim.map`.
 - The terminal has two modes like nvim: insert (everything goes to the shell) and normal (scrollback, copy, switch panes). Switch with `Ctrl-\ Ctrl-n` and `i`. `Ctrl-h/j/k/l` switch panes even from insert mode.
 - Leader (`<Space>`) in Vim normal mode → commands. In insert mode Space is just a space.
+- `⌘K` (`Alt+K`) mirrors every leader binding as a global chord (`withLeader` in `core/keymap.ts`), also in insert mode and without Vim; a shell keeps `<C-w>`, `<C-s>` and `Alt+K`. The Commands page in the settings lists every binding with its keys.
 - Global shortcuts for places where Vim doesn't apply (terminal, insert mode): `Cmd+…` on macOS, `Ctrl+Shift+…` on Linux.
 - Every key is configurable; the above are only defaults (Q22).
 

@@ -79,6 +79,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.removeItem("ayaz.commands");
   for (const host of hosts.splice(0)) {
     host.remove();
   }
@@ -329,4 +330,16 @@ test("the choice list opens under its button, Esc and a pick close it, the pick 
   await choose(host, button, "API key");
   await vi.waitFor(() => expect(button.textContent).toBe("API key"));
   expect(host.querySelector('ul[aria-label="Sign in"]')).toBeNull();
+});
+
+test("the Commands page lists the published commands with their keys, keymap.json included", async () => {
+  localStorage.setItem("ayaz.commands", JSON.stringify([{ id: "file.save", title: "Save file" }]));
+  const host = mount();
+  const tab = await find<HTMLButtonElement>(host, "#settings-tab-commands", "tab");
+  await userEvent.click(tab);
+  await vi.waitFor(() => expect(host.querySelector(".set-command [aria-label='Space']")).not.toBeNull());
+  const bound = [...host.querySelectorAll(".set-command:first-of-type .key-binding")].map((k) => k.textContent);
+  expect(bound).toContain("w");
+  await userEvent.fill(await find<HTMLInputElement>(host, "[aria-label='Filter commands']", "filter"), "set nowrap");
+  await vi.waitFor(() => expect(host.querySelectorAll(".set-command")).toHaveLength(1));
 });

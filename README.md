@@ -31,7 +31,8 @@ ayaz main.go:12                   # jump to a line in the running window of that
 EDITOR="ayaz --wait" git commit   # git waits until you close the buffer
 ```
 
-The leader key is `Space`. Everything is a command with an ID, and `<Space>fk` lists them all.
+Everything is a command with an ID. The leader key is `Space`; `⌘K` (`Alt+K` on Linux and Windows) does the same.
+`<Space>fk`, `⌘K f k` or the Commands page in the settings list them all.
 
 | Keys | Does |
 |---|---|

@@ -5,6 +5,7 @@ package acp
 import (
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -78,6 +79,43 @@ func TestTheProfileTracingDoesNotPrintTheKey(t *testing.T) {
 		t.Fatalf("got %q (%v)", line, err)
 	}
 	// the agent's last line on stderr means the drain got past the exports
+	for end := time.Now().Add(2 * time.Second); !strings.Contains(logs.String(), "done") && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := logs.String(); !strings.Contains(got, "done") {
+		t.Fatalf("stderr was not read: %q", got)
+	} else if strings.Contains(got, "from-the-keychain") {
+		t.Fatalf("the key reached the log: %q", got)
+	}
+}
+
+// Fish has no `set +x`: a config.fish with tracing on must not print the key either.
+func TestFishTracingDoesNotPrintTheKey(t *testing.T) {
+	fish, err := exec.LookPath("fish")
+	if err != nil {
+		t.Skip("fish is not installed")
+	}
+	home := t.TempDir()
+	config := filepath.Join(home, ".config", "fish")
+	if err := os.MkdirAll(config, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(config, "config.fish"), []byte("set -g fish_trace 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	logs := &lockedBuffer{}
+	log.SetOutput(logs)
+	defer log.SetOutput(os.Stderr)
+	a, err := StartWith(home, fish, `sh -c 'echo ok; echo done >&2'`,
+		Options{Env: []string{"ANTHROPIC_API_KEY=from-the-keychain"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if line, err := a.Recv(); err != nil || string(line) != "ok" {
+		t.Fatalf("got %q (%v)", line, err)
+	}
 	for end := time.Now().Add(2 * time.Second); !strings.Contains(logs.String(), "done") && time.Now().Before(end); {
 		time.Sleep(10 * time.Millisecond)
 	}

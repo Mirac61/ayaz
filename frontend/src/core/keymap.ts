@@ -108,6 +108,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
     n("<Space>gc", "git.commit"),
     n("<Space>gb", "git.blame"),
     n("<Space>gH", "git.fileHistory"),
+    n("<Space>gR", "git.lineHistory"),
     n("<Space>gs", "git.status"),
     n("<Space>gp", "git.push"),
     n("<Space>go", "git.browse"),
@@ -161,6 +162,9 @@ export function defaultKeymap(mac = isMac): Binding[] {
     g("<S-F11>", "debug.stepOut"),
     ...(mac
       ? [
+          g("<D-s>", "file.save"),
+          g("<D-A-s>", "file.saveAll"),
+          g("<D-S-f>", "find.grep"),
           g("<D-p>", "find.files"),
           g("<D-S-p>", "find.commands"),
           g("<D-j>", "term.panel"),
@@ -171,6 +175,8 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<D-S-g>", "git.branch"),
         ]
       : [
+          g("<C-s>", "file.save"),
+          g("<C-S-f>", "find.grep"),
           g("<C-p>", "find.files"),
           g("<C-S-p>", "find.commands"),
           g("<C-j>", "term.panel"),
@@ -219,7 +225,14 @@ export function keysFor(all: Binding[], where: "editor" | "terminal" | "other", 
     return all.filter((b) => b.context === "global" && !(vim && b.keys === "<C-w>"));
   }
   if (where === "terminal") {
-    return all.filter((b) => (b.context === "global" || b.context === "terminal") && b.keys !== "<C-w>");
+    // <C-w> and <C-s> are the shell's own.
+    return all.filter(
+      (b) =>
+        (b.context === "global" || b.context === "terminal") &&
+        b.keys !== "<C-w>" &&
+        b.keys !== "<C-s>" &&
+        !b.keys.startsWith("<A-k>"),
+    );
   }
   return all.filter((b) => b.context === "global" || b.context === "normal");
 }
@@ -229,6 +242,18 @@ export function mergeKeymap(defaults: Binding[], user: Binding[]): Binding[] {
   const id = (b: Binding) => `${b.context} ${parseKeys(b.keys).join("")}`;
   const replaced = new Set(user.map(id));
   return [...defaults.filter((b) => !replaced.has(id(b))), ...user.filter((b) => b.command !== "")];
+}
+
+// ⌘K (Alt+K elsewhere) is a second <Space>: every leader binding also works as a global shortcut with the same
+// letters, in insert mode and with Vim off too. A keymap.json that uses the prefix itself keeps it.
+export function withLeader(all: Binding[], user: Binding[] = [], mac = isMac): Binding[] {
+  const prefix = mac ? "<D-k>" : "<A-k>";
+  // Any context counts: a normal-mode <D-k> of the user is the prefix the capture handler would swallow.
+  if (user.some((b) => parseKeys(b.keys)[0] === prefix)) {
+    return all;
+  }
+  const leader = all.filter((b) => b.context === "normal" && b.keys.startsWith("<Space>"));
+  return [...all, ...leader.map((b): Binding => ({ ...b, keys: prefix + b.keys.slice("<Space>".length), context: "global" }))];
 }
 
 // Checks a user keymap.json; returns the bindings or throws with a message for the status line.

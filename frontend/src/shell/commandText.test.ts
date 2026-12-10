@@ -1,0 +1,30 @@
+import { expect, test } from "vitest";
+import { commandKeys, mainKey, prettyKeys, splitTitle } from "./commandText";
+
+test("a title splits into its name and the keys in the parentheses", () => {
+  expect(splitTitle("Agent: ask (<Space>I, :Agent)")).toEqual({ name: "Agent: ask", typed: ["<Space>I", ":Agent"] });
+  expect(splitTitle("Open (beside this)")).toEqual({ name: "Open (beside this)", typed: [] });
+});
+
+test("chords read like menu shortcuts, Vim sequences key by key", () => {
+  expect(prettyKeys("<D-S-p>", true)).toBe("⇧⌘P");
+  expect(prettyKeys("<C-s>", false)).toBe("Ctrl+S");
+  expect(prettyKeys("<Space>ff", true)).toBe("␣ f f");
+});
+
+test("a command lists each way to run it once", () => {
+  expect(commandKeys("Save file (:w)", ["<D-s>"], true)).toEqual(["⌘S", ":w"]);
+  expect(commandKeys("Agent: ask (<Space>I)", ["<Space>I"], true)).toEqual(["␣ I"]);
+});
+
+test("a palette row shows the binding that fits the editing mode", () => {
+  expect(mainKey(["⌘P", "␣ f f"], true)).toBe("␣ f f");
+  expect(mainKey(["␣ f f", "⌘P"], false)).toBe("⌘P");
+  expect(mainKey(["⌘,"], true)).toBe("⌘,");
+  expect(mainKey([], true)).toBeUndefined();
+});
+
+test("with Vim off a ⌘K sequence counts as a shortcut", () => {
+  expect(mainKey(["␣ g p", "⌘K g p"], false)).toBe("⌘K g p");
+  expect(mainKey(["⌃W h", "⌃H"], false)).toBe("⌃H");
+});

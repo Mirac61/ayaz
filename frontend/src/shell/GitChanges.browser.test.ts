@@ -1,8 +1,8 @@
-import { createElement } from "react";
+import { createElement, Fragment, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import type { FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type { CommitFile, FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import "../theme/tokens.css";
 import { GitChanges } from "./GitChanges";
 import { Picker, type PickerSource } from "./Picker";
@@ -55,6 +55,47 @@ test("the branch chip opens the branch picker", async () => {
   // Without a handler there is nothing to open, but the branch still shows.
   const off = mount();
   expect((await branchButton(off)).disabled).toBe(true);
+});
+
+test("the push and pull buttons count the commits that wait", async () => {
+  const onPush = vi.fn(async () => {});
+  const onPull = vi.fn(async () => {});
+  const host = mount({ onPush, onPull, ahead: 3, behind: 2 });
+  const push = await vi.waitFor(() => {
+    const button = host.querySelector<HTMLButtonElement>('[aria-label="Push"]');
+    expect(button).not.toBeNull();
+    return button!;
+  });
+  const pull = host.querySelector<HTMLButtonElement>('[aria-label="Pull"]')!;
+  // The counts live in the statusline and the tooltips, not next to the branch.
+  expect(host.querySelector(".branch-distance")).toBeNull();
+  expect(push.title).toBe("Push 3 commits to the remote");
+  expect(pull.title).toBe("Pull 2 commits from the remote");
+
+  const clean = mount({ onPush, onPull });
+  await vi.waitFor(() => expect(clean.querySelector('[aria-label="Push"]')).not.toBeNull());
+  expect(clean.querySelector<HTMLButtonElement>('[aria-label="Push"]')!.title).toBe("Push commits to the remote");
+});
+
+test("the changed count in the statusline asks for the Changes page", async () => {
+  localStorage.setItem("ayaz.gitPage", "history");
+  try {
+    // Without a request the panel opens where it was left: on History.
+    const plain = mount({ loadLog: async () => [], pageRequest: 0 });
+    await vi.waitFor(() => {
+      expect(plain.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("History");
+    });
+
+    const onPageRequest = vi.fn();
+    const asked = mount({ loadLog: async () => [], pageRequest: 1, onPageRequest });
+    await vi.waitFor(() => {
+      expect(asked.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Changes");
+    });
+    // The panel says the request is served, so the caller drops it and it cannot replay over a later pick.
+    expect(onPageRequest).toHaveBeenCalledTimes(1);
+  } finally {
+    localStorage.removeItem("ayaz.gitPage");
+  }
 });
 
 test("the commit dock stays disabled until there is a message and a staged change", async () => {
@@ -371,6 +412,110 @@ describe("History page", () => {
     expect(rows(host)[0].querySelector("svg circle")).not.toBeNull();
     expect(host.querySelector(".git-changes-list")).toBeNull();
     expect(host.querySelector(".git-commit-box")).toBeNull();
+  });
+
+  test("y and o act on the commit under the cursor", async () => {
+    const onCommitAction = vi.fn();
+    const host = mount({ loadLog: async () => LOG, onCommitAction });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    press(panel, "j");
+    await vi.waitFor(() => expect(rows(host)[1].classList.contains("cursor")).toBe(true));
+    press(panel, "y");
+    press(panel, "o");
+    expect(onCommitAction.mock.calls).toEqual([
+      ["copy", LOG[1]],
+      ["open", LOG[1]],
+    ]);
+  });
+
+  test("Enter and a click open a commit's files; Enter on a file opens its diff", async () => {
+    const files = [
+      { status: "M", path: "src/a.ts", oldPath: "" },
+      { status: "R", path: "src/new.ts", oldPath: "src/old.ts" },
+    ];
+    const loadCommitFiles = vi.fn(async () => files);
+    const onOpenRev = vi.fn();
+    const host = mount({ loadLog: async () => LOG, loadCommitFiles, onOpenRev });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    press(panel, "Enter");
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(5));
+    expect(loadCommitFiles).toHaveBeenCalledWith("c3c3c3c3");
+    expect(rows(host)[0].getAttribute("aria-expanded")).toBe("true");
+    expect(rows(host)[2].textContent).toContain("src/old.ts → src/new.ts");
+    press(panel, "j");
+    await vi.waitFor(() => expect(rows(host)[1].classList.contains("cursor")).toBe(true));
+    press(panel, "x");
+    expect(host.querySelector(".git-confirm-discard")).toBeNull();
+    press(panel, "Enter");
+    expect(onOpenRev).toHaveBeenCalledWith("c3c3c3c3", files[0]);
+    rows(host)[0].click();
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+  });
+
+  test("a commit whose files cannot be read reports it and stays closed", async () => {
+    const onError = vi.fn();
+    const loadCommitFiles = vi.fn().mockRejectedValue(new Error("boom"));
+    const host = mount({ loadLog: async () => LOG, loadCommitFiles, onError });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    rows(host)[0].click();
+    await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(rows(host)).toHaveLength(3);
+  });
+
+  test("a second Enter while the files load shares the request and cannot reopen a collapsed commit", async () => {
+    const files: CommitFile[] = [{ status: "M", path: "src/a.ts", oldPath: "" }];
+    const pending: ((f: CommitFile[]) => void)[] = [];
+    const loadCommitFiles = vi.fn(() => new Promise<CommitFile[]>((r) => pending.push(r)));
+    const host = mount({ loadLog: async () => LOG, loadCommitFiles });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    rows(host)[0].click();
+    rows(host)[0].click();
+    expect(loadCommitFiles).toHaveBeenCalledTimes(1);
+    pending.forEach((r) => r(files));
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(4));
+    rows(host)[0].click(); // collapse
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rows(host)).toHaveLength(3);
+  });
+
+  test("a refreshed log keeps the cursor on the same commit", async () => {
+    const more = [commit("d4d4d4d4", ["c3c3c3c3"], "Fourth"), ...LOG];
+    let calls = 0;
+    const loadLog = vi.fn(async () => (++calls === 1 ? LOG : more));
+    const host = document.body.appendChild(document.createElement("div"));
+    hosts.push(host);
+    const Wrap = () => {
+      const [rev, setRev] = useState(0);
+      return createElement(
+        Fragment,
+        null,
+        createElement("button", { id: "bump", onClick: () => setRev(rev + 1) }),
+        createElement(GitChanges, {
+          status: {},
+          branch: "main",
+          onOpen() {},
+          onDiff() {},
+          onLeave() {},
+          onLazygit() {},
+          loadLog,
+          gitRev: rev,
+        }),
+      );
+    };
+    createRoot(host).render(createElement(Wrap));
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "j");
+    await vi.waitFor(() => expect(rows(host)[1].classList.contains("cursor")).toBe(true));
+    host.querySelector<HTMLButtonElement>("#bump")!.click();
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(4));
+    // "Second" moved from row 1 to row 2, and the cursor follows it
+    await vi.waitFor(() => expect(rows(host)[2].classList.contains("cursor")).toBe(true));
+    expect(rows(host)[2].textContent).toContain("Second");
   });
 
   test("Changes is the default page; H switches and the page is kept", async () => {

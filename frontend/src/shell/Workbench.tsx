@@ -7,8 +7,18 @@ import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
-import { defaultKeymap, isMac, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
-import { diff, lf, diffSide } from "../core/buffers";
+import {
+  defaultKeymap,
+  isMac,
+  keyName,
+  keysFor,
+  mergeKeymap,
+  parseUserKeymap,
+  Sequencer,
+  withLeader,
+  type Binding,
+} from "../core/keymap";
+import { diff, lf, diffSide, parseRev, revSides } from "../core/buffers";
 import { AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
@@ -21,7 +31,8 @@ import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { Editors, PANEL, type Status } from "./editors";
+import { StatuslineGit } from "./StatuslineGit";
+import { Editors, PANEL, revPanePlan, type Status } from "./editors";
 import {
   borders,
   close,
@@ -58,7 +69,7 @@ import { AgentSession, type AgentStatus } from "./agent";
 import { agentStream } from "../agent/transport";
 import { agentCommands, agentName } from "./commands/agent";
 import { Debugger, type DebugStatus } from "./debugger";
-import { gitCommands } from "./commands/git";
+import { gitCommands, commitAction } from "./commands/git";
 import { lspCommands } from "./commands/lsp";
 import { quickfixTools } from "./commands/quickfix";
 import { restoreTabs, viewCommands } from "./commands/view";
@@ -73,7 +84,8 @@ const REMOVE_KEY = isMac ? "Cmd+Backspace" : "Ctrl+Delete";
 const HOME_RE = /^\/(?:Users|home)\/[^/]+/;
 import { updaterStore, type UpdateProgress, type UpdateState } from "../core/updater";
 import { applyDiagText } from "./diagText";
-import { recentCommands, rememberCommand } from "./recentCommands";
+import { commandKeys, mainKey, prettyKeys, splitTitle } from "./commandText";
+import { publishCommands, recentCommands, rememberCommand } from "./recentCommands";
 import { forget, remember } from "./resume";
 import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
@@ -228,6 +240,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   };
   const [layout, setLayout] = useState<Layout>(session?.layout ?? { pane: 1 });
   const [branch, setBranch] = useState("");
+  const [upstream, setUpstream] = useState({ ahead: 0, behind: 0 }); // commits to push and to pull
+  const [changesRequest, setChangesRequest] = useState(0); // the statusline's changed count asks the panel for its Changes page
   const [diag, setDiag] = useState({ errors: 0, warnings: 0 });
   const [changes, setChanges] = useState(0); // paths git reports as changed, untracked or conflicted
   const [gitStatus, setGitStatus] = useState<Record<string, string>>({});
@@ -856,6 +870,38 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       });
     };
 
+    // A commit's file: before on the left, after on the right. Open sides keep their pane, whichever has the focus.
+    ed.onDiffRev = async (hash, f) => {
+      const { left, right } = revSides(hash, f);
+      // the paths alone cannot tell a rename from two files of one commit, so the pair is named here
+      ed.pairRevSides(left, right);
+      const sidePane = (base: boolean) =>
+        panes(lay.current).find((id) => parseRev(ed.pathOf(id) ?? "")?.rev.endsWith("^") === base);
+      const before = sidePane(true),
+        after = sidePane(false);
+      const plan = revPanePlan(left, right, before, after);
+      if (ed.isReading()) {
+        // it would hide this side of the diff
+        ed.toggleReading();
+      }
+      try {
+        // a text diff on both sides: an image or Markdown side must not open its viewer
+        const first = await ed.open(plan.first.path, plan.first.pane, true);
+        if (first === null) {
+          return; // the pane opened something else while this side loaded
+        }
+        if (plan.keep) {
+          await ed.open(plan.second.path, plan.second.pane, true);
+          ed.syncScroll(ed.active);
+          return;
+        }
+        const nid = splitPane("row", undefined, first, plan.splitBefore);
+        openNext.current.set(nid, plan.second.path);
+      } catch (e) {
+        fail(`Could not open the diff of ${f.path}: ${errText(e)}`);
+      }
+    };
+
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
     const termTab = (cmd?: string) => {
       if (ed.active === PANEL) {
@@ -1031,8 +1077,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       fail(`No ${pdf} after 20 s: see the build terminal (typst, tectonic installed?)`);
     };
-
-    const keysFor = (id: string) => bindingsRef.current?.find((b) => b.command === id)?.keys;
 
     const off = commands.register(
       ...fileCommands(c),
@@ -1483,12 +1527,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       { id: "term.normal", title: "Terminal normal mode", run: () => ed.termNormal() },
       {
         id: "find.commands",
-        title: "Command palette (:keymap)",
+        title: "Command palette",
         run: (a) => {
           const taskList = loadTasks();
           setPicker({
             title: "Commands",
             initial: a,
+            footer: "Enter runs · type : for a Vim command · Esc closes",
             async query(q) {
               // ":" lists ex lines; with two or more characters the commands match too ("Terminal in a tab" runs it).
               const colon = q.startsWith(":");
@@ -1520,7 +1565,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                   return { label: m.path, positions: m.positions ?? [], icon: commandIcon("task.run"), hint: t.cmd };
                 }
                 const cmd = byTitle.get(m.path)!;
-                return { label: m.path, positions: m.positions ?? [], icon: commandIcon(cmd.id), hint: keysFor(cmd.id) };
+                const bound = (bindingsRef.current ?? []).filter((b) => b.command === cmd.id).map((b) => b.keys);
+                // The match positions count into the full title; the name is its start, so they still fit.
+                return {
+                  id: cmd.id,
+                  label: splitTitle(cmd.title).name,
+                  positions: m.positions ?? [],
+                  icon: commandIcon(cmd.id),
+                  binding: mainKey(commandKeys(cmd.title, bound, isMac), isVim()),
+                };
               });
               // A line that reads as an ex command ("w", "%s/a/b/") runs as one: first when it looks like one, else last.
               if (!q.trim()) {
@@ -1537,12 +1590,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 rememberEx(it.label.slice(1));
                 return ed.ex(it.label.slice(1));
               }
-              rememberCommand(it.label);
+              const c = commands.list().find((x) => x.id === it.id);
+              rememberCommand(c?.title ?? it.label);
               const t = it.label.startsWith("Task: ") && taskList.then((l) => l.find((x) => `Task: ${x.name}` === it.label));
               if (t) {
                 return void t.then((x) => x && runTask(x));
               }
-              const c = commands.list().find((x) => x.title === it.label);
               if (c) {
                 run(c.id);
               }
@@ -1574,6 +1627,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
     );
+    publishCommands(commands.list());
 
     if (settingsError()) {
       fail(settingsError(), true, "settings.json");
@@ -1593,7 +1647,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           } catch (e) {
             fail(errText(e), true, "keymap.json");
           }
-          const all = mergeKeymap(defaultKeymap(), user);
+          const all = withLeader(mergeKeymap(defaultKeymap(), user), user);
           const normal = all.filter((b) => b.context === "normal");
           installVim(run, normal, (keys) => seq.current?.prime(keys, normal));
           installPaletteKey();
@@ -1604,7 +1658,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           const normal = defaultKeymap().filter((b) => b.context === "normal");
           installVim(run, normal, (keys) => seq.current?.prime(keys, normal));
           installPaletteKey();
-          setBindings(defaultKeymap());
+          setBindings(withLeader(defaultKeymap()));
         },
       );
     void loadKeymap();
@@ -1707,18 +1761,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     return () => (progress(), dropped());
   }, [ws.id]);
 
-  // A commit or checkout (lazygit in the terminal, too): new HEAD for the gutter, maybe a new branch.
+  // A commit, checkout or fetch (lazygit in the terminal, too): new HEAD for the gutter, maybe a new branch and new
+  // push/pull counts.
   useEffect(() => {
+    let gen = 0; // two loads overlap: only the newest answer reaches the statusline
     const load = () => {
+      const mine = ++gen;
       void files.gitBranch().then(setBranch, () => setBranch(""));
+      void files.gitUpstream?.().then(
+        (u) => mine === gen && setUpstream({ ahead: u.ahead, behind: u.behind }),
+        () => mine === gen && setUpstream({ ahead: 0, behind: 0 }),
+      );
       loadGit();
     };
     load();
-    return backend.onGitChanged(ws.id, () => {
+    const off = backend.onGitChanged(ws.id, () => {
       load();
       setGitRev((r) => r + 1);
       ed.gitChanged();
     });
+    return () => {
+      gen++; // a late answer after the workspace changed stays out
+      off();
+    };
   }, [ed, ws.id]);
 
   // E/W counts for the status line, from every server of this folder.
@@ -2005,20 +2070,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const branchEl = branch && (
     <Seg
       className={`branch ${changes > 0 ? "changed" : "clean"}`}
-      title={tip(
-        changes > 0
-          ? `Git branch: ${branch} (${changes} changed paths), click to switch`
-          : `Git branch: ${branch} (clean), click to switch`,
-        "git.branch",
-      )}
+      title={tip(`Git branch: ${branch}, click to switch`, "git.branch")}
       onPress={go("git.branch")}
     >
       {branch}
-      {changes > 0 && (
-        <span className="changes" title={`${changes} changed paths`}>
-          ±{changes}
-        </span>
-      )}
     </Seg>
   );
   const ft = status.path && !status.path.startsWith("term://") && !status.path.startsWith("debug://") ? extOf(status.path) : "";
@@ -2060,6 +2115,19 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     <div className="corners" style={{ marginLeft: `${corner.x * 100}%`, width: `${corner.w * 100}%` }}>
       {mode}
       {branchEl}
+      {branch && (
+        <StatuslineGit
+          changes={changes}
+          ahead={upstream.ahead}
+          behind={upstream.behind}
+          onChanges={() => {
+            setChangesRequest((n) => n + 1);
+            run("git.status");
+          }}
+          onPush={go("git.push")}
+          onPull={go("git.pull")}
+        />
+      )}
       <span className="meta">
         {debug !== "idle" && (
           <span className="debug" title="Debugger: <Space>dq stops it">
@@ -2280,6 +2348,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             status={gitStatus}
             detailedFiles={gitDetailed}
             branch={branch}
+            ahead={upstream.ahead}
+            behind={upstream.behind}
+            pageRequest={changesRequest}
+            onPageRequest={() => setChangesRequest(0)}
             onOpen={(p) => run("file.open", p)}
             onDiff={async (p) => {
               await run("file.open", p);
@@ -2310,6 +2382,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onBranch={() => run("git.branch")}
             onRebase={() => run("git.rebase")}
             loadLog={files.gitLog}
+            onCommitAction={(action, commit) => void commitAction(files, say, fail, action, commit)}
             loadStashes={files.gitStashes}
             onStash={async (op, arg) => {
               const [call, done] = {
@@ -2334,6 +2407,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             graphLines={graphLines}
             onToggleHistory={() => run("git.toggleHistory")}
             onToggleGraph={() => run("git.toggleGraphLines")}
+            loadCommitFiles={files.gitCommitFiles}
+            onOpenRev={(hash, f) => void ed.diffRev(hash, f)}
+            onError={(e) => fail(errText(e))}
             onStageFile={async (p) => {
               try {
                 await files.gitStageFile(p);
@@ -2520,7 +2596,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 const side = openNext.current.get(id);
                 openNext.current.delete(id);
                 if (side) {
-                  void ed.open(side, id).then(
+                  void ed.open(side, id, side.startsWith("rev://")).then(
                     (opened) => {
                       if (opened === null) {
                         return;
@@ -2566,7 +2642,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               changes={changes}
               files={ed.recent().slice(0, 5)}
               covered={peekShown !== null}
-              keys={(id) => bindings?.find((b) => b.command === id)?.keys}
+              keys={(id) => {
+                const own = (bindings ?? []).filter((b) => b.command === id).map((b) => prettyKeys(b.keys, isMac));
+                return mainKey(own, isVim());
+              }}
               run={run}
               switchTo={switchProject}
             />

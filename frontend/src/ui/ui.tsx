@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import "./ui.css";
 
-// The chrome never takes the focus from the editor: buttons use mousedown with preventDefault and tabIndex -1.
+// The chrome never takes the focus from the editor: buttons use mousedown with preventDefault and tabIndex -1, except
+// the statusline fields (Seg), which stay reachable with Tab.
 const press = (fn: () => void) => (e: SyntheticEvent) => {
   e.preventDefault();
   fn();
@@ -37,21 +38,36 @@ export function IconButton({
   );
 }
 
-// A statusline field: a button when it does something, plain text when it only informs.
+// A statusline field: a button when it does something, plain text when it only informs. A pointer press runs on
+// mousedown and never takes the focus from the editor; a keyboard press (Enter or Space, a click with detail 0) runs
+// the same action from Tab.
 export function Seg({
   className,
+  label,
   title,
   onPress,
   children,
 }: {
   className?: string;
+  label?: string; // the accessible name, for a field that shows only an icon
   title?: string;
   onPress?(): void;
   children: ReactNode;
 }) {
   const cls = className ? `seg ${className}` : "seg";
   return onPress ? (
-    <button type="button" className={cls} title={title} tabIndex={-1} onMouseDown={press(onPress)}>
+    <button
+      type="button"
+      className={cls}
+      aria-label={label}
+      title={title}
+      onMouseDown={press(onPress)}
+      onClick={(e) => {
+        if (e.detail === 0) {
+          onPress();
+        }
+      }}
+    >
       {children}
     </button>
   ) : (
