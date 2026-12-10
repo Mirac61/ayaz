@@ -104,15 +104,38 @@ test("a redo of the user's own edit is not taken for the agent's text", async ()
 test("a block rejected beside a second pane on the file still rejects", async () => {
   const { ed } = setup();
   await ed.agentWrite("a.ts", "agent a\n");
-  const el2 = Object.assign(document.createElement("div"), { className: "pane" });
-  document.body.append(el2);
-  ed.attach(2, el2);
-  await ed.open("a.ts", 2);
+  await splitPane(ed);
   // the second pane gets a copy of the decision: it must not count as a text the user typed
   click("reject");
   expect(ed.bufferText("a.ts")).toBe("a.ts orig\n");
   expect(ed.agentReject()).toEqual([]);
   expect(ed.agentPending).toEqual([]);
+});
+
+test("a block reject undone and redone beside a second pane still rejects", async () => {
+  const { ed, view } = setup();
+  await ed.agentWrite("a.ts", "agent a\n");
+  await splitPane(ed);
+  click("reject");
+  expect(ed.bufferText("a.ts")).toBe("a.ts orig\n");
+  undo(view());
+  expect(ed.bufferText("a.ts")).toBe("agent a\n");
+  redo(view());
+  expect(ed.bufferText("a.ts")).toBe("a.ts orig\n");
+  expect(ed.agentReject()).toEqual([]);
+  expect(ed.agentPending).toEqual([]);
+});
+
+test("undo and redo of the user's edit beside a second pane keep it out of the agent's text", async () => {
+  const { ed, view } = setup();
+  await ed.agentWrite("a.ts", "agent a\n");
+  await splitPane(ed);
+  view().dispatch({ changes: { from: 0, insert: "mine\n" } });
+  undo(view());
+  redo(view());
+  expect(ed.bufferText("a.ts")).toBe("mine\nagent a\n");
+  expect(ed.agentReject()).toEqual(["a.ts"]);
+  expect(ed.bufferText("a.ts")).toBe("mine\nagent a\n");
 });
 
 test("keep closes the diff of a file no pane shows", async () => {
@@ -124,6 +147,14 @@ test("keep closes the diff of a file no pane shows", async () => {
   expect(diffShown()).toBe(false);
   expect(ed.bufferText("a.ts")).toBe("agent a\n");
 });
+
+// A second pane on the same buffer, as :vsplit makes one.
+async function splitPane(ed: Editors, path = "a.ts") {
+  const el = Object.assign(document.createElement("div"), { className: "pane" });
+  document.body.append(el);
+  ed.attach(2, el);
+  await ed.open(path, 2);
+}
 
 const click = (name: string) =>
   document.querySelector(`button[name="${name}"]`)!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
