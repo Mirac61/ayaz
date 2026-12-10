@@ -840,7 +840,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             await ed.open(path, mergeFile);
           }
           if (ed.isReading(mergeFile)) {
-            ed.toggleReading(mergeFile); // it would hide the conflicts
+            // reading view would hide the conflicts
+            ed.toggleReading(mergeFile);
           }
         },
         openSide: (sidePath, before) => {

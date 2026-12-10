@@ -287,3 +287,28 @@ test("status line: the branch opens the branch picker", async ({ page }) => {
   await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+g" : "Control+Shift+g");
   await expect(picker).toBeVisible();
 });
+
+// Toggling a comparison off must not end a shell that was opened in its pane.
+test("a terminal in the comparison pane survives toggling it off", async ({ page }) => {
+  const file = "gitterm.txt";
+  writeFileSync(join(e2eWorkspace, file), "one\n");
+  commit(file);
+  writeFileSync(join(e2eWorkspace, file), "two\n");
+  await page.goto("/?renderer=dom");
+  await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: file }).click();
+  await expect(page.locator(".cm-content")).toContainText("two");
+  await page.keyboard.type(":Gdiff");
+  await page.keyboard.press("Enter");
+  const panes = page.locator(".pane");
+  await expect(panes).toHaveCount(2);
+  await expect(panes.first().locator(".cm-content")).toContainText("one");
+  await panes.first().locator(".cm-content").click();
+  await page.keyboard.type(" tt");
+  await expect(page.locator(".pane-term")).toHaveCount(1);
+  await panes.last().locator(".cm-content").click();
+  await page.keyboard.type(":Gdiff");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("HEAD", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".pane-term")).toHaveCount(1);
+  await expect(panes).toHaveCount(2);
+});

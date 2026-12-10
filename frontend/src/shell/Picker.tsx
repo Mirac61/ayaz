@@ -19,7 +19,8 @@ export interface PickerSource {
   query(q: string, update: (items: Item[]) => void, filter?: string): Promise<Item[]>;
   pick(item: Item, index: number, side?: boolean): void; // side: Cmd/Ctrl+Enter, "open it next to this"
   all?(): void; // <C-q>: everything to the quickfix list
-  key?: { match(e: React.KeyboardEvent): boolean; run(): void }; // a shortcut of its own, closes the picker
+  // a shortcut of its own, closes the picker
+  key?: { match(e: React.KeyboardEvent): boolean; run(): void };
   close?(): void; // the picker went away: stop work
   start?: number; // cursor at open, e.g. the current quickfix entry
   initial?: string; // the input's text at open, e.g. the old name when renaming
