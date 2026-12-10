@@ -268,3 +268,32 @@ func TestFileLogUnknownFileAndNoRepo(t *testing.T) {
 		t.Errorf("no repo = %#v, %v; want empty", cs, err)
 	}
 }
+
+func TestLineLog(t *testing.T) {
+	root := repo(t)
+	commitFile(t, root, "f", "a1\n\n\n\n\nb1\n", "add")
+	commitFile(t, root, "f", "a2\n\n\n\n\nb1\n", "change a")
+	commitFile(t, root, "f", "a2\n\n\n\n\nb2\n", "change b")
+	commitFile(t, root, "f", "a3\n\n\n\n\nb2\n", "change a again")
+	cs, err := LineLog(root, "f", 1, 1, 0)
+	if err != nil || !slices.Equal(subjects(cs), []string{"change a again", "change a", "add"}) {
+		t.Fatalf("LineLog = %v, %v", subjects(cs), err)
+	}
+	if cs, _ := LineLog(root, "f", 1, 1, 1); len(cs) != 1 {
+		t.Errorf("limit 1 gave %d commits", len(cs))
+	}
+	// a workspace that is a subfolder of the repository
+	write(t, filepath.Join(root, "sub", "g"), "x\n")
+	commitFile(t, root, "h", "h", "sub file")
+	if cs, err := LineLog(filepath.Join(root, "sub"), "g", 1, 1, 0); err != nil || !slices.Equal(subjects(cs), []string{"sub file"}) {
+		t.Errorf("subfolder = %v, %v", subjects(cs), err)
+	}
+	for _, r := range [][2]int{{0, 1}, {2, 1}, {50, 60}} {
+		if _, err := LineLog(root, "f", r[0], r[1], 0); err == nil {
+			t.Errorf("range %v succeeded", r)
+		}
+	}
+	if _, err := LineLog(root, "nope", 1, 1, 0); err == nil {
+		t.Error("a file git does not know succeeded")
+	}
+}

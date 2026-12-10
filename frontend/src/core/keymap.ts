@@ -108,6 +108,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
     n("<Space>gc", "git.commit"),
     n("<Space>gb", "git.blame"),
     n("<Space>gH", "git.fileHistory"),
+    n("<Space>gR", "git.lineHistory"),
     n("<Space>gs", "git.status"),
     n("<Space>gp", "git.push"),
     n("<Space>go", "git.browse"),
