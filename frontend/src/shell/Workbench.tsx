@@ -21,7 +21,7 @@ import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { Editors, PANEL, type Status } from "./editors";
+import { Editors, PANEL, revPanePlan, type Status } from "./editors";
 import {
   borders,
   close,
@@ -857,17 +857,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         panes(lay.current).find((id) => parseRev(ed.pathOf(id) ?? "")?.rev.endsWith("^") === base);
       const before = sidePane(true),
         after = sidePane(false);
-      // with only the left side open, it opens first and the right one splits off after it
-      const first = after === undefined && before !== undefined ? left : right;
-      const second = first === right ? left : right;
+      const plan = revPanePlan(left, right, before, after);
       if (ed.isReading()) {
         // it would hide this side of the diff
         ed.toggleReading();
       }
       try {
-        await ed.open(first, first === right ? after : before);
-        if (before !== undefined && after !== undefined) {
-          await ed.open(second, before);
+        await ed.open(plan.first.path, plan.first.pane);
+        if (plan.keep) {
+          await ed.open(plan.second.path, plan.second.pane);
           ed.syncScroll(ed.active);
           return;
         }
@@ -875,8 +873,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         fail(`Could not open the diff of ${f.path}: ${errText(e)}`);
         return;
       }
-      const nid = splitPane("row", undefined, ed.active, first === right);
-      openNext.current.set(nid, second);
+      const nid = splitPane("row", undefined, ed.active, plan.splitBefore);
+      openNext.current.set(nid, plan.second.path);
     };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.

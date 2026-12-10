@@ -141,6 +141,35 @@ export function cursorAt(doc: Text, line: number, col: number): number {
   return Math.min(l.from + Math.max(col, 0), l.to);
 }
 
+// One side of a commit's file diff: its buffer, and the open pane that already shows that side.
+export interface RevSlot {
+  path: string;
+  pane?: number;
+}
+
+// Which side of a commit's file diff opens first and where the other one goes. The left side is the parent, the
+// right one the commit; an open side keeps its pane, and only a missing one splits off.
+export interface RevPlan {
+  first: RevSlot;
+  second: RevSlot;
+  keep: boolean; // both sides were open: nothing splits
+  splitBefore: boolean; // the new pane goes left of the active one
+}
+
+export function revPanePlan(left: string, right: string, before?: number, after?: number): RevPlan {
+  const at = (side: "left" | "right"): RevSlot => ({
+    path: side === "right" ? right : left,
+    pane: side === "right" ? after : before,
+  });
+  if (before !== undefined && after !== undefined) {
+    return { first: at("right"), second: at("left"), keep: true, splitBefore: false };
+  }
+  if (before !== undefined) {
+    return { first: at("left"), second: at("right"), keep: false, splitBefore: false };
+  }
+  return { first: at("right"), second: at("left"), keep: false, splitBefore: true };
+}
+
 const KEEP_CLOSED = 15;
 
 type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
