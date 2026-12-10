@@ -21,3 +21,25 @@ export function rememberCommand(title: string) {
     /* a convenience */
   }
 }
+
+// The registered commands live in the workbench; the settings window is another window and reads them from here.
+const ALL = "ayaz.commands";
+
+export type CommandInfo = { id: string; title: string };
+
+export function publishCommands(list: readonly CommandInfo[]) {
+  try {
+    localStorage.setItem(ALL, JSON.stringify(list.map(({ id, title }) => ({ id, title }))));
+  } catch {
+    /* a convenience */
+  }
+}
+
+export function publishedCommands(): CommandInfo[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(ALL) ?? "[]");
+    return Array.isArray(v) ? v.filter((c) => typeof c?.id === "string" && typeof c.title === "string") : [];
+  } catch {
+    return [];
+  }
+}

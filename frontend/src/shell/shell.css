@@ -737,7 +737,8 @@
   color: var(--fg-1);
   background: var(--hover);
 }
-/* The tab you are on takes a colour; the others stay grey. */
+/* The tabs show with colour alone, never a box: the one you are on takes its colour, hover only brightens. */
+.sidebar-tab:hover,
 .sidebar-tab.active {
   background: none;
 }
@@ -763,14 +764,8 @@
   min-width: 14px;
   height: 14px;
   box-sizing: border-box;
-  border-radius: 7px;
-  background: var(--bg-3);
-  color: var(--fg-2);
+  color: inherit;
   line-height: 1;
-}
-.sidebar-tab.active .sidebar-tab-badge {
-  background: var(--bg-1);
-  color: var(--fg-2);
 }
 .sidebar-tools {
   display: flex;
@@ -895,6 +890,9 @@
   resize: vertical;
   min-height: 72px;
   outline: none;
+  /* never a sideways scrollbar: long words break, the rest is clipped */
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
 }
 .git-commit-input:focus {
   border-color: var(--fg-3);
@@ -2066,6 +2064,21 @@ nav .start-row:not(.more) {
   flex-direction: column;
   max-height: 64vh;
   overflow: hidden;
+}
+.key-binding {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-4);
+  font: var(--text-sm) var(--font-mono);
+}
+.key-binding svg {
+  width: 13px;
+  height: 13px;
 }
 .picker-head {
   height: 44px;

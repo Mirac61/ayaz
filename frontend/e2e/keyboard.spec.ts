@@ -39,3 +39,30 @@ test("find a file, split, close the split, palette", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator(".pane.edge-top")).toHaveCount(1);
 });
+
+test("⌘K works like Space, in insert mode and in a terminal", async ({ page }) => {
+  const mod = process.platform === "darwin" ? "Meta" : "Alt";
+  await page.goto("/");
+  await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "search.txt" }).click();
+  await expect(page.locator(".cm-content")).toContainText("alpha");
+  const before = await page.locator(".cm-content").innerText();
+  const palette = page.getByRole("dialog", { name: "Commands" });
+
+  await page.keyboard.type("i");
+  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.type("fk");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await page.locator(".cm-content").innerText()).toBe(before);
+
+  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.type("tc");
+  await expect(page.locator("[data-term][data-mode='terminal']")).toBeVisible();
+  // the terminal keeps Alt+K for the shell on Linux
+  if (mod === "Meta") {
+    await page.locator("[data-term] textarea").focus();
+    await page.keyboard.press("Meta+k");
+    await page.keyboard.type("fk");
+    await expect(palette).toBeVisible();
+  }
+});

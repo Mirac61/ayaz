@@ -343,6 +343,36 @@
 }
 
 /* The foot is the workbench's status row: one quiet line, the key on the right. */
+.settings-commands .set-control {
+  margin-bottom: 8px;
+}
+.settings-commands .set-control input {
+  width: 100%;
+}
+ul.settings-group {
+  padding: 0;
+  list-style: none;
+}
+.settings-commands h2 {
+  margin: 20px 0 4px;
+  font: 600 var(--text-sm) var(--font-ui);
+  color: var(--fg-3);
+}
+.set-command {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 7px 0;
+}
+.set-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 20px;
+}
+.set-command + .set-command {
+  border-top: 1px solid var(--edge);
+}
 .settings-foot {
   flex: none;
   display: flex;

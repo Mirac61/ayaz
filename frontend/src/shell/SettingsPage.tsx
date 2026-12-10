@@ -2,7 +2,7 @@ import { EditorView } from "@codemirror/view";
 import { Check, ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { backend, type Info } from "../core/backend";
-import { isMac, parseUserKeymap } from "../core/keymap";
+import { defaultKeymap, isMac, mergeKeymap, parseUserKeymap, withLeader } from "../core/keymap";
 import {
   availableThemes,
   DEFAULTS,
@@ -24,8 +24,12 @@ import { writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
 import { AyazLogo } from "./AyazLogo";
 import { errText } from "./commands/context";
+import { commandKeys, splitTitle } from "./commandText";
+import { EX } from "./exList";
+import { KeyBinding } from "./KeyBinding";
 import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
+import { publishedCommands } from "./recentCommands";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
@@ -43,6 +47,11 @@ const SECTIONS = [
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
+  {
+    id: "commands",
+    title: "Commands",
+    hint: `Every command with its keys, and the : lines. ${isMac ? "⌘K" : "Alt+K"} works like Space.`,
+  },
   {
     id: "keymaps",
     title: "Keymaps",
@@ -68,6 +77,89 @@ const MD_ROWS: readonly [MdElement, string, string][] = [
   ["tables", "Tables", "Hybrid draws a table; Editor keeps the pipes."],
   ["images", "Images", "Hybrid shows the picture instead of its path."],
 ];
+
+// The categories of the Commands page, by the first part of a command id; an id no category names lands under "Other".
+const GROUPS: readonly [title: string, prefixes: string[]][] = [
+  ["Files and search", ["file", "find", "folder", "tree", "harpoon", "buffer"]],
+  ["Editor and code", ["editor", "lsp", "qf", "link", "md", "prose"]],
+  ["Git", ["git"]],
+  ["Run, test and debug", ["task", "test", "debug"]],
+  ["Terminal", ["term"]],
+  ["Agent", ["agent"]],
+  ["App and settings", ["app", "ayaz", "settings", "keymap"]],
+  ["Window and view", ["window", "tab", "pane", "nav", "view", "theme", "browser"]],
+];
+const EX_GROUP = "Command line (:)";
+const groupOf = (id: string) => GROUPS.find(([, prefixes]) => prefixes.includes(id.split(".")[0]))?.[0] ?? "Other";
+
+// Every command with its keys (the defaults plus keymap.json), then the ex lines; the filter matches all of it.
+function CommandList({ keymap }: { keymap: string }) {
+  const [filter, setFilter] = useState("");
+  const rows = useMemo(() => {
+    let user: ReturnType<typeof parseUserKeymap> = [];
+    try {
+      user = keymap ? parseUserKeymap(keymap, () => true) : [];
+    } catch {
+      /* a broken keymap.json: the defaults still hold, the Keymaps page says why */
+    }
+    const keys = withLeader(mergeKeymap(defaultKeymap(), user), user);
+    const commands = publishedCommands()
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((c) => ({
+        id: c.id,
+        title: splitTitle(c.title).name,
+        group: groupOf(c.id),
+        keys: commandKeys(
+          c.title,
+          keys.filter((k) => k.command === c.id).map((k) => k.keys),
+          isMac,
+        ),
+      }));
+    return [...commands, ...EX.map(([cmd, title]) => ({ id: `:${cmd}`, title, group: EX_GROUP, keys: [] }))];
+  }, [keymap]);
+  const q = filter.trim().toLowerCase().replace(/space/g, "␣");
+  const found = rows.filter((r) => `${r.title} ${r.id} ${r.keys.join(" ")}`.toLowerCase().includes(q));
+  return (
+    <div className="settings-commands">
+      <div className="set-control">
+        <input
+          type="text"
+          aria-label="Filter commands"
+          placeholder="Filter by name, id or keys"
+          value={filter}
+          spellCheck={false}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+      {[...GROUPS.map(([title]) => title), "Other", EX_GROUP].map((group) => {
+        const own = found.filter((r) => r.group === group);
+        return (
+          own.length > 0 && (
+            <section key={group}>
+              <h2>{group}</h2>
+              <ul className="settings-group" aria-label={group}>
+                {own.map((r) => (
+                  <li key={r.id} className="set-command">
+                    <div className="set-copy">
+                      <div className="set-label">{r.title}</div>
+                      <div className="set-hint">{r.id}</div>
+                    </div>
+                    <div className="set-keys">
+                      {r.keys.map((k) => (
+                        <KeyBinding key={k} keys={k} />
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        );
+      })}
+      {!found.length && <p className="set-hint">No command matches.</p>}
+    </div>
+  );
+}
 
 // preview: a small look at the setting, beside the control and under the row when the window is narrow.
 function Row({ label, hint, preview, children }: { label: string; hint?: string; preview?: ReactNode; children: ReactNode }) {
@@ -396,9 +488,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
     }
   }, [files]);
 
-  // keymap.json is read when its page opens, not with the window.
+  // keymap.json is read when a page that needs it opens, not with the window.
   useEffect(() => {
-    if (panel === "keymaps" && !keymapLoaded) {
+    if ((panel === "keymaps" || panel === "commands") && !keymapLoaded) {
       void loadKeymap();
     }
   }, [keymapLoaded, loadKeymap, panel]);
@@ -804,6 +896,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
               </div>
             )}
 
+            {panel === "commands" && <CommandList keymap={keymapText} />}
             {panel === "json" && <CodeEditor file={FILE} value={json} onChange={setJson} />}
             {panel === "keymaps" && <CodeEditor file={KEYMAP} value={keymap} onChange={setKeymap} />}
           </div>
