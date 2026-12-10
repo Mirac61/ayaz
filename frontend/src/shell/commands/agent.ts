@@ -148,8 +148,12 @@ export function agentCommands(c: Ctx): Command[] {
       title: "Agent: undo its edits (<Space>Il, :AgentReject)",
       run() {
         const n = c.agent.changed.length;
-        c.agent.undo();
-        c.say(n ? `Put ${n} file${n === 1 ? "" : "s"} back as before the agent` : "The agent has changed nothing");
+        const left = c.agent.undo();
+        if (left.length) {
+          c.fail(`Changed since the agent wrote, left as is: ${left.join(", ")} (undo there block by block, or keep)`);
+        } else {
+          c.say(n ? `Put ${n} file${n === 1 ? "" : "s"} back as before the agent` : "The agent has changed nothing");
+        }
       },
     },
     {
@@ -160,17 +164,19 @@ export function agentCommands(c: Ctx): Command[] {
         if (all.length === 0) {
           return c.say("No earlier conversations yet");
         }
+        // the rows shown: two conversations can have the same title, so a pick goes by its row
+        let rows = all;
         c.setPicker({
           title: "Conversations",
-          query: async (q) =>
-            all
-              .filter((s) => s.title.toLowerCase().includes(q.toLowerCase()))
-              .map((s) => ({
-                label: s.title,
-                hint: new Date(s.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }),
-              })),
-          pick(item) {
-            const s = all.find((x) => x.title === item.label);
+          query: async (q) => {
+            rows = all.filter((s) => s.title.toLowerCase().includes(q.toLowerCase()));
+            return rows.map((s) => ({
+              label: s.title,
+              hint: new Date(s.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }),
+            }));
+          },
+          pick(_, i) {
+            const s = rows[i];
             if (s) {
               c.agentPanel.show();
               void c.agent.open(s);

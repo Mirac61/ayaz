@@ -216,3 +216,19 @@ test("parseOptions ignores what is not a select", () => {
   expect(parseOptions(undefined)).toEqual([]);
   expect(parseOptions([{ id: "x", type: "boolean" }, null, { id: "y", type: "select", options: "no" }])).toEqual([]);
 });
+
+test("a mode the agent switched itself survives a model change of an older agent", async () => {
+  const a = fakeAgent({ legacy: true });
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  const { sessionId } = await c.openSession("/w");
+  a.raw(
+    JSON.stringify({
+      method: "session/update",
+      params: { sessionId, update: { sessionUpdate: "current_mode_update", currentModeId: "plan" } },
+    }),
+  );
+  await tick();
+  const after = await c.setOption(sessionId, "model", "default");
+  expect(after.find((o) => o.id === "mode")?.currentValue).toBe("plan");
+});

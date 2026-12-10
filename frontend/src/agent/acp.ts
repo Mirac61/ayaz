@@ -155,6 +155,11 @@ export class AcpClient {
     });
   }
 
+  // the transport closed or close() was called: nothing can be asked anymore
+  get ended() {
+    return this.done;
+  }
+
   async newSession(cwd: string): Promise<string> {
     return (await this.openSession(cwd)).sessionId;
   }
@@ -251,6 +256,15 @@ export class AcpClient {
     if (m.id === undefined) {
       if (m.method === "session/update" && typeof m.params?.sessionId === "string" && m.params.update) {
         try {
+          const { sessionUpdate, currentModeId } = m.params.update;
+          const old = this.legacy.get(m.params.sessionId);
+          // or the next model change would bring the old mode back
+          if (old && sessionUpdate === "current_mode_update" && typeof currentModeId === "string") {
+            this.legacy.set(
+              m.params.sessionId,
+              old.map((o) => (o.id === "mode" ? { ...o, currentValue: currentModeId } : o)),
+            );
+          }
           this.onUpdate(m.params.sessionId, m.params.update);
         } catch (e) {
           console.error("acp:", e);

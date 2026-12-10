@@ -503,9 +503,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         {
           buffer: (p) => ed.bufferText(p),
           write: (p, text) => ed.agentWrite(p, text),
+          pending: () => ed.agentPending,
           accept: () => ed.agentAccept(),
           reject: () => ed.agentReject(),
-          choose: (title, answers) =>
+          choose: (title, answers, signal) =>
             new Promise((resolve) => {
               let done = false;
               const finish = (i?: number) => {
@@ -514,13 +515,18 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                   resolve(i);
                 }
               };
-              setPickerRef.current({
+              const source: PickerSource = {
                 title,
                 query: async (q) =>
                   answers.map((label) => ({ label })).filter((i) => i.label.toLowerCase().includes(q.toLowerCase())),
                 pick: (item) => finish(answers.indexOf(item.label)),
                 close: () => finish(undefined),
+              };
+              signal.addEventListener("abort", () => {
+                setPickerRef.current((p) => (p === source ? null : p));
+                finish(undefined);
               });
+              setPickerRef.current(source);
             }),
         },
       ),
@@ -2624,8 +2630,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             mode={agent.mode}
             modes={agent.modes}
             onMode={(m) => void agent.setMode(m as "ask" | "auto" | "plan")}
-            onKeep={() => agent.keep()}
-            onUndo={() => agent.undo()}
+            onKeep={() => run("agent.accept")}
+            onUndo={() => run("agent.reject")}
             onClearSelection={() => {
               const v = ed.activeView();
               v?.dispatch({ selection: { anchor: v.state.selection.main.head } });
