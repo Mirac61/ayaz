@@ -121,13 +121,14 @@ test("git.mergeView opens the merge view for the real file, from any of its side
 });
 
 // git.lineHistory with the cursor or a selection on a three-line file
-async function lineHistory(anchor: number, head: number, doc = "one\ntwo\nthree\n", saved = doc) {
+async function lineHistory(anchor: number, head: number, doc = "one\ntwo\nthree\n", committed = doc, visualLine = false) {
   const log: string[] = [];
   const state = EditorState.create({ doc, selection: { anchor, head } });
-  const b = { path: "a.txt", state, saved: EditorState.create({ doc: saved }).doc } as unknown as Buffer;
+  const b = { path: "a.txt", state } as unknown as Buffer;
   let picker: PickerSource | null = null;
   const c = {
     files: {
+      gitHead: async () => ({ tracked: true, text: committed.replace(/\n/g, "\r\n") }),
       gitLineLog: async (p: string, from: number, to: number) => {
         log.push(`lines ${p} ${from} ${to}`);
         return [commit("aaaa1111", "edit")];
@@ -136,7 +137,7 @@ async function lineHistory(anchor: number, head: number, doc = "one\ntwo\nthree\
         throw new Error("no remote named origin");
       },
     } as unknown as Files,
-    ed: { current: () => b, activeView: () => ({ state }) },
+    ed: { current: () => b, activeView: () => ({ state, cm: { state: { vim: { visualLine } } } }) },
     say: (t: string) => void log.push(`say ${t}`),
     fail: (t: string) => void log.push(`fail ${t}`),
     setPicker: (p: PickerSource | null) => void (picker = p),
@@ -154,9 +155,13 @@ test("line history asks for the cursor line, or the selected lines in either dir
   expect((await lineHistory(0, 8)).log).toEqual(["lines a.txt 1 2"]);
 });
 
-test("line history does not run on unsaved changes", async () => {
+test("line history keeps an empty last line of a linewise selection", async () => {
+  expect((await lineHistory(0, 4, "one\n\nthree\n", "one\n\nthree\n", true)).log).toEqual(["lines a.txt 1 2"]);
+});
+
+test("line history does not run when the text differs from the committed file, saved or not", async () => {
   const h = await lineHistory(0, 0, "new\n", "old\n");
-  expect(h.log).toEqual(["fail Save the file first: line numbers must match the committed file"]);
+  expect(h.log).toEqual(["fail Commit your changes first: line numbers must match the committed file"]);
   expect(h.picker()).toBeNull();
 });
 

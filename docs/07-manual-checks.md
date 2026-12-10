@@ -67,7 +67,8 @@ What no automated test reaches: the native window, system dialogs, the real clip
 
 1. In a file with history, select a function with `V`, then `<Space>gR`: only the commits that changed those lines.
 2. `<C-y>` copies the full hash, `<C-o>` opens the commit on origin.
-3. Edit without saving, `<Space>gR`: "Save the file first", no list.
+3. Edit and save without committing, `<Space>gR`: "Commit your changes first", no list.
+4. `V`, `j` onto an empty line, `<Space>gR`: the list title names both lines.
 
 ## Diff and merge view
 

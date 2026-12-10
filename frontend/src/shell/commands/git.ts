@@ -3,10 +3,11 @@ import { backend, type Files } from "../../core/backend";
 import type { LogCommit } from "../../../bindings/github.com/Mirac61/ayaz/internal/git";
 import type { Command } from "../../core/commands";
 import { Text } from "@codemirror/state";
+import { getCM } from "@replit/codemirror-vim";
 import { ago, blameText, showBlame } from "../../editor/blame";
 import { moveConflict, resolveAll, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
-import { diffSide, isDirty, type Buffer } from "../../core/buffers";
+import { diffSide, isDirty, lf, type Buffer } from "../../core/buffers";
 import type { Item } from "../Picker";
 import { errText, onView, type Ctx } from "./context";
 
@@ -110,15 +111,18 @@ export function gitCommands(c: Ctx): Command[] {
     if (!b || !v) {
       return c.fail("No file in this folder");
     }
-    // shortcut: git counts committed lines; map the buffer's lines through the diff if editing and asking is common
-    if (isDirty(b)) {
-      return c.fail("Save the file first: line numbers must match the committed file");
+    // read before the first await: the selection and Vim's mode are those of the key press
+    const doc = v.state.doc,
+      { from, to } = v.state.selection.main,
+      first = doc.lineAt(from).number,
+      end = doc.lineAt(to);
+    // a selection that ends at a line's start does not include that line; Vim's V does, even when it is empty
+    const last = !getCM(v)?.state.vim?.visualLine && to > from && end.from === to ? end.number - 1 : end.number;
+    // shortcut: git counts committed lines; map the buffer's lines through the diff if asking with edits is common
+    const committed = await c.files.gitHead(b.path);
+    if (committed.tracked && doc.toString() !== lf(committed.text)) {
+      return c.fail("Commit your changes first: line numbers must match the committed file");
     }
-    const { from, to } = v.state.selection.main,
-      first = v.state.doc.lineAt(from).number,
-      end = v.state.doc.lineAt(to);
-    // a selection that ends at a line's start does not include that line
-    const last = to > from && end.from === to ? end.number - 1 : end.number;
     const commits = await c.files.gitLineLog(b.path, first, last);
     const lines = first === last ? `line ${first}` : `lines ${first} to ${last}`;
     if (!commits.length) {
