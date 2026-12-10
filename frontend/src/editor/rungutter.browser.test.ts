@@ -26,7 +26,7 @@ test("an arrow per Makefile target; a click on it runs that target", async () =>
   expect(arrows).toHaveLength(2);
   const r = arrows[1].getBoundingClientRect();
   arrows[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: r.x + 1, clientY: r.y + r.height / 2 }));
-  expect(ran).toEqual(["make test"]);
+  expect(ran).toEqual(["make -f Makefile test"]);
 });
 
 test("other files get no gutter", () => {
