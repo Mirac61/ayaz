@@ -18,6 +18,11 @@ const csharp = legacy(() => import("@codemirror/legacy-modes/mode/clike").then((
 const xml: Loader = () => import("@codemirror/lang-xml").then((m) => m.xml());
 const sql: Loader = () => import("@codemirror/lang-sql").then((m) => m.sql());
 const php: Loader = () => import("@codemirror/lang-php").then((m) => m.php());
+const vue: Loader = () => import("@codemirror/lang-vue").then((m) => m.vue());
+const svelte: Loader = () => import("codemirror-lang-svelte").then((m) => m.svelte());
+const elixir: Loader = () => import("codemirror-lang-elixir").then((m) => m.elixir());
+const hcl: Loader = () => import("codemirror-lang-hcl").then((m) => m.hcl());
+const nim: Loader = () => import("./nim").then((m) => new LanguageSupport(m.nim));
 const shell = legacy(() => import("@codemirror/legacy-modes/mode/shell").then((m) => m.shell));
 const latex = legacy(() => import("@codemirror/legacy-modes/mode/stex").then((m) => m.stex));
 const typ: Loader = async () => new LanguageSupport(typst);
@@ -64,6 +69,17 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
   cs: { load: csharp, lsp: ["csharp", "roslyn"] },
   svg: { load: xml },
   php: { load: php },
+  vue: { load: vue, lsp: ["vue", "vue"] },
+  svelte: { load: svelte, lsp: ["svelte", "svelte"] },
+  ex: { load: elixir, lsp: ["elixir", "elixir"] },
+  exs: { load: elixir, lsp: ["elixir", "elixir"] },
+  nim: { load: nim, lsp: ["nim", "nim"] },
+  nims: { load: nim, lsp: ["nim", "nim"] },
+  nimble: { load: nim, lsp: ["nim", "nim"] },
+  tf: { load: hcl, lsp: ["terraform", "terraform"] },
+  tfvars: { load: hcl, lsp: ["terraform-vars", "terraform"] },
+  // Non-Terraform HCL: colour only, terraform-ls must not see these files.
+  hcl: { load: hcl },
   lua: {
     load: legacy(() => import("@codemirror/legacy-modes/mode/lua").then((m) => m.lua)),
     lsp: ["lua", "lua-language-server"],
@@ -172,6 +188,8 @@ const names: Record<string, string[]> = {
   toml: ["toml"],
   lua: ["lua"],
   dockerfile: ["docker", "containerfile"],
+  ex: ["elixir"],
+  tf: ["terraform"],
 };
 
 export const curatedKeys = Object.keys(langs);

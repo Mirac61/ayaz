@@ -168,6 +168,10 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
       out += c;
     }
   }
+  // "\c" or "\C" on its own is no pattern: Vim repeats the last search, and an empty pattern does that here.
+  if (!out) {
+    return { pattern: "", flags: "" };
+  }
   // codemirror-vim turns on ignoreCase via smartCase whenever the pattern has no A-Z; \C overrides that.
   if (caseMode === "sensitive" && !/[A-Z]/.test(out)) {
     out = `(?-i:${out})`;
@@ -231,6 +235,24 @@ const escapeDelims = (p: string, delim: string) => p.replace(/\\[^]|[^\\]/g, (m)
 // "\#" with # as the delimiter means "#" itself; \\ and every other escape stay.
 const unescapeDelim = (p: string, delim: string) =>
   delim === "/" ? p : p.replace(/\\[^]/g, (m) => (m[1] === delim ? delim : m));
+
+// A "/" or "?" query for the library, which searches with JavaScript patterns ("pcre" is on): the Vim pattern is
+// translated, \c becomes the library's own "/i" flag, and a "/" in the pattern gets a backslash so it does not
+// read as a flag. A query without a Vim construct comes back unchanged.
+export function vimSearchPattern(src: string): Result<string> {
+  const p = vimPattern(src);
+  if (isError(p)) {
+    return p;
+  }
+  // "\c" alone is no pattern: Vim repeats the last search, and so does an empty query here.
+  if (!p.pattern) {
+    return "";
+  }
+  if (p.pattern === src && !p.flags) {
+    return src;
+  }
+  return escapeDelims(p.pattern, "/") + (p.flags ? `/${p.flags}` : "");
+}
 
 const LINE = /^((?:[\d.$%,;+\-*\s]|'.)*)(s|g!?|v)([^\w\s\\"|])/;
 

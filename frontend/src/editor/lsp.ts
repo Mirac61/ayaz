@@ -779,6 +779,21 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   },
   "rust-analyzer": { all: "rustup component add rust-analyzer" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
+  vue: { all: "npm i -g @vue/language-server" },
+  svelte: { all: "npm i -g svelte-language-server" },
+  nim: { all: "nimble install nimlangserver" },
+  elixir: {
+    darwin: "brew install elixir-ls",
+    windows: "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases and put language_server.sh on PATH as elixir-ls",
+    "linux-arch": "sudo pacman -S elixir-ls",
+    linux: "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases and put language_server.sh on PATH as elixir-ls",
+  },
+  terraform: {
+    darwin: "brew install hashicorp/tap/terraform-ls",
+    windows: "winget install Hashicorp.TerraformLanguageServer",
+    "linux-arch": "sudo pacman -S terraform-ls",
+    linux: "install terraform-ls from github.com/hashicorp/terraform-ls/releases",
+  },
 
   tinymist: {
     darwin: "brew install tinymist",

@@ -7,7 +7,7 @@ import { selectNextOccurrence } from "@codemirror/search";
 import { parseKeys, type Binding } from "../../core/keymap";
 import { installSurround } from "./surround";
 import { installEx } from "./ex";
-import { isError, rewriteEx } from "./pattern";
+import { isError, rewriteEx, vimSearchPattern } from "./pattern";
 import { installStructural } from "./structural";
 import { installChangeJumps } from "./changes";
 import { isWrapped, numbers, wrapFor } from "../editor";
@@ -45,24 +45,66 @@ function keepTyped(typed: string, sent: string) {
 }
 
 // Vim's own ":" line (visual mode, the Vim tests) reaches the library through openDialog, not through Vim.handleEx.
+// "/" and "?" take the same path: the library searches with JavaScript patterns ("pcre" is on), so a query goes
+// through the same translation, for the search itself and for the preview on every key.
 function installPatterns() {
   const open = CodeMirror.prototype.openDialog;
   CodeMirror.prototype.openDialog = function (this: CodeMirror, template, callback, options) {
-    const isEx = template instanceof Node && template.textContent?.startsWith(":");
-    const wrapped = isEx
-      ? (input?: string) => {
-          const typed = typeof input === "string" ? input : "";
-          const out = rewriteEx(typed);
-          const sent = isError(out) ? "" : out;
-          callback?.(sent);
-          // After the callback: running an empty line makes the library say "Not an editor command".
-          if (isError(out)) {
-            showError(this, out.error);
-          }
-          keepTyped(typed, sent);
+    const text = template instanceof Node ? (template.textContent ?? "") : "";
+    const isEx = text.startsWith(":");
+    const isSearch = text.startsWith("/") || text.startsWith("?");
+    if (!isEx && !isSearch) {
+      return open.call(this, template, callback, options);
+    }
+    const cm = this;
+    const typedOf = (input?: unknown) => (typeof input === "string" ? input : "");
+    const openWith = (cb?: Function, opts?: unknown) => open.call(cm, template, cb, opts);
+    if (isEx) {
+      const wrapped = (input?: unknown) => {
+        const typed = typedOf(input);
+        const out = rewriteEx(typed);
+        const sent = isError(out) ? "" : out;
+        callback?.(sent);
+        // After the callback: running an empty line makes the library say "Not an editor command".
+        if (isError(out)) {
+          showError(cm, out.error);
         }
-      : callback;
-    return open.call(this, template, wrapped, options);
+        keepTyped(typed, sent);
+      };
+      return openWith(wrapped, options);
+    }
+    // The query the library searches with: the pattern as JavaScript, or null after an error. `report` false keeps
+    // a half-typed pattern quiet: the preview just clears instead of showing an error on every key.
+    // ":set nopcre" makes the library translate Vim patterns itself; translating them twice would break them.
+    const pcre = () => (Vim.getOption as (name: string, cm?: unknown) => unknown)("pcre", cm);
+    const query = (typed: string, report: boolean): string | null => {
+      const out = !typed || pcre() === false ? typed : vimSearchPattern(typed);
+      if (isError(out)) {
+        if (report) {
+          showError(cm, out.error);
+        }
+        return null;
+      }
+      return out;
+    };
+    const opts = options ?? {};
+    const keyUp = opts.onKeyUp;
+    return openWith(
+      (input?: unknown) => {
+        const sent = query(typedOf(input), true);
+        // Nothing to search after an error, and the message stays readable instead of jumping to a stale match.
+        if (sent !== null) {
+          callback?.(sent);
+        }
+      },
+      keyUp
+        ? {
+            ...opts,
+            onKeyUp: (e: KeyboardEvent, typed: string, close: (v?: string) => void) =>
+              keyUp(e, typed ? (query(typed, false) ?? "") : "", close),
+          }
+        : opts,
+    );
   } as typeof open;
 }
 
@@ -90,6 +132,10 @@ const EX: [name: string, prefix: string, command: string][] = [
   ["vsplit", "vs", "pane.splitRight"],
   ["terminal", "ter", "term.split"],
   ["browse", "br", "browser.open"],
+  ["bnext", "bn", "tab.next"],
+  ["bprevious", "bp", "tab.prev"],
+  ["ls", "ls", "find.buffers"],
+  ["tabnew", "tabnew", "tab.reopen"],
   ["cnext", "cn", "qf.next"],
   ["cprevious", "cp", "qf.prev"],
   ["copen", "cope", "qf.open"],
@@ -166,6 +212,8 @@ const EX_WORDS = new Set([
   "put",
   "r",
   "read",
+  "retab",
+  "ret",
 ]);
 const EX_WITH_ARGS = new Set(["buffer", "bdelete", "edit", "write", "read", "browse", "sort", "norm", "normal", "marks", "join"]);
 export function isEx(q: string): boolean {
