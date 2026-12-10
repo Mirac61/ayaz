@@ -193,6 +193,9 @@ const groups: Record<string, Case[]> = {
   registers: [
     ['"ayyj"ap', "|a\nb", "a\nb\n|a"],
     ['yyjdd"0p', "|a\nb", "a\n|a"],
+    // d} and dG fill the register like every other linewise delete, so the lines can come back.
+    ['"ad}"ap', "|a\nb\n\nc", "\n|a\nb\nc"],
+    ['"adG"ap', "|a\nb\nc", "\n|a\nb\nc"],
   ],
   macros: [["qaxq@a@@", "|abcd", "|d"]],
   marks: [

@@ -132,7 +132,8 @@ export function installStructural() {
 
   // d} and dG delete whole lines to a blank line or the end of the file. The library's exclusive motion leaves
   // an empty line behind, and a linewise range cannot start above the cursor line, so the delete runs here.
-  // A motion that deletes and then returns null, so the operator has nothing left to do.
+  // A motion that deletes and then returns null, so the operator has nothing left to do. The register, which the
+  // operator would have filled, is filled here: without it "ad} would delete and "ap would paste something old.
   Vim.defineMotion("linewiseEnd", (cm, head, args, _vim, input) => {
     const view = cm.cm6!,
       doc = view.state.doc,
@@ -165,6 +166,10 @@ export function installStructural() {
       last = Math.max(stop - 1, at);
     }
     if (input.operator === "delete") {
+      // The lines as the register keeps them: without the line break that belongs to the line before (the last
+      // line of the file has none after it), and pushText adds the linewise line break.
+      const to = last === doc.lines - 1 ? doc.length : doc.line(last + 2).from;
+      Vim.getRegisterController().pushText(input.registerName, "delete", doc.sliceString(doc.line(first + 1).from, to), true);
       deleteLines(view, [first, last]);
       return null;
     }
