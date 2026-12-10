@@ -101,6 +101,20 @@ test("a redo of the user's own edit is not taken for the agent's text", async ()
   expect(ed.agentPending).toEqual(["a.ts"]);
 });
 
+test("a block rejected beside a second pane on the file still rejects", async () => {
+  const { ed } = setup();
+  await ed.agentWrite("a.ts", "agent a\n");
+  const el2 = Object.assign(document.createElement("div"), { className: "pane" });
+  document.body.append(el2);
+  ed.attach(2, el2);
+  await ed.open("a.ts", 2);
+  // the second pane gets a copy of the decision: it must not count as a text the user typed
+  click("reject");
+  expect(ed.bufferText("a.ts")).toBe("a.ts orig\n");
+  expect(ed.agentReject()).toEqual([]);
+  expect(ed.agentPending).toEqual([]);
+});
+
 test("keep closes the diff of a file no pane shows", async () => {
   const { ed, diffShown } = setup();
   await ed.agentWrite("a.ts", "agent a\n");

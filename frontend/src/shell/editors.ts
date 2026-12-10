@@ -1742,7 +1742,8 @@ export class Editors {
   private agentBlocks(path: string, trs: readonly Transaction[]) {
     for (const tr of trs) {
       const file = this.agentFiles.get(path);
-      if (!file) {
+      // a synced copy is another pane's transaction, which was counted there already
+      if (!file || tr.annotation(synced)) {
         continue;
       }
       // keeping a block leaves the buffer as it is, so it counts beside the user's own edits too
