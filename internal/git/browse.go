@@ -21,10 +21,9 @@ func escPath(p string) string {
 	return strings.Join(parts, "/")
 }
 
-// webURL is the page of rel at ref in the web view of the remote, at line (0: no anchor). Credentials in the remote
-// (https://token@host/…) are dropped, and no error carries the remote's text.
-// shortcut: GitHub's URL shape; GitLab redirects it, Bitbucket needs its own
-func webURL(remote, ref, rel string, line int) (string, error) {
+// webRepo is the https address of the remote's web view. Credentials in the remote (https://token@host/…) are
+// dropped, and the error never carries the remote's text.
+func webRepo(remote string) (string, error) {
 	var host, repo string
 	remote = strings.TrimSpace(remote)
 	if u, err := url.Parse(remote); err == nil && u.Scheme != "" && u.Host != "" {
@@ -42,7 +41,17 @@ func webURL(remote, ref, rel string, line int) (string, error) {
 	if host == "" || !strings.Contains(repo, "/") {
 		return "", errors.New("the origin remote is not a web address git understands (https or ssh, host/owner/repo)")
 	}
-	out := "https://" + host + "/" + escPath(repo) + "/blob/" + escPath(ref) + "/" + escPath(filepath.ToSlash(rel))
+	return "https://" + host + "/" + escPath(repo), nil
+}
+
+// webURL is the page of rel at ref in the web view of the remote, at line (0: no anchor).
+// shortcut: GitHub's URL shape; GitLab redirects it, Bitbucket needs its own
+func webURL(remote, ref, rel string, line int) (string, error) {
+	base, err := webRepo(remote)
+	if err != nil {
+		return "", err
+	}
+	out := base + "/blob/" + escPath(ref) + "/" + escPath(filepath.ToSlash(rel))
 	if line > 0 {
 		out += "#L" + strconv.Itoa(line)
 	}
@@ -75,4 +84,23 @@ func BrowseURL(root, rel string, line int, permalink bool) (string, error) {
 		return "", err
 	}
 	return webURL(remote, ref, strings.TrimSuffix(string(out), "\n")+filepath.ToSlash(rel), line)
+}
+
+// CommitURL is the page of a commit on the web view of origin. Whether it is pushed is not checked.
+func CommitURL(root, rev string) (string, error) {
+	if err := checkRev(rev); err != nil {
+		return "", err
+	}
+	out, ok, err := run(root, "remote", "get-url", "origin")
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", errors.New("no remote named origin")
+	}
+	base, err := webRepo(string(out))
+	if err != nil {
+		return "", err
+	}
+	return base + "/commit/" + escPath(rev), nil
 }

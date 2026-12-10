@@ -35,6 +35,8 @@ func TestUnknownWorkspaceIsAnError(t *testing.T) {
 		"GitRebase":         func() error { return s.GitRebase(ws) },
 		"GitHead":           func() error { _, err := s.GitHead(ws, "a"); return err },
 		"GitFileLog":        func() error { _, err := s.GitFileLog(ws, "a", 0); return err },
+		"GitLineLog":        func() error { _, err := s.GitLineLog(ws, "a", 1, 1, 0); return err },
+		"GitCommitURL":      func() error { _, err := s.GitCommitURL(ws, "abcd"); return err },
 		"GitLog":            func() error { _, err := s.GitLog(ws, false, 0); return err },
 		"GitCommitFiles":    func() error { _, err := s.GitCommitFiles(ws, "abcd"); return err },
 		"GitFileAt":         func() error { _, err := s.GitFileAt(ws, "a", "abcd"); return err },

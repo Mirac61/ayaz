@@ -19,8 +19,8 @@ Updated 2026-12-09 · Each milestone was a vertical slice: afterwards the app st
 | Phase 3 · Viewers | M10–M12 | Images, PDFs and a separate Markdown preview. | done |
 | Phase 4 · Shipping | M13–M14 | Several windows and packaging. | done |
 | Phase 5 · Daily use | M15–M67 | Everything that came up while using it: sessions, Git, tasks, history, more languages, Vim fidelity. | done |
-| Phase 6 · Debugger and polish | M68–M93 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks, formatters, C#/.NET, diff and merge view, agent. | done |
-| Planned | The plans in the table below | Git log, embedded debugger, C#, and more | planned |
+| Phase 6 · Debugger and polish | M68–M94 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks, formatters, C#/.NET, diff and merge view, agent, Git history. | done |
+| Planned | The plans in the table below | Embedded debugger, C#, and more | planned |
 
 ## Done
 
@@ -132,6 +132,7 @@ M0–M5 have no date recorded.
 | M91 | C#/.NET | C# highlighting and the Roslyn language server with pull diagnostics (#195, #196), dotnet tasks from `.sln`, `.slnx` and `.csproj` in `<Space>rr` (#197), and debugging with netcoredbg (#198). | 2026-12-09 |
 | M92 | Diff and merge view | The side-by-side diff marks changed lines and scrolls both sides line by line; `<Space>gI` (`:Gdiffindex`) compares with the index and follows a stage; `<Space>mv` (`:Gmerge`) opens ours, the file with its conflict markers and theirs side by side. A comparison names the file once, its sides carry only their version (HEAD, INDEX, OURS, THEIRS) and one comparison is open at a time. Every conflict block in any editor has Accept ours, Accept theirs and Accept both buttons above it, and the first block of a file with several also Accept all ours and Accept all theirs (also in the palette). | 2026-12-09 |
 | M93 | Agent (ACP) | A coding agent as a subprocess over the Agent Client Protocol, as a panel on the right (`<Space>It`; `<Space>I` asks, `<Space>Ia` picks Claude, OpenCode or your own command). The question can carry `@file` and the selection, `/` lists the agent's commands and skills. Model, effort and Ask/Auto/Plan from the panel. Edits the agent writes go into the buffer as a diff with a keep and an undo button per block (`<Space>Iy` / `<Space>Il` for all); permission questions are a list. Earlier conversations (`<Space>Ih`), a title the agent writes, sign-in under Settings > Agent (own login or an API key kept in the keychain). | 2026-12-09 |
+| M94 | Git history | The History page lists the commits and opens their files and diffs (#167, #217); `<Space>gH` shows the history of a file (#193), `<Space>gR` of the selected lines, with copy hash and open on origin (#218). | 2026-12-10 |
 
 ## Planned
 
@@ -139,7 +140,6 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 
 | Group | Plan | What it is about |
 |:--|:--|:--|
-| Git and review | Git log | The project history is a page (#167) and the history of a file is `<Space>gH` (#193); the history of a line selection is still missing. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
 | Editor | Vim fidelity | Vim patterns instead of JavaScript patterns in `:s` and `:g`, `:retab`, and the text-object details that differ from Vim. |

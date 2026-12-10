@@ -414,6 +414,21 @@ describe("History page", () => {
     expect(host.querySelector(".git-commit-box")).toBeNull();
   });
 
+  test("y and o act on the commit under the cursor", async () => {
+    const onCommitAction = vi.fn();
+    const host = mount({ loadLog: async () => LOG, onCommitAction });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    press(panel, "j");
+    await vi.waitFor(() => expect(rows(host)[1].classList.contains("cursor")).toBe(true));
+    press(panel, "y");
+    press(panel, "o");
+    expect(onCommitAction.mock.calls).toEqual([
+      ["copy", LOG[1]],
+      ["open", LOG[1]],
+    ]);
+  });
+
   test("Enter and a click open a commit's files; Enter on a file opens its diff", async () => {
     const files = [
       { status: "M", path: "src/a.ts", oldPath: "" },

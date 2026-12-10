@@ -733,6 +733,27 @@ func (s *WorkspaceService) GitFileLog(ws, rel string, limit int) ([]git.LogCommi
 	return git.FileLog(w.Root, rel, limit)
 }
 
+// GitLineLog is the newest commits that changed the lines from..to of path.
+func (s *WorkspaceService) GitLineLog(ws, rel string, from, to, limit int) ([]git.LogCommit, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	if err := resolveGitPath(w, rel); err != nil {
+		return nil, err
+	}
+	return git.LineLog(w.Root, rel, from, to, limit)
+}
+
+// GitCommitURL is the web address of a commit on origin.
+func (s *WorkspaceService) GitCommitURL(ws, rev string) (string, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return "", err
+	}
+	return git.CommitURL(w.Root, rev)
+}
+
 // GitStashes lists the stashes, newest first.
 func (s *WorkspaceService) GitStashes(ws string) ([]git.StashEntry, error) {
 	w, err := s.reg.Get(ws)

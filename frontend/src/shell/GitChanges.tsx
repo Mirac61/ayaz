@@ -39,6 +39,8 @@ interface Props {
   onRebase?(): Promise<void> | void;
   // the History section: `git log`, and a counter that changes on every `git:changed`
   loadLog?(all: boolean): Promise<LogCommit[]>;
+  // y and o on a history row
+  onCommitAction?(action: "copy" | "open", commit: LogCommit): void;
   gitRev?: number;
   pageRequest?: number; // bumps when the statusline's changed count asks for the Changes page
   onPageRequest?(): void; // the page shows: the caller drops the request, so it never replays
@@ -116,6 +118,7 @@ export const GitChanges: React.FC<Props> = ({
   onBranch,
   onRebase,
   loadLog,
+  onCommitAction,
   gitRev = 0,
   pageRequest = 0,
   onPageRequest,
@@ -386,6 +389,15 @@ export const GitChanges: React.FC<Props> = ({
 
     if (onStashPage && stashKeys.current?.onKey(e.key)) {
       e.preventDefault();
+      return;
+    }
+
+    // y and o act on the commit under the cursor of the history page
+    if (onHistory && (e.key === "y" || e.key === "o") && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      if (histRows[cur]) {
+        onCommitAction?.(e.key === "y" ? "copy" : "open", histRows[cur].commit);
+      }
       return;
     }
 
