@@ -61,10 +61,27 @@ func StartWith(dir, shell, command string, o Options) (*Agent, error) {
 		}
 		run += " " + command
 	}
-	cmd := proc.Command(shell, run)
+	var cmd *exec.Cmd
+	env := o.Env
+	if len(o.Env) > 0 && runtime.GOOS != "windows" {
+		// The login shell's profile may export the same names. So the values travel under private names, never on the
+		// command line, and are copied over after the profile ran.
+		env = nil
+		set, drop := "", ""
+		for _, kv := range o.Env {
+			name, value, _ := strings.Cut(kv, "=")
+			private := "AYAZ_AGENT_" + name
+			env = append(env, private+"="+value)
+			set += "export " + name + `="$` + private + `"; `
+			drop += " -u " + private
+		}
+		cmd = proc.ShellCommand(shell, set+"exec env"+drop+" "+run)
+	} else {
+		cmd = proc.Command(shell, run)
+	}
 	cmd.Dir = dir
-	if len(o.Env) > 0 {
-		cmd.Env = append(os.Environ(), o.Env...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
 	}
 	in, err := cmd.StdinPipe()
 	if err != nil {

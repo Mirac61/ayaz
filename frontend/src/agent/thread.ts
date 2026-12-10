@@ -38,8 +38,12 @@ export class Thread {
       }
     } else if (u.sessionUpdate === "plan") {
       const items = (u as { entries: { content: string; status: string }[] }).entries;
-      const at = this.entries.findIndex((x) => x.kind === "plan");
-      if (at >= 0) {
+      // a plan of an earlier question stays where it was
+      let at = this.entries.length - 1;
+      while (at >= 0 && this.entries[at].kind !== "plan" && this.entries[at].kind !== "user") {
+        at--;
+      }
+      if (this.entries[at]?.kind === "plan") {
         this.entries[at] = { kind: "plan", items };
       } else {
         this.entries.push({ kind: "plan", items });

@@ -1,5 +1,5 @@
 import { startDrag } from "./dnd";
-import { Chunk } from "@codemirror/merge";
+import { Chunk, getOriginalDoc } from "@codemirror/merge";
 import { EditorState, Transaction, Annotation, Text, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { testResults, type FileResults } from "../core/testResults";
@@ -52,6 +52,7 @@ import { followLine, lineMap, syncMarks } from "../editor/diffmarks";
 import {
   agentDiff,
   closeDiff,
+  noDiff,
   diffWith,
   differsFromHead,
   headEffects,
@@ -1697,8 +1698,8 @@ export class Editors {
     return !!v;
   }
 
-  // What the agent wrote and nobody has accepted or rejected yet: the file's text from before its first write.
-  private agentOriginals = new Map<string, Text>();
+  // What the agent wrote and nobody has accepted or rejected yet: the file's text from before, and as the agent left it.
+  private agentFiles = new Map<string, { before: Text; after: Text }>();
 
   // The text of a loaded buffer, unsaved edits included; null when the file isn't open.
   bufferText(path: string) {
@@ -1706,60 +1707,99 @@ export class Editors {
   }
 
   // The agent writes a file: the text goes into its buffer as one edit (undo brings it back), shown as a diff with a
-  // button per block. Nothing reaches the disk; :w saves what is left. A missing file is created empty first.
+  // button per block. No file is written; :w saves what is left. A missing file is an empty buffer until then.
   async agentWrite(path: string, text: string) {
-    if (!this.buffers.get(path)) {
-      await this.files.readText(path).catch(() => this.files.create(path, false));
+    const slash = path.lastIndexOf("/");
+    if (slash > 0 && !this.buffers.get(path)) {
+      // a new file needs its folder, or neither :w nor the crash backup can write it
+      await this.files.readText(path).catch(() => this.files.create(path.slice(0, slash), true).catch(() => {}));
     }
     const id = await this.open(path, this.active, false, false);
     const view = id === null ? undefined : this.panes.get(id)?.view;
     if (!view) {
       throw new Error(`${path} could not be opened`);
     }
-    if (!this.agentOriginals.has(path)) {
-      this.agentOriginals.set(path, view.state.doc);
+    const have = this.agentFiles.get(path);
+    // edited since the agent's last write: only what comes now can be undone, the edits stay
+    const before = have && view.state.doc.eq(have.after) ? have.before : view.state.doc;
+    if (have && before !== have.before) {
+      closeDiff(view);
     }
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "agent.write" });
-    agentDiff(view, this.agentOriginals.get(path)!);
+    this.agentFiles.set(path, { before, after: view.state.doc });
+    agentDiff(view, before);
     this.uncover(view);
   }
 
-  // The view that shows a buffer, if one does.
-  private viewWith(path: string) {
-    const b = this.buffers.get(path);
-    return [...this.panes.values()].find((p) => p.buf === b && p.view)?.view;
+  // A block's own buttons are decisions about the agent's text, not edits of the user: undo for the whole file still
+  // works after them, and a kept block stays kept.
+  private agentBlocks(path: string, trs: readonly Transaction[]) {
+    for (const tr of trs) {
+      const file = this.agentFiles.get(path);
+      if (!file || !tr.startState.doc.eq(file.after)) {
+        continue;
+      }
+      if (tr.isUserEvent("revert")) {
+        file.after = tr.state.doc;
+      } else if (tr.isUserEvent("accept")) {
+        file.before = getOriginalDoc(tr.state);
+      }
+    }
+  }
+
+  private viewsOf(b: Buffer) {
+    return [...this.panes.values()].filter((p) => p.buf === b && p.view).map((p) => p.view!);
+  }
+
+  private endAgentDiff(b: Buffer) {
+    const views = this.viewsOf(b);
+    if (views.length === 0) {
+      b.state = b.state.update({ effects: noDiff() }).state;
+    }
+    for (const v of views) {
+      closeDiff(v);
+    }
   }
 
   // The files the agent changed that still wait for a decision.
   get agentPending() {
-    return [...this.agentOriginals.keys()];
+    return [...this.agentFiles.keys()];
   }
 
-  // Keeps what the agent wrote (the buffer stays changed and unsaved); returns how many files.
+  // Keeps what the agent wrote (the buffer stays changed and unsaved).
   agentAccept() {
-    const n = this.agentOriginals.size;
-    for (const path of this.agentOriginals.keys()) {
-      const v = this.viewWith(path);
-      if (v) {
-        closeDiff(v);
+    for (const path of this.agentFiles.keys()) {
+      const b = this.buffers.get(path);
+      if (b) {
+        this.endAgentDiff(b);
       }
     }
-    this.agentOriginals.clear();
-    return n;
+    this.agentFiles.clear();
   }
 
-  // Puts every file the agent wrote back to its text from before; returns how many files.
+  // Puts the files the agent wrote back to their text from before. One that changed since stays as it is, with its
+  // diff and buttons, and is returned: putting it back would throw those edits away.
   agentReject() {
-    const n = this.agentOriginals.size;
-    for (const [path, original] of this.agentOriginals) {
-      const v = this.viewWith(path);
-      if (v) {
-        closeDiff(v);
-        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: original.toString() }, userEvent: "agent.reject" });
+    const left: string[] = [];
+    for (const [path, { before, after }] of this.agentFiles) {
+      const b = this.buffers.get(path);
+      const view = b && this.viewsOf(b)[0];
+      const doc = view ? view.state.doc : b?.state.doc;
+      if (!b || !doc?.eq(after)) {
+        left.push(path);
+        continue;
       }
+      this.endAgentDiff(b);
+      const spec = { changes: { from: 0, to: doc.length, insert: before }, userEvent: "agent.reject" };
+      if (view) {
+        view.dispatch(spec);
+      } else {
+        b.state = b.state.update(spec).state;
+      }
+      this.agentFiles.delete(path);
     }
-    this.agentOriginals.clear();
-    return n;
+    this.emit();
+    return left;
   }
 
   // HEAD moved (a commit, checkout): every loaded buffer compares against the new HEAD.
@@ -2360,7 +2400,9 @@ export class Editors {
           }
         }
       }
-      p.buf.state = v.state; // the docs are equal now; keep the state of the pane that was typed in
+      // the docs are equal now; keep the state of the pane that was typed in
+      p.buf.state = v.state;
+      this.agentBlocks(p.buf.path, trs);
       if (trs.some((t) => t.docChanged)) {
         this.scheduleDiffMarks();
         this.lastEdits.set(p.buf.path, Date.now());
