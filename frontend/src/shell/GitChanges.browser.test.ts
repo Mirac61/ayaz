@@ -373,6 +373,21 @@ describe("History page", () => {
     expect(host.querySelector(".git-commit-box")).toBeNull();
   });
 
+  test("y and o act on the commit under the cursor", async () => {
+    const onCommitAction = vi.fn();
+    const host = mount({ loadLog: async () => LOG, onCommitAction });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    press(panel, "j");
+    await vi.waitFor(() => expect(rows(host)[1].classList.contains("cursor")).toBe(true));
+    press(panel, "y");
+    press(panel, "o");
+    expect(onCommitAction.mock.calls).toEqual([
+      ["copy", LOG[1]],
+      ["open", LOG[1]],
+    ]);
+  });
+
   test("Changes is the default page; H switches and the page is kept", async () => {
     localStorage.removeItem("ayaz.gitPage");
     const loadLog = vi.fn(async () => LOG);

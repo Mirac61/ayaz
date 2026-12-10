@@ -182,6 +182,9 @@ export interface Files {
   // Commits newest first, parents included; all=false: HEAD and its upstream. limit 0 = 100.
   gitLog(all?: boolean, limit?: number): Promise<LogCommit[]>;
   gitFileLog(path: string, limit?: number): Promise<LogCommit[]>; // commits touching path, renames followed
+  // commits that changed the lines from..to (1-based) of the committed file
+  gitLineLog(path: string, from: number, to: number): Promise<LogCommit[]>;
+  gitCommitURL(rev: string): Promise<string>;
   gitCommitFiles(rev: string): Promise<CommitFile[]>; // rev: a hash, optionally ^ or ~N
   gitFileAt(path: string, rev: string): Promise<HeadFile>; // tracked=false when the file did not exist at rev
   gitBranches(): Promise<string[]>; // local branches, latest commit first, then remote-only ones as origin/x
@@ -346,6 +349,8 @@ export const backend: Backend = {
     gitRebase: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitRebase", ws),
     gitLog: async (all = false, limit = 0) => (await WorkspaceService.GitLog(ws, all, limit)) ?? [],
     gitFileLog: async (path, limit = 0) => (await WorkspaceService.GitFileLog(ws, path, limit)) ?? [],
+    gitLineLog: async (path, from, to) => (await WorkspaceService.GitLineLog(ws, path, from, to, 0)) ?? [],
+    gitCommitURL: (rev) => WorkspaceService.GitCommitURL(ws, rev),
     gitCommitFiles: async (rev) => (await WorkspaceService.GitCommitFiles(ws, rev)) ?? [],
     gitFileAt: (path, rev) => WorkspaceService.GitFileAt(ws, path, rev),
     gitBranches: async () => (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBranches", ws)) ?? [],

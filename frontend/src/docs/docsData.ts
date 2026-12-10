@@ -341,6 +341,7 @@ Ayaz features a complete, zero-terminal Git suite directly built into the editor
    - **Diff Splitting:** Press \`D\` on any changed item to inspect a side-by-side diff against HEAD.
    - **Inline Blame:** Toggle ghost blame info with \`<Space>ub\` or view blame on current line with \`<Space>gb\`.
    - **File history:** \`<Space>gH\` lists the commits that touched the file; Enter diffs the buffer against that commit.
+   - **Line history:** \`<Space>gR\` does the same for the cursor line or the selected lines (save first). In both lists \`<C-y>\` copies the hash and \`<C-o>\` opens the commit on origin; on the History page the keys are \`y\` and \`o\`.
 `,
   },
   {

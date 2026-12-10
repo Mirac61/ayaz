@@ -139,7 +139,7 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 
 | Group | Plan | What it is about |
 |:--|:--|:--|
-| Git and review | Git log | The project history is a page (#167) and the history of a file is `<Space>gH` (#193); the history of a line selection is still missing. |
+| Git and review | Git log | The project history is a page (#167) and the history of a file is `<Space>gH` (#193) and of a line selection `<Space>gR`. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
 | Editor | Vim fidelity | Vim patterns instead of JavaScript patterns in `:s` and `:g`, `:retab`, and the text-object details that differ from Vim. |

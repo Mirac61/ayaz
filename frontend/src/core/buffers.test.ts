@@ -48,6 +48,8 @@ function fakeFiles(init: Record<string, string>) {
     gitRebase: async () => {},
     gitLog: async () => [],
     gitFileLog: async () => [],
+    gitLineLog: async () => [],
+    gitCommitURL: async () => "",
     gitCommitFiles: async () => [],
     gitFileAt: async () => ({ text: "", tracked: false }),
     swapWrite: async (path, text) => void swaps.set(path, text),

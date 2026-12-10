@@ -63,6 +63,12 @@ What no automated test reaches: the native window, system dialogs, the real clip
 | PDF scrolling at 120 Hz, memory with `big.pdf` (K8) | M10 |
 | Everything in the macOS list that doesn't depend on macOS (clipboard, trash through `gio`, packaging through the PKGBUILD) | all |
 
+## Line history
+
+1. In a file with history, select a function with `V`, then `<Space>gR`: only the commits that changed those lines.
+2. `<C-y>` copies the full hash, `<C-o>` opens the commit on origin.
+3. Edit without saving, `<Space>gR`: "Save the file first", no list.
+
 ## Diff and merge view
 
 Throwaway repository: commit a file with three lines, change the first line, stage it, then change the second line too.
