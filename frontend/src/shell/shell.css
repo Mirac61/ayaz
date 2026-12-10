@@ -144,8 +144,23 @@
 .statusline .branch:hover {
   color: var(--fg-1);
 }
-.statusline .changes {
+.statusline .changes,
+.statusline .remote {
   color: var(--fg-4);
+}
+.statusline .remote {
+  gap: 3px;
+}
+.statusline .remote svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+.statusline .remote .count {
+  font-size: 10px;
+}
+.statusline .changes:hover {
+  color: var(--fg-1);
 }
 .titlebar-tabs {
   position: relative;
@@ -841,6 +856,7 @@
   flex: none;
 }
 .git-remote-btn {
+  position: relative;
   width: 28px;
   height: 24px;
   padding: 0;

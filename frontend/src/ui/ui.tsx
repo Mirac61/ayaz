@@ -40,18 +40,20 @@ export function IconButton({
 // A statusline field: a button when it does something, plain text when it only informs.
 export function Seg({
   className,
+  label,
   title,
   onPress,
   children,
 }: {
   className?: string;
+  label?: string; // the accessible name, for a field that shows only an icon
   title?: string;
   onPress?(): void;
   children: ReactNode;
 }) {
   const cls = className ? `seg ${className}` : "seg";
   return onPress ? (
-    <button type="button" className={cls} title={title} tabIndex={-1} onMouseDown={press(onPress)}>
+    <button type="button" className={cls} aria-label={label} title={title} tabIndex={-1} onMouseDown={press(onPress)}>
       {children}
     </button>
   ) : (
