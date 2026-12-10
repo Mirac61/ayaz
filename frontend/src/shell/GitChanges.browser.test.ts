@@ -1,8 +1,8 @@
-import { createElement } from "react";
+import { createElement, Fragment, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import type { FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type { CommitFile, FileStatus } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import "../theme/tokens.css";
 import { GitChanges } from "./GitChanges";
 import { Picker, type PickerSource } from "./Picker";
@@ -406,6 +406,60 @@ describe("History page", () => {
     rows(host)[0].click();
     await vi.waitFor(() => expect(onError).toHaveBeenCalled());
     expect(rows(host)).toHaveLength(3);
+  });
+
+  test("a second Enter while the files load shares the request and cannot reopen a collapsed commit", async () => {
+    const files: CommitFile[] = [{ status: "M", path: "src/a.ts", oldPath: "" }];
+    const pending: ((f: CommitFile[]) => void)[] = [];
+    const loadCommitFiles = vi.fn(() => new Promise<CommitFile[]>((r) => pending.push(r)));
+    const host = mount({ loadLog: async () => LOG, loadCommitFiles });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    rows(host)[0].click();
+    rows(host)[0].click();
+    expect(loadCommitFiles).toHaveBeenCalledTimes(1);
+    pending.forEach((r) => r(files));
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(4));
+    rows(host)[0].click(); // collapse
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rows(host)).toHaveLength(3);
+  });
+
+  test("a refreshed log keeps the cursor on the same commit", async () => {
+    const more = [commit("d4d4d4d4", ["c3c3c3c3"], "Fourth"), ...LOG];
+    let calls = 0;
+    const loadLog = vi.fn(async () => (++calls === 1 ? LOG : more));
+    const host = document.body.appendChild(document.createElement("div"));
+    hosts.push(host);
+    const Wrap = () => {
+      const [rev, setRev] = useState(0);
+      return createElement(
+        Fragment,
+        null,
+        createElement("button", { id: "bump", onClick: () => setRev(rev + 1) }),
+        createElement(GitChanges, {
+          status: {},
+          branch: "main",
+          onOpen() {},
+          onDiff() {},
+          onLeave() {},
+          onLazygit() {},
+          loadLog,
+          gitRev: rev,
+        }),
+      );
+    };
+    createRoot(host).render(createElement(Wrap));
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    panel.focus();
+    press(panel, "j");
+    await vi.waitFor(() => expect(rows(host)[1].classList.contains("cursor")).toBe(true));
+    host.querySelector<HTMLButtonElement>("#bump")!.click();
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(4));
+    // "Second" moved from row 1 to row 2, and the cursor follows it
+    await vi.waitFor(() => expect(rows(host)[2].classList.contains("cursor")).toBe(true));
+    expect(rows(host)[2].textContent).toContain("Second");
   });
 
   test("Changes is the default page; H switches and the page is kept", async () => {

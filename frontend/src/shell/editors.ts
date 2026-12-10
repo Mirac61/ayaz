@@ -827,7 +827,8 @@ export class Editors {
           t.classList.add("term");
         }
         t.append(name);
-        const b = diff ? undefined : this.buffers.get(real);
+        // a revision side is a read-only snapshot: the workspace file with the same name is another buffer
+        const b = diff || rev ? undefined : this.buffers.get(real);
         if (b && isDirty(b)) {
           t.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
         }

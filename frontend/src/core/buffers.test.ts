@@ -87,15 +87,18 @@ describe("Buffers", () => {
     const [a, b, c] = await Promise.all(["a.go", "b.go", "c.go"].map((p) => bufs.open(p)));
     await bufs.open("d.go");
     const v = await bufs.virtual("docs://x", "doc");
+    // a commit's side is virtual (read-only), but it is one buffer per commit: it may go
+    await bufs.virtual("rev://abc1234/b.ts", "old");
     b.state = edit(b.state, "dirty ");
-    const gone = bufs.dropIdle(["a.go", "b.go", "c.go", "docs://x"], (x) => x === c);
-    expect(gone.map((x) => x.path)).toEqual(["a.go"]);
+    const gone = bufs.dropIdle(["a.go", "b.go", "c.go", "docs://x", "rev://abc1234/b.ts"], (x) => x === c);
+    expect(gone.map((x) => x.path)).toEqual(["a.go", "rev://abc1234/b.ts"]);
     expect(bufs.get("a.go")).toBeUndefined();
     expect(bufs.get("b.go")).toBe(b);
     expect(bufs.get("c.go")).toBe(c);
     // not named, not touched
     expect(bufs.get("d.go")).toBeDefined();
     expect(bufs.get("docs://x")).toBe(v);
+    expect(bufs.get("rev://abc1234/b.ts")).toBeUndefined();
     expect(a).toBeDefined();
   });
 
@@ -334,6 +337,8 @@ test("a commit's file: both sides, rename, pairing", () => {
     right: "rev://abc1234/b.ts",
   });
   expect(parseRev("rev://abc1234^/dir/a.ts")).toEqual({ rev: "abc1234^", file: "dir/a.ts" });
+  // git prints a name with a line terminator NUL-delimited, so it can reach the path
+  expect(parseRev("rev://abc1234^/a\nb.ts")).toEqual({ rev: "abc1234^", file: "a\nb.ts" });
   expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/b.ts")).toBe(true);
   expect(isDiffPair("rev://abc1234/b.ts", "b.ts")).toBe(false);
   expect(isVirtual("rev://abc1234/b.ts")).toBe(true);

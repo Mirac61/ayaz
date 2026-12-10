@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from "react";
-import type { CommitFile, LogCommit } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type { CommitFile, LogCommit } from "../core/backend";
 import { ago } from "../editor/blame";
 import { layout, type GraphSeg } from "../core/gitGraph";
 

@@ -863,9 +863,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         ed.toggleReading();
       }
       try {
-        await ed.open(plan.first.path, plan.first.pane);
+        // a text diff on both sides: an image or Markdown side must not open its viewer
+        const first = await ed.open(plan.first.path, plan.first.pane, true);
+        if (first === null) {
+          return; // the pane opened something else while this side loaded
+        }
         if (plan.keep) {
-          await ed.open(plan.second.path, plan.second.pane);
+          await ed.open(plan.second.path, plan.second.pane, true);
           ed.syncScroll(ed.active);
           return;
         }
@@ -2544,7 +2548,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 const side = openNext.current.get(id);
                 openNext.current.delete(id);
                 if (side) {
-                  void ed.open(side, id).then(
+                  void ed.open(side, id, side.startsWith("rev://")).then(
                     (opened) => {
                       if (opened === null) {
                         return;
