@@ -26,6 +26,7 @@ export type {
   Match,
   OpenEvent,
   Preview,
+  StashEntry,
   Summary,
   Swap,
   TextFile,

@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
-import type { FileStatus, LogCommit, StashEntry } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type { CommitFile, FileStatus, LogCommit, StashEntry } from "../core/backend";
 import { ContextMenu, type MenuItem } from "../ui/ui";
-import { GitHistory } from "./GitHistory";
+import { cursorAfter, GitHistory, type HistRow } from "./GitHistory";
 import { GitStash, type StashKeys, type StashOp } from "./GitStash";
 import { Glyph } from "./Tree";
 
@@ -49,6 +49,10 @@ interface Props {
   // the Stash page
   loadStashes?(): Promise<StashEntry[]>;
   onStash?(op: StashOp, arg: string): Promise<boolean>;
+  // a commit's files (when its row opens), and the diff of one of them
+  loadCommitFiles?(hash: string): Promise<CommitFile[]>;
+  onOpenRev?(hash: string, file: CommitFile): void;
+  onError?(e: unknown): void;
 }
 
 const PAGE_KEY = "ayaz.gitPage";
@@ -121,6 +125,9 @@ export const GitChanges: React.FC<Props> = ({
   onToggleGraph,
   loadStashes,
   onStash,
+  loadCommitFiles,
+  onOpenRev,
+  onError,
 }) => {
   const el = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(0);
@@ -140,6 +147,10 @@ export const GitChanges: React.FC<Props> = ({
   const [commits, setCommits] = useState<LogCommit[] | null>(null);
   const [histFailed, setHistFailed] = useState(false);
   const [histTry, setHistTry] = useState(0);
+  // the opened commits (hash → its files); a commit's files never change, so a reload keeps them
+  const [opened, setOpened] = useState<Record<string, CommitFile[]>>({});
+  // a running load per commit: two activations must share one request
+  const loading = useRef(new Map<string, Promise<CommitFile[]>>());
 
   // Group items into Staged and Unstaged
   let stagedItems: GitItem[] = [];
@@ -194,9 +205,24 @@ export const GitChanges: React.FC<Props> = ({
   // with tabs, the Changes tab carries the count; the headers only tell staged and unstaged apart
   const sectionHeaders = stagedItems.length > 0 || pages.length < 2;
   const shown: Page = onHistory ? "history" : onStashPage ? "stash" : "changes";
-  const total = onHistory ? (commits?.length ?? 0) : allItems.length;
+  // the commits, and under an opened one its files
+  const histRows: HistRow[] = (commits ?? []).flatMap((commit, index): HistRow[] => [
+    { kind: "commit", commit, index },
+    ...(opened[commit.hash] ?? []).map((file): HistRow => ({ kind: "file", commit, index, file })),
+  ]);
+  const total = onHistory ? histRows.length : allItems.length;
   const cur = Math.max(0, Math.min(onHistory ? histCursor : cursor, total - 1));
   const moveTo = onHistory ? setHistCursor : setCursor;
+
+  // Rows move when files arrive or the log refreshes: the cursor stays on its row, not on its index.
+  const rowsBefore = useRef<HistRow[]>([]);
+  useEffect(() => {
+    const before = rowsBefore.current;
+    rowsBefore.current = histRows;
+    if (onHistory) {
+      setHistCursor((c) => cursorAfter(before, histRows, c));
+    }
+  }, [histRows, onHistory]);
   const stagedAdded = stagedItems.reduce((n, item) => n + item.added, 0);
   const stagedRemoved = stagedItems.reduce((n, item) => n + item.removed, 0);
 
@@ -247,6 +273,33 @@ export const GitChanges: React.FC<Props> = ({
       onPageRequest?.();
     }
   }, [pageRequest]);
+
+  const loadFiles = (hash: string) => {
+    const running = loading.current.get(hash);
+    if (running) {
+      return running;
+    }
+    const p = loadCommitFiles!(hash).finally(() => loading.current.delete(hash));
+    loading.current.set(hash, p);
+    return p;
+  };
+
+  // Enter or a click on a history row: a commit opens or closes its files, a file opens its diff.
+  const activateHist = (row: HistRow) => {
+    if (row.kind === "file") {
+      onOpenRev?.(row.commit.hash, row.file);
+      return;
+    }
+    const hash = row.commit.hash;
+    if (opened[hash]) {
+      setOpened(({ [hash]: _, ...rest }) => rest);
+    } else if (loadCommitFiles) {
+      loadFiles(hash).then(
+        (f) => setOpened((o) => ({ ...o, [hash]: f })),
+        (e) => onError?.(e),
+      );
+    }
+  };
 
   const openViewMenu = (x: number, y: number) => {
     // right click on the Changes page: nothing to set up there
@@ -336,7 +389,8 @@ export const GitChanges: React.FC<Props> = ({
       return;
     }
 
-    if ((onHistory || onStashPage) && CHANGE_KEYS.includes(e.key)) {
+    // Enter opens a commit or one of its files on the history page
+    if ((onHistory || onStashPage) && CHANGE_KEYS.includes(e.key) && !(onHistory && e.key === "Enter")) {
       e.preventDefault();
       return;
     }
@@ -374,7 +428,14 @@ export const GitChanges: React.FC<Props> = ({
         moveTo(Math.max(0, total - 1));
         break;
       case "Enter":
-        if (e.target === e.currentTarget && allItems[cur]) {
+        if (e.target !== e.currentTarget) {
+          break;
+        }
+        if (onHistory) {
+          if (histRows[cur]) {
+            activateHist(histRows[cur]);
+          }
+        } else if (allItems[cur]) {
           openItem(allItems[cur].path);
         }
         break;
@@ -714,13 +775,15 @@ export const GitChanges: React.FC<Props> = ({
           </div>
           <GitHistory
             commits={commits}
+            rows={histRows}
             failed={histFailed}
             onRetry={() => setHistTry((n) => n + 1)}
             cursor={total ? cur : -1}
             lines={graphLines}
-            onCursor={(i) => {
+            onRow={(i) => {
               setHistCursor(i);
               el.current?.focus();
+              activateHist(histRows[i]);
             }}
           />
         </>

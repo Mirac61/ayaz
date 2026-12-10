@@ -1131,6 +1131,9 @@
 .git-changes:focus .git-history-row.cursor {
   background: var(--bg-3);
 }
+.git-history-row.file {
+  color: var(--fg-2);
+}
 .git-graph {
   flex: none;
   fill: none;
@@ -1175,6 +1178,7 @@
 .git-status.git-add {
   color: var(--git-add);
 }
+.git-status.git-del,
 .git-status.git-conflict {
   color: var(--git-del);
 }
