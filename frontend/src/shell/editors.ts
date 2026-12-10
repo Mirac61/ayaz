@@ -8,7 +8,19 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
-import { Buffers, DOCS, diff, diffSide, isDiffPair, isDirty, isSiblingSides, isVirtual, type Buffer } from "../core/buffers";
+import {
+  Buffers,
+  DOCS,
+  diff,
+  diffSide,
+  isBaseSide,
+  isDiffPair,
+  isDirty,
+  isSiblingSides,
+  isVirtual,
+  parseRev,
+  type Buffer,
+} from "../core/buffers";
 import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
@@ -681,7 +693,7 @@ export class Editors {
     const open = this.currentTab(id);
     // With the tab bar switched off the line still says which file this is.
     // a snapshot side is its own view: just its tab, not the files that were open in that pane
-    const shown = this.tabsOn && !diffSide(open ?? "") ? all : all.filter((t) => t === open);
+    const shown = this.tabsOn && !diffSide(open ?? "") && !parseRev(open ?? "") ? all : all.filter((t) => t === open);
     // the bar stays without tabs too: its + is always there
     let bar = old.find((b) => b.dataset.group === String(id)) ?? (multi ? undefined : old[0]);
     if (!bar) {
@@ -734,7 +746,7 @@ export class Editors {
         const web = path.startsWith(BROWSER);
         const isPreview = path.startsWith(PREVIEW);
         const active = path === cur,
-          slash = term || web || isPreview ? -1 : path.lastIndexOf("/");
+          slash = term || web || isPreview || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
         const t = document.createElement("button");
         t.type = "button";
         t.className = active ? "tab active" : "tab";
@@ -742,15 +754,17 @@ export class Editors {
         t.setAttribute("aria-selected", String(active));
         t.title = path;
         const name = Object.assign(document.createElement("span"), { className: "tab-name" });
-        const diff = diffSide(path);
-        const real = diff ? diff.real : isPreview ? path.slice(PREVIEW.length) : path;
-        const headSlash = diff || isPreview ? real.lastIndexOf("/") : slash;
-        if (diff) {
+        const diff = diffSide(path),
+          rev = parseRev(path);
+        const real = diff ? diff.real : rev ? rev.file : isPreview ? path.slice(PREVIEW.length) : path;
+        const headSlash = diff || rev || isPreview ? real.lastIndexOf("/") : slash;
+        if (diff || rev) {
           const badge = document.createElement("span");
           badge.className = "tab-head-badge";
-          badge.textContent = diff.side;
-          // the snapshot side keeps its version badge only
-          name.append(badge);
+          // a commit side shows the short hash, with its ^ on the parent's side
+          badge.textContent = diff ? diff.side : rev!.rev.replace(/^([0-9a-f]{7})[0-9a-f]*/, "$1");
+          // a snapshot side keeps its version badge only; a commit's sides have no working tab that names the file
+          name.append(badge, ...(rev ? [real.slice(headSlash + 1)] : []));
         } else if (isPreview) {
           const badge = document.createElement("span");
           badge.className = "tab-preview-badge";
@@ -815,7 +829,7 @@ export class Editors {
     }
     bar.querySelectorAll(":scope > .tab-plus, :scope > .pane-close").forEach((el) => el.remove());
     // no + on either side of a comparison: it is one view, not a place for new files
-    if (!diffSide(cur ?? "") && !compared.has(cur ?? "")) {
+    if (!diffSide(cur ?? "") && !parseRev(cur ?? "") && !compared.has(cur ?? "")) {
       bar.append(plus);
     }
     if (multi || own) {
@@ -976,7 +990,7 @@ export class Editors {
   }
 
   // Markdown source and preview (the same buffer, one pane in the reading view) keep the same line at the top.
-  // Diff split pairs (head://<path> and <path>) stay synchronized.
+  // Diff split pairs (head://<path> and <path>, or rev:// at a commit and at its parent) stay synchronized.
   // Only the active pane leads, so the scroll it causes in the other one doesn't come back.
   syncScroll(id: number) {
     const v = this.panes.get(id)?.view,
@@ -992,7 +1006,7 @@ export class Editors {
         o.view.dispatch({ effects: v.scrollSnapshot() });
       } else if (o.buf && isDiffPair(b.path, o.buf.path)) {
         o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
-        this.scrollToLine(v, o.view, !!diffSide(b.path));
+        this.scrollToLine(v, o.view, isBaseSide(b.path));
       } else if (o.buf && isSiblingSides(b.path, o.buf.path)) {
         o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
         this.scrollSibling(v, o.view, diffSide(b.path)!.real);
@@ -1037,7 +1051,7 @@ export class Editors {
   private diffPairs(): [EditorView, EditorView][] {
     const out: [EditorView, EditorView][] = [];
     for (const h of this.panes.values()) {
-      if (!h.view || !h.buf || !diffSide(h.buf.path)) {
+      if (!h.view || !h.buf || !isBaseSide(h.buf.path)) {
         continue;
       }
       for (const f of this.panes.values()) {
@@ -1217,8 +1231,8 @@ export class Editors {
     }
     if (path.startsWith(DOCS) && !isReading(v.state)) {
       toggleReading(v); // docs always read rendered, like a help page
-    } else if (extOf(path) === "md" && !diffSide(path)) {
-      // head:// and idx:// are sides of a diff split, which the reading view would hide
+    } else if (extOf(path) === "md" && !diffSide(path) && !path.startsWith("rev://")) {
+      // head://, idx:// and rev:// are sides of a diff split, which the reading view would hide
       const mode = settings().markdownReadingMode;
       if (mode === "always") {
         if (!isReading(v.state)) {
@@ -1454,6 +1468,13 @@ export class Editors {
 
   runInTerminal(args: { args: string[]; cwd?: string; env?: Record<string, string | null>; title?: string }) {
     return this.onRunInTerminal ? this.onRunInTerminal(args) : Promise.resolve();
+  }
+
+  onDiffRev?: (hash: string, f: { path: string; oldPath?: string }) => Promise<void>;
+
+  // A commit's file before and after, side by side.
+  diffRev(hash: string, f: { path: string; oldPath?: string }): Promise<void> {
+    return this.onDiffRev ? this.onDiffRev(hash, f) : Promise.resolve();
   }
 
   onDiffSplit?: (path: string) => Promise<void>;

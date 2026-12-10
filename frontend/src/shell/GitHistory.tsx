@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from "react";
-import type { LogCommit } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type { CommitFile, LogCommit } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
 import { ago } from "../editor/blame";
 import { layout, type GraphSeg } from "../core/gitGraph";
 
@@ -10,6 +10,9 @@ export const ROW = 22;
 
 const laneColor = (i: number) => `var(${LANES[i % LANES.length]})`;
 const x = (i: number) => i * COL + COL / 2;
+
+// The status letters of `git show --name-status`, coloured like the change list's.
+const FILE_CLASS: Record<string, string> = { A: "git-add", D: "git-del" };
 
 // Straight pieces between the row's top edge, its node line (ROW / 2) and its bottom edge.
 function segPoints(s: GraphSeg, lane: number): [number, number, number, number, number] {
@@ -24,17 +27,24 @@ function segPoints(s: GraphSeg, lane: number): [number, number, number, number, 
   }
 }
 
+// What the list shows: a commit, and under an opened one its files.
+export type HistRow =
+  { kind: "commit"; commit: LogCommit; index: number } | { kind: "file"; commit: LogCommit; index: number; file: CommitFile };
+
 interface Props {
+  // all commits, for the lanes; rows is what is listed (the commits and the files of the opened ones)
   commits: LogCommit[] | null;
+  rows: HistRow[];
   failed: boolean;
   onRetry(): void;
-  // index of the cursor row, or -1
+  // index of the cursor among the rows, or -1
   cursor: number;
   lines: boolean;
-  onCursor(i: number): void;
+  // a click on a row: a commit opens or closes, a file is shown
+  onRow(i: number): void;
 }
 
-export const GitHistory: React.FC<Props> = ({ commits, failed, cursor, lines, onCursor, onRetry }) => {
+export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lines, onRow, onRetry }) => {
   const graph = useMemo(() => layout((commits ?? []).map((c) => ({ hash: c.hash, parents: c.parents ?? [] }))), [commits]);
   const list = useRef<HTMLDivElement>(null);
 
@@ -56,16 +66,45 @@ export const GitHistory: React.FC<Props> = ({ commits, failed, cursor, lines, on
       )}
       {!failed && commits?.length === 0 && <div className="git-history-note">No commits yet</div>}
       <div ref={list} className="git-history-list" role="list" aria-label="Commit history">
-        {commits?.map((c, i) => {
-          const row = graph.rows[i];
+        {rows.map((r, i) => {
+          const c = r.commit;
+          const row = graph.rows[r.index];
           const w = graph.width * COL;
+          const cls = `git-history-row${i === cursor ? " cursor" : ""}`;
+          if (r.kind === "file") {
+            const name = r.file.oldPath ? `${r.file.oldPath} → ${r.file.path}` : r.file.path;
+            return (
+              <div
+                key={`${c.hash}:${r.file.path}`}
+                role="listitem"
+                className={`${cls} file`}
+                title={name}
+                onClick={() => onRow(i)}
+              >
+                {lines && (
+                  <svg className="git-graph" width={w} height={ROW} viewBox={`0 0 ${w} ${ROW}`} aria-hidden="true">
+                    {/* the lanes that run on below the commit */}
+                    {row.segs
+                      .filter((s) => s.kind !== "up")
+                      .map((s, n) => (
+                        <line key={n} x1={x(s.to)} y1={0} x2={x(s.to)} y2={ROW} style={{ stroke: laneColor(s.to) }} />
+                      ))}
+                  </svg>
+                )}
+                <span className={`git-status ${FILE_CLASS[r.file.status] ?? "git-mod"}`}>{r.file.status}</span>
+                <span className="git-history-subject">{name}</span>
+              </div>
+            );
+          }
+          const next = rows[i + 1];
           return (
             <div
               key={c.hash}
               role="listitem"
-              className={`git-history-row${i === cursor ? " cursor" : ""}`}
+              aria-expanded={next?.kind === "file" && next.commit === c}
+              className={cls}
               title={`${c.author} · ${ago(c.time)} · ${c.short}`}
-              onClick={() => onCursor(i)}
+              onClick={() => onRow(i)}
             >
               {lines && (
                 <svg className="git-graph" width={w} height={ROW} viewBox={`0 0 ${w} ${ROW}`} aria-hidden="true">
