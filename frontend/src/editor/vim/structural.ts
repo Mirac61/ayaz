@@ -1,7 +1,8 @@
-import { getCM, Vim, type CodeMirror } from "@replit/codemirror-vim";
+import { getCM, Vim, type CodeMirror, type Pos as VimPos } from "@replit/codemirror-vim";
 import type { EditorView } from "@codemirror/view";
 import { LSPPlugin } from "@codemirror/lsp-client";
-import { functionStart, growRange, objectRange, type Kind, type Range } from "./structure";
+import { deleteLines } from "./ex";
+import { functionStart, growRange, objectRange, quoteRange, tagRange, type Kind, type Range } from "./structure";
 
 // Structural text objects and motions (M55): af/if ac/ic aa/ia, ]f/[f, and + / - to grow and shrink a selection
 // by syntax (or by what the language server says through textDocument/selectionRange).
@@ -86,21 +87,100 @@ function shrink(view: EditorView) {
 }
 
 export function installStructural() {
-  // Text objects: the range comes from the syntax tree. In visual mode the head is the last character, so one before the end.
+  // In visual mode the head is the last character of the range, so one before its end.
+  const motionRange = (cm: CodeMirror, vim: { visualMode?: boolean }, r: Range): [VimPos, VimPos] => [
+    cm.posFromIndex(r.from),
+    cm.posFromIndex(vim.visualMode ? Math.max(r.from, r.to - 1) : r.to),
+  ];
+  // Text objects: the range comes from the syntax tree.
   Vim.defineMotion("structObject", (cm: CodeMirror, head, args, vim) => {
     const state = cm.cm6!.state;
     const kind = (args as unknown as { kind: Kind }).kind;
     const r = objectRange(state, cm.indexFromPos(head), kind, !!args.textObjectInner, args.repeat);
-    if (!r) {
-      return null;
-    }
-    return [cm.posFromIndex(r.from), cm.posFromIndex(vim.visualMode ? Math.max(r.from, r.to - 1) : r.to)];
+    return r && motionRange(cm, vim, r);
   });
   for (const [key, kind] of OBJECTS) {
     for (const context of ["operatorPending", "visual"] as const) {
       Vim.mapCommand(`a${key}`, "motion", "structObject", { kind }, { context });
       Vim.mapCommand(`i${key}`, "motion", "structObject", { kind, textObjectInner: true }, { context });
     }
+  }
+
+  // The library's i" / a" keep the space after the string and have no tag objects; these read the text instead.
+  Vim.defineMotion("plainObject", (cm: CodeMirror, head, args, vim) => {
+    const a = args as unknown as { quote?: string; tag?: boolean; textObjectInner?: boolean };
+    const state = cm.cm6!.state,
+      pos = cm.indexFromPos(head),
+      count = Math.max(args.repeat ?? 1, 1);
+    const r = a.tag ? tagRange(state, pos, !!a.textObjectInner, count) : quoteRange(state, pos, a.quote!, !!a.textObjectInner);
+    return r && motionRange(cm, vim, r);
+  });
+  const PLAIN: [keys: string, args: object][] = [
+    ['i"', { quote: '"', textObjectInner: true }],
+    ['a"', { quote: '"' }],
+    ["i'", { quote: "'", textObjectInner: true }],
+    ["a'", { quote: "'" }],
+    ["it", { tag: true, textObjectInner: true }],
+    ["at", { tag: true }],
+  ];
+  for (const [keys, args] of PLAIN) {
+    for (const context of ["operatorPending", "visual"] as const) {
+      Vim.unmap(keys, context);
+      Vim.mapCommand(keys, "motion", "plainObject", args, { context });
+    }
+  }
+
+  // d} and dG delete whole lines to a blank line or the end of the file. The library's exclusive motion leaves
+  // an empty line behind, and a linewise range cannot start above the cursor line, so the delete runs here.
+  // A motion that deletes and then returns null, so the operator has nothing left to do. The register, which the
+  // operator would have filled, is filled here: without it "ad} would delete and "ap would paste something old.
+  Vim.defineMotion("linewiseEnd", (cm, head, args, _vim, input) => {
+    const view = cm.cm6!,
+      doc = view.state.doc,
+      at = head.line,
+      repeat = Math.max((args as { repeat?: number }).repeat ?? 1, 1),
+      toEnd = !!(args as { toEnd?: boolean }).toEnd;
+    let first = at,
+      last = doc.lines - 1;
+    if (toEnd) {
+      // G goes to the counted line, or to the last one; a count above the cursor deletes upwards.
+      last = (args as { repeatIsExplicit?: boolean }).repeatIsExplicit ? Math.min(repeat, doc.lines) - 1 : doc.lines - 1;
+      if (last < at) {
+        first = last;
+        last = at;
+      }
+    } else {
+      // } walks repeat paragraph breaks; the delete ends on the line before the break it lands on.
+      let from = at,
+        stop = doc.lines;
+      for (let r = 0; r < repeat; r++) {
+        stop = doc.lines;
+        for (let n = from + 2; n <= doc.lines; n++) {
+          if (!doc.line(n).text.trim()) {
+            stop = n - 1;
+            break;
+          }
+        }
+        from = stop;
+      }
+      last = Math.max(stop - 1, at);
+    }
+    if (input.operator === "delete") {
+      // The lines as the register keeps them: without the line break that belongs to the line before (the last
+      // line of the file has none after it), and pushText adds the linewise line break.
+      const to = last === doc.lines - 1 ? doc.length : doc.line(last + 2).from;
+      Vim.getRegisterController().pushText(input.registerName, "delete", doc.sliceString(doc.line(first + 1).from, to), true);
+      deleteLines(view, [first, last]);
+      return null;
+    }
+    const line = doc.line(last + 1);
+    return cm.posFromIndex(line.from + /^[ \t]*/.exec(line.text)![0].length);
+  });
+  for (const [keys, args] of [
+    ["}", {}],
+    ["G", { toEnd: true, explicitRepeat: true }],
+  ] as const) {
+    Vim.mapCommand(keys, "motion", "linewiseEnd", { ...args, linewise: true }, { context: "operatorPending" });
   }
 
   Vim.defineMotion("functionJump", (cm: CodeMirror, head, args) => {

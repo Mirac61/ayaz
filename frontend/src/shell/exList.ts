@@ -24,6 +24,7 @@ export const EX: [cmd: string, desc: string][] = [
   ["set wrap", "Wrap long lines"],
   ["set nowrap", "Do not wrap long lines"],
   ["noh", "Clear search highlighting"],
+  ["retab", "Rewrite the tabs of the file (retab! for spaces too)"],
   ["checkupdate", "Check for Ayaz updates"],
   ["help", "Show key bindings"],
 ];

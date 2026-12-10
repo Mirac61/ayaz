@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { foldedRanges } from "@codemirror/language";
+import { foldedRanges, indentUnit } from "@codemirror/language";
 import { javascript } from "@codemirror/lang-javascript";
 import { editorExtensions, swapState } from "../editor";
 import { getCM, Vim } from "@replit/codemirror-vim";
@@ -98,6 +98,17 @@ const groups: Record<string, Case[]> = {
     ["/foo<CR>nN", "|x foo foo", "x |foo foo"],
     ["*", "|foo x foo", "foo x |foo"],
     ["#", "foo x |foo", "|foo x foo"],
+    // Vim patterns, translated like the ones in :s and :g (the library would run them as JavaScript).
+    ["/\\<foo\\><CR>", "x foobar foo", "x foobar |foo"],
+    ["/\\cFOO<CR>", "|x foo", "x |foo"],
+    ["/\\Cfoo<CR>", "|x FOO foo", "x FOO |foo"],
+    ["/a\\{2\\}<CR>", "|x aaa", "x |aaa"],
+    ["/\\(ab\\)\\+<CR>", "|x abab", "x |abab"],
+    ["/\\<foo\\><CR>n", "|x foo x foo", "x foo x |foo"],
+    ["/\\<foo\\><CR>N", "|x foo x foo", "x foo x |foo"],
+    // An empty pattern on ":s" reads the translated register; it must not be translated a second time.
+    ["/\\<foo\\><CR>:s//X/<CR>", "|x foo x foo", "x X x foo"],
+    ["?\\<foo\\><CR>", "x foo |x", "x |foo x"],
   ],
   insert: [
     ["ix<Esc>", "a|bc", "a|xbc"],
@@ -130,7 +141,10 @@ const groups: Record<string, Case[]> = {
     ["dw", "|foo bar", "|bar"],
     ["c$x<Esc>", "a|bc", "a|x"],
     ["d}", "|a\nb\n\nc", "|\nc"],
+    ["2d}", "|a\nb\n\nc\nd\n\ne", "|\ne"],
+    ["c}X<Esc>", "a\n|b\n\nc", "a\nX\n\nc"],
     ["dG", "a\n|b\nc", "|a"],
+    ["d3G", "a\n|b\nc\nd", "a\n|d"],
     ["3dd", "|a\nb\nc\nd", "|d"],
     ["5j", "|1\n2\n3\n4\n5\n6\n7", "1\n2\n3\n4\n5\n|6\n7"],
     ["d2w", "|a b c", "|c"],
@@ -143,6 +157,19 @@ const groups: Record<string, Case[]> = {
     ['da"', 'x "a|b" y', "x |y"],
     ["di'", "x 'a|b' y", "x '|' y"],
     ["da'", "x 'a|b' y", "x |y"],
+    // A backslash keeps the quote inside the string; the pair still ends at the unescaped one.
+    ['di"', 'x "a\\"|b" y', 'x "|" y'],
+    // Between two strings the pair is the two quotes around the space.
+    ['di"', '"a"| "b"', '"a"|"b"'],
+    // A quote before the cursor and none after it is no string: nothing changes.
+    ['di"', 'x "ab"| y', 'x "ab"| y'],
+    // A count takes the tag one level further out.
+    ["2dit", "<a><b>x|y</b></a>", "<a>|</a>"],
+    // A > inside an attribute value does not end the tag.
+    ["dit", '<p class="a>b">x|y</p>', '<p class="a>b">|</p>'],
+    // An unclosed or mismatched tag pair is no tag: nothing changes and nothing throws.
+    ["dit", "<p>a|b", "<p>a|b"],
+    ["dat", "<b>x|y</i>", "<b>x|y</i>"],
     ["di(", "f(a|b)", "f(|)"],
     ["da(", "f(a|b)", "|f"],
     ["di{", "{a|b}", "{|}"],
@@ -166,6 +193,9 @@ const groups: Record<string, Case[]> = {
   registers: [
     ['"ayyj"ap', "|a\nb", "a\nb\n|a"],
     ['yyjdd"0p', "|a\nb", "a\n|a"],
+    // d} and dG fill the register like every other linewise delete, so the lines can come back.
+    ['"ad}"ap', "|a\nb\n\nc", "\n|a\nb\nc"],
+    ['"adG"ap', "|a\nb\nc", "\n|a\nb\nc"],
   ],
   macros: [["qaxq@a@@", "|abcd", "|d"]],
   marks: [
@@ -324,12 +354,6 @@ const fidelity: Case[] = [
 const gaps = new Set<string>([
   "xP",
   "y$P", // P leaves the cursor one past the pasted text, vim puts it on the last pasted char
-  "d}", // exclusive motion ending in column 0 doesn't turn linewise (:h exclusive-linewise), leaves an empty line
-  "dG", // deleting to the end leaves an empty last line instead of removing it
-  'da"',
-  "da'", // a" / a' don't take the trailing whitespace
-  "dit",
-  "dat", // no tag text objects
 ]);
 
 for (const [group, cases] of Object.entries(groups)) {
@@ -372,6 +396,39 @@ describe("vim patterns", () => {
     const v = await run("abc", ":%s/\\zs/x/<CR>");
     expect(v.state.doc.toString()).toBe("abc");
     await vi.waitFor(() => expect(document.body.textContent).toContain("unsupported in pattern: \\zs"), { timeout: 500 });
+  });
+
+  test("a search pattern that can't be translated shows why and does not move", async () => {
+    // A match before the error: the error must not jump to it, and must leave the cursor where it was.
+    const v = await run("|foo x foo", "/foo<CR>/\\zs<CR>");
+    expect(shown(v, true)).toBe("foo x |foo");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("unsupported in pattern: \\zs"), { timeout: 500 });
+  });
+
+  // The preview on every key goes through the same translation, but a half-typed pattern stays quiet.
+  test("a half-typed pattern clears the preview without an error", async () => {
+    const v = await run("|abc", "/\\zs<BS><Esc>");
+    expect(shown(v, true)).toBe("|abc");
+    expect(v.dom.parentElement?.textContent ?? "").not.toContain("unsupported");
+  });
+
+  // Without the translation the overlay searches for "<foo", so nothing is highlighted before Enter.
+  test("the preview between the keys translates the pattern", async () => {
+    const v = await run("|x foo", "/\\<foo");
+    await vi.waitFor(() => expect(v.dom.querySelectorAll(".cm-searchMatch").length).toBe(1), { timeout: 500 });
+  });
+
+  // ":set nopcre" hands the Vim patterns back to the library: the translation must stay out of the way.
+  test(":set nopcre keeps the library's own translation", async () => {
+    const v = await run("|a1 b2", ":set nopcre<CR>/\\(b\\d\\)<CR>");
+    try {
+      expect(shown(v, true)).toBe("a1 |b2");
+      // Back on pcre the group is ours again, and \< needs the translation.
+      await userEvent.keyboard(":set pcre{Enter}/\\<a\\d\\>{Enter}");
+      expect(shown(v, true)).toBe("|a1 b2");
+    } finally {
+      Vim.handleEx(getCM(v)! as never, "set pcre");
+    }
   });
 });
 
@@ -466,6 +523,10 @@ describe("ex commands and leader keys run commands", () => {
     [" ff", "find.files()"],
     [" fk", "find.commands()"],
     [":terminal<CR>", "term.split()"],
+    [":bn<CR>", "tab.next()"],
+    [":bp<CR>", "tab.prev()"],
+    [":ls<CR>", "find.buffers()"],
+    [":tabnew<CR>", "tab.reopen()"],
     [" t", "prime(<Space>t)"],
     [" gg", "term.lazygit()"],
     ["<C-w>v", "pane.splitRight()"],
@@ -481,6 +542,38 @@ describe("ex commands and leader keys run commands", () => {
     );
     await run("|a", keys);
     await vi.waitFor(() => expect(calls.join(" ")).toBe(want), { timeout: 500 });
+  });
+});
+
+describe(":retab", () => {
+  test("rewrites the whole file and keeps the cursor on its line", async () => {
+    const v = mount("\tx\n\ty\n\tz");
+    await userEvent.keyboard("j");
+    Vim.handleEx(getCM(v)! as never, "retab");
+    expect(v.state.doc.toString()).toBe("    x\n    y\n    z");
+    expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(2);
+  });
+
+  test("keeps the screen column of the cursor past a tab", () => {
+    const v = mount("x\t|y");
+    Vim.handleEx(getCM(v)! as never, "retab");
+    expect(v.state.doc.toString()).toBe("x   y");
+    expect(v.state.selection.main.head).toBe(4);
+  });
+
+  test("keeps the last cell of a tab under the cursor", () => {
+    const v = mount("\t|\tx");
+    Vim.handleEx(getCM(v)! as never, "retab");
+    expect(v.state.doc.toString()).toBe("        x");
+    expect(v.state.selection.main.head).toBe(7);
+  });
+
+  test("a range touches only its lines, and ! turns their spaces into tabs", () => {
+    const v = mount("    x\n    y\n    z", [indentUnit.of("\t")]);
+    Vim.handleEx(getCM(v)! as never, "2,3retab");
+    expect(v.state.doc.toString()).toBe("    x\n    y\n    z");
+    Vim.handleEx(getCM(v)! as never, "2,3retab!");
+    expect(v.state.doc.toString()).toBe("    x\n\ty\n\tz");
   });
 });
 

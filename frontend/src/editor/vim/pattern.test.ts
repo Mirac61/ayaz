@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isError, rewriteEx, vimPattern, vimReplacement } from "./pattern";
+import { isError, rewriteEx, vimPattern, vimReplacement, vimSearchPattern } from "./pattern";
 
 describe("vimPattern", () => {
   const table: [string, string, string?][] = [
@@ -101,6 +101,44 @@ describe("vimReplacement", () => {
   test.each(["\\U&", "\\u\\1"])("unsupported: %s", (src) => {
     const r = vimReplacement(src);
     expect(isError(r) && r.error).toMatch(/^unsupported in replacement: /);
+  });
+});
+
+describe("vimSearchPattern", () => {
+  test.each([
+    ["\\(a\\)\\+", "(a)+"],
+    ["\\<word\\>", "\\bword\\b"],
+    ["\\cFOO", "FOO/i"],
+    ["\\Cfoo\\+", "(?-i:foo+)"],
+    ["a\\{2,3\\}", "a{2,3}"],
+    // The library reads an unescaped "/" as the start of its flags.
+    ["a/b\\+", "a\\/b+"],
+    // like :s, the delimiter gets a backslash even inside a collection
+    ["[a/b]\\+", "[a\\/b]+"],
+  ])("%s", (src, out) => {
+    expect(vimSearchPattern(src)).toBe(out);
+  });
+
+  test.each(["foo", "(a)(b)", "a+", "\\bfoo\\B", "[A-Z]+"])("unchanged: %s", (src) => {
+    expect(vimSearchPattern(src)).toBe(src);
+  });
+
+  // The search history keeps the translated query, so a recalled one is translated a second time.
+  test.each(["\\(a\\)\\+", "\\cFOO", "\\Cfoo", "a\\{2\\}", "a/b"])("idempotent: %s", (src) => {
+    const once = vimSearchPattern(src);
+    expect(isError(once)).toBe(false);
+    expect(vimSearchPattern(once as string)).toBe(once);
+  });
+
+  // Vim repeats the last search for an empty pattern; "\c" or "\C" alone is one.
+  test.each(["", "\\c", "\\C"])("no pattern: %s", (src) => {
+    expect(vimPattern(src)).toEqual({ pattern: "", flags: "" });
+    expect(vimSearchPattern(src)).toBe("");
+  });
+
+  test("unsupported constructs keep their message", () => {
+    const r = vimSearchPattern("a\\zsb");
+    expect(isError(r) && r.error).toBe("unsupported in pattern: \\zs");
   });
 });
 

@@ -26,6 +26,16 @@ test("every listed extension loads a parser that parses a line", async () => {
     "a.csproj",
     "a.cshtml",
     "a.razor",
+    "a.vue",
+    "a.svelte",
+    "a.ex",
+    "a.exs",
+    "a.nim",
+    "a.nims",
+    "a.nimble",
+    "a.tf",
+    "a.tfvars",
+    "a.hcl",
   ];
   for (const f of files) {
     const lang = await loadLanguage(f);
@@ -66,6 +76,50 @@ test("language servers for the new languages", () => {
     expect(serverFor(f), f).toBeUndefined();
   }
   expect(serverFor("a.html")).toEqual(["html", "html"]);
+});
+
+test("language servers for Vue, Svelte, Elixir, Nim and Terraform", () => {
+  expect(serverFor("App.vue")).toEqual(["vue", "vue"]);
+  expect(serverFor("App.svelte")).toEqual(["svelte", "svelte"]);
+  expect(serverFor("lib/a.ex")).toEqual(["elixir", "elixir"]);
+  expect(serverFor("test/a_test.exs")).toEqual(["elixir", "elixir"]);
+  expect(serverFor("src/a.nim")).toEqual(["nim", "nim"]);
+  expect(serverFor("config.nims")).toEqual(["nim", "nim"]);
+  expect(serverFor("a.nimble")).toEqual(["nim", "nim"]);
+  expect(serverFor("main.tf")).toEqual(["terraform", "terraform"]);
+  expect(serverFor("a.tfvars")).toEqual(["terraform-vars", "terraform"]);
+  expect(serverFor("a.hcl")).toBeUndefined();
+});
+
+test("nim: keywords, definition names, types and comments get their own tokens", async () => {
+  const tree = (await loadLanguage("a.nim"))!.language.parser.parse("proc f(x: int): int = # note\n  1\n");
+  const seen = new Set<string>();
+  tree.iterate({ enter: (n) => void seen.add(n.name) });
+  for (const name of ["keyword", "variableName.definition", "typeName", "comment", "number"]) {
+    expect(seen.has(name), name).toBe(true);
+  }
+});
+
+test("the new languages parse a real snippet without error nodes", async () => {
+  const samples: Record<string, string> = {
+    "a.vue": "<template><p>x</p></template>\n",
+    "a.svelte": "<script>let x = 1;</script>\n<p>{x}</p>\n",
+    "a.ex": "defmodule A do\n  def f, do: 1\nend\n",
+    "a.nim": "proc f(x: int): int =\n  x + 1\n",
+    "a.tf": 'resource "null_resource" "a" {\n  count = 1\n}\n',
+  };
+  for (const [f, text] of Object.entries(samples)) {
+    const tree = (await loadLanguage(f))!.language.parser.parse(text);
+    const bad: number[] = [];
+    tree.iterate({
+      enter: (n) => {
+        if (n.name === "⚠") {
+          bad.push(n.from);
+        }
+      },
+    });
+    expect(bad, `${f}: error nodes`).toEqual([]);
+  }
 });
 
 test("a file without an extension is found by its name", async () => {

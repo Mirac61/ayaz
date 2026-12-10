@@ -199,6 +199,15 @@ test("installHint: platform-specific installation commands for Windows, macOS, a
   expect(installHint("tinymist")).toBe("brew install tinymist");
 });
 
+test("installHint: Vue, Svelte, Elixir, Nim and Terraform", () => {
+  expect(installHint("vue", "linux")).toBe("npm i -g @vue/language-server");
+  expect(installHint("svelte", "darwin")).toBe("npm i -g svelte-language-server");
+  expect(installHint("nim", "windows")).toBe("nimble install nimlangserver");
+  expect(installHint("elixir", "darwin")).toBe("brew install elixir-ls");
+  expect(installHint("elixir", "windows")).toContain("language_server.sh");
+  expect(installHint("terraform", "windows")).toBe("winget install Hashicorp.TerraformLanguageServer");
+});
+
 test("installHint: custom server from settings.json names its command and PATH; built-ins stay unchanged", () => {
   try {
     setUserServers({

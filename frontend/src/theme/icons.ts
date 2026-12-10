@@ -43,6 +43,16 @@ const byExt: Record<string, Icon> = {
   jpg: ["\uf1c5", "#a074c4"],
   gif: ["\uf1c5", "#a074c4"],
   pdf: ["\uf1c1", "#b30b00"],
+  vue: ["\ue6a0", "#41b883"],
+  svelte: ["\ue697", "#ff3e00"],
+  ex: ["\ue62d", "#6e4a7e"],
+  exs: ["\ue62d", "#6e4a7e"],
+  nim: ["\ue677", "#ffc200"],
+  nims: ["\ue677", "#ffc200"],
+  nimble: ["\ue677", "#ffc200"],
+  tf: ["\ue69a", "#7b42bb"],
+  tfvars: ["\ue69a", "#7b42bb"],
+  hcl: ["\ue69a", "#7b42bb"],
   txt: ["\uf0f6", "#89e051"],
 };
 
