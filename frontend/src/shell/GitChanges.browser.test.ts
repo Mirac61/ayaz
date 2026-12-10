@@ -388,6 +388,41 @@ describe("History page", () => {
     ]);
   });
 
+  test("Enter and a click open a commit's files; Enter on a file opens its diff", async () => {
+    const files = [
+      { status: "M", path: "src/a.ts", oldPath: "" },
+      { status: "R", path: "src/new.ts", oldPath: "src/old.ts" },
+    ];
+    const loadCommitFiles = vi.fn(async () => files);
+    const onOpenRev = vi.fn();
+    const host = mount({ loadLog: async () => LOG, loadCommitFiles, onOpenRev });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    press(panel, "Enter");
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(5));
+    expect(loadCommitFiles).toHaveBeenCalledWith("c3c3c3c3");
+    expect(rows(host)[0].getAttribute("aria-expanded")).toBe("true");
+    expect(rows(host)[2].textContent).toContain("src/old.ts → src/new.ts");
+    press(panel, "j");
+    await vi.waitFor(() => expect(rows(host)[1].classList.contains("cursor")).toBe(true));
+    press(panel, "x");
+    expect(host.querySelector(".git-confirm-discard")).toBeNull();
+    press(panel, "Enter");
+    expect(onOpenRev).toHaveBeenCalledWith("c3c3c3c3", files[0]);
+    rows(host)[0].click();
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+  });
+
+  test("a commit whose files cannot be read reports it and stays closed", async () => {
+    const onError = vi.fn();
+    const loadCommitFiles = vi.fn().mockRejectedValue(new Error("boom"));
+    const host = mount({ loadLog: async () => LOG, loadCommitFiles, onError });
+    await vi.waitFor(() => expect(rows(host)).toHaveLength(3));
+    rows(host)[0].click();
+    await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(rows(host)).toHaveLength(3);
+  });
+
   test("Changes is the default page; H switches and the page is kept", async () => {
     localStorage.removeItem("ayaz.gitPage");
     const loadLog = vi.fn(async () => LOG);

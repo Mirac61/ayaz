@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { Buffers, diff, diffSide, isDiffPair, isDirty } from "./buffers";
+import { Buffers, diff, diffSide, isDiffPair, isDirty, isVirtual, parseRev, revSides } from "./buffers";
 import type { Files } from "./backend";
 
 // In-memory Files with the same conflict rule as Go's WriteText.
@@ -328,4 +328,21 @@ test("sideText reads the snapshot again after the index changed", async () => {
   expect(await bufs.sideText("idx://a.go")).toBe("one");
   staged = "two";
   expect(await bufs.sideText("idx://a.go")).toBe("two");
+});
+
+test("a commit's file: both sides, rename, pairing", () => {
+  expect(revSides("abc1234", { path: "b.ts", oldPath: "a.ts" })).toEqual({
+    left: "rev://abc1234^/a.ts",
+    right: "rev://abc1234/b.ts",
+  });
+  expect(parseRev("rev://abc1234^/dir/a.ts")).toEqual({ rev: "abc1234^", file: "dir/a.ts" });
+  expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/b.ts")).toBe(true);
+  expect(isDiffPair("rev://abc1234/b.ts", "b.ts")).toBe(false);
+  expect(isVirtual("rev://abc1234/b.ts")).toBe(true);
+});
+
+test("a rev:// side the commit does not have loads empty", async () => {
+  const files = { gitFileAt: async () => ({ tracked: false, text: "" }) } as unknown as Files;
+  const bufs = new Buffers(files, async (_p, doc) => EditorState.create({ doc }));
+  expect((await bufs.open("rev://abc1234^/new.ts")).state.doc.toString()).toBe("");
 });

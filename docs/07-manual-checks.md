@@ -80,6 +80,12 @@ Throwaway repository: commit a file with three lines, change the first line, sta
 5. Above each conflict block there are the buttons `Accept ours`, `Accept theirs` and `Accept both`: a click resolves that block only, the cursor stays in the editor, undo brings it back. On the first block of a file with several conflicts `Accept all ours` and `Accept all theirs` resolve every block in one undo step. Then `:w`, `<Space>gA`; `<Space>mv` again closes both sides. In a file without a conflict `<Space>mv` says `No merge conflict in <path>` and opens nothing.
 6. `<Space>gD`, then `<Space>mv` on a conflicted file: the HEAD pane is replaced, no empty pane.
 
+## Commit files and diff
+
+1. Git tab, `H`: `Enter` on a commit lists its files, `Enter` again closes it.
+2. `Enter` on a changed file: parent on the left, commit on the right, changed lines marked, both scroll together, neither accepts typing.
+3. An added file has an empty left side; a renamed one shows the old name on the left.
+
 ## Before a release
 
 - [ ] `task test` and `bun run --cwd frontend test:browser` are green, and `bun run --cwd frontend e2e` against `task build:server` (the last two don't run in CI).

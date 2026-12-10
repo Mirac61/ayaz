@@ -8,7 +8,7 @@ import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import { defaultKeymap, isMac, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
-import { diff, lf, diffSide } from "../core/buffers";
+import { diff, lf, diffSide, parseRev, revSides } from "../core/buffers";
 import { AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
@@ -848,6 +848,35 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           openNext.current.set(splitPane("row", undefined, mergeFile, before), sidePath);
         },
       });
+    };
+
+    // A commit's file: before on the left, after on the right. Open sides keep their pane, whichever has the focus.
+    ed.onDiffRev = async (hash, f) => {
+      const { left, right } = revSides(hash, f);
+      const sidePane = (base: boolean) =>
+        panes(lay.current).find((id) => parseRev(ed.pathOf(id) ?? "")?.rev.endsWith("^") === base);
+      const before = sidePane(true),
+        after = sidePane(false);
+      // with only the left side open, it opens first and the right one splits off after it
+      const first = after === undefined && before !== undefined ? left : right;
+      const second = first === right ? left : right;
+      if (ed.isReading()) {
+        // it would hide this side of the diff
+        ed.toggleReading();
+      }
+      try {
+        await ed.open(first, first === right ? after : before);
+        if (before !== undefined && after !== undefined) {
+          await ed.open(second, before);
+          ed.syncScroll(ed.active);
+          return;
+        }
+      } catch (e) {
+        fail(`Could not open the diff of ${f.path}: ${errText(e)}`);
+        return;
+      }
+      const nid = splitPane("row", undefined, ed.active, first === right);
+      openNext.current.set(nid, second);
     };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
@@ -2329,6 +2358,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             graphLines={graphLines}
             onToggleHistory={() => run("git.toggleHistory")}
             onToggleGraph={() => run("git.toggleGraphLines")}
+            loadCommitFiles={files.gitCommitFiles}
+            onOpenRev={(hash, f) => void ed.diffRev(hash, f)}
+            onError={(e) => fail(errText(e))}
             onStageFile={async (p) => {
               try {
                 await files.gitStageFile(p);
