@@ -873,12 +873,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           ed.syncScroll(ed.active);
           return;
         }
+        const nid = splitPane("row", undefined, first, plan.splitBefore);
+        openNext.current.set(nid, plan.second.path);
       } catch (e) {
         fail(`Could not open the diff of ${f.path}: ${errText(e)}`);
-        return;
       }
-      const nid = splitPane("row", undefined, ed.active, plan.splitBefore);
-      openNext.current.set(nid, plan.second.path);
     };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.

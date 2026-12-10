@@ -235,4 +235,31 @@ describe("diff split in a pane pair", () => {
     ed.syncScroll(2);
     await vi.waitFor(() => expect(view(els[2]).state.doc.lineAt(topBlock(view(els[2])).from).number).toBe(40));
   });
+
+  test("a commit's image side opens as text, not in the image viewer", async () => {
+    // the app registers the image viewer at startup; a revision side must not use it
+    await import("../viewers/image");
+    const host = document.createElement("div");
+    const el = document.createElement("div");
+    el.className = "pane active";
+    el.style.cssText = "position:relative;width:350px;height:260px";
+    host.append(el);
+    document.body.append(host);
+    const files = {
+      list: async () => [],
+      gitFileAt: async () => ({ tracked: true, text: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' }),
+    } as unknown as Files;
+    const ed = new Editors(files, "/ws", "", () => {});
+    ed.attach(1, el);
+    cleanup.push(() => {
+      ed.detach(1, true);
+      host.remove();
+    });
+    expect(await ed.open("rev://abc1234/logo.svg", 1, true)).toBe(1);
+    const view = EditorView.findFromDOM(el);
+    expect(view).not.toBeNull();
+    expect(view!.state.doc.toString()).toContain("<svg");
+    expect(view!.state.readOnly).toBe(true);
+    expect(ed.pathOf(1)).toBe("rev://abc1234/logo.svg");
+  });
 });

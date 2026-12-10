@@ -13,7 +13,7 @@ test("a read-only pane ignores a pasted image", () => {
     clipboardData: { items: [{ kind: "file", type: "image/png", getAsFile: () => blob }] },
     preventDefault,
   } as unknown as ClipboardEvent;
-  const handled = pasteImageHandler("ws", "notes.md")(event, { state, dispatch } as unknown as EditorView);
+  const handled = pasteImageHandler("ws", "notes.md", () => {})(event, { state, dispatch } as unknown as EditorView);
   expect(handled).toBe(false);
   expect(preventDefault).not.toHaveBeenCalled();
   expect(dispatch).not.toHaveBeenCalled();

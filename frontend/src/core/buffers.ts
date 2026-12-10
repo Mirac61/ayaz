@@ -66,7 +66,9 @@ export function isDiffPair(a: string, b: string): boolean {
   }
   const ra = parseRev(a),
     rb = parseRev(b);
-  // shortcut: a pair is told by its revisions only, so a rename pairs too, and so would two files of one commit
+  // shortcut: a pair is told by its revisions only, so a rename pairs too.
+  // TODO: the path does not carry the old path, so two files of one commit pair like a rename does. A pair registry
+  // or a path format that names the pair would fix it.
   return !!ra && !!rb && (ra.rev === `${rb.rev}^` || rb.rev === `${ra.rev}^`);
 }
 

@@ -14,7 +14,7 @@ const base64 = async (f: Blob) => {
 
 // Markdown buffers: pasting an image saves it next to the file and inserts `![](assets/…)`. Text pastes go on as usual.
 export const pasteImageHandler =
-  (ws: string, file: string, say: (text: string) => void = (text) => notify.say(text)) =>
+  (ws: string, file: string, say: (text: string) => void) =>
   (e: ClipboardEvent, view: EditorView): boolean => {
     // A revision side is read-only: it must not write an image into the workspace or add a link to the snapshot.
     if (view.state.readOnly) {
@@ -40,5 +40,5 @@ export const pasteImageHandler =
     return true;
   };
 
-export const pasteImage = (ws: string, file: string, say?: (text: string) => void) =>
+export const pasteImage = (ws: string, file: string, say: (text: string) => void = (text) => notify.say(text)) =>
   EditorView.domEventHandlers({ paste: pasteImageHandler(ws, file, say) });

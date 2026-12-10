@@ -31,6 +31,28 @@ function segPoints(s: GraphSeg, lane: number): [number, number, number, number, 
 export type HistRow =
   { kind: "commit"; commit: LogCommit; index: number } | { kind: "file"; commit: LogCommit; index: number; file: CommitFile };
 
+// A row's identity across a refresh or an expansion above it.
+export const rowKey = (r: HistRow) => (r.kind === "commit" ? `c:${r.commit.hash}` : `f:${r.commit.hash}:${r.file.path}`);
+
+// Where the cursor goes when the rows changed: the same row, the commit of a file that went away, else where it was.
+export function cursorAfter(before: HistRow[], after: HistRow[], cursor: number): number {
+  const row = before[cursor];
+  if (!row) {
+    return cursor;
+  }
+  const at = after.findIndex((r) => rowKey(r) === rowKey(row));
+  if (at >= 0) {
+    return at;
+  }
+  if (row.kind === "file") {
+    const commit = after.findIndex((r) => r.kind === "commit" && r.commit.hash === row.commit.hash);
+    if (commit >= 0) {
+      return commit;
+    }
+  }
+  return Math.min(cursor, Math.max(0, after.length - 1));
+}
+
 interface Props {
   // all commits, for the lanes; rows is what is listed (the commits and the files of the opened ones)
   commits: LogCommit[] | null;

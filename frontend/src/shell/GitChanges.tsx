@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
 import type { CommitFile, FileStatus, LogCommit, StashEntry } from "../core/backend";
 import { ContextMenu, type MenuItem } from "../ui/ui";
-import { GitHistory, type HistRow } from "./GitHistory";
+import { cursorAfter, GitHistory, type HistRow } from "./GitHistory";
 import { GitStash, type StashKeys, type StashOp } from "./GitStash";
 import { Glyph } from "./Tree";
 
@@ -211,20 +211,10 @@ export const GitChanges: React.FC<Props> = ({
   useEffect(() => {
     const before = rowsBefore.current;
     rowsBefore.current = histRows;
-    if (!onHistory) {
-      return;
+    if (onHistory) {
+      setHistCursor((c) => cursorAfter(before, histRows, c));
     }
-    const row = before[histCursor];
-    const id = (r: HistRow) => (r.kind === "commit" ? `c:${r.commit.hash}` : `f:${r.commit.hash}:${r.file.path}`);
-    let at = row ? histRows.findIndex((r) => id(r) === id(row)) : -1;
-    if (at < 0 && row?.kind === "file") {
-      // the file went away with a collapse: its commit keeps the cursor
-      at = histRows.findIndex((r) => r.kind === "commit" && r.commit.hash === row.commit.hash);
-    }
-    if (at >= 0 && at !== histCursor) {
-      setHistCursor(at);
-    }
-  }, [histRows, histCursor, onHistory]);
+  }, [histRows, onHistory]);
   const stagedAdded = stagedItems.reduce((n, item) => n + item.added, 0);
   const stagedRemoved = stagedItems.reduce((n, item) => n + item.removed, 0);
 
