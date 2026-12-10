@@ -247,7 +247,8 @@ export function mergeKeymap(defaults: Binding[], user: Binding[]): Binding[] {
 // letters, in insert mode and with Vim off too. A keymap.json that uses the prefix itself keeps it.
 export function withLeader(all: Binding[], user: Binding[] = [], mac = isMac): Binding[] {
   const prefix = mac ? "<D-k>" : "<A-k>";
-  if (user.some((b) => b.context === "global" && parseKeys(b.keys)[0] === prefix)) {
+  // Any context counts: a normal-mode <D-k> of the user is the prefix the capture handler would swallow.
+  if (user.some((b) => parseKeys(b.keys)[0] === prefix)) {
     return all;
   }
   const leader = all.filter((b) => b.context === "normal" && b.keys.startsWith("<Space>"));

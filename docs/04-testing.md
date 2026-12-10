@@ -45,7 +45,7 @@ The watcher behaves differently per OS, so run `go test` on macOS as well as Lin
 
 ## Frontend, Node (`*.test.ts`)
 
-- `core/commands`, `core/keymap`: registering, context resolution, conflicts.
+- `core/commands`, `core/keymap`: registering, context resolution, conflicts, the `⌘K` mirror of the leader and the keys a terminal keeps for itself.
 - `editor/mdlive`: the decoration function `(EditorState, ranges) → [{from, to, kind}]`, as explicit arrays.
 - `core/settings`, `core/snippets`, `core/tasks` and the other pure helpers in `core/`.
 - `backend.ts` is replaced by a fake backend everywhere (in-memory file system).

@@ -18,7 +18,7 @@ import {
   withLeader,
   type Binding,
 } from "../core/keymap";
-import { diff, lf, diffSide } from "../core/buffers";
+import { diff, lf, diffSide, parseRev, revSides } from "../core/buffers";
 import { AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
@@ -31,7 +31,7 @@ import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { Editors, PANEL, type Status } from "./editors";
+import { Editors, PANEL, revPanePlan, type Status } from "./editors";
 import {
   borders,
   close,
@@ -865,6 +865,38 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           openNext.current.set(splitPane("row", undefined, mergeFile, before), sidePath);
         },
       });
+    };
+
+    // A commit's file: before on the left, after on the right. Open sides keep their pane, whichever has the focus.
+    ed.onDiffRev = async (hash, f) => {
+      const { left, right } = revSides(hash, f);
+      // the paths alone cannot tell a rename from two files of one commit, so the pair is named here
+      ed.pairRevSides(left, right);
+      const sidePane = (base: boolean) =>
+        panes(lay.current).find((id) => parseRev(ed.pathOf(id) ?? "")?.rev.endsWith("^") === base);
+      const before = sidePane(true),
+        after = sidePane(false);
+      const plan = revPanePlan(left, right, before, after);
+      if (ed.isReading()) {
+        // it would hide this side of the diff
+        ed.toggleReading();
+      }
+      try {
+        // a text diff on both sides: an image or Markdown side must not open its viewer
+        const first = await ed.open(plan.first.path, plan.first.pane, true);
+        if (first === null) {
+          return; // the pane opened something else while this side loaded
+        }
+        if (plan.keep) {
+          await ed.open(plan.second.path, plan.second.pane, true);
+          ed.syncScroll(ed.active);
+          return;
+        }
+        const nid = splitPane("row", undefined, first, plan.splitBefore);
+        openNext.current.set(nid, plan.second.path);
+      } catch (e) {
+        fail(`Could not open the diff of ${f.path}: ${errText(e)}`);
+      }
     };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
@@ -2353,6 +2385,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             graphLines={graphLines}
             onToggleHistory={() => run("git.toggleHistory")}
             onToggleGraph={() => run("git.toggleGraphLines")}
+            loadCommitFiles={files.gitCommitFiles}
+            onOpenRev={(hash, f) => void ed.diffRev(hash, f)}
+            onError={(e) => fail(errText(e))}
             onStageFile={async (p) => {
               try {
                 await files.gitStageFile(p);
@@ -2539,7 +2574,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 const side = openNext.current.get(id);
                 openNext.current.delete(id);
                 if (side) {
-                  void ed.open(side, id).then(
+                  void ed.open(side, id, side.startsWith("rev://")).then(
                     (opened) => {
                       if (opened === null) {
                         return;
