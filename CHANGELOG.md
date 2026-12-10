@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.22.0](https://github.com/Mirac61/ayaz/compare/v0.21.0...v0.22.0) (2026-12-10)
+
+
+### Features
+
+* Accept ours/theirs/both buttons for merge conflicts, docs for diff and merge ([43832a4](https://github.com/Mirac61/ayaz/commit/43832a4cabc7767082e83c230ec77365dc4b16fe))
+* diff and merge view, conflict buttons and folder switcher ([25298f4](https://github.com/Mirac61/ayaz/commit/25298f4f549a898197ea1dc0f7c0d4950d8a4758))
+* **diff:** diff split against the index with &lt;Space&gt;gI ([1eb29e6](https://github.com/Mirac61/ayaz/commit/1eb29e6a754c164ab115f9008077ebdb31ee6c1c))
+* mark changed lines in the diff split and scroll both sides line by line ([7ca41d6](https://github.com/Mirac61/ayaz/commit/7ca41d64198cb00da4173410017ced59e2044c04))
+* merge view with ours, result and theirs (&lt;Space&gt;mv) ([e5587ad](https://github.com/Mirac61/ayaz/commit/e5587ad22c57e905d2bfa126279171074fb7479b))
+* **shell:** tidier folder switcher with a direct Open folder key ([#205](https://github.com/Mirac61/ayaz/issues/205)) ([2ee5457](https://github.com/Mirac61/ayaz/commit/2ee54579f6e4a756f1dcb57e3bbacbaed877da98))
+
+
+### Bug Fixes
+
+* CodeRabbit findings of the release PR ([#214](https://github.com/Mirac61/ayaz/issues/214)) ([9d87770](https://github.com/Mirac61/ayaz/commit/9d87770a0c2245951571d1a9427cfc655083382a))
+
 ## [0.21.0](https://github.com/Mirac61/ayaz/compare/v0.20.0...v0.21.0) (2026-12-09)
 
 
