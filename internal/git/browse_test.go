@@ -72,3 +72,25 @@ func TestBrowseURL(t *testing.T) {
 		t.Errorf("bad url remote = %q, want an error", got)
 	}
 }
+
+func TestCommitURL(t *testing.T) {
+	root := repo(t)
+	if _, err := CommitURL(root, "abcd1234"); err == nil || !strings.Contains(err.Error(), "no remote named origin") {
+		t.Errorf("without origin: %v", err)
+	}
+	gitIn(t, root, "remote", "add", "origin", "git@github.com:me/proj.git")
+	if got, err := CommitURL(root, "abcd1234"); err != nil || got != "https://github.com/me/proj/commit/abcd1234" {
+		t.Errorf("ssh = %q, %v", got, err)
+	}
+	gitIn(t, root, "remote", "set-url", "origin", "https://user:secret@github.com/me/proj.git")
+	if got, err := CommitURL(root, "abcd1234"); err != nil || got != "https://github.com/me/proj/commit/abcd1234" {
+		t.Errorf("credentials = %q, %v", got, err)
+	}
+	if _, err := CommitURL(root, "--help"); err == nil {
+		t.Error("an option as revision succeeded")
+	}
+	gitIn(t, root, "remote", "set-url", "origin", "/srv/git/proj.git")
+	if _, err := CommitURL(root, "abcd1234"); err == nil {
+		t.Error("a local remote succeeded")
+	}
+}

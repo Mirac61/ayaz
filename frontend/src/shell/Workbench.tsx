@@ -58,7 +58,7 @@ import { AgentSession, type AgentStatus } from "./agent";
 import { agentStream } from "../agent/transport";
 import { agentCommands, agentName } from "./commands/agent";
 import { Debugger, type DebugStatus } from "./debugger";
-import { gitCommands } from "./commands/git";
+import { gitCommands, commitAction } from "./commands/git";
 import { lspCommands } from "./commands/lsp";
 import { quickfixTools } from "./commands/quickfix";
 import { restoreTabs, viewCommands } from "./commands/view";
@@ -2342,6 +2342,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onBranch={() => run("git.branch")}
             onRebase={() => run("git.rebase")}
             loadLog={files.gitLog}
+            onCommitAction={(action, commit) => void commitAction(files, say, fail, action, commit)}
             loadStashes={files.gitStashes}
             onStash={async (op, arg) => {
               const [call, done] = {
