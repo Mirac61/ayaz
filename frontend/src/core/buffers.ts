@@ -59,15 +59,11 @@ export const isSiblingSides = (a: string, b: string) => {
     y = diffSide(b);
   return !!x && !!y && x.real === y.real && a !== b;
 };
-// Two buffers of one diff split: a side and its file, or a commit and its parent.
-export function isDiffPair(a: string, b: string): boolean {
-  if (diffSide(a)?.real === b || diffSide(b)?.real === a) {
-    return true;
-  }
-  const ra = parseRev(a),
-    rb = parseRev(b);
-  // shortcut: a pair is told by its revisions only, so a rename pairs too, and so would two files of one commit
-  return !!ra && !!rb && (ra.rev === `${rb.rev}^` || rb.rev === `${ra.rev}^`);
+// Two buffers of one diff split: a side and its file, or a commit's file before and after.
+// A commit's sides are paired by their opener, not by their paths: a rename has two names, and two different files of
+// one commit must not pair. `pairs` maps a side to the side it was opened with.
+export function isDiffPair(a: string, b: string, pairs?: ReadonlyMap<string, string>): boolean {
+  return diffSide(a)?.real === b || diffSide(b)?.real === a || pairs?.get(a) === b;
 }
 
 // The left side of a diff split, the one the line map starts from: a snapshot, or a commit's parent.
@@ -75,7 +71,8 @@ export const isBaseSide = (path: string) => !!diffSide(path) || !!parseRev(path)
 
 // rev://<rev>/<file>: a file as it was at a commit (`<hash>`, or `<hash>^` for its first parent), read-only.
 export function parseRev(path: string): { rev: string; file: string } | null {
-  const m = /^rev:\/\/([^/]+)\/(.*)$/.exec(path);
+  // [\s\S]: a listed name may hold a line terminator (git prints them NUL-delimited)
+  const m = /^rev:\/\/([^/]+)\/([\s\S]*)$/.exec(path);
   return m ? { rev: m[1], file: m[2] } : null;
 }
 
@@ -131,13 +128,14 @@ export class Buffers {
   drop(path: string) {
     this.m.delete(path);
   }
-  // Forgets the clean, non-virtual buffers among paths that inUse() doesn't claim (a closed file: document, syntax tree, undo history).
+  // Forgets the clean buffers among paths that inUse() doesn't claim (a closed file: document, syntax tree, undo history).
+  // Virtual buffers stay, except a commit's sides: one buffer per commit would grow without bound.
   // Returns the ones it forgot.
   dropIdle(paths: string[], inUse: (b: Buffer) => boolean): Buffer[] {
     const gone: Buffer[] = [];
     for (const path of paths) {
       const b = this.m.get(path);
-      if (b && !isVirtual(path) && !isDirty(b) && !inUse(b)) {
+      if (b && (!isVirtual(path) || !!parseRev(path)) && !isDirty(b) && !inUse(b)) {
         this.m.delete(path);
         gone.push(b);
       }

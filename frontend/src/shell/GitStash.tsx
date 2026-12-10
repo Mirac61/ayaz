@@ -1,6 +1,6 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ArchiveRestore, Copy, Trash2 } from "lucide-react";
-import type { StashEntry } from "../../bindings/github.com/Mirac61/ayaz/internal/git";
+import type { StashEntry } from "../core/backend";
 import { ago } from "../editor/blame";
 
 export type StashOp = "push" | "pop" | "apply" | "drop";

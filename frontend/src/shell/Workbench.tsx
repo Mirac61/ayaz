@@ -21,7 +21,7 @@ import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { Editors, PANEL, type Status } from "./editors";
+import { Editors, PANEL, revPanePlan, type Status } from "./editors";
 import {
   borders,
   close,
@@ -503,9 +503,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         {
           buffer: (p) => ed.bufferText(p),
           write: (p, text) => ed.agentWrite(p, text),
+          pending: () => ed.agentPending,
           accept: () => ed.agentAccept(),
           reject: () => ed.agentReject(),
-          choose: (title, answers) =>
+          choose: (title, answers, signal) =>
             new Promise((resolve) => {
               let done = false;
               const finish = (i?: number) => {
@@ -514,13 +515,18 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                   resolve(i);
                 }
               };
-              setPickerRef.current({
+              const source: PickerSource = {
                 title,
                 query: async (q) =>
                   answers.map((label) => ({ label })).filter((i) => i.label.toLowerCase().includes(q.toLowerCase())),
                 pick: (item) => finish(answers.indexOf(item.label)),
                 close: () => finish(undefined),
+              };
+              signal.addEventListener("abort", () => {
+                setPickerRef.current((p) => (p === source ? null : p));
+                finish(undefined);
               });
+              setPickerRef.current(source);
             }),
         },
       ),
@@ -853,30 +859,33 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     // A commit's file: before on the left, after on the right. Open sides keep their pane, whichever has the focus.
     ed.onDiffRev = async (hash, f) => {
       const { left, right } = revSides(hash, f);
+      // the paths alone cannot tell a rename from two files of one commit, so the pair is named here
+      ed.pairRevSides(left, right);
       const sidePane = (base: boolean) =>
         panes(lay.current).find((id) => parseRev(ed.pathOf(id) ?? "")?.rev.endsWith("^") === base);
       const before = sidePane(true),
         after = sidePane(false);
-      // with only the left side open, it opens first and the right one splits off after it
-      const first = after === undefined && before !== undefined ? left : right;
-      const second = first === right ? left : right;
+      const plan = revPanePlan(left, right, before, after);
       if (ed.isReading()) {
         // it would hide this side of the diff
         ed.toggleReading();
       }
       try {
-        await ed.open(first, first === right ? after : before);
-        if (before !== undefined && after !== undefined) {
-          await ed.open(second, before);
+        // a text diff on both sides: an image or Markdown side must not open its viewer
+        const first = await ed.open(plan.first.path, plan.first.pane, true);
+        if (first === null) {
+          return; // the pane opened something else while this side loaded
+        }
+        if (plan.keep) {
+          await ed.open(plan.second.path, plan.second.pane, true);
           ed.syncScroll(ed.active);
           return;
         }
+        const nid = splitPane("row", undefined, first, plan.splitBefore);
+        openNext.current.set(nid, plan.second.path);
       } catch (e) {
         fail(`Could not open the diff of ${f.path}: ${errText(e)}`);
-        return;
       }
-      const nid = splitPane("row", undefined, ed.active, first === right);
-      openNext.current.set(nid, second);
     };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
@@ -2547,7 +2556,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 const side = openNext.current.get(id);
                 openNext.current.delete(id);
                 if (side) {
-                  void ed.open(side, id).then(
+                  void ed.open(side, id, side.startsWith("rev://")).then(
                     (opened) => {
                       if (opened === null) {
                         return;
@@ -2657,8 +2666,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             mode={agent.mode}
             modes={agent.modes}
             onMode={(m) => void agent.setMode(m as "ask" | "auto" | "plan")}
-            onKeep={() => agent.keep()}
-            onUndo={() => agent.undo()}
+            onKeep={() => run("agent.accept")}
+            onUndo={() => run("agent.reject")}
             onClearSelection={() => {
               const v = ed.activeView();
               v?.dispatch({ selection: { anchor: v.state.selection.main.head } });

@@ -167,8 +167,11 @@ export function agentDiff(view: EditorView, original: Text) {
   view.dispatch({ effects: diffing.reconfigure(unifiedMergeView({ original, gutter: false, mergeControls: blockButton })) });
 }
 
+// also for a buffer no pane shows: its state takes the effect directly
+export const noDiff = () => diffing.reconfigure([]);
+
 export function closeDiff(view: EditorView) {
-  view.dispatch({ effects: diffing.reconfigure([]) });
+  view.dispatch({ effects: noDiff() });
 }
 
 // With a new HEAD, an open diff against HEAD compares against it (or closes when the file left HEAD).

@@ -55,3 +55,14 @@ test("a null status keeps the old one, an image chunk adds nothing, a multi-line
   expect(toMarkdown(t)).not.toContain("\n");
   expect(toMarkdown(t).startsWith("\u{f021}")).toBe(true);
 });
+
+test("a plan updates in place within its question, a later question gets its own", () => {
+  const t = new Thread();
+  const plan = (content: string) => ({ sessionUpdate: "plan", entries: [{ content, status: "pending" }] });
+  t.user("one");
+  t.apply(plan("A"));
+  t.apply(plan("A2"));
+  t.user("two");
+  t.apply(plan("B"));
+  expect(t.entries.map((e) => (e.kind === "plan" ? e.items[0].content : e.kind))).toEqual(["user", "A2", "user", "B"]);
+});
