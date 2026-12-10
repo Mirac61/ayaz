@@ -1,3 +1,4 @@
+import { undo } from "@codemirror/commands";
 import { afterEach, expect, test } from "vitest";
 import type { Files } from "../core/backend";
 import { Editors } from "./editors";
@@ -6,7 +7,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function setup() {
+function setup(orig: Record<string, string> = {}) {
   const created: string[] = [];
   const files = {
     list: async () => [],
@@ -14,7 +15,7 @@ function setup() {
       if (path.startsWith("new")) {
         throw new Error("no such file or directory");
       }
-      return { content: `${path} orig\n`, mtime: 1000 };
+      return { content: orig[path] ?? `${path} orig\n`, mtime: 1000 };
     },
     create: async (path: string) => void created.push(path),
     gitHead: async () => ({ content: "", tracked: false }),
@@ -81,6 +82,29 @@ test("after a block was undone by its button, undo for the file still works", as
   expect(ed.bufferText("a.ts")).toBe("a.ts orig\n");
   expect(ed.agentReject()).toEqual([]);
   expect(ed.agentPending).toEqual([]);
+});
+
+test("a block undone by its button and then by the keyboard still undoes for the file", async () => {
+  const { ed, view } = setup();
+  await ed.agentWrite("a.ts", "agent a\n");
+  click("reject");
+  expect(ed.bufferText("a.ts")).toBe("a.ts orig\n");
+  undo(view());
+  expect(ed.bufferText("a.ts")).toBe("agent a\n");
+  expect(ed.agentReject()).toEqual([]);
+  expect(ed.bufferText("a.ts")).toBe("a.ts orig\n");
+});
+
+test("a block kept beside the user's own edit stays kept after that edit is gone", async () => {
+  const { ed, view } = setup({ "a.ts": "one\norig\nthree\n" });
+  await ed.agentWrite("a.ts", "one\nagent\nthree\n");
+  view().dispatch({ changes: { from: view().state.doc.length, insert: "mine\n" } });
+  click("accept"); // the first button: the agent's line above the appended one
+  const doc = view().state.doc;
+  view().dispatch({ changes: { from: doc.length - 5, to: doc.length } });
+  expect(ed.bufferText("a.ts")).toBe("one\nagent\nthree\n");
+  expect(ed.agentReject()).toEqual([]);
+  expect(ed.bufferText("a.ts")).toBe("one\nagent\nthree\n");
 });
 
 test("a block kept by its button stays when the rest is undone", async () => {

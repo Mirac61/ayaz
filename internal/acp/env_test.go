@@ -3,9 +3,13 @@
 package acp
 
 import (
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // The key of the environment is removed for an agent that signs in with its account, and replaced for one that gets
@@ -34,6 +38,53 @@ func TestStartWithEnvironment(t *testing.T) {
 		if err != nil || string(line) != c.want {
 			t.Fatalf("%s: got %q (%v), want %q", c.name, line, err, c.want)
 		}
+	}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// A profile that turns tracing on must not print the key into the log.
+func TestTheProfileTracingDoesNotPrintTheKey(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("set -x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	logs := &lockedBuffer{}
+	log.SetOutput(logs)
+	defer log.SetOutput(os.Stderr)
+	a, err := StartWith(home, "/bin/sh", `sh -c 'echo ok; echo done >&2'`,
+		Options{Env: []string{"ANTHROPIC_API_KEY=from-the-keychain"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if line, err := a.Recv(); err != nil || string(line) != "ok" {
+		t.Fatalf("got %q (%v)", line, err)
+	}
+	// the agent's last line on stderr means the drain got past the exports
+	for end := time.Now().Add(2 * time.Second); !strings.Contains(logs.String(), "done") && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := logs.String(); !strings.Contains(got, "done") {
+		t.Fatalf("stderr was not read: %q", got)
+	} else if strings.Contains(got, "from-the-keychain") {
+		t.Fatalf("the key reached the log: %q", got)
 	}
 }
 

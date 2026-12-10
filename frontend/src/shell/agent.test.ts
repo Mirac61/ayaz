@@ -524,6 +524,15 @@ test("a mentioned file with unsaved text goes along as it is in the editor", asy
   expect(prompts(a)[0].params.prompt[1].resource.text).toBe("unsaved");
 });
 
+test("a mentioned file behind ./ is the open buffer too", async () => {
+  const { a, s } = setup({ buffers: { "a.go": "unsaved" } });
+  const p = s.ask("see @./a.go");
+  await tick();
+  a.end();
+  await p;
+  expect(prompts(a)[0].params.prompt[1].resource.text).toBe("unsaved");
+});
+
 test("stop while a mentioned file is read sends no prompt", async () => {
   let release!: (text: string) => void;
   const { a, s, status } = setup({ read: () => new Promise<string>((r) => (release = r)) });
@@ -549,6 +558,19 @@ test("an agent that ended while idle is replaced for the next question", async (
   expect(connects()).toBe(2);
   expect(said).toEqual([]);
   expect(status[status.length - 1]).toBe("idle");
+});
+
+test("an ended agent is replaced without the old context count", async () => {
+  const { a, s } = setup();
+  const p = s.ask("hi");
+  await tick();
+  a.end();
+  await p;
+  expect(s.usage).toEqual({ used: 34200, size: 200000 });
+  a.hangUp();
+  await tick();
+  await s.prepare();
+  expect(s.usage).toBeNull();
 });
 
 test("the agent leaving plan mode shows, and stays left in the next conversation", async () => {

@@ -75,7 +75,8 @@ func StartWith(dir, shell, command string, o Options) (*Agent, error) {
 			set += "export " + name + `="$` + private + `"; `
 			drop += " -u " + private
 		}
-		cmd = proc.ShellCommand(shell, set+"exec env"+drop+" "+run)
+		// a profile with tracing on would print the key into the log
+		cmd = proc.ShellCommand(shell, "set +x; "+set+"exec env"+drop+" "+run)
 	} else {
 		cmd = proc.Command(shell, run)
 	}

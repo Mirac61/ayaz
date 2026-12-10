@@ -227,6 +227,8 @@ export class AgentSession {
   private revive() {
     if (this.client?.ended && this.state !== "working") {
       this.drop();
+      // the new session counts its context from zero; the old count would warn about the wrong one
+      this.used = null;
       if (this.thread.entries.length) {
         this.say("The agent had ended: the new one doesn't know the earlier questions");
       }
@@ -388,7 +390,9 @@ export class AgentSession {
   private async mentioned(text: string): Promise<ContentBlock[]> {
     const paths = [...new Set([...text.matchAll(/(?:^|\s)@(\S+)/g)].map((m) => m[1]))].slice(0, MENTIONS);
     const out: ContentBlock[] = [];
-    for (const p of paths) {
+    for (const raw of paths) {
+      // the same file as @a.go: the buffers are keyed by the plain path
+      const p = raw.replace(/^(\.\/)+/, "");
       try {
         const text = this.edits.buffer(p) ?? (await this.readFile(p));
         out.push({ type: "resource", resource: { uri: fileUri(this.root, p), text: text.slice(0, MENTION_CHARS) } });

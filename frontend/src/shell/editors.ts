@@ -1736,13 +1736,20 @@ export class Editors {
   private agentBlocks(path: string, trs: readonly Transaction[]) {
     for (const tr of trs) {
       const file = this.agentFiles.get(path);
-      if (!file || !tr.startState.doc.eq(file.after)) {
+      if (!file) {
         continue;
       }
-      if (tr.isUserEvent("revert")) {
-        file.after = tr.state.doc;
-      } else if (tr.isUserEvent("accept")) {
+      // keeping a block leaves the buffer as it is, so it counts beside the user's own edits too
+      if (tr.isUserEvent("accept")) {
         file.before = getOriginalDoc(tr.state);
+        continue;
+      }
+      // only a block decision that started at the text the agent left, and its undo or redo
+      if (!tr.startState.doc.eq(file.after) || !isDiffing(tr.state)) {
+        continue;
+      }
+      if (tr.isUserEvent("revert") || tr.isUserEvent("undo") || tr.isUserEvent("redo")) {
+        file.after = tr.state.doc;
       }
     }
   }
