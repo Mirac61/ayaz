@@ -280,6 +280,7 @@ test("stage:// virtual buffers load ours and theirs; a missing stage is empty; a
   // a path that only starts like a stage is a head side of a file named 2/a.go
   expect(diffSide("head://2/a.go")).toEqual({ real: "2/a.go", side: "HEAD" });
   expect(diffSide("stage://4/a.go")).toBeNull();
+  expect(diffSide("head://a\nb.go")).toMatchObject({ real: "a\nb.go", side: "HEAD" });
 });
 
 test("isDiffPair: a snapshot and its file, never two snapshots", () => {

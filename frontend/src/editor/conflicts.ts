@@ -194,7 +194,7 @@ export function resolveConflict(view: EditorView, pick: Pick): boolean {
 export function resolveAll(view: EditorView, pick: Pick): boolean {
   const s = view.state,
     cs = conflictsOf(view);
-  if (!cs.length) {
+  if (s.readOnly || !cs.length) {
     return false;
   }
   const changes = cs.map((c) => ({

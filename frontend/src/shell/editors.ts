@@ -162,6 +162,8 @@ export class Editors {
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
   private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
+  // buffer → its latest side refresh: an older read must not show over it
+  private refreshSeq = new WeakMap<Buffer, number>();
   onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes
   // the bottom panel's terminals changed: its header draws them
   onPanelTabs: (tabs: string[], current: string | undefined) => void = () => {};
@@ -1062,8 +1064,8 @@ export class Editors {
   }
 
   // Reading view in the active editor; false if it isn't a Markdown file.
-  toggleReading(): boolean {
-    const v = this.panes.get(this.active)?.view;
+  toggleReading(id = this.active): boolean {
+    const v = this.panes.get(id)?.view;
     return !!v && toggleReading(v) !== null;
   }
 
@@ -1769,8 +1771,10 @@ export class Editors {
 
   // A diff side is a snapshot; after a stage or a commit it is read again, in place.
   private async refreshSide(b: Buffer) {
+    const seq = (this.refreshSeq.get(b) ?? 0) + 1;
+    this.refreshSeq.set(b, seq);
     const text = await this.buffers.sideText(b.path).catch(() => null);
-    if (text === null || text === b.state.doc.toString()) {
+    if (text === null || seq !== this.refreshSeq.get(b) || text === b.state.doc.toString()) {
       return;
     }
     // diff keeps cursor and selection of the read-only pane

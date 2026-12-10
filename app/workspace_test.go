@@ -150,6 +150,12 @@ func TestGitFileAtInDeletedFolder(t *testing.T) {
 	if err != nil || !got.Tracked || got.Text != "before\n" {
 		t.Fatalf("GitFileAt deleted folder = %+v, %v; want Tracked with text", got, err)
 	}
+	if got, err := s.GitIndex(w.ID, "old/sub/gone.txt"); err != nil || got.Tracked {
+		t.Fatalf("GitIndex deleted folder = %+v, %v; want untracked, no error", got, err)
+	}
+	if got, err := s.GitStage(w.ID, "old/sub/gone.txt", 2); err != nil || got.Tracked {
+		t.Fatalf("GitStage deleted folder = %+v, %v; want untracked, no error", got, err)
+	}
 	// the folder is now a regular file
 	if err := os.WriteFile(filepath.Join(root, "old"), []byte("file\n"), 0o644); err != nil {
 		t.Fatal(err)

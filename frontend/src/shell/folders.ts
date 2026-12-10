@@ -45,10 +45,13 @@ const HOME = /^\/(?:Users|home)\/[^/]+/;
 // What the folder switcher offers: no hidden folders (tool caches), no agent worktrees, each folder once.
 export function switchableFolders(all: Recent[], current: string): Recent[] {
   const seen = new Set<string>();
+  // only for comparing: Windows roots come with backslashes, the caller keeps them as they are
+  const plain = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const here = plain(current);
   return all.filter((f) => {
-    const root = f.root.replace(/\/+$/, "");
+    const root = plain(f.root);
     const skip =
-      root === current || seen.has(root) || root.split("/").some((p) => p.startsWith(".")) || /-worktrees(\/|$)/.test(root);
+      root === here || seen.has(root) || root.split("/").some((p) => p.startsWith(".")) || /-worktrees(\/|$)/.test(root);
     seen.add(root);
     return !skip;
   });
@@ -57,6 +60,11 @@ export function switchableFolders(all: Recent[], current: string): Recent[] {
 // A typed path ("~/code/x", "/tmp/y") as a folder to open; ~ is the home of the folders seen so far.
 export function typedFolder(q: string, known: Recent[]): string | null {
   const s = q.trim();
+  // C:\ or C:/, and \\server\share
+  if (/^([A-Za-z]:[\\/]|\\\\[^\\])/.test(s)) {
+    // a drive root keeps its separator: "C:" alone means the drive's current folder
+    return s.replace(/[\\/]+$/, "").replace(/^[A-Za-z]:$/, "$&\\");
+  }
   if (s.startsWith("/")) {
     return s.replace(/(.)\/+$/, "$1");
   }

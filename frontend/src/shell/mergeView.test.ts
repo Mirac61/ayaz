@@ -8,6 +8,7 @@ function deps(over: Partial<MergeViewDeps> & { conflict?: boolean } = {}) {
     closeSides: async () => void log.push("close"),
     stage: async (n) => ({ tracked: over.conflict !== false && n !== 1 }),
     fail: (m) => void log.push(`fail ${m}`),
+    showFile: async () => void log.push("show"),
     openSide: (p, before) => void log.push(`${before ? "left" : "right"} ${p}`),
     ...over,
   };
@@ -23,7 +24,7 @@ test("without a conflict it says so and opens nothing", async () => {
 test("with a conflict ours opens on the left and theirs on the right", async () => {
   const { d, log } = deps();
   await toggleMergeView("src/a.go", d);
-  expect(log).toEqual(["close", "left stage://2/src/a.go", "right stage://3/src/a.go"]);
+  expect(log).toEqual(["close", "show", "left stage://2/src/a.go", "right stage://3/src/a.go"]);
 });
 
 test("a side deleted by one party still counts as a conflict", async () => {

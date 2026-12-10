@@ -801,7 +801,7 @@ func (s *WorkspaceService) GitIndex(ws, path string) (HeadFile, error) {
 	if err != nil {
 		return HeadFile{}, err
 	}
-	if _, err := w.Resolve(path); err != nil {
+	if err := resolveGitPath(w, path); err != nil {
 		return HeadFile{}, err
 	}
 	text, tracked, err := git.Index(w.Root, path)
@@ -814,7 +814,7 @@ func (s *WorkspaceService) GitStage(ws, path string, n int) (HeadFile, error) {
 	if err != nil {
 		return HeadFile{}, err
 	}
-	if _, err := w.Resolve(path); err != nil {
+	if err := resolveGitPath(w, path); err != nil {
 		return HeadFile{}, err
 	}
 	text, ok, err := git.Stage(w.Root, path, n)

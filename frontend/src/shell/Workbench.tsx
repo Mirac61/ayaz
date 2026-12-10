@@ -8,7 +8,7 @@ import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import { defaultKeymap, isMac, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
-import { diff, lf } from "../core/buffers";
+import { diff, lf, diffSide } from "../core/buffers";
 import { AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
@@ -277,6 +277,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const quitRef = useRef<(force: boolean) => Promise<unknown>>(() => Promise.resolve());
   const lastCloseAttempt = useRef<number>(0);
   const splitFrom = useRef(new Map<number, number>()); // new pane → the pane it was split from
+  // highest pane id handed out: an id is never used twice
+  const topPane = useRef(0);
   const openNext = useRef(new Map<number, string>()); // new panes → the file they show once mounted (open to the side)
   const moveTermNext = useRef(new Map<number, { fromId: number; title?: string }>());
   const previewNext = useRef(new Set<number>()); // new panes that turn into a Markdown preview once mounted
@@ -587,6 +589,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (id === PANEL) {
         return ed.tabClose(undefined, PANEL);
       }
+      topPane.current = Math.max(topPane.current, ...panes(lay.current));
       const next = close(lay.current, id);
       if (!next) {
         return quit(force);
@@ -607,7 +610,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     // Split panes only; from the panel, the split pane used last is split.
     const splitPane = (dir: "row" | "col", term?: TermOptions, at?: number, before = false) => {
       const from = at ?? (ed.active === PANEL ? lastSplit.current : ed.active);
-      const nid = Math.max(...panes(lay.current)) + 1;
+      const nid = (topPane.current = Math.max(topPane.current, ...panes(lay.current)) + 1);
       if (term) {
         termFor.current.set(nid, term);
       } else {
@@ -766,12 +769,23 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       return { processId: 1000 };
     };
 
+    // The pane goes only if it shows a comparison and holds nothing else; a shell or other files in it keep it.
+    // (A side pane also lists the file itself: the split showed it before the snapshot opened.)
+    const closeSide = async (id: number, sidePath: string) => {
+      const real = diffSide(sidePath)?.real;
+      if (!ed.isTerm(id) && diffSide(ed.pathOf(id) ?? "") && ed.tabPaths(id).every((t) => t === real || diffSide(t))) {
+        await closePane(true, id);
+      } else {
+        await ed.tabClose(sidePath, id);
+      }
+    };
+
     // One comparison of a file at a time (the file pane has one set of marks): opening another kind closes the open one.
     const closeSides = async (path: string) => {
       for (const p of [`head://${path}`, `idx://${path}`, `stage://2/${path}`, `stage://3/${path}`]) {
         const id = ed.findPaneWithPath(p);
         if (id !== null && panes(lay.current).includes(id) && panes(lay.current).length > 1) {
-          await closePane(true, id);
+          await closeSide(id, p);
         }
       }
     };
@@ -782,7 +796,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       const existing = ed.findPaneWithPath(sidePath);
       if (existing !== null && panes(lay.current).includes(existing)) {
         if (panes(lay.current).length > 1) {
-          await closePane(true, existing);
+          await closeSide(existing, sidePath);
           return;
         }
       }
@@ -818,10 +832,18 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
         stage: (n) => files.gitStage(path, n),
         fail,
-        openSide: (sidePath, before) => {
-          if (ed.isReading()) {
-            ed.toggleReading(); // it would hide this side
+        showFile: async () => {
+          if (mergeFile === PANEL) {
+            mergeFile = lastSplit.current;
           }
+          if (ed.pathOf(mergeFile) !== path) {
+            await ed.open(path, mergeFile);
+          }
+          if (ed.isReading(mergeFile)) {
+            ed.toggleReading(mergeFile); // it would hide the conflicts
+          }
+        },
+        openSide: (sidePath, before) => {
           openNext.current.set(splitPane("row", undefined, mergeFile, before), sidePath);
         },
       });
@@ -1171,13 +1193,27 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }));
               const needle = q.toLowerCase();
               const typed = typedFolder(q, all);
+              const dialog = { label: "Open folder…", hint: OPEN_KEY, icon: folderIcon(true) };
+              const shown = recent
+                .filter((it) => !needle || it.label.toLowerCase().includes(needle) || it.hint.toLowerCase().includes(needle))
+                .slice(0, FOLDER_ROWS);
+              if (!needle) {
+                return [dialog, ...shown];
+              }
+              // a folder whose path ends in the typed text is meant by it; a longer sibling comes after the typed path
+              const meant = shown.filter((it) => [it.root, it.hint].some((p) => p.toLowerCase().endsWith(needle)));
               return [
-                { label: "Open folder…", hint: OPEN_KEY, icon: folderIcon(true) },
+                ...meant,
                 ...(typed ? [{ label: `Open ${q.trim()}`, hint: "path", root: typed, icon: folderIcon(false) }] : []),
-                ...recent
-                  .filter((it) => !needle || it.label.toLowerCase().includes(needle) || it.hint.toLowerCase().includes(needle))
-                  .slice(0, FOLDER_ROWS),
+                ...shown.filter((it) => !meant.includes(it)),
+                dialog,
               ];
+            },
+            // the global key is off while a picker is open
+            key: {
+              match: (e) =>
+                e.key.toLowerCase() === "o" && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey && !e.metaKey),
+              run: () => void switchProject(null),
             },
             pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === OPEN_KEY ? null : it.label)),
           }),

@@ -43,7 +43,7 @@ const STAGE_SIDE: Side[] = ["BASE", "OURS", "THEIRS"];
 // The read-only sides of a comparison: the file at HEAD, as staged, or in merge stage 1 to 3 (stage://2/<path>).
 // → the real path, which side and, for a merge stage, its number; null for any other path.
 export function diffSide(path: string): { real: string; side: Side; stage?: number } | null {
-  const m = /^(?:(head|idx):\/\/|stage:\/\/([123])\/)(.*)$/.exec(path);
+  const m = /^(?:(head|idx):\/\/|stage:\/\/([123])\/)(.*)$/s.exec(path);
   if (!m) {
     return null;
   }

@@ -3,7 +3,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
 import { editorExtensions } from "./editor";
-import { moveConflict, resolveConflict } from "./conflicts";
+import { moveConflict, resolveAll, resolveConflict } from "./conflicts";
 
 let view: EditorView | null = null;
 afterEach(() => {
@@ -161,4 +161,12 @@ test("Accept all ours takes ours everywhere", () => {
     [...el.querySelectorAll(".cm-conflict-actions button")].find((b) => b.textContent === "Accept all ours") as HTMLElement
   ).click();
   expect(view!.state.doc.toString()).toBe(["top", "ours", "mid", "x", "end"].join("\n"));
+});
+
+test("a read-only editor does not resolve the whole file either", () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({ parent: el, state: EditorState.create({ doc: SRC, extensions: [EditorState.readOnly.of(true)] }) });
+  expect(resolveAll(view, "ours")).toBe(false);
+  expect(view.state.doc.toString()).toBe(SRC);
 });

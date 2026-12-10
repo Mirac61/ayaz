@@ -3,6 +3,8 @@ export interface MergeViewDeps {
   closeSides: () => Promise<void>;
   stage: (n: number) => Promise<{ tracked: boolean }>;
   fail: (msg: string) => void;
+  // puts the file itself into the pane the sides go around
+  showFile: () => Promise<void>;
   // before the file: the left side; after it: the right side
   openSide: (sidePath: string, before: boolean) => void;
 }
@@ -18,6 +20,7 @@ export async function toggleMergeView(path: string, d: MergeViewDeps) {
     return d.fail(`No merge conflict in ${path}`);
   }
   await d.closeSides();
+  await d.showFile();
   d.openSide(`stage://2/${path}`, true);
   d.openSide(`stage://3/${path}`, false);
 }
