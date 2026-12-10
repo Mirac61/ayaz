@@ -7,8 +7,8 @@ import { flushSync } from "react-dom";
 import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
-import { defaultKeymap, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
-import { diff, lf } from "../core/buffers";
+import { defaultKeymap, isMac, keyName, keysFor, mergeKeymap, parseUserKeymap, Sequencer, type Binding } from "../core/keymap";
+import { diff, lf, diffSide } from "../core/buffers";
 import { AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
@@ -51,6 +51,7 @@ import { commandIcon, folderIcon } from "../theme/icons";
 import { bang, errText, inTree, LIMIT, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
+import { pickFilePane, toggleMergeView } from "./mergeView";
 import { debugCommands } from "./commands/debug";
 import { dapStream } from "../debug/transport";
 import { AgentSession, type AgentStatus } from "./agent";
@@ -63,7 +64,13 @@ import { quickfixTools } from "./commands/quickfix";
 import { restoreTabs, viewCommands } from "./commands/view";
 import { harpoonCommands } from "./commands/harpoon";
 import { testCommands } from "./commands/tests";
-import { recentFolders } from "./folders";
+import { forgetFolder, recentFolders, switchableFolders, typedFolder } from "./folders";
+
+// Rows of the folder switcher: more are reached by typing.
+const FOLDER_ROWS = 8;
+const OPEN_KEY = isMac ? "Cmd+O" : "Ctrl+Shift+O";
+const REMOVE_KEY = isMac ? "Cmd+Backspace" : "Ctrl+Delete";
+const HOME_RE = /^\/(?:Users|home)\/[^/]+/;
 import { updaterStore, type UpdateProgress, type UpdateState } from "../core/updater";
 import { applyDiagText } from "./diagText";
 import { recentCommands, rememberCommand } from "./recentCommands";
@@ -270,6 +277,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const quitRef = useRef<(force: boolean) => Promise<unknown>>(() => Promise.resolve());
   const lastCloseAttempt = useRef<number>(0);
   const splitFrom = useRef(new Map<number, number>()); // new pane → the pane it was split from
+  // highest pane id handed out: an id is never used twice
+  const topPane = useRef(0);
   const openNext = useRef(new Map<number, string>()); // new panes → the file they show once mounted (open to the side)
   const moveTermNext = useRef(new Map<number, { fromId: number; title?: string }>());
   const previewNext = useRef(new Set<number>()); // new panes that turn into a Markdown preview once mounted
@@ -580,6 +589,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (id === PANEL) {
         return ed.tabClose(undefined, PANEL);
       }
+      topPane.current = Math.max(topPane.current, ...panes(lay.current));
       const next = close(lay.current, id);
       if (!next) {
         return quit(force);
@@ -593,19 +603,22 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (id === ed.active) {
         ed.focus(target);
       } // panes are siblings, so target stays mounted
+      lay.current = next; // a second close in the same tick builds on this one, like splitPane
       setLayout(next);
     };
 
     // Split panes only; from the panel, the split pane used last is split.
     const splitPane = (dir: "row" | "col", term?: TermOptions, at?: number, before = false) => {
       const from = at ?? (ed.active === PANEL ? lastSplit.current : ed.active);
-      const nid = Math.max(...panes(lay.current)) + 1;
+      const nid = (topPane.current = Math.max(topPane.current, ...panes(lay.current)) + 1);
       if (term) {
         termFor.current.set(nid, term);
       } else {
         splitFrom.current.set(nid, from);
       }
-      setLayout(split(lay.current, from, dir, nid, before));
+      // lay.current is only updated by the next render; a second split in the same tick must build on this one
+      lay.current = split(lay.current, from, dir, nid, before);
+      setLayout(lay.current);
       return nid;
     };
 
@@ -756,26 +769,85 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       return { processId: 1000 };
     };
 
-    ed.onDiffSplit = async (path: string) => {
-      const headPath = `head://${path}`;
-      const existing = ed.findPaneWithPath(headPath);
+    // The pane goes only if it shows a comparison and holds nothing else; a shell or other files in it keep it.
+    // (A side pane also lists the file itself: the split showed it before the snapshot opened.)
+    const closeSide = async (id: number, sidePath: string) => {
+      const real = diffSide(sidePath)?.real;
+      if (!ed.isTerm(id) && diffSide(ed.pathOf(id) ?? "") && ed.tabPaths(id).every((t) => t === real || diffSide(t))) {
+        await closePane(true, id);
+      } else {
+        await ed.tabClose(sidePath, id);
+      }
+    };
+
+    // One comparison of a file at a time (the file pane has one set of marks): opening another kind closes the open one.
+    const closeSides = async (path: string) => {
+      for (const p of [`head://${path}`, `idx://${path}`, `stage://2/${path}`, `stage://3/${path}`]) {
+        const id = ed.findPaneWithPath(p);
+        if (id !== null && panes(lay.current).includes(id) && panes(lay.current).length > 1) {
+          await closeSide(id, p);
+        }
+      }
+    };
+
+    // The same split against HEAD or against the index; an open one of that kind closes.
+    const diffSplit = async (scheme: "head" | "idx", path: string) => {
+      const sidePath = `${scheme}://${path}`;
+      const existing = ed.findPaneWithPath(sidePath);
       if (existing !== null && panes(lay.current).includes(existing)) {
         if (panes(lay.current).length > 1) {
-          await closePane(true, existing);
+          await closeSide(existing, sidePath);
           return;
         }
       }
+      await closeSides(path);
       try {
-        await files.gitHead(path);
+        await (scheme === "head" ? files.gitHead(path) : files.gitIndex(path));
       } catch (e) {
-        fail(`HEAD version not available for ${path}: ${errText(e)}`);
+        fail(`${scheme === "head" ? "HEAD" : "Index"} version not available for ${path}: ${errText(e)}`);
         return;
       }
       if (ed.isReading()) {
         ed.toggleReading(); // it would hide this side of the diff
       }
       const nid = splitPane("row", undefined, ed.active, true);
-      openNext.current.set(nid, headPath);
+      openNext.current.set(nid, sidePath);
+    };
+    ed.onDiffSplit = (path) => diffSplit("head", path);
+    ed.onDiffIndex = (path) => diffSplit("idx", path);
+
+    ed.onMergeView = (path) => {
+      // the file's pane, found once the old sides (and a HEAD or index split with the focus) are closed
+      let mergeFile = ed.active;
+      return toggleMergeView(path, {
+        isOpen: () => [2, 3].some((n) => ed.findPaneWithPath(`stage://${n}/${path}`) !== null),
+        closeSides: async () => {
+          await closeSides(path);
+          mergeFile = pickFilePane(
+            panes(lay.current),
+            ed.active,
+            (id) => ed.pathOf(id) === path,
+            (id) => ed.tabPaths(id).includes(path),
+          );
+        },
+        stage: (n) => files.gitStage(path, n),
+        fail,
+        showFile: async () => {
+          if (mergeFile === PANEL) {
+            mergeFile = lastSplit.current;
+          }
+          if (ed.pathOf(mergeFile) !== path) {
+            await ed.open(path, mergeFile);
+          }
+          if (ed.isReading(mergeFile)) {
+            // reading view would hide the conflicts
+            ed.toggleReading(mergeFile);
+          }
+        },
+        openSide: (sidePath, before) => {
+          openNext.current.set(splitPane("row", undefined, mergeFile, before), sidePath);
+        },
+      });
     };
 
     // A terminal as a tab of the active pane, beside its files; the panel and unusual panes get a split instead.
@@ -1110,30 +1182,44 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         run: () =>
           setPicker({
             title: "Switch folder",
+            footer: `Enter open · ${REMOVE_KEY} remove from list · type a path to open it`,
             async query(q) {
-              const recent = recentFolders()
-                .filter((f) => f.root !== ws.root)
-                .map((f) => {
-                  const shortened = f.root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
-                  return {
-                    label: f.name,
-                    hint: shortened,
-                    root: f.root,
-                    icon: folderIcon(false),
-                  };
-                });
-              const items = [...recent, { label: "Open folder…", hint: "dialog", icon: folderIcon(true) }];
-              return items.filter(
-                (it) =>
-                  !q ||
-                  it.label.toLowerCase().includes(q.toLowerCase()) ||
-                  ((it as { root?: string }).root && (it as { root?: string }).root!.toLowerCase().includes(q.toLowerCase())) ||
-                  (it.hint && it.hint.toLowerCase().includes(q.toLowerCase())),
-              );
+              const all = recentFolders();
+              const recent = switchableFolders(all, ws.root).map((f) => ({
+                label: f.name,
+                hint: f.root.replace(HOME_RE, "~"),
+                root: f.root,
+                icon: folderIcon(false),
+                action: { label: "✕", title: `Remove from list (${REMOVE_KEY})`, run: () => forgetFolder(f.root) },
+              }));
+              const needle = q.toLowerCase();
+              const typed = typedFolder(q, all);
+              const dialog = { label: "Open folder…", hint: OPEN_KEY, icon: folderIcon(true) };
+              const shown = recent
+                .filter((it) => !needle || it.label.toLowerCase().includes(needle) || it.hint.toLowerCase().includes(needle))
+                .slice(0, FOLDER_ROWS);
+              if (!needle) {
+                return [dialog, ...shown];
+              }
+              // a folder whose path ends in the typed text is meant by it; a longer sibling comes after the typed path
+              const meant = shown.filter((it) => [it.root, it.hint].some((p) => p.toLowerCase().endsWith(needle)));
+              return [
+                ...meant,
+                ...(typed ? [{ label: `Open ${q.trim()}`, hint: "path", root: typed, icon: folderIcon(false) }] : []),
+                ...shown.filter((it) => !meant.includes(it)),
+                dialog,
+              ];
             },
-            pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === "dialog" ? null : it.label)),
+            // the global key is off while a picker is open
+            key: {
+              match: (e) =>
+                e.key.toLowerCase() === "o" && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey && !e.metaKey),
+              run: () => void switchProject(null),
+            },
+            pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === OPEN_KEY ? null : it.label)),
           }),
       },
+      { id: "folder.open", title: `Open folder… (${OPEN_KEY})`, run: () => void switchProject(null) },
       { id: "pane.close", title: "Close pane (:q)", run: (a) => closePane(bang(a).force) },
       { id: "pane.splitDown", title: "Split pane down (:split)", run: () => splitPane("col") },
       { id: "pane.splitRight", title: "Split pane right (:vsplit)", run: () => splitPane("row") },

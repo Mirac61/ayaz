@@ -34,6 +34,8 @@ describe("vim ex parser", () => {
     expect(isEx("Gc")).toBe(true);
     expect(isEx("Gvdiffsplit")).toBe(true);
     expect(isEx("Gvd")).toBe(true);
+    expect(isEx("Gdiffindex")).toBe(true);
+    expect(isEx("Gdiffi")).toBe(true);
   });
 
   it("handles range and pattern syntax", () => {

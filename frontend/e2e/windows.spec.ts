@@ -27,7 +27,7 @@ test("two windows, switch folder, old workspace closed", async ({ page, context 
   await page.keyboard.type(" fp");
   const picker = page.getByRole("dialog", { name: "Switch folder" });
   await page.keyboard.type("/src");
-  await expect(picker.getByRole("option", { selected: true })).toHaveText(/ayaz-e2e-ws\/src$/); // macOS resolves /var to /private/var
+  await expect(picker.getByRole("option", { selected: true })).toHaveText(/ayaz-e2e-ws\/src✕$/); // macOS resolves /var to /private/var
   await page.keyboard.press("Enter");
   await expect(page.getByRole("treeitem", { name: "main.go" })).toBeVisible();
   expect(await wsOf(page)).not.toBe(first);

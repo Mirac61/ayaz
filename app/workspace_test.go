@@ -38,6 +38,7 @@ func TestUnknownWorkspaceIsAnError(t *testing.T) {
 		"GitCommitFiles":    func() error { _, err := s.GitCommitFiles(ws, "abcd"); return err },
 		"GitFileAt":         func() error { _, err := s.GitFileAt(ws, "a", "abcd"); return err },
 		"GitIndex":          func() error { _, err := s.GitIndex(ws, "a"); return err },
+		"GitStage":          func() error { _, err := s.GitStage(ws, "a", 2); return err },
 		"GitApplyHunk":      func() error { return s.GitApplyHunk(ws, "a", "", false) },
 		"GitBlame":          func() error { _, err := s.GitBlame(ws, "a", "", 1); return err },
 		"List":              func() error { _, err := s.List(ws, ""); return err },
@@ -148,6 +149,12 @@ func TestGitFileAtInDeletedFolder(t *testing.T) {
 	got, err := s.GitFileAt(w.ID, "old/sub/gone.txt", first)
 	if err != nil || !got.Tracked || got.Text != "before\n" {
 		t.Fatalf("GitFileAt deleted folder = %+v, %v; want Tracked with text", got, err)
+	}
+	if got, err := s.GitIndex(w.ID, "old/sub/gone.txt"); err != nil || got.Tracked {
+		t.Fatalf("GitIndex deleted folder = %+v, %v; want untracked, no error", got, err)
+	}
+	if got, err := s.GitStage(w.ID, "old/sub/gone.txt", 2); err != nil || got.Tracked {
+		t.Fatalf("GitStage deleted folder = %+v, %v; want untracked, no error", got, err)
 	}
 	// the folder is now a regular file
 	if err := os.WriteFile(filepath.Join(root, "old"), []byte("file\n"), 0o644); err != nil {

@@ -801,11 +801,24 @@ func (s *WorkspaceService) GitIndex(ws, path string) (HeadFile, error) {
 	if err != nil {
 		return HeadFile{}, err
 	}
-	if _, err := w.Resolve(path); err != nil {
+	if err := resolveGitPath(w, path); err != nil {
 		return HeadFile{}, err
 	}
 	text, tracked, err := git.Index(w.Root, path)
 	return HeadFile{Text: text, Tracked: tracked}, err
+}
+
+// GitStage is a file's text in merge stage n (1 base, 2 ours, 3 theirs); Tracked is false when that stage is missing.
+func (s *WorkspaceService) GitStage(ws, path string, n int) (HeadFile, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return HeadFile{}, err
+	}
+	if err := resolveGitPath(w, path); err != nil {
+		return HeadFile{}, err
+	}
+	text, ok, err := git.Stage(w.Root, path, n)
+	return HeadFile{Text: text, Tracked: ok}, err
 }
 
 // GitApplyHunk stages one hunk of a file in the index, or with reverse takes it out again (see git.ApplyHunk).

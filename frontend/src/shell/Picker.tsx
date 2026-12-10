@@ -19,6 +19,8 @@ export interface PickerSource {
   query(q: string, update: (items: Item[]) => void, filter?: string): Promise<Item[]>;
   pick(item: Item, index: number, side?: boolean): void; // side: Cmd/Ctrl+Enter, "open it next to this"
   all?(): void; // <C-q>: everything to the quickfix list
+  // a shortcut of its own, closes the picker
+  key?: { match(e: React.KeyboardEvent): boolean; run(): void };
   close?(): void; // the picker went away: stop work
   start?: number; // cursor at open, e.g. the current quickfix entry
   initial?: string; // the input's text at open, e.g. the old name when renaming
@@ -180,9 +182,14 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
       } else {
         pick(a.items === items || a.cur < 0 ? cur : a.cur, a.items, e.metaKey || e.ctrlKey);
       } // not rendered yet: its first item
+    } else if (((e.key === "Backspace" && e.metaKey) || (e.key === "Delete" && e.ctrlKey)) && it?.action) {
+      void Promise.resolve(it.action.run()).then(() => setRefresh((n) => n + 1));
     } else if (ctrl && e.key === "q" && source.all) {
       onClose();
       source.all();
+    } else if (source.key?.match(e)) {
+      onClose();
+      source.key.run();
     } else if (e.key === "Escape" || (ctrl && e.key === "c")) {
       onClose();
     } else {

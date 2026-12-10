@@ -36,6 +36,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>fo\` | \`find.recent\` | Recently opened files |
 | \`<Space>fb\` | \`find.buffers\` | List open editor buffers |
 | \`<Space>fp\` | \`folder.switch\` | Switch project: recent folders, or open another one |
+| \`Cmd+O\` / \`Ctrl+Shift+O\` | \`folder.open\` | Open folder: the folder dialog right away |
 | \`<Space>e\` | \`tree.focus\` | File drawer: \`j\`/\`k\` previews, \`Enter\` opens, \`Esc\` goes back, \`P\` pins |
 | \`Cmd+B\` | \`view.sidebar\` | Pin the file tree beside the code, or put it away |
 | \`<C-g>\` | \`file.info\` | File info: position, language, indentation, line endings, server, words |
@@ -85,6 +86,8 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>gU\` | \`git.unstageAll\` | Unstage all changes in workspace |
 | \`<Space>gc\` | \`:Gcommit\` / \`:Gc\` | Commit staged changes |
 | \`<Space>gD\` | \`:Gvdiffsplit\` | Split diff view against HEAD |
+| \`<Space>gI\` | \`:Gdiffindex\` / \`:Gdiffi\` | Split diff view against the index (what is staged) |
+| \`<Space>mv\` | \`:Gmerge\` / \`:Gm\` | Merge view in a conflict: ours, the file, theirs |
 | \`<Space>gg\` | \`term.lazygit\` | Open Lazygit terminal interface |
 
 The Git tab has three pages under the branch row: **Changes** (staging and commit), **Stash** and **History** (the latest commits with their branch lanes). \`H\` switches between Changes and History, \`S\` between Changes and Stash, \`j\`/\`k\` move, \`A\` switches between the current branch with its upstream and all branches (also **All branches** above the list). The \`⋯\` button turns the graph lines off or hides the history. It stays hidden until you turn **Git history** on again under Settings, Window (or run **Show or hide git history**). On **Stash**, **Stash changes** puts everything away, new files included, with an optional note; each entry can be brought back and removed (\`p\`), applied and kept (\`a\`) or deleted after a question (\`x\`).
