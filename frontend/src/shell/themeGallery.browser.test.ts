@@ -90,7 +90,7 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
 
     const md = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
     md.click();
-    await vi.waitFor(() => expect(md.getAttribute("aria-selected")).toBe("true"));
+    await vi.waitFor(() => expect(host.querySelector(".tg-md")).not.toBeNull());
     expect(host.querySelector(".tg-entry.active")!.textContent).toContain("README.md");
 
     // the search narrows the list, the icon tab is an honest empty state
@@ -98,6 +98,11 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "pack");
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBe(1));
+
+    host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[1].click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-empty")).not.toBeNull());
+    host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[0].click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-filter")).not.toBeNull());
 
     // light and dark are separate lists
     const again = host.querySelector<HTMLInputElement>(".tg-search input")!;
@@ -109,6 +114,9 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
       expect([...host.querySelectorAll(".tg-name")].every((n) => (n.textContent ?? "").trim() !== "Graphite")).toBe(true),
     );
     await vi.waitFor(() => expect(host.textContent).toContain("Paper"));
+
+    // the editor's highlight rules are mounted so the sample is coloured in this window too
+    expect(document.head.querySelector('style[data-ayaz="theme-preview-syntax"]')).not.toBeNull();
   } finally {
     root.unmount();
   }
@@ -215,7 +223,7 @@ test("the preview keeps the workbench geometry", async () => {
       b.textContent?.includes("preview.png"),
     )!;
     imageTab.click();
-    await vi.waitFor(() => expect(imageTab.getAttribute("aria-selected")).toBe("true"));
+    await vi.waitFor(() => expect(host.querySelector(".tg-photo")).not.toBeNull());
     // the wheel stops at the list's end instead of scrolling the settings pane
     expect(getComputedStyle(host.querySelector(".tg-list")!).overscrollBehaviorY).toBe("contain");
   } finally {
