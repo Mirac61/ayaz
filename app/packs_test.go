@@ -146,3 +146,49 @@ func TestRemoveThemePackThroughLinkedFolder(t *testing.T) {
 		t.Fatalf("the link's other content is gone: %v", err)
 	}
 }
+
+// A pack folder behind a symlink is listed like a real one; a broken link is a problem, not a silent miss.
+func TestThemePacksLinkedPackFolder(t *testing.T) {
+	dir := packDir(t)
+	if err := os.MkdirAll(filepath.Join(dir, "themes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := t.TempDir()
+	p := filepath.Join(target, "frost")
+	if err := os.MkdirAll(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"id":"frost","name":"Frost","extends":"nord","ui":{"bg0":"#0b0f14"}}`
+	if err := os.WriteFile(filepath.Join(p, "theme.json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(p, filepath.Join(dir, "themes", "frost")); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(target, "gone"), filepath.Join(dir, "themes", "gone")); err != nil {
+		t.Fatal(err)
+	}
+
+	packs, err := ConfigService{}.ThemePacks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]ThemePack{}
+	for _, p := range packs {
+		byID[p.ID] = p
+	}
+	if p := byID["frost"]; p.Problem != "" || p.Name != "Frost" || p.JSON != body {
+		t.Fatalf("linked frost = %+v; want the file it points at", p)
+	}
+	if p := byID["gone"]; p.Problem == "" {
+		t.Fatalf("broken link = %+v; want a Problem", p)
+	}
+
+	// Removing the linked pack takes the link, not the folder it points at.
+	if err := (ConfigService{}).RemoveThemePack("frost"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(p, "theme.json")); err != nil {
+		t.Fatalf("the link target lost its file: %v", err)
+	}
+}

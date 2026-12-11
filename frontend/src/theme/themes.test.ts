@@ -186,3 +186,27 @@ test("installedThemes: every skip says why, and a name from built-ins or another
   expect(problems.badcolor).toContain("#7e9cd8");
   expect(problems.Bad_ID).toContain("folder name");
 });
+
+test("installedThemes: an unknown top-level key is rejected, not silently dropped", () => {
+  const json = JSON.stringify({
+    id: "frost",
+    name: "Frost",
+    author: "Mirac61",
+    description: "cold",
+    extends: "nord",
+    sintax: { keyword: "#c792ea" }, // a typo would lose the colours without a word
+  });
+  const { specs, problems } = installedThemes([{ id: "frost", json }]);
+  expect(specs).toEqual({});
+  expect(problems.frost).toContain("themes/frost/theme.json");
+  expect(problems.frost).toContain('unknown key "sintax"');
+});
+
+test("installedThemes: an empty colour map is a problem, an absent one is fine", () => {
+  const { specs, problems } = installedThemes([
+    { id: "empty", json: JSON.stringify({ extends: "nord", ui: {} }) },
+    { id: "absent", json: JSON.stringify({ extends: "nord", syntax: { keyword: "#c792ea" } }) },
+  ]);
+  expect(problems.empty).toContain('"ui" must not be empty');
+  expect(Object.keys(specs)).toEqual(["absent"]);
+});

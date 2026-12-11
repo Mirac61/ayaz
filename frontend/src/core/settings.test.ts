@@ -282,3 +282,21 @@ test("theme packs: available before settings.json names one, and gone when its f
     loadSettings("");
   }
 });
+
+test("theme packs: a pack gone before the start only resets the theme, the rest of settings.json stays", () => {
+  try {
+    setThemePacks([]); // the folder was deleted outside the app
+    loadSettings('{"theme": "frost", "fontSize": 20, "tasks": {"dev": "bun dev"}}');
+    expect(settingsError()).toBe("");
+    expect(settings().theme).toBe(DEFAULTS.theme);
+    expect(settings().fontSize).toBe(20);
+    expect(settings().tasks).toEqual({ dev: "bun dev" });
+
+    // Another problem still ignores the file: the recovery is only for the theme.
+    loadSettings('{"theme": "frost", "fontSize": "big"}');
+    expect(settingsError()).not.toBe("");
+    expect(settings().fontSize).toBe(20);
+  } finally {
+    loadSettings("");
+  }
+});

@@ -462,7 +462,6 @@ export const glassOn = () => glassOverride ?? !!current.glass;
 // Prose check is on when <Space>up said so for this session, else as settings.json has it.
 export const proseOn = () => proseOverride ?? current.prose;
 export const availableThemes = () => themeNames(allSpecs());
-export const themePackProblems = () => packProblems;
 
 const VIM_KEY = "ayaz.vim";
 const VIM_FILE_KEY = "ayaz.vim.file"; // settings.json's "vim" at the last load
@@ -565,13 +564,35 @@ export function fileSettings(path: string | null, s = current): FileSettings {
   };
 }
 
-// Takes settings.json's text ("" for none); a broken file keeps what was there (the defaults at start) and settingsError says why.
+// Takes settings.json's text ("" for none); a broken file keeps what was there (the defaults at start) and
+// settingsError says why. Only an unknown "theme" (a pack that went away) just falls back to the default theme.
+// A vanished pack (or a typo) in "theme" must not discard the whole file: parse it again without "theme", so only
+// the theme falls back to the default. Returns null when the file has another problem — then it stays ignored.
+function parseWithoutTheme(text: string): Settings | null {
+  try {
+    const data = JSON.parse(stripJsonc(text)) as Record<string, unknown>;
+    if (!data || typeof data !== "object" || Array.isArray(data) || typeof data.theme !== "string") {
+      return null;
+    }
+    delete data.theme;
+    return parseSettings(JSON.stringify(data));
+  } catch {
+    return null;
+  }
+}
+
 export function loadSettings(text: string) {
   try {
     current = text.trim() ? parseSettings(text) : DEFAULTS;
     problem = "";
   } catch (e) {
-    problem = e instanceof Error ? e.message : String(e);
+    const recovered = text.trim() ? parseWithoutTheme(text) : null;
+    if (recovered) {
+      current = recovered;
+      problem = "";
+    } else {
+      problem = e instanceof Error ? e.message : String(e);
+    }
   }
   setUserServers(current.servers);
   if (typeof document === "undefined") {

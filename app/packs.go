@@ -32,8 +32,9 @@ func themesDir() (string, error) {
 	return filepath.Join(dir, "themes"), nil
 }
 
-// ThemePacks lists <config>/themes/<id>/theme.json. A folder without a file, with broken JSON or with another id in
-// theme.json stays in the list with Problem set, so Settings can say why it is skipped instead of hiding it.
+// ThemePacks lists <config>/themes/<id>/theme.json; a symlinked folder counts when its target is one. A folder
+// without a file, with broken JSON or with another id in theme.json stays in the list with Problem set, so Settings
+// can say why it is skipped instead of hiding it.
 func (ConfigService) ThemePacks() ([]ThemePack, error) {
 	root, err := themesDir()
 	if err != nil {
@@ -48,7 +49,20 @@ func (ConfigService) ThemePacks() ([]ThemePack, error) {
 	}
 	out := []ThemePack{}
 	for _, e := range entries {
-		if !e.IsDir() || !packID.MatchString(e.Name()) {
+		if !packID.MatchString(e.Name()) {
+			continue
+		}
+		isDir := e.IsDir()
+		if e.Type()&fs.ModeSymlink != 0 {
+			// A linked pack folder counts when its target is a folder; a broken link is reported, not hidden.
+			st, err := os.Stat(filepath.Join(root, e.Name()))
+			if err != nil {
+				out = append(out, ThemePack{ID: e.Name(), Problem: "the linked folder cannot be read"})
+				continue
+			}
+			isDir = st.IsDir()
+		}
+		if !isDir {
 			continue
 		}
 		p := ThemePack{ID: e.Name()}

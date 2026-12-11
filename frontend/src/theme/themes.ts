@@ -1093,6 +1093,9 @@ export interface InstalledThemePacks {
 }
 
 const PACK_ID = /^[a-z0-9-]{1,32}$/;
+// Every top-level key theme.json may carry: the metadata Go reads, plus the spec itself. Anything else is a typo
+// (like "sintax") and would silently lose colours, so it is rejected, not ignored.
+const PACK_KEYS = ["id", "name", "version", "author", "description", "extends", "ui", "syntax", "terminal"];
 
 // <config>/themes/<id>/theme.json into the same specs settings.json uses. A pack extends a built-in theme, never
 // another pack, and its id never replaces a built-in one: two sources for one name would make "theme" ambiguous.
@@ -1126,6 +1129,11 @@ export function installedThemes(packs: readonly PackThemeFile[]): InstalledTheme
       continue;
     }
     const o = raw as Record<string, unknown>;
+    const unknown = Object.keys(o).find((k) => !PACK_KEYS.includes(k));
+    if (unknown !== undefined) {
+      problems[id] = `themes/${id}/theme.json: unknown key "${unknown}", one of ${PACK_KEYS.join(", ")}`;
+      continue;
+    }
     if (typeof o.extends !== "string" || !BUILTIN_THEMES[o.extends]) {
       problems[id] = '"extends" must name a built-in theme';
       continue;
@@ -1134,8 +1142,12 @@ export function installedThemes(packs: readonly PackThemeFile[]): InstalledTheme
       // Only the parts the file has: an absent "syntax" is fine, an empty object is not a colour map.
       const spec: ThemeSpec = { extends: o.extends };
       for (const part of ["ui", "syntax", "terminal"] as const) {
-        if (o[part] !== undefined) {
-          spec[part] = o[part] as ThemeSpec[typeof part];
+        const colors = o[part];
+        if (colors !== undefined) {
+          if (colors && typeof colors === "object" && !Array.isArray(colors) && Object.keys(colors).length === 0) {
+            throw new Error(`themes/${id}/theme.json: "${part}" must not be empty; leave it out instead`);
+          }
+          spec[part] = colors as ThemeSpec[typeof part];
         }
       }
       specs[id] = parseThemeSpec(spec, `themes/${id}/theme.json`);
