@@ -6,11 +6,13 @@ import {
   clampCrop,
   dims,
   draw,
+  drawOps,
   INK_WIDTH,
   MIN_CROP,
   NEUTRAL,
   rect,
   strokeInk,
+  withTone,
   type Ink,
   type Op,
   type Rect,
@@ -65,6 +67,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
   let inkColor = "#f07178";
   let inkSize = 1; // thin, medium or thick, the same choice for both tools
   let stroke: Ink | null = null; // the stroke under the pointer, not yet a step
+  let steps: HTMLCanvasElement | null = null; // the ops drawn once; a tone drag filters this base
 
   const src = () => ({ w: img.naturalWidth, h: img.naturalHeight }); // 0: not loaded, or an SVG without a size
   // The file's name without its extension, for the copy an edit saves; an address without one is "image".
@@ -212,15 +215,24 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     if (!editing || !s.w) {
       return;
     }
-    const c = draw(img, s, ops, tone);
+    steps = drawOps(img, s, ops);
+    crop = null;
+    applyBtn.disabled = true;
+    paint();
+  };
+  // A tone-only redraw: the steps' canvas is reused, so a slider drag filters the base instead of
+  // drawing every step again per frame, and a marked crop stays.
+  const paint = () => {
+    if (!steps) {
+      return;
+    }
+    const c = withTone(steps, tone);
     cv.width = c.width;
     cv.height = c.height;
     cv.getContext("2d")!.drawImage(c, 0, 0);
     inkLayer.width = c.width;
     inkLayer.height = c.height;
     paintInk(); // committed strokes are on the canvas now; only the one under the pointer stays here
-    crop = null;
-    applyBtn.disabled = true;
     layout();
   };
   // Draws only the stroke in progress. The committed ones are already part of the picture.
@@ -256,6 +268,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     } else {
       setInk(null);
       stroke = null;
+      steps = null;
       paintInk();
       fit = true;
       layout();
@@ -342,7 +355,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     ops.push(op);
     render();
   };
-  // A slider drag fires many input events; one frame is enough to show them.
+  // A slider drag fires many input events; one frame is enough to show them, on the cached steps.
   let pending = 0;
   const soon = () => {
     if (pending) {
@@ -350,7 +363,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     }
     pending = requestAnimationFrame(() => {
       pending = 0;
-      render();
+      paint();
     });
   };
 
@@ -445,7 +458,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
       tone.s = 0;
     }
     syncTone();
-    render();
+    paint(); // only the tone changed; the steps' canvas stays
   });
   const penBtn = drawBtn("Pen", "pen", "image-pen");
   const markerBtn = drawBtn("Highlighter", "marker", "image-marker");
@@ -796,6 +809,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     past = [];
     future = [];
     crop = null;
+    steps = null;
     if (editing) {
       setEdit(false);
     }

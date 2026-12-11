@@ -126,8 +126,8 @@ export function strokeInk(ctx: CanvasRenderingContext2D, ink: Ink): void {
   ctx.restore();
 }
 
-// The steps drawn onto copies of src, then the tone; the last canvas holds the result.
-export function draw(src: HTMLCanvasElement | HTMLImageElement, size: Size, ops: Op[], tone: Tone = NEUTRAL): HTMLCanvasElement {
+// The steps drawn onto copies of src, without the tone: the base a slider drag filters again and again.
+export function drawOps(src: HTMLCanvasElement | HTMLImageElement, size: Size, ops: Op[]): HTMLCanvasElement {
   let cur = document.createElement("canvas");
   cur.width = size.w;
   cur.height = size.h;
@@ -177,8 +177,23 @@ export function draw(src: HTMLCanvasElement | HTMLImageElement, size: Size, ops:
     }
     cur = next;
   }
+  return cur;
+}
+
+// The tone on a copy of the base, so the base stays as it was for the next slider step.
+export function withTone(base: HTMLCanvasElement, tone: Tone): HTMLCanvasElement {
+  const cur = document.createElement("canvas");
+  cur.width = base.width;
+  cur.height = base.height;
+  const ctx = cur.getContext("2d")!;
+  ctx.drawImage(base, 0, 0);
   if (tone.b !== 1 || tone.c !== 1 || tone.s !== 1) {
-    tonePass(cur.getContext("2d")!, cur.width, cur.height, tone);
+    tonePass(ctx, cur.width, cur.height, tone);
   }
   return cur;
+}
+
+// The steps drawn onto copies of src, then the tone; the last canvas holds the result.
+export function draw(src: HTMLCanvasElement | HTMLImageElement, size: Size, ops: Op[], tone: Tone = NEUTRAL): HTMLCanvasElement {
+  return withTone(drawOps(src, size, ops), tone);
 }

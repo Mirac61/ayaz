@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 import { mountImage } from "./image";
 import { viewerFor, type ViewContext } from "../core/viewers";
 import { defaultKeymap, keyName, keysFor, Sequencer, viewerOwnsKey, withLeader } from "../core/keymap";
+import { draw, drawOps, withTone, type Op } from "./imageEdit";
 // The tool row takes its 36 px from the viewer and its buttons from ui.css, as in the app.
 import "../theme/tokens.css";
 import "../ui/ui.css";
@@ -539,6 +540,79 @@ test("the tone panel opens, undo takes the tone back and its keys stay inside", 
   await vi.waitFor(() => expect(px()[0]).toBe(px()[1]));
   await userEvent.keyboard("u");
   expect(sat.value).toBe("100");
+});
+
+test("drawOps plus withTone is the same picture as draw, and the base stays untouched", () => {
+  const src = document.createElement("canvas");
+  src.width = 40;
+  src.height = 30;
+  const g = src.getContext("2d")!;
+  g.fillStyle = "#ff0000";
+  g.fillRect(0, 0, 20, 30);
+  g.fillStyle = "#00ff00";
+  g.fillRect(20, 0, 20, 30);
+  const ops: Op[] = [
+    { k: "rot", d: 1 },
+    { k: "flip", h: true },
+    { k: "crop", x: 2, y: 3, w: 20, h: 20 },
+  ];
+  const tone = { b: 1.2, c: 0.9, s: 0.6 };
+  const size = { w: 40, h: 30 };
+  const whole = draw(src, size, ops, tone);
+  const base = drawOps(src, size, ops);
+  const before = [...base.getContext("2d")!.getImageData(0, 0, base.width, base.height).data];
+  const split = withTone(base, tone);
+  expect(split.width).toBe(whole.width);
+  expect(split.height).toBe(whole.height);
+  expect([...split.getContext("2d")!.getImageData(0, 0, split.width, split.height).data]).toEqual([
+    ...whole.getContext("2d")!.getImageData(0, 0, whole.width, whole.height).data,
+  ]);
+  // The tone went onto a copy: the base is reusable for the next slider step.
+  expect([...base.getContext("2d")!.getImageData(0, 0, base.width, base.height).data]).toEqual(before);
+});
+
+test("a tone drag filters the cached steps instead of drawing them again", async () => {
+  const h = mount(svg(80, 80));
+  await vi.waitFor(() => expect(h.status()).toBe("100% fit  80×80"));
+  btn("Rotate, flip and crop").click();
+  btn("Rotate right").click();
+  btn("Rotate right").click(); // two steps: a full draw would build three canvases per frame
+  btn("Brightness, contrast and colour").click();
+  const sat = el.querySelector<HTMLInputElement>("#image-adjust-s")!;
+  const px = () => [
+    ...el.querySelector<HTMLCanvasElement>(".image-canvas")!.getContext("2d")!.getImageData(2, 2, 1, 1).data,
+  ];
+  const spy = vi.spyOn(document, "createElement");
+  sat.value = "0";
+  sat.dispatchEvent(new Event("input", { bubbles: true }));
+  await vi.waitFor(() => expect(px()[0]).toBe(px()[1])); // grey: the tone frame ran
+  const made = spy.mock.calls.filter((c) => c[0] === "canvas").length;
+  spy.mockRestore();
+  expect(made).toBe(1); // only the tone copy; the steps' canvas was reused
+});
+
+test("the tone sliders keep a marked crop", async () => {
+  const h = mount(svg(800, 600));
+  await vi.waitFor(() => expect(h.status()).toBe("50% fit  800×600"));
+  btn("Rotate, flip and crop").click();
+  pointer("pointerdown", 100, 100);
+  pointer("pointermove", 200, 200);
+  pointer("pointerup", 200, 200);
+  expect(el.querySelector<HTMLElement>(".image-crop")!.hidden).toBe(false);
+  expect(btn("Crop to the selection").disabled).toBe(false);
+
+  btn("Brightness, contrast and colour").click();
+  const sat = el.querySelector<HTMLInputElement>("#image-adjust-s")!;
+  const px = () => [
+    ...el.querySelector<HTMLCanvasElement>(".image-canvas")!.getContext("2d")!.getImageData(2, 2, 1, 1).data,
+  ];
+  sat.value = "0";
+  sat.dispatchEvent(new Event("input", { bubbles: true }));
+  await vi.waitFor(() => expect(px()[0]).toBe(px()[1]));
+  expect(el.querySelector<HTMLElement>(".image-crop")!.hidden).toBe(false);
+  expect(btn("Crop to the selection").disabled).toBe(false);
+  btn("Crop to the selection").click();
+  expect(h.status()).toBe("100% fit  200×200  edit");
 });
 
 test("a lost pointerup starts no pan and no crop on the next move", async () => {
