@@ -118,6 +118,8 @@ tasks:
     deps:
       - task: build
     preconditions:
+      - sh: command -v makensis
+        msg: "makensis is required to build the installer. Install NSIS (Windows: choco install nsis, macOS: brew install makensis, Debian/Ubuntu: apt install nsis)."
       - sh: '[ "{{.INSTALL_SCOPE}}" = "user" ] || [ "{{.INSTALL_SCOPE}}" = "machine" ]'
         msg: "INSTALL_SCOPE must be 'user' or 'machine', got '{{.INSTALL_SCOPE}}'"
     cmds:

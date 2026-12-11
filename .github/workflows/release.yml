@@ -85,10 +85,13 @@ jobs:
         env:
           TAG: ${{ needs.release-please.outputs.tag_name }}
 
-      # NSIS is not on the Windows runner image.
+      # NSIS is not on the Windows runner image. The Chocolatey package installs
+      # to Program Files (x86) without a PATH shim, so add it for later steps.
       - name: Install NSIS (Windows installer)
         if: runner.os == 'Windows'
-        run: choco install nsis --no-progress -y
+        run: |
+          choco install nsis --no-progress -y
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
 
       - name: Build
         run: task ${{ runner.os == 'macOS' && 'package' || 'build' }}
