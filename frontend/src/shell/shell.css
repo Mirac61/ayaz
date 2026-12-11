@@ -3468,6 +3468,14 @@ body.dragging {
   font-weight: 600;
   color: var(--fg-1);
 }
+.agent-text a {
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+.agent-text a:hover {
+  text-decoration: underline;
+}
 .agent-thought {
   font-size: var(--text-sm);
   color: var(--fg-4);

@@ -18,6 +18,7 @@ import { colorLines, type Span } from "./preview";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
+import { backend } from "../core/backend";
 import { IconButton } from "../ui/ui";
 import { highlight, type Item } from "./Picker";
 import { Handle } from "./parts";
@@ -90,19 +91,42 @@ export function turns(entries: readonly Entry[]): { e: Entry; n: number }[][] {
   return out.map((t) => t.sort((a, b) => rank(a.e) - rank(b.e) || a.n - b.n));
 }
 
-// `code` and **bold** in a line of text
+// `code`, **bold** (also across a line break), *italic* and [text](url) in a line of text.
+// Only http(s) and mailto links become anchors and open in the system browser; anything else stays as written.
+const INLINE = /(`[^`\n]+`|\*\*[^*]+\*\*|\*[^*\s](?:[^*\n]*[^*\s])?\*|\[[^\]\n]+\]\([^()\s]+\))/;
+const LINK = /^\[([^\]\n]+)\]\(([^()\s]+)\)$/;
+
 function Inline({ text }: { text: string }) {
   return (
     <>
       {text
-        .split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)
+        .split(INLINE)
         .filter(Boolean)
         .map((p, i) => {
-          if (p.startsWith("`") && p.endsWith("`") && p.length > 2) {
+          if (/^`[^`\n]+`$/.test(p)) {
             return <code key={i}>{p.slice(1, -1)}</code>;
           }
-          if (p.startsWith("**") && p.endsWith("**") && p.length > 4) {
+          if (/^\*\*[^*]+\*\*$/.test(p)) {
             return <strong key={i}>{p.slice(2, -2)}</strong>;
+          }
+          if (/^\*[^*\s](?:[^*\n]*[^*\s])?\*$/.test(p)) {
+            return <em key={i}>{p.slice(1, -1)}</em>;
+          }
+          const link = LINK.exec(p);
+          if (link && /^(?:https?:|mailto:)/i.test(link[2])) {
+            const url = link[2];
+            return (
+              <a
+                key={i}
+                href={url}
+                onClick={(e) => {
+                  e.preventDefault();
+                  void backend.openURL(url);
+                }}
+              >
+                {link[1]}
+              </a>
+            );
           }
           return p;
         })}

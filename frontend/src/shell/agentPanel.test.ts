@@ -94,6 +94,22 @@ test("Blocks: draws headings, list markers, bold and code, quotes and rules as s
   expect(html).toContain('class="agent-rule"');
 });
 
+test("Blocks: italic, links and bold across a line break render; unsafe links stay as written", () => {
+  const html = renderToStaticMarkup(
+    createElement(Blocks, {
+      text: "*soft* and [docs](https://example.com) and [mail](mailto:a@b.c)\n\n[x](javascript:alert(1))\n\n**bold\nacross**",
+    }),
+  );
+  expect(html).toContain("<em>soft</em>");
+  expect(html).toContain('<a href="https://example.com">docs</a>');
+  expect(html).toContain('<a href="mailto:a@b.c">mail</a>');
+  expect(html).not.toContain('href="javascript:');
+  expect(html).toContain("[x](javascript:alert(1))");
+  expect(html).toContain("<strong>bold\nacross</strong>");
+  // arithmetic is not emphasis
+  expect(renderToStaticMarkup(createElement(Blocks, { text: "2 * 3 * 4" }))).toContain("2 * 3 * 4");
+});
+
 test("agentName: a preset by its name, else the command's first word", () => {
   expect(agentName("opencode acp")).toBe("OpenCode");
   expect(agentName("my-agent --acp")).toBe("my-agent");

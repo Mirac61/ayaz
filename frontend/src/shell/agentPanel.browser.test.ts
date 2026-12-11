@@ -4,6 +4,12 @@ import { expect, test, vi } from "vitest";
 import "../theme/tokens.css";
 import "./shell.css";
 import { Blocks } from "./AgentPanel";
+import { backend } from "../core/backend";
+
+// Links leave through the system browser, which a browser test does not have.
+vi.mock("../core/backend", () => ({
+  backend: { openURL: vi.fn(async () => {}) },
+}));
 
 // The panel sets the body text; the answer's Markdown has to stand above it, not drown in it.
 test("an answer's Markdown reads as structure: heading above the text, indented list, ruled quote and rule", async () => {
@@ -69,6 +75,33 @@ test("a blank line between list items keeps one list: ordered items keep countin
     const bullets = body.querySelectorAll("ul.agent-list-block");
     expect(bullets.length).toBe(1);
     expect(bullets[0].querySelectorAll("li").length).toBe(2);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+test("italic and links render; a link click opens the system browser instead of navigating", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(createElement(Blocks, { text: "*soft* and [docs](https://example.com) and [x](javascript:alert(1))" }));
+
+  try {
+    await vi.waitFor(() => expect(body.querySelector("a")).not.toBeNull());
+    expect(body.querySelector("em")!.textContent).toBe("soft");
+    const links = body.querySelectorAll("a");
+    expect(links.length).toBe(1);
+    expect(links[0].getAttribute("href")).toBe("https://example.com");
+    expect(getComputedStyle(links[0]).color).not.toBe(getComputedStyle(body).color);
+    expect(body.textContent).toContain("[x](javascript:alert(1))");
+
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    links[0].dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(backend.openURL).toHaveBeenCalledWith("https://example.com");
   } finally {
     root.unmount();
     host.remove();
