@@ -198,3 +198,17 @@
   color: var(--status-error);
   overflow-wrap: anywhere;
 }
+.tg-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--edge);
+  font: var(--text-sm) / 16px var(--font-ui);
+}
+.tg-confirm-text {
+  flex: 1 1 100%;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}

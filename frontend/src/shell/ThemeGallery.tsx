@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Search, Trash2 } from "lucide-react";
 import { backend } from "../core/backend";
-import { setThemePacks, themeList, themeSpecs, type ThemeEntry } from "../core/settings";
-import { DEFAULT_THEME, resolveTheme } from "../theme/themes";
+import { setThemePacks, themeList, themeName, themeSpecs, type ThemeEntry } from "../core/settings";
+import { BUILTIN_THEMES, DEFAULT_THEME, resolveTheme } from "../theme/themes";
 import "./themeGallery.css";
 
 // The installed themes: search, pick, apply, remove. The preview of the window comes with its own commit.
@@ -19,6 +19,7 @@ export function ThemeGallery({
   const [sel, setSel] = useState(value);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
 
   // The installed packs are the gallery's data: read once, and again after a removal.
   useEffect(() => {
@@ -46,6 +47,11 @@ export function ThemeGallery({
       setSel(value);
     }
   }, [entries, sel, value]);
+  useEffect(() => {
+    if (pending && !entries.some((e) => e.id === pending)) {
+      setPending(null); // the pack is already gone; nothing left to ask about
+    }
+  }, [entries, pending]);
 
   const strip = (id: string) => {
     try {
@@ -58,14 +64,16 @@ export function ThemeGallery({
     }
   };
   const meta = (t: ThemeEntry) => {
-    if (!t.pack) {
-      return "Built-in";
+    if (t.pack) {
+      const p = packs.find((x) => x.id === t.id);
+      return p?.author ? `${p.author} · v${p.version ?? "?"}` : "Pack";
     }
-    const p = packs.find((x) => x.id === t.id);
-    return p?.author ? `${p.author} · v${p.version ?? "?"}` : "Pack";
+    // A theme from settings.json's "themes" is not a built-in, even though it is not a pack either.
+    return BUILTIN_THEMES[t.id] ? "Built-in" : "settings.json";
   };
 
   const remove = async (id: string) => {
+    setPending(null);
     try {
       await backend.removeThemePack(id);
       const next = await backend.themePacks();
@@ -82,8 +90,10 @@ export function ThemeGallery({
 
   const use = (id: string) => onPick(id);
   const shown = entries.filter((e) => `${e.label} ${e.id}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const chosen = entries.find((e) => e.id === sel);
+  // Only a row the search still shows can be used; a filtered-out selection must not leave *Use theme* armed.
+  const chosen = shown.find((e) => e.id === sel);
   const canUse = !!chosen && !chosen.problem;
+  const applied = themeName(); // the check marks the theme in use, not the draft the form is holding
 
   const onRowKey = (e: React.KeyboardEvent, t: ThemeEntry) => {
     if (e.key === "Enter" && !t.problem) {
@@ -135,7 +145,7 @@ export function ThemeGallery({
                 <span className="tg-name">{t.label}</span>
                 <span className={t.problem ? "tg-problem" : "tg-meta"}>{t.problem ?? meta(t)}</span>
               </span>
-              {t.id === value && <Check className="tg-check" aria-label="In use" />}
+              {t.id === applied && <Check className="tg-check" aria-label="In use" />}
               {t.pack && (
                 <button
                   type="button"
@@ -144,7 +154,7 @@ export function ThemeGallery({
                   title="Remove this pack"
                   onClick={(e) => {
                     e.stopPropagation();
-                    void remove(t.id);
+                    setPending(t.id); // deleting a hand-built pack is permanent, so ask first
                   }}
                 >
                   <Trash2 />
@@ -154,6 +164,19 @@ export function ThemeGallery({
           ))}
           {!shown.length && <p className="tg-none">No theme matches this search</p>}
         </div>
+        {pending && (
+          <div className="tg-confirm" role="alertdialog" aria-label="Remove pack">
+            <span className="tg-confirm-text">
+              Remove “{entries.find((e) => e.id === pending)?.label ?? pending}”? This deletes the pack folder for good.
+            </span>
+            <button type="button" className="settings-btn save" onClick={() => void remove(pending)}>
+              Remove
+            </button>
+            <button type="button" className="settings-btn" onClick={() => setPending(null)}>
+              Cancel
+            </button>
+          </div>
+        )}
         {error && (
           <p className="tg-error" role="alert">
             {error}
