@@ -555,6 +555,53 @@ test("alternateTab switches back and forth and keeps the prior alternate when an
   expect(ed.currentTab(1)).toBe("b.ts");
 });
 
+function fakeSaveNew(existing: string[], fail?: (path: string) => Error | undefined) {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const taken = new Set(existing);
+  const written: { path: string; base64: string }[] = [];
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    root: "/ws",
+    files: {
+      writeNew: async (path: string, base64: string) => {
+        const err = fail?.(path);
+        if (err) {
+          throw err;
+        }
+        if (taken.has(path)) {
+          throw new Error(`open ${path}: file exists`);
+        }
+        taken.add(path);
+        written.push({ path, base64 });
+      },
+    },
+  });
+  return { ed, written };
+}
+
+test("saveNew never replaces a file: it tries -2, -3 and so on", async () => {
+  const { ed, written } = fakeSaveNew(["/ws/pic-edited.png", "/ws/pic-edited-2.png"]);
+  expect(await ed.saveNew("/ws/", "pic-edited.png", "AA")).toBe("/ws/pic-edited-3.png");
+  expect(written).toEqual([{ path: "/ws/pic-edited-3.png", base64: "AA" }]);
+});
+
+test("saveNew gives up after 50 tries", async () => {
+  const taken = Array.from({ length: 50 }, (_, i) => (i === 0 ? "/ws/p.png" : `/ws/p-${i + 1}.png`));
+  const { ed, written } = fakeSaveNew(taken);
+  await expect(ed.saveNew("/ws/", "p.png", "AA")).rejects.toThrow("no free name for p.png");
+  expect(written).toEqual([]);
+});
+
+test("saveNew re-throws errors that are not a name clash", async () => {
+  const { ed } = fakeSaveNew([], () => new Error("open /ws/p.png: permission denied"));
+  await expect(ed.saveNew("/ws/", "p.png", "AA")).rejects.toThrow("permission denied");
+});
+
+test("saveNew names a file without an extension too", async () => {
+  const { ed, written } = fakeSaveNew(["/ws/pic"]);
+  expect(await ed.saveNew("/ws/", "pic", "AA")).toBe("/ws/pic-2");
+  expect(written.map((w) => w.path)).toEqual(["/ws/pic-2"]);
+});
+
 test("a rename takes the alternate file along", async () => {
   const ed = Object.create(Editors.prototype) as Editors;
   const alternates = new Map([[1, "a.ts"]]);
