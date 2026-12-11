@@ -3,6 +3,7 @@ import { extOf, setUserServers, type UserServer } from "../lang/registry";
 import { adapters } from "./tests";
 import {
   applyTheme,
+  BUILTIN_THEMES,
   DEFAULT_THEME,
   installedThemes,
   parseThemeSpecs,
@@ -488,12 +489,19 @@ export function themeList(): ThemeEntry[] {
       ids.push(id);
     }
   }
-  return ids.map((id) => ({
-    id,
-    label: packLabels[id] ?? prettyName(id),
-    pack: id in packSpecs || id in packProblems,
-    ...(packProblems[id] ? { problem: packProblems[id] } : {}),
-  }));
+  return ids.map((id) => {
+    // A pack folder may not take a built-in's name; its problem and label never touch the built-in row, so the
+    // built-in stays selectable even when a folder shadows it.
+    if (BUILTIN_THEMES[id]) {
+      return { id, label: prettyName(id), pack: false };
+    }
+    return {
+      id,
+      label: packLabels[id] ?? prettyName(id),
+      pack: id in packSpecs || id in packProblems,
+      ...(packProblems[id] ? { problem: packProblems[id] } : {}),
+    };
+  });
 }
 
 const VIM_KEY = "ayaz.vim";
