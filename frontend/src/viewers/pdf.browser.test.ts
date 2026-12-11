@@ -108,7 +108,15 @@ test("a narrow pane drops the zoom control, like the image bar", async () => {
 });
 
 test("the pen lands where the pointer is, also when max-height scales the page down", async () => {
-  const h = mount(await pdfUrl([[612, 792], [400, 500]], true));
+  const h = mount(
+    await pdfUrl(
+      [
+        [612, 792],
+        [400, 500],
+      ],
+      true,
+    ),
+  );
   await vi.waitFor(() => expect(h.status()).toContain("page 1/2"), { timeout: 10000 });
   await enterEdit(h);
   const cv = editCanvas();
@@ -161,7 +169,12 @@ test("the highlighter lays a wide, translucent stroke", async () => {
 test("[ and ] turn the page past the global handler, through undo; Escape leaves", async () => {
   const g = globalKeys();
   try {
-    const h = mount(await pdfUrl([[612, 792], [400, 500]]));
+    const h = mount(
+      await pdfUrl([
+        [612, 792],
+        [400, 500],
+      ]),
+    );
     await vi.waitFor(() => expect(h.status()).toContain("page 1/2"), { timeout: 10000 });
     await enterEdit(h);
     const dims = () => [editCanvas().width, editCanvas().height];
@@ -191,12 +204,21 @@ test("[ and ] turn the page past the global handler, through undo; Escape leaves
 
 test("savePdf writes a copy: the edited page as a picture, the other untouched", async () => {
   const saved: { name: string; base64: string }[] = [];
-  const h = mount(await pdfUrl([[612, 792], [400, 500]], true), {
-    saveNew: async (name, base64) => {
-      saved.push({ name, base64 });
-      return `/ws/${name}`;
+  const h = mount(
+    await pdfUrl(
+      [
+        [612, 792],
+        [400, 500],
+      ],
+      true,
+    ),
+    {
+      saveNew: async (name, base64) => {
+        saved.push({ name, base64 });
+        return `/ws/${name}`;
+      },
     },
-  });
+  );
   await vi.waitFor(() => expect(h.status()).toContain("page 1/2"), { timeout: 10000 });
   btn("Save a PDF copy next to the file").click(); // outside edit mode there is nothing to save
   expect(saved).toEqual([]);

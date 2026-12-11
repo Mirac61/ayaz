@@ -579,9 +579,7 @@ test("a tone drag filters the cached steps instead of drawing them again", async
   btn("Rotate right").click(); // two steps: a full draw would build three canvases per frame
   btn("Brightness, contrast and colour").click();
   const sat = el.querySelector<HTMLInputElement>("#image-adjust-s")!;
-  const px = () => [
-    ...el.querySelector<HTMLCanvasElement>(".image-canvas")!.getContext("2d")!.getImageData(2, 2, 1, 1).data,
-  ];
+  const px = () => [...el.querySelector<HTMLCanvasElement>(".image-canvas")!.getContext("2d")!.getImageData(2, 2, 1, 1).data];
   const spy = vi.spyOn(document, "createElement");
   sat.value = "0";
   sat.dispatchEvent(new Event("input", { bubbles: true }));
@@ -603,9 +601,7 @@ test("the tone sliders keep a marked crop", async () => {
 
   btn("Brightness, contrast and colour").click();
   const sat = el.querySelector<HTMLInputElement>("#image-adjust-s")!;
-  const px = () => [
-    ...el.querySelector<HTMLCanvasElement>(".image-canvas")!.getContext("2d")!.getImageData(2, 2, 1, 1).data,
-  ];
+  const px = () => [...el.querySelector<HTMLCanvasElement>(".image-canvas")!.getContext("2d")!.getImageData(2, 2, 1, 1).data];
   sat.value = "0";
   sat.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(px()[0]).toBe(px()[1]));

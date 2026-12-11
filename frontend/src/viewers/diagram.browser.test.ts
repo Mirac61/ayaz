@@ -22,9 +22,6 @@ test("a diagram draws, but has no save tool: a PNG of it is not the file", async
   expect(el.querySelector(".image-save")).toBeNull(); // saving would write a picture next to the text file
   expect(el.querySelector('button[aria-label="Rotate, flip and crop"]')).not.toBeNull(); // the view tools stay
   const img = el.querySelector<HTMLImageElement>(".image-viewer img")!;
-  await vi.waitFor(
-    () => expect(decodeURIComponent(img.src.split(",")[1] ?? "")).toContain("Start"),
-    { timeout: 10000 },
-  ); // mermaid drew the live text
+  await vi.waitFor(() => expect(decodeURIComponent(img.src.split(",")[1] ?? "")).toContain("Start"), { timeout: 10000 }); // mermaid drew the live text
   h.dispose();
 });
