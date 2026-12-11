@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.23.0](https://github.com/Mirac61/ayaz/compare/v0.22.0...v0.23.0) (2026-12-11)
+
+
+### Features
+
+* **git:** changed count and pending push in the statusline ([26af3a1](https://github.com/Mirac61/ayaz/commit/26af3a170e96a9805feefb2ce2b7cb0f38137636))
+* **git:** history of selected lines, copy and open actions on commits ([e72a24d](https://github.com/Mirac61/ayaz/commit/e72a24ddf303928d990adc5f86f580073a3d4ba3))
+* **git:** history of selected lines, copy and open actions on commits ([46b85db](https://github.com/Mirac61/ayaz/commit/46b85db3c9ec9f9c0cf8aae1be844ee9d84fa7d4))
+* **git:** open a commit's files in the history and show their diff ([63c3b2b](https://github.com/Mirac61/ayaz/commit/63c3b2bce947c72b4af6f4d464574c6ae36ad0b0))
+* **git:** open a commit's files in the history and show their diff ([d3e5d76](https://github.com/Mirac61/ayaz/commit/d3e5d76f8897ab18f5753ddade9daf82ddfe400d))
+* **git:** report how far the branch is from its upstream ([6c1837a](https://github.com/Mirac61/ayaz/commit/6c1837a7d6a3dd6da51b8419a15e4bcca4ce89cc))
+* **git:** show the changed count and a pending push in the statusline ([ab18c35](https://github.com/Mirac61/ayaz/commit/ab18c350051ef086d055f22d3a11b96f7dbe802a))
+* **shell:** readable command keys, a Commands page and Cmd+K as a second Space ([11cf739](https://github.com/Mirac61/ayaz/commit/11cf739abc73f25bc8a30cc5e795c6ace0285107))
+* **shell:** readable command keys, a Commands page and Cmd+K as a second Space ([70626a2](https://github.com/Mirac61/ayaz/commit/70626a2f2c88a00b9f1623fa890f3db966aa35c4))
+* **vim:** vim patterns in searches, :retab, text objects and five more languages ([45a2354](https://github.com/Mirac61/ayaz/commit/45a2354e43085a89e78725ef8a5f8d04feaa478e))
+* **vim:** vim patterns in searches, :retab, text objects and five more languages ([febf119](https://github.com/Mirac61/ayaz/commit/febf119dc9aab3d57a425b7ce91704ba31171ed0))
+
+
+### Bug Fixes
+
+* address CodeRabbit findings from PR [#225](https://github.com/Mirac61/ayaz/issues/225) ([1c41a1c](https://github.com/Mirac61/ayaz/commit/1c41a1ca3a160ec1931410cdcc95e17a0ec0f820))
+* **agent:** a block rejected in a split pane still rejects the file ([5d8f4bd](https://github.com/Mirac61/ayaz/commit/5d8f4bd7abb86fc0cb72d4f09fa6f09c36e63fb1))
+* **agent:** follow the mode on every option update ([49afb4d](https://github.com/Mirac61/ayaz/commit/49afb4dc87a190b37b9dcbabd5ccddb5773e7d7c))
+* **agent:** keep an empty new file unsaved, guard redo, quiet fish tracing ([11f334f](https://github.com/Mirac61/ayaz/commit/11f334fee309b51f36b5943c7d8b13b55da6e398))
+* **agent:** the CodeRabbit findings of the undo PR ([059d2ae](https://github.com/Mirac61/ayaz/commit/059d2aee07af1982a6156cc1d879523df83a4c29))
+* **agent:** undo, permissions, API key and session state ([ec3f88c](https://github.com/Mirac61/ayaz/commit/ec3f88c9af9428207f0072623e32dfa71bd99155))
+* **agent:** undo, permissions, API key and session state ([c70e1f8](https://github.com/Mirac61/ayaz/commit/c70e1f80cbef7d9f890cd90ddcfe99402a1b63e6))
+* **ci:** scan for Go vulnerabilities with Go 1.27.5 ([6f56842](https://github.com/Mirac61/ayaz/commit/6f56842fa0054f6c67bcbc868e69b0aff184a13c))
+* **ci:** scan for Go vulnerabilities with Go 1.27.5 ([dec7e0c](https://github.com/Mirac61/ayaz/commit/dec7e0c8bff2834ca6dd817c27b7f1b002c1907a))
+* **editors:** restore a new file's state and forget a dropped buffer ([6b44bf1](https://github.com/Mirac61/ayaz/commit/6b44bf1ffe9ea573cece5d92269aa59f9770f4f9))
+* **git:** address the review of the commit diff ([d5ca80a](https://github.com/Mirac61/ayaz/commit/d5ca80ab4a9bde857b73b09d0d75940ac538ae76))
+* **git:** keep the last line and link a commit's file to its commit ([e0e3ccb](https://github.com/Mirac61/ayaz/commit/e0e3ccb90db8fe5895910d52c9dc77fd30efe03a))
+* **git:** line history only on committed text, keep an empty last line of V ([6937c71](https://github.com/Mirac61/ayaz/commit/6937c710ccb36e1937a4d13c77fb536b5bc15d57))
+* **git:** pair only the two sides of one commit's file ([80de7c0](https://github.com/Mirac61/ayaz/commit/80de7c0e2b1f0b4c7b2918e824148daa75dda92c))
+* **git:** take the review findings on the statusline counts ([531a9f7](https://github.com/Mirac61/ayaz/commit/531a9f703c9c5fe89d4915dfe8fee81adbb59942))
+* **git:** tighten the review fixes and prove the image case ([dbc8aa8](https://github.com/Mirac61/ayaz/commit/dbc8aa8a37862cdbb257072adb0decd4704b1e8b))
+* **keymap:** take only the leader mirrors out of the terminal ([99f81c9](https://github.com/Mirac61/ayaz/commit/99f81c9e83f93319f9417f1e3449e61c5cdc9276))
+* **lang:** end the nim definition marker at a backtick ([01e082f](https://github.com/Mirac61/ayaz/commit/01e082f3101d2589eaf5574292b08b08a424cd5c))
+* the remaining CodeRabbit findings of PR [#225](https://github.com/Mirac61/ayaz/issues/225) ([edbb5e1](https://github.com/Mirac61/ayaz/commit/edbb5e1841fc85ccdc30774244e2a6edd5ff858d))
+* the second round of CodeRabbit findings ([e4929ed](https://github.com/Mirac61/ayaz/commit/e4929edc41e3a2db67750a06518d379ed6975c9f))
+* **vim:** escape a bare /, keep the register on read-only, prefer the sibling tag ([27abdd4](https://github.com/Mirac61/ayaz/commit/27abdd4cbcf73bb3305770ed0550c8df0f037320))
+* **vim:** fill the register for d} and dG ([f8a2fa1](https://github.com/Mirac61/ayaz/commit/f8a2fa132d8b5b9294b6cd586db08def13ac8136))
+
 ## [0.22.0](https://github.com/Mirac61/ayaz/compare/v0.21.0...v0.22.0) (2026-12-10)
 
 
