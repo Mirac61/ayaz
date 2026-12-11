@@ -571,6 +571,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
   fileText.current = text;
   const fileMtime = useRef(mtime);
   fileMtime.current = mtime;
+  // An immediate write must not clobber an unsaved JSON-page draft: only refresh that page when it has none.
+  const jsonCleanRef = useRef(true);
+  jsonCleanRef.current = json === text;
   const savedRef = useRef(savedForm);
   savedRef.current = savedForm;
   const draftRef = useRef(form); // the form including clicks that are still queued
@@ -606,7 +609,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
             fileMtime.current = stamp;
             savedRef.current = baseline;
             setText(next);
-            setJson(next);
+            if (jsonCleanRef.current) {
+              setJson(next); // no unsaved JSON-page draft to keep in step
+            }
             setMtime(stamp);
             setSavedForm(baseline);
             loadSettings(next);

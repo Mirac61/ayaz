@@ -202,6 +202,30 @@ test("applying a theme leaves a draft on another page unsaved", async () => {
   expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(false);
 });
 
+test("an immediate theme write keeps an unsaved JSON-page draft", async () => {
+  const host = mount();
+  (await category(host, "JSON file")).click();
+  await find(host, ".settings-editor .cm-content", "json editor");
+  await type(host, " "); // an unsaved draft on the JSON page
+
+  (await category(host, "Themes")).click();
+  await find(host, ".tg-row", "theme rows");
+  const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+  nord.click();
+  await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
+  host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+
+  // The theme reaches disk at once...
+  await vi.waitFor(() => expect(writeText.mock.calls[writeText.mock.calls.length - 1][1]).toContain('"theme": "nord"'));
+
+  // ...but the typed JSON draft survived the write, so the window still asks before closing (it would close at
+  // once if the write had refreshed the JSON page over the draft).
+  closeHook.ask();
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  expect(banner.textContent).toContain("Close again");
+  expect(closeWindow).not.toHaveBeenCalled();
+});
+
 test("removing the pack in use saves the fallback theme", async () => {
   const pack = {
     id: "pack",
