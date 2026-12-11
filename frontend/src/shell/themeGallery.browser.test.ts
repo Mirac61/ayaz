@@ -1,3 +1,4 @@
+import { page } from "vitest/browser";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { userEvent } from "vitest/browser";
@@ -25,7 +26,13 @@ const pack = {
   author: "Tester",
   description: "a test theme",
   problem: "",
-  json: JSON.stringify({ id: "pack", name: "My Pack", extends: "nord", ui: { bg0: "#123456" }, syntax: { keyword: "#ff00ff" } }),
+  json: JSON.stringify({
+    id: "pack",
+    name: "My Pack",
+    extends: "nord",
+    ui: { bg0: "#123456" },
+    syntax: { keyword: "#ff00ff" },
+  }),
 };
 
 const mount = (onPick = vi.fn(), onRemoved = vi.fn()) => {
@@ -35,14 +42,25 @@ const mount = (onPick = vi.fn(), onRemoved = vi.fn()) => {
   return { host, root, onPick, onRemoved };
 };
 
-test("the gallery lists built-ins and packs, moves with the arrows, and applies with Enter and Use theme", async () => {
+test("the gallery previews only its panel, moves with the arrows, and applies with Enter and Use theme", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
   const { host, root, onPick } = mount();
 
   try {
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
     const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
+    expect(row).toBeDefined();
     expect(row.textContent).toContain("Tester · v1.0.0");
+
+    // The preview paints only the panel; the window keeps its own theme.
+    const windowBg = getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim();
+    row.focus();
+    await vi.waitFor(() => {
+      const panel = host.querySelector<HTMLElement>(".tg-preview")!;
+      expect(panel.style.getPropertyValue("--bg-0")).toBe("#123456");
+      expect(panel.style.getPropertyValue("--syn-keyword")).toBe("#ff00ff");
+    });
+    expect(getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim()).toBe(windowBg);
 
     // The arrows move the selection from row to row.
     const rows = [...host.querySelectorAll<HTMLElement>(".tg-row")];
@@ -58,19 +76,36 @@ test("the gallery lists built-ins and packs, moves with the arrows, and applies 
     expect(onPick).toHaveBeenCalledWith("pack");
 
     // Use theme applies the selected row as well.
-    host.querySelector<HTMLButtonElement>(".tg-head .settings-btn.save")!.click();
+    host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
     expect(onPick).toHaveBeenCalledWith("pack");
 
+    const md = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
+    md.click();
+    await vi.waitFor(() => expect(md.getAttribute("aria-selected")).toBe("true"));
+    expect(host.querySelector(".tg-entry.active")!.textContent).toContain("README.md");
+
+    // the search narrows the list, the icon tab is an honest empty state
     const search = host.querySelector<HTMLInputElement>(".tg-search input")!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "pack");
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBe(1));
+
+    // light and dark are separate lists
+    const again = host.querySelector<HTMLInputElement>(".tg-search input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(again, "");
+    again.dispatchEvent(new Event("input", { bubbles: true }));
+    const light = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Light")!;
+    light.click();
+    await vi.waitFor(() =>
+      expect([...host.querySelectorAll(".tg-name")].every((n) => (n.textContent ?? "").trim() !== "Graphite")).toBe(true),
+    );
+    await vi.waitFor(() => expect(host.textContent).toContain("Paper"));
   } finally {
     root.unmount();
   }
 });
 
-test("removing a pack drops the row, and a broken pack says why it cannot be used", async () => {
+test("removing a pack calls the backend, drops the row and tells the page", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValueOnce([pack]).mockResolvedValue([]);
   const remove = vi.spyOn(backend, "removeThemePack").mockResolvedValue();
   const { host, root, onRemoved } = mount();
@@ -101,32 +136,53 @@ test("removing a pack drops the row, and a broken pack says why it cannot be use
   } finally {
     root.unmount();
   }
+});
 
+test("a broken pack is listed with its reason and cannot be applied", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([
     { id: "broken", name: "", version: "", author: "", description: "", problem: "theme.json is not valid JSON", json: "{" },
   ]);
-  const second = mount();
+  const { host, root } = mount();
   try {
-    await vi.waitFor(() => expect(second.host.querySelector(".tg-problem")).not.toBeNull());
-    expect(second.host.querySelector(".tg-problem")!.textContent).toContain("not valid JSON");
-    const broken = [...second.host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Broken"))!;
-    broken.focus();
+    await vi.waitFor(() => expect(host.querySelector(".tg-problem")).not.toBeNull());
+    expect(host.querySelector(".tg-problem")!.textContent).toContain("not valid JSON");
+    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Broken"))!;
+    row.focus();
     await vi.waitFor(() =>
-      expect(second.host.querySelector<HTMLButtonElement>(".tg-head .settings-btn.save")!.disabled).toBe(true),
+      expect(host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.disabled).toBe(true),
     );
   } finally {
-    second.root.unmount();
+    root.unmount();
   }
 });
 
-test("rows stay 44 high and the wheel stops at the list's end", async () => {
+test("the preview keeps the workbench geometry", async () => {
+  await page.viewport(1280, 900);
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  const { host, root } = mount();
+  const host = document.body.appendChild(document.createElement("div"));
+  host.style.cssText = "width:1080px;height:720px;display:flex";
+  const root = createRoot(host);
+  root.render(createElement(ThemeGallery, { value: "nord", onPick: vi.fn(), onRemoved: vi.fn() }));
 
   try {
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
-    expect(host.querySelector<HTMLElement>(".tg-row")!.getBoundingClientRect().height).toBe(44);
-    expect(host.querySelector(".tg-head .settings-btn.save")!.textContent).toBe("Use theme");
+    expect(host.querySelector(".tg-preview-head h2")!.textContent).toBe("Nord");
+    expect(host.querySelector(".tg-preview-head .settings-btn.save")!.textContent).toBe("Use theme");
+
+    const height = (selector: string) => host.querySelector(selector)!.getBoundingClientRect().height;
+    expect(height(".tg-titlebar")).toBe(40);
+    expect(height(".tg-row")).toBe(44);
+    expect(height(".tg-entry")).toBe(28);
+    expect(height(".tg-statusbar")).toBe(28);
+    expect(host.querySelector(".tg-sidebar")!.getBoundingClientRect().width).toBe(248);
+    expect(host.querySelector(".tg-mode")!.textContent).toBe("normal");
+
+    const imageTab = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) =>
+      b.textContent?.includes("preview.png"),
+    )!;
+    imageTab.click();
+    await vi.waitFor(() => expect(imageTab.getAttribute("aria-selected")).toBe("true"));
+    // the wheel stops at the list's end instead of scrolling the settings pane
     expect(getComputedStyle(host.querySelector(".tg-list")!).overscrollBehaviorY).toBe("contain");
   } finally {
     root.unmount();
@@ -151,7 +207,9 @@ test("the check marks the applied theme, a settings.json theme is not Built-in, 
     const search = host.querySelector<HTMLInputElement>(".tg-search input")!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "paper");
     search.dispatchEvent(new Event("input", { bubbles: true }));
-    await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>(".tg-head .settings-btn.save")!.disabled).toBe(true));
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.disabled).toBe(true),
+    );
   } finally {
     root.unmount();
   }

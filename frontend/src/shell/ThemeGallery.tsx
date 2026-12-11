@@ -1,11 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
-import { Check, Search, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Files, GitBranch, Search, Trash2 } from "lucide-react";
 import { backend } from "../core/backend";
 import { setThemePacks, themeList, themeName, themeSpecs, type ThemeEntry } from "../core/settings";
-import { BUILTIN_THEMES, DEFAULT_THEME, resolveTheme } from "../theme/themes";
+import { BUILTIN_THEMES, DEFAULT_THEME, isLight, resolveTheme, themeVars } from "../theme/themes";
+import { fileIcon, folderIcon } from "../theme/icons";
 import "./themeGallery.css";
 
-// The installed themes: search, pick, apply, remove. The preview of the window comes with its own commit.
+const TREE = ["src", "main.ts", "README.md", "preview.png"];
+
+type Sample = "ts" | "md" | "img";
+
+const SAMPLES: [Sample, string][] = [
+  ["ts", "main.ts"],
+  ["md", "README.md"],
+  ["img", "preview.png"],
+];
+
+const Glyph = ({ icon: [glyph, color] }: { icon: [string, string] }) => (
+  <span className="tg-glyph" style={{ color }} aria-hidden>
+    {glyph}
+  </span>
+);
+
 export function ThemeGallery({
   value,
   onPick,
@@ -18,8 +34,11 @@ export function ThemeGallery({
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
   const [sel, setSel] = useState(value);
   const [query, setQuery] = useState("");
+  const [tone, setTone] = useState<"all" | "dark" | "light">("all");
+  const [sample, setSample] = useState<Sample>("ts");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
+  const panel = useRef<HTMLDivElement>(null);
 
   // The installed packs are the gallery's data: read once, and again after a removal.
   useEffect(() => {
@@ -53,6 +72,19 @@ export function ThemeGallery({
     }
   }, [entries, pending]);
 
+  // Only the panel gets the preview's variables: the rest of the window keeps the current theme.
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) {
+      return;
+    }
+    try {
+      themeVars(resolveTheme(sel, themeSpecs()), false, el.style);
+    } catch {
+      /* a name without a theme keeps the last colours */
+    }
+  }, [sel, packs]); // packs too: a pack named before it loads must still paint
+
   const strip = (id: string) => {
     try {
       const t = resolveTheme(id, themeSpecs());
@@ -70,6 +102,13 @@ export function ThemeGallery({
     }
     // A theme from settings.json's "themes" is not a built-in, even though it is not a pack either.
     return BUILTIN_THEMES[t.id] ? "Built-in" : "settings.json";
+  };
+  const lightTheme = (id: string) => {
+    try {
+      return isLight(resolveTheme(id, themeSpecs()).ui.bg1);
+    } catch {
+      return false;
+    }
   };
 
   const remove = async (id: string) => {
@@ -89,10 +128,19 @@ export function ThemeGallery({
   };
 
   const use = (id: string) => onPick(id);
-  const shown = entries.filter((e) => `${e.label} ${e.id}`.toLowerCase().includes(query.trim().toLowerCase()));
-  // Only a row the search still shows can be used; a filtered-out selection must not leave *Use theme* armed.
+  const toneOf = (id: string) => (lightTheme(id) ? "light" : "dark");
+  const shown = entries.filter((e) => {
+    if (!`${e.label} ${e.id}`.toLowerCase().includes(query.trim().toLowerCase())) {
+      return false;
+    }
+    // A broken pack has no tone; it stays so its Remove button is always reachable.
+    return e.problem || tone === "all" || toneOf(e.id) === tone;
+  });
+  // Only a row the filters still show can be used; a filtered-out selection must not leave *Use theme* armed.
   const chosen = shown.find((e) => e.id === sel);
+  const sampleName = SAMPLES.find(([id]) => id === sample)![1];
   const canUse = !!chosen && !chosen.problem;
+  const useLabel = "Use theme";
   const applied = themeName(); // the check marks the theme in use, not the draft the form is holding
 
   const onRowKey = (e: React.KeyboardEvent, t: ThemeEntry) => {
@@ -111,78 +159,173 @@ export function ThemeGallery({
     <div className="tg">
       <div className="tg-head">
         <span className="tg-count">{entries.length} themes installed</span>
-        <button type="button" className="settings-btn save" disabled={!canUse} onClick={() => use(sel)}>
-          Use theme
-        </button>
       </div>
 
-      <aside className="tg-side" aria-label="Installed themes">
-        <label className="tg-search">
-          <Search aria-hidden />
-          <input
-            type="search"
-            aria-label="Search themes"
-            placeholder="Search themes"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <div className="tg-list" role="listbox" aria-label="Themes">
-          {shown.map((t) => (
-            <div
-              key={t.id}
-              role="option"
-              aria-selected={sel === t.id}
-              tabIndex={sel === t.id ? 0 : -1}
-              className={t.problem ? "tg-row broken" : "tg-row"}
-              onFocus={() => setSel(t.id)}
-              onClick={() => setSel(t.id)}
-              onDoubleClick={() => !t.problem && use(t.id)}
-              onKeyDown={(e) => onRowKey(e, t)}
-            >
-              <span className="tg-swatch" style={strip(t.id)} aria-hidden />
-              <span className="tg-text">
-                <span className="tg-name">{t.label}</span>
-                <span className={t.problem ? "tg-problem" : "tg-meta"}>{t.problem ?? meta(t)}</span>
-              </span>
-              {t.id === applied && <Check className="tg-check" aria-label="In use" />}
-              {t.pack && (
-                <button
-                  type="button"
-                  className="tg-remove"
-                  aria-label={`Remove ${t.label}`}
-                  title="Remove this pack"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setPending(t.id); // deleting a hand-built pack is permanent, so ask first
-                  }}
-                >
-                  <Trash2 />
-                </button>
-              )}
-            </div>
-          ))}
-          {!shown.length && <p className="tg-none">No theme matches this search</p>}
-        </div>
-        {pending && (
-          <div className="tg-confirm" role="alertdialog" aria-label="Remove pack">
-            <span className="tg-confirm-text">
-              Remove “{entries.find((e) => e.id === pending)?.label ?? pending}”? This deletes the pack folder for good.
-            </span>
-            <button type="button" className="settings-btn save" onClick={() => void remove(pending)}>
-              Remove
-            </button>
-            <button type="button" className="settings-btn" onClick={() => setPending(null)}>
-              Cancel
-            </button>
+      <div className="tg-body">
+        <aside className="tg-side" aria-label="Installed themes">
+          <label className="tg-search">
+            <Search aria-hidden />
+            <input
+              type="search"
+              aria-label="Search themes"
+              placeholder="Search themes"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <div className="tg-filter" role="group" aria-label="Filter by appearance">
+            {(
+              [
+                ["all", "All"],
+                ["dark", "Dark"],
+                ["light", "Light"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={tone === id} onClick={() => setTone(id)}>
+                {label}
+              </button>
+            ))}
           </div>
-        )}
-        {error && (
-          <p className="tg-error" role="alert">
-            {error}
-          </p>
-        )}
-      </aside>
+          <div className="tg-list" role="listbox" aria-label="Themes">
+            {shown.map((t) => (
+              <div
+                key={t.id}
+                role="option"
+                aria-selected={sel === t.id}
+                tabIndex={sel === t.id ? 0 : -1}
+                className={t.problem ? "tg-row broken" : "tg-row"}
+                onFocus={() => setSel(t.id)}
+                onClick={() => setSel(t.id)}
+                onDoubleClick={() => !t.problem && use(t.id)}
+                onKeyDown={(e) => onRowKey(e, t)}
+              >
+                <span className="tg-swatch" style={strip(t.id)} aria-hidden />
+                <span className="tg-text">
+                  <span className="tg-name">{t.label}</span>
+                  <span className={t.problem ? "tg-problem" : "tg-meta"}>{t.problem ?? meta(t)}</span>
+                </span>
+                {t.id === applied && <Check className="tg-check" aria-label="In use" />}
+                {t.pack && (
+                  <button
+                    type="button"
+                    className="tg-remove"
+                    aria-label={`Remove ${t.label}`}
+                    title="Remove this pack"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPending(t.id); // deleting a hand-built pack is permanent, so ask first
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                )}
+              </div>
+            ))}
+            {!shown.length && <p className="tg-none">No theme matches this search</p>}
+          </div>
+          {pending && (
+            <div className="tg-confirm" role="alertdialog" aria-label="Remove pack">
+              <span className="tg-confirm-text">
+                Remove “{entries.find((e) => e.id === pending)?.label ?? pending}”? This deletes the pack folder for
+                good.
+              </span>
+              <button type="button" className="settings-btn save" onClick={() => void remove(pending)}>
+                Remove
+              </button>
+              <button type="button" className="settings-btn" onClick={() => setPending(null)}>
+                Cancel
+              </button>
+            </div>
+          )}
+          {error && (
+            <p className="tg-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="tg-list-foot">
+            <span>
+              {shown.length} of {entries.length}
+            </span>
+            <span className="tg-key-help">
+              <kbd>↑↓</kbd> preview <kbd>↵</kbd> apply
+            </span>
+          </div>
+        </aside>
+
+        <section className="tg-main" aria-label="Selected theme">
+          <header className="tg-preview-head">
+            <div className="tg-preview-copy">
+              <h2>{chosen?.label ?? "Theme preview"}</h2>
+              <p>{chosen ? `${meta(chosen)} · ${lightTheme(chosen.id) ? "Light" : "Dark"}` : "Select a theme"}</p>
+            </div>
+            <button type="button" className="settings-btn save" disabled={!canUse} onClick={() => use(sel)}>
+              {useLabel}
+            </button>
+          </header>
+          <div className="tg-preview" ref={panel} aria-label="Theme preview">
+            <div className="tg-app">
+              <div className="tg-titlebar">
+                <span className="tg-project">~/code/ayaz</span>
+                <div className="tg-tabs" role="tablist" aria-label="Preview files">
+                  {SAMPLES.map(([id, name]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={sample === id}
+                      className="tg-tab"
+                      onClick={() => setSample(id)}
+                    >
+                      <Glyph icon={fileIcon(name)} />
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <span className="tg-tools">
+                  <kbd>⌘K</kbd>
+                </span>
+              </div>
+
+              <div className="tg-appbody">
+                <aside className="tg-sidebar">
+                  <div className="tg-sidetabs">
+                    <span className="tg-sidetab files active" title="Files">
+                      <Files aria-hidden />
+                    </span>
+                    <span className="tg-sidetab git" title="Git">
+                      <GitBranch aria-hidden />
+                    </span>
+                  </div>
+                  <div className="tg-tree" aria-hidden>
+                    {TREE.map((name, i) => (
+                      <div
+                        key={name}
+                        className={name === sampleName ? "tg-entry active" : "tg-entry"}
+                        style={{ paddingLeft: 8 + (i > 0 ? 16 : 0) }}
+                      >
+                        <Glyph icon={i === 0 ? folderIcon(true, name) : fileIcon(name)} />
+                        {name}
+                      </div>
+                    ))}
+                  </div>
+                </aside>
+
+                <section className="tg-editor">
+                  <div className="tg-file" />
+                </section>
+              </div>
+
+              <div className="tg-statusbar">
+                <span className="tg-mode">normal</span>
+                <span>{sampleName}</span>
+                <span className="tg-status-right">
+                  <span className="tg-branch">main ↑1</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

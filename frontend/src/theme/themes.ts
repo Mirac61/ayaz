@@ -1201,14 +1201,15 @@ const seeThrough = (color: string) => {
 };
 
 // Whether a #rrggbb page color is light (perceived brightness over half); any other notation counts as dark.
-const isLight = (hex: string) => {
+export const isLight = (hex: string) => {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
   return !!m && (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255 > 0.5;
 };
 
 // Puts a theme on the page: chrome and syntax colors as variables on :root, the terminal's colors for new and open
 // terminals (they ask terminalTheme again). With glass on, the surfaces are the theme's own colours, translucent.
-export function applyTheme(theme: Theme, glass = false, root = document.documentElement.style) {
+// The theme as CSS variables in any style object: the document's (see applyTheme) or a preview panel's.
+export function themeVars(theme: Theme, glass: boolean, root: CSSStyleDeclaration) {
   for (const [k, v] of Object.entries(UI_VARS) as [keyof UiColors, string][]) {
     const share = glass ? GLASS_SURFACES[k] : undefined;
     root.setProperty(v, share === undefined ? theme.ui[k] : glassed(theme.ui[k], share));
@@ -1221,10 +1222,16 @@ export function applyTheme(theme: Theme, glass = false, root = document.document
   }
   // With glass the cells and the pane around them are see-through: the pane under the terminal already carries the translucent colour, a second layer would darken it.
   const background = theme.terminal.background ?? theme.ui.bg1;
-  terminal = { ...theme.terminal, background: glass ? seeThrough(background) : background };
   root.setProperty("color-scheme", isLight(theme.ui.bg1) ? "light" : "dark"); // scrollbars and native controls
   // the pane around xterm's cells, so no strip of another color shows
-  root.setProperty("--term-bg", glass ? "transparent" : terminal.background!);
+  root.setProperty("--term-bg", glass ? "transparent" : background);
   // opaque even with glass, for the floating shell: nothing of the code may show through its text
-  root.setProperty("--term-solid", theme.terminal.background ?? theme.ui.bg1);
+  root.setProperty("--term-solid", background);
+}
+
+export function applyTheme(theme: Theme, glass = false, root = document.documentElement.style) {
+  themeVars(theme, glass, root);
+  const background = theme.terminal.background ?? theme.ui.bg1;
+  // Only the real paint changes the terminal: a preview panel sets the same variables without touching xterm.
+  terminal = { ...theme.terminal, background: glass ? seeThrough(background) : background };
 }

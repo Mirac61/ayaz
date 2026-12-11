@@ -10,6 +10,7 @@ import {
   TERMINAL_KEYS,
   terminalTheme,
   terminalTransparent,
+  themeVars,
   themeNames,
   UI_VARS,
   parseThemeSpecs,
@@ -209,4 +210,18 @@ test("installedThemes: an empty colour map is a problem, an absent one is fine",
   ]);
   expect(problems.empty).toContain('"ui" must not be empty');
   expect(Object.keys(specs)).toEqual(["absent"]);
+});
+
+test("themeVars: a preview panel gets the colours, the terminal is not touched", () => {
+  const props = new Map<string, string>();
+  const style = { setProperty: (k: string, v: string) => void props.set(k, v) } as unknown as CSSStyleDeclaration;
+  const root = { setProperty: (k: string, v: string) => void props.set(k, v) } as unknown as CSSStyleDeclaration;
+  applyTheme(BUILTIN_THEMES.nord, false, root);
+  const before = terminalTheme().background;
+
+  themeVars(BUILTIN_THEMES.kanagawa, false, style);
+  expect(props.get("--bg-0")).toBe(BUILTIN_THEMES.kanagawa.ui.bg0);
+  expect(props.get("--syn-keyword")).toBe(BUILTIN_THEMES.kanagawa.syntax.keyword);
+  expect(props.get("--term-bg")).toBe(BUILTIN_THEMES.kanagawa.terminal.background);
+  expect(terminalTheme().background).toBe(before);
 });
