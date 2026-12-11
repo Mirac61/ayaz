@@ -12,7 +12,11 @@ const files = {
   gitIndex: async () => ({ content: "", staged: false }),
 } as unknown as Files;
 
+const opened: Editors[] = [];
 afterEach(() => {
+  for (const ed of opened.splice(0)) {
+    ed.detach(1, true); // drop the viewer and its retry timer
+  }
   vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
@@ -25,6 +29,7 @@ function mountBrowserTab(path = "browser://localhost:3000/") {
   document.body.append(pane);
   const ed = new Editors(files, "/ws", "", () => {});
   ed.attach(1, pane);
+  opened.push(ed);
   return { ed, pane, fetchMock, open: () => ed.open(path, 1) };
 }
 

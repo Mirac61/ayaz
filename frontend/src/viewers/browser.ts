@@ -70,7 +70,11 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   const progress = el("div", "browser-progress");
   const frame = el<HTMLIFrameElement>("iframe", "", { title: "Browser" });
   // Other ports are other origins, so the page can't reach the app; it keeps its own storage and cookies.
-  frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-modals allow-same-origin");
+  // Popups escape the sandbox: a dev app's OAuth window must be able to do its own thing.
+  frame.setAttribute(
+    "sandbox",
+    "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-same-origin",
+  );
   const waiting = el("div", "browser-waiting");
   waiting.hidden = true;
 
@@ -97,7 +101,7 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   const drawWaiting = (url: string | null, found: [number, string][]) => {
     const host = url ? new URL(url).host : "";
     const title = el("div", "browser-waiting-title", {
-      textContent: url ? `Nothing is listening on ${host}` : "Only local addresses work here",
+      textContent: url ? `No answer from ${host}` : "Only local addresses work here",
     });
     const hint = el("div", "browser-waiting-hint", {
       textContent: url ? "Start the dev server, this page loads by itself." : "localhost, 127.0.0.1 and [::1]",
@@ -108,14 +112,33 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
       c.addEventListener("click", () => load(`localhost:${port}`));
       return c;
     });
+    // The probe can be wrong (a CSP that forbids the fetch, a page that answers slowly): the page decides itself.
+    const anyway = el<HTMLButtonElement>("button", "browser-anyway", {
+      type: "button",
+      tabIndex: -1,
+      textContent: "Load anyway",
+    });
+    anyway.addEventListener("click", () => url && loadAnyway(url));
     waiting.replaceChildren(
       el("span", "browser-waiting-icon"),
       title,
       hint,
       ...(chips.length ? [el("div", "browser-waiting-label", { textContent: "Running now" }), el("div", "browser-chips")] : []),
+      ...(url ? [anyway] : []),
     );
     waiting.querySelector(".browser-chips")?.append(...chips);
   };
+
+  // Points the frame at the address without waiting for the probe; a page that loads shows, a dead one keeps the
+  // browser's own error page.
+  function loadAnyway(url: string) {
+    clearTimeout(timer);
+    gen++;
+    current = url;
+    address.value = url;
+    show("up");
+    frame.src = url;
+  }
 
   const scan = async (host: string, mine: string) => {
     const hits = await Promise.all(
@@ -132,6 +155,7 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
     const url = localUrl(text);
     if (!url) {
       scanned = "";
+      address.value = current; // the bar keeps the page that is still there, not the text that was refused
       drawWaiting(null, []);
       return show("invalid");
     }
@@ -150,8 +174,7 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
       }
       scanned = ""; // a server that went away again gets a fresh port scan
       show("up");
-      box.dataset.busy = "";
-      frame.src = url;
+      frame.src = url; // the frame's load event clears the progress line, when the page is there
       return;
     }
     if (my !== gen) {

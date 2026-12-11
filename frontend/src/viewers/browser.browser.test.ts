@@ -4,7 +4,11 @@ import { mountBrowser } from "./browser";
 import "../theme/tokens.css";
 import "./browser.css";
 
+const mounted: { dispose(): void }[] = [];
 afterEach(() => {
+  for (const handle of mounted.splice(0)) {
+    handle.dispose(); // a waiting viewer keeps retrying; leave none behind
+  }
   vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
@@ -14,6 +18,7 @@ function mount(url = "localhost:3000/") {
   const host = document.createElement("div");
   document.body.append(host);
   const handle = mountBrowser(host, { url, onStatus: () => {}, onNavigate } satisfies ViewContext);
+  mounted.push(handle);
   return { host, handle, onNavigate };
 }
 
@@ -51,18 +56,19 @@ test("an https address keeps its scheme, so the tab does not fall back to http",
 test("a dead port is retried alone instead of rescanning every dev port", async () => {
   const fetchMock = vi.fn((_url: string) => Promise.reject(new Error("refused")));
   vi.stubGlobal("fetch", fetchMock);
-  const { handle } = mount("localhost:3999/");
+  const { host, handle } = mount("localhost:3999/");
 
   await vi.waitFor(() => expect(handle.status()).toBe("waiting for the server"));
   const surveyed = fetchMock.mock.calls.length; // the address itself plus the nine dev ports
   expect(surveyed).toBe(10);
+  expect(host.querySelector(".browser-waiting-title")?.textContent).toBe("No answer from localhost:3999");
 
   await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(surveyed), { timeout: 4000 });
   const retried = fetchMock.mock.calls.slice(surveyed).map(([url]) => String(url));
   expect(retried.every((url) => url === "http://localhost:3999/")).toBe(true);
 });
 
-test("an address outside localhost leaves the tab where it was", async () => {
+test("an address outside localhost leaves the bar on the page that is still there", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(() => Promise.resolve(new Response(""))),
@@ -76,4 +82,30 @@ test("an address outside localhost leaves the tab where it was", async () => {
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 
   await vi.waitFor(() => expect(handle.status()).toBe("only local addresses"));
+  expect(input.value).toBe("http://localhost:3000/"); // no stale text that Reload would then ignore
+});
+
+test("Load anyway sets the frame even when the probe fails", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.reject(new Error("refused"))),
+  );
+  const { host, handle } = mount("localhost:3999/");
+  const frame = host.querySelector<HTMLIFrameElement>("iframe")!;
+
+  await vi.waitFor(() => expect(handle.status()).toBe("waiting for the server"));
+  host.querySelector<HTMLButtonElement>(".browser-anyway")!.click();
+
+  expect(frame.src).toBe("http://localhost:3999/");
+  expect(handle.status()).toBe("http://localhost:3999/");
+});
+
+test("popups leave the sandbox, so a dev app's OAuth window can work", () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(new Response(""))),
+  );
+  const { host } = mount();
+  const sandbox = host.querySelector("iframe")!.getAttribute("sandbox") ?? "";
+  expect(sandbox).toContain("allow-popups-to-escape-sandbox");
 });
