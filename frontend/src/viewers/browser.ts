@@ -110,9 +110,9 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
       return c;
     });
     // The probe can be wrong (a CSP that forbids the fetch, a page that answers slowly): the page decides itself.
+    // Tabbable, unlike the bar's icon buttons: on the waiting screen it is the way forward by keyboard.
     const anyway = el<HTMLButtonElement>("button", "browser-anyway", {
       type: "button",
-      tabIndex: -1,
       textContent: "Load anyway",
     });
     anyway.addEventListener("click", () => url && loadAnyway(url));

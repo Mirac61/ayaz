@@ -94,7 +94,9 @@ test("Load anyway sets the frame even when the probe fails", async () => {
   const frame = host.querySelector<HTMLIFrameElement>("iframe")!;
 
   await vi.waitFor(() => expect(handle.status()).toBe("waiting for the server"));
-  host.querySelector<HTMLButtonElement>(".browser-anyway")!.click();
+  const anyway = host.querySelector<HTMLButtonElement>(".browser-anyway")!;
+  expect(anyway.tabIndex).toBe(0); // reachable by keyboard, not mouse-only
+  anyway.click();
 
   expect(frame.src).toBe("http://localhost:3999/");
   expect(handle.status()).toBe("http://localhost:3999/");
