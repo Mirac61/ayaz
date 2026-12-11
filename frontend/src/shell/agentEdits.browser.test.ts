@@ -107,6 +107,25 @@ test("a rejected write keeps an earlier accepted creation waiting for its save",
   expect(ed.agentPending).toEqual([]);
 });
 
+test("a reject after two writes to a new file restores the state before both", async () => {
+  const { ed } = setup();
+  await ed.agentWrite("new/two.ts", "one\n");
+  await ed.agentWrite("new/two.ts", "two\n");
+  expect(ed.agentReject()).toEqual([]);
+  const b = ed.buffers.get("new/two.ts")!;
+  expect(b.state.doc.toString()).toBe("");
+  // the file never existed before the writes: nothing is waiting for a save
+  expect(isDirty(b)).toBe(false);
+});
+
+test("a reject after the buffer was dropped reports nothing and forgets the file", async () => {
+  const { ed } = setup();
+  await ed.agentWrite("a.ts", "agent a\n");
+  ed.buffers.drop("a.ts");
+  expect(ed.agentReject()).toEqual([]);
+  expect(ed.agentPending).toEqual([]);
+});
+
 test("a redo of the user's own edit is not taken for the agent's text", async () => {
   const { ed, view } = setup();
   await ed.agentWrite("a.ts", "agent a\n");

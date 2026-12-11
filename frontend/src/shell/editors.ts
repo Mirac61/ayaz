@@ -1796,13 +1796,13 @@ export class Editors {
       throw new Error(`${path} could not be opened`);
     }
     const buf = this.buffers.get(path);
-    // the creation state before this write: a rejected write must restore it, an earlier accepted empty file stays
-    const pendingCreate = !!buf?.pendingCreate;
+    const have = this.agentFiles.get(path);
+    // the creation state before the first write: a second write keeps it, or a reject would claim a file that never was
+    const pendingCreate = have ? have.pendingCreate : !!buf?.pendingCreate;
     if (buf && !buf.mtime) {
       // the file is not on disk yet: an empty write waits for a save too, or :wa would skip it
       buf.pendingCreate = true;
     }
-    const have = this.agentFiles.get(path);
     // edited since the agent's last write: only what comes now can be undone, the edits stay
     const before = have && view.state.doc.eq(have.after) ? have.before : view.state.doc;
     if (have && before !== have.before) {
@@ -1881,9 +1881,14 @@ export class Editors {
     const left: string[] = [];
     for (const [path, { before, after, pendingCreate }] of this.agentFiles) {
       const b = this.buffers.get(path);
-      const view = b && this.viewsOf(b)[0];
-      const doc = view ? view.state.doc : b?.state.doc;
-      if (!b || !doc?.eq(after)) {
+      if (!b) {
+        // saved, closed and evicted: there is no text left to restore or compare
+        this.agentFiles.delete(path);
+        continue;
+      }
+      const view = this.viewsOf(b)[0];
+      const doc = view ? view.state.doc : b.state.doc;
+      if (!doc.eq(after)) {
         left.push(path);
         continue;
       }
