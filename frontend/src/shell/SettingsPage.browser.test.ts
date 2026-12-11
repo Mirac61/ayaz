@@ -606,3 +606,23 @@ test("the Window theme dropdown shows theme names, not raw ids", async () => {
   expect(labels).toContain("Tokyo Night");
   expect(labels).not.toContain("tokyo-night");
 });
+
+test("the Window theme dropdown is disabled while Follow system owns the theme", async () => {
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: KEYMAP_FILE, mtime: 1 }
+      : {
+          path,
+          content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "nord"\n}\n`,
+          mtime: 1,
+        },
+  );
+  const host = mount();
+  (await category(host, "Window")).click();
+  const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+  // Writing "theme" would do nothing while a slot is active, so the control is disabled and points to the Themes page.
+  expect(select.disabled).toBe(true);
+  expect(select.closest(".set-row")!.textContent).toContain("Themes page");
+  select.click(); // a disabled button ignores the click
+  expect(host.querySelector('ul[aria-label="Theme"]')).toBeNull(); // it does not open
+});

@@ -259,12 +259,14 @@ function Select<T extends string>({
   options,
   onChange,
   labelFor = (v) => v,
+  disabled = false,
 }: {
   label: string;
   value: T;
   options: readonly T[];
   onChange(v: T): void;
   labelFor?(v: T): string; // a friendly name for an id; the value itself by default
+  disabled?: boolean; // shown but not editable, e.g. a value another page owns
 }) {
   const [open, setOpen] = useState(false);
   const [cur, setCur] = useState(0);
@@ -286,6 +288,9 @@ function Select<T extends string>({
     };
   }, [open]);
   const show = () => {
+    if (disabled) {
+      return;
+    }
     setCur(Math.max(0, options.indexOf(value)));
     setOpen(true);
   };
@@ -301,6 +306,7 @@ function Select<T extends string>({
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -849,13 +855,21 @@ export function SettingsPage({ ws }: { ws: Info }) {
 
             {panel === "window" && (
               <div className="settings-group" aria-label="Window">
-                <Row label="Theme" hint="Chrome, syntax and terminal together.">
+                <Row
+                  label="Theme"
+                  hint={
+                    form.themeFollowsSystem
+                      ? "Follow system is on; pick the Light and Dark themes on the Themes page."
+                      : "Chrome, syntax and terminal together."
+                  }
+                >
                   <Select
                     label="Theme"
-                    value={form.theme}
+                    value={form.themeFollowsSystem ? (systemIsDark() ? form.themeDark : form.themeLight) : form.theme}
                     options={themes}
                     onChange={(v) => set("theme", v)}
                     labelFor={(id) => themeLabels.get(id) ?? id}
+                    disabled={form.themeFollowsSystem}
                   />
                 </Row>
                 <Row label="File tree side">
