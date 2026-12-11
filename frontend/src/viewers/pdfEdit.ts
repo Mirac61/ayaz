@@ -5,6 +5,13 @@ export interface PageSize {
   h: number;
 }
 
+// The zoom factor one wheel event asks for. A mouse notch (±100) is about one 10 % step; a trackpad pinch sends many
+// small deltas and must not race to the end, so the factor follows the delta and stays within one step per event.
+export const WHEEL = 0.002;
+export function wheelZoom(deltaY: number, max = 1.1): number {
+  return Math.min(max, Math.max(1 / max, Math.exp(-deltaY * WHEEL)));
+}
+
 // Replaces page `index` (0-based) with the picture. The page keeps the size it had; an odd number of quarter turns
 // already swapped the picture, so width and height swap with it. pdf-lib loads on the first save, never with a PDF.
 export async function replacePage(

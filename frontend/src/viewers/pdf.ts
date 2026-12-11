@@ -4,12 +4,12 @@
 // The measures "pdf:first-page" (K6) and "pdf:find" (K7) go to the performance timeline.
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import { draw, INK_WIDTH, NEUTRAL, strokeInk, type Ink, type Op } from "./imageEdit";
-import { fromBase64, replacePage, toBase64 } from "./pdfEdit";
+import { fromBase64, replacePage, toBase64, wheelZoom } from "./pdfEdit";
 import "./pdf.css";
 import "./image.css";
 
 const LINE = 40; // px per j/k
-const ZOOM = 1.1;
+const ZOOM = 1.1; // the step of the keys and buttons; the wheel follows its own delta (wheelZoom)
 
 // pdf_viewer.mjs reads globalThis.pdfjsLib, which pdfjs-dist sets when it loads, so the core must load first.
 const load = async () => {
@@ -627,7 +627,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
         return;
       }
       e.preventDefault();
-      zoom(e.deltaY < 0 ? ZOOM : 1 / ZOOM);
+      zoom(wheelZoom(e.deltaY, ZOOM)); // smooth on a trackpad pinch, one step per mouse notch
     },
     { passive: false },
   );

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { fromBase64, replacePage, toBase64 } from "./pdfEdit";
+import { fromBase64, replacePage, toBase64, wheelZoom } from "./pdfEdit";
 
 // A 1×1 PNG: enough to prove the page takes an image, no canvas needed in a node test.
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -25,6 +25,16 @@ test("a turned page keeps its picture aspect through the swapped page size", asy
   const out = await replacePage(await src.save(), 0, fromBase64(PNG), { w: 300, h: 200 });
   const back = await PDFDocument.load(out);
   expect(back.getPage(0).getSize()).toEqual({ width: 300, height: 200 });
+});
+
+test("a wheel event zooms by its delta, never a whole step at once", () => {
+  expect(wheelZoom(0)).toBe(1);
+  expect(wheelZoom(-1)).toBeGreaterThan(1); // scroll up zooms in
+  expect(wheelZoom(-1)).toBeLessThan(1.01); // a trackpad tick stays tiny
+  expect(wheelZoom(1)).toBeLessThan(1);
+  expect(wheelZoom(-100)).toBeGreaterThan(1.1 - 0.01); // a mouse notch is about one step
+  expect(wheelZoom(-1000)).toBe(1.1); // and a fling never jumps further
+  expect(wheelZoom(1000)).toBeCloseTo(1 / 1.1);
 });
 
 test("the base64 helpers keep every byte, also past one chunk", () => {
