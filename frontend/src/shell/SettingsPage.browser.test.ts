@@ -438,3 +438,15 @@ test("removing the active pack writes the fallback theme to settings.json at onc
   expect(content).toContain('"theme": "frostnacht"');
   expect(content).not.toContain("dracula");
 });
+
+test("the Window theme dropdown shows theme names, not raw ids", async () => {
+  const host = mount();
+  (await category(host, "Window")).click();
+  const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+  expect(select.textContent).toContain("Frostnacht"); // the default theme, by name
+  await userEvent.click(select);
+  const list = await find<HTMLElement>(host, 'ul[aria-label="Theme"]', "theme list");
+  const labels = [...list.querySelectorAll("li")].map((li) => li.textContent);
+  expect(labels).toContain("Tokyo Night");
+  expect(labels).not.toContain("tokyo-night");
+});

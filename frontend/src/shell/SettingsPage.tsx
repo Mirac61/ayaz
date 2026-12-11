@@ -9,6 +9,7 @@ import {
   loadSettings,
   parseSettings,
   settings as currentSettings,
+  themeList,
   type MdElement,
 } from "../core/settings";
 import {
@@ -256,11 +257,13 @@ function Select<T extends string>({
   value,
   options,
   onChange,
+  labelFor = (v) => v,
 }: {
   label: string;
   value: T;
   options: readonly T[];
   onChange(v: T): void;
+  labelFor?(v: T): string; // a friendly name for an id; the value itself by default
 }) {
   const [open, setOpen] = useState(false);
   const [cur, setCur] = useState(0);
@@ -311,7 +314,7 @@ function Select<T extends string>({
           }
         }}
       >
-        <span>{value}</span>
+        <span>{labelFor(value)}</span>
         <ChevronDown />
       </button>
       {open && (
@@ -333,7 +336,7 @@ function Select<T extends string>({
                 choose(o);
               }}
             >
-              <span>{o}</span>
+              <span>{labelFor(o)}</span>
               {o === value && <Check />}
             </li>
           ))}
@@ -647,6 +650,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
 
   const themes = availableThemes();
+  const themeLabels = new Map(themeList().map((t) => [t.id, t.label])); // the Window dropdown shows names, not ids
   const footer = busy ? "Saving…" : dirty ? (problem ? "Not saved" : "Unsaved changes") : note;
   const shown = raw || FILE;
   const at = `${shorten(ws.root)}/${shown}`;
@@ -777,7 +781,13 @@ export function SettingsPage({ ws }: { ws: Info }) {
             {panel === "window" && (
               <div className="settings-group" aria-label="Window">
                 <Row label="Theme" hint="Chrome, syntax and terminal together.">
-                  <Select label="Theme" value={form.theme} options={themes} onChange={(v) => set("theme", v)} />
+                  <Select
+                    label="Theme"
+                    value={form.theme}
+                    options={themes}
+                    onChange={(v) => set("theme", v)}
+                    labelFor={(id) => themeLabels.get(id) ?? id}
+                  />
                 </Row>
                 <Row label="File tree side">
                   <Select
