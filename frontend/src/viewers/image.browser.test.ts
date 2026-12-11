@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { mountImage } from "./image";
 import { viewerFor, type ViewContext } from "../core/viewers";
+import { defaultKeymap, keyName, keysFor, Sequencer, viewerOwnsKey, withLeader } from "../core/keymap";
 // The tool row takes its 36 px from the viewer and its buttons from ui.css, as in the app.
 import "../theme/tokens.css";
 import "../ui/ui.css";
@@ -305,6 +306,57 @@ test("the bracket keys turn through undo, like the rotate tools", async () => {
   key("]");
   key("r");
   expect(h.status()).toBe("38% fit  600×800  edit");
+});
+
+// The Workbench's global capture handler, with the real default keymap: [ and ] are sequence prefixes ([d, ]q, …)
+// and would be swallowed before the viewer sees them, unless viewerOwnsKey lets them through.
+function globalKeys() {
+  const fired: string[] = [];
+  const normal = keysFor(withLeader(defaultKeymap(false)), "other");
+  const seq = new Sequencer((b) => fired.push(b.command));
+  const onKey = (e: KeyboardEvent) => {
+    const k = keyName(e);
+    const t = e.target as Element | null;
+    if (!k) {
+      return;
+    }
+    if (viewerOwnsKey(t, k)) {
+      seq.reset();
+      return;
+    }
+    if (seq.feed(k, normal)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  window.addEventListener("keydown", onKey, true);
+  return { fired, off: () => window.removeEventListener("keydown", onKey, true) };
+}
+
+test("[ and ] reach the viewer past the global sequence handler", async () => {
+  const g = globalKeys();
+  try {
+    const h = mount(svg(800, 600));
+    await vi.waitFor(() => expect(h.status()).toBe("50% fit  800×600"));
+    btn("Rotate, flip and crop").click();
+    await userEvent.keyboard("]");
+    expect(h.status()).toBe("38% fit  600×800  edit");
+    await userEvent.keyboard("u");
+    expect(h.status()).toBe("50% fit  800×600  edit");
+    await userEvent.keyboard("r");
+    expect(h.status()).toBe("38% fit  600×800  edit");
+    await userEvent.keyboard("[["); // "[[" types a literal [
+    expect(h.status()).toBe("50% fit  800×600  edit");
+    expect(g.fired).toEqual([]); // no sequence command ran on the way
+
+    // Other viewer keys still pass the handler, and the leader sequence still fires through it.
+    await userEvent.keyboard("+");
+    expect(h.status()).toBe("63%  800×600  edit");
+    await userEvent.keyboard(" ff");
+    expect(g.fired).toEqual(["find.files"]);
+  } finally {
+    g.off();
+  }
 });
 
 test("the rotate tools show two different arrows, not the same glyph twice", async () => {
