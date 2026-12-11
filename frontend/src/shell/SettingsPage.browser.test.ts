@@ -6,6 +6,7 @@ import type { Info } from "../core/backend";
 import "../theme/tokens.css";
 import "./shell.css";
 import { SettingsPage } from "./SettingsPage";
+import { loadSettings, setThemePacks } from "../core/settings";
 
 // A settings.json file with a comment in it, so a save can be checked for keeping it.
 const FILE = `// keep me\n{\n  "fontSize": 13,\n  "wrap": false,\n  "vim": false\n}\n`;
@@ -15,6 +16,8 @@ const KEYMAP_FILE = `// mine\n[\n  { "keys": "<Space>w", "command": "file.save" 
 
 const readText = vi.hoisted(() => vi.fn());
 const writeText = vi.hoisted(() => vi.fn());
+const themePacks = vi.hoisted(() => vi.fn());
+const removeThemePack = vi.hoisted(() => vi.fn());
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
 const configHook = vi.hoisted(() => ({ fire: (_file: string) => {} })); // the listener for a save in another window
@@ -33,6 +36,8 @@ vi.mock("../core/backend", () => ({
     closeWindow,
     setAppearance: async () => {},
     setTitle: async () => {},
+    themePacks,
+    removeThemePack,
     agentKeyHas: async () => false,
     agentKeyPlace: async () => "keychain",
     agentKeySet: async () => {},
@@ -78,6 +83,8 @@ beforeEach(() => {
       path === "keymap.json" ? { path, content: KEYMAP_FILE, mtime: 1 } : { path, content: FILE, mtime: 1 },
     );
   writeText.mockReset().mockResolvedValue(2);
+  themePacks.mockReset().mockResolvedValue([]);
+  removeThemePack.mockReset().mockResolvedValue(undefined);
   closeWindow.mockClear();
   closeHook.ask = () => {};
   configHook.fire = () => {};
@@ -89,6 +96,8 @@ afterEach(() => {
     host.remove();
   }
   localStorage.removeItem("ayaz.sidebarWidth");
+  setThemePacks([]);
+  loadSettings("");
 });
 
 // Opens the choice list of a Select and clicks one of its entries.
@@ -395,4 +404,37 @@ test("the Commands page lists the published commands with their keys, keymap.jso
   expect(bound).toContain("w");
   await userEvent.fill(await find<HTMLInputElement>(host, "[aria-label='Filter commands']", "filter"), "set nowrap");
   await vi.waitFor(() => expect(host.querySelectorAll(".set-command")).toHaveLength(1));
+});
+
+test("removing the active pack writes the fallback theme to settings.json at once", async () => {
+  // settings.json on disk names the pack "dracula"; removing it must not leave that dead name in the file.
+  const withPack = `// keep me\n{\n  "theme": "dracula"\n}\n`;
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json" ? { path, content: KEYMAP_FILE, mtime: 1 } : { path, content: withPack, mtime: 1 },
+  );
+  const dracula = {
+    id: "dracula",
+    name: "Dracula",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "dracula", extends: "nord", ui: { bg0: "#101010" } }),
+  };
+  themePacks.mockResolvedValueOnce([dracula]).mockResolvedValue([]);
+  setThemePacks([dracula]); // the workbench reads the packs before settings.json, so "dracula" is a known theme
+
+  const host = mount();
+  (await category(host, "Themes")).click();
+  (await find<HTMLButtonElement>(host, ".tg-remove", "remove button")).click();
+  const confirm = await find<HTMLElement>(host, ".tg-confirm", "confirmation");
+  [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+
+  // The fallback reaches disk without a Save click, and the comment stays.
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+  const [path, content] = writeText.mock.calls[0] as [string, string, number];
+  expect(path).toBe("settings.json");
+  expect(content).toContain("// keep me");
+  expect(content).toContain('"theme": "frostnacht"');
+  expect(content).not.toContain("dracula");
 });

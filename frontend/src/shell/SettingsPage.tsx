@@ -822,10 +822,30 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 value={form.theme}
                 onPick={(id) => set("theme", id)}
                 onRemoved={(id) => {
+                  // The pack folder is gone. If settings.json on disk still names it, write the fallback at once, so
+                  // closing the window without Save never leaves a dead theme in the file. Other drafts stay put.
+                  if (savedForm.theme === id) {
+                    void (async () => {
+                      try {
+                        const next = writeSettings(text, { theme: DEFAULTS.theme });
+                        parseSettings(next);
+                        const stamp = await files.writeText(FILE, next, mtime);
+                        setText(next);
+                        setMtime(stamp);
+                        if (json === text) {
+                          setJson(next); // no JSON-page draft to keep in step
+                        }
+                        setSavedForm((f) => ({ ...f, theme: DEFAULTS.theme }));
+                        loadSettings(next);
+                      } catch (e) {
+                        setProblem(`${errText(e)}. Revert to load the file from disk.`);
+                      }
+                    })();
+                  }
                   if (form.theme === id) {
                     set("theme", DEFAULTS.theme);
                   }
-                  setNote("Pack removed. Save keeps the fallback theme.");
+                  setNote("Pack removed.");
                 }}
               />
             )}
