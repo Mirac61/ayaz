@@ -70,11 +70,8 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   const progress = el("div", "browser-progress");
   const frame = el<HTMLIFrameElement>("iframe", "", { title: "Browser" });
   // Other ports are other origins, so the page can't reach the app; it keeps its own storage and cookies.
-  // Popups escape the sandbox: a dev app's OAuth window must be able to do its own thing.
-  frame.setAttribute(
-    "sandbox",
-    "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-same-origin",
-  );
+  // Popups stay blocked: a login or OAuth window belongs in the system browser, not in the app's web view.
+  frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-same-origin");
   const waiting = el("div", "browser-waiting");
   waiting.hidden = true;
 
@@ -199,7 +196,7 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   bar.append(
     button("Reload", "", reload),
     field,
-    button("Open in the system browser", "", () => {
+    button("Open in the system browser (logins and popups work there)", "", () => {
       if (current) {
         ctx.openURL?.(current);
       }

@@ -13,11 +13,11 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function mount(url = "localhost:3000/") {
+function mount(url = "localhost:3000/", openURL?: (u: string) => void) {
   const onNavigate = vi.fn();
   const host = document.createElement("div");
   document.body.append(host);
-  const handle = mountBrowser(host, { url, onStatus: () => {}, onNavigate } satisfies ViewContext);
+  const handle = mountBrowser(host, { url, onStatus: () => {}, onNavigate, openURL } satisfies ViewContext);
   mounted.push(handle);
   return { host, handle, onNavigate };
 }
@@ -100,12 +100,19 @@ test("Load anyway sets the frame even when the probe fails", async () => {
   expect(handle.status()).toBe("http://localhost:3999/");
 });
 
-test("popups leave the sandbox, so a dev app's OAuth window can work", () => {
+test("popups stay blocked in the sandbox; logins go through the system browser button", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(() => Promise.resolve(new Response(""))),
   );
-  const { host } = mount();
+  const openURL = vi.fn();
+  const { host, handle } = mount("localhost:3000/", openURL);
   const sandbox = host.querySelector("iframe")!.getAttribute("sandbox") ?? "";
-  expect(sandbox).toContain("allow-popups-to-escape-sandbox");
+  expect(sandbox).not.toContain("allow-popups"); // neither popups nor the escape hatch
+
+  const btn = host.querySelector<HTMLButtonElement>('button[title^="Open in the system browser"]')!;
+  expect(btn.title).toContain("logins"); // the button tells where a login window works
+  await vi.waitFor(() => expect(handle.status()).toBe("http://localhost:3000/"));
+  btn.click();
+  expect(openURL).toHaveBeenCalledWith("http://localhost:3000/");
 });
