@@ -110,5 +110,9 @@ func (ConfigService) RemoveThemePack(id string) error {
 	if err != nil {
 		return err
 	}
-	return os.RemoveAll(filepath.Join(real, id))
+	if err := os.RemoveAll(filepath.Join(real, id)); err != nil {
+		return err
+	}
+	// Its picture has no meaning without the pack.
+	return ConfigService{}.RemoveThemeBackground(id)
 }

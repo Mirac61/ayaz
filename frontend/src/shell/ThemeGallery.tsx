@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Files, GitBranch, Search, Trash2 } from "lucide-react";
+import { Check, Files, GitBranch, Image as ImageIcon, Search, Trash2 } from "lucide-react";
 import { backend } from "../core/backend";
 import { setThemePacks, systemIsDark, themeList, themeName, themeSpecs, type ThemeEntry } from "../core/settings";
 import { BUILTIN_THEMES, DEFAULT_THEME, isLight, resolveTheme, themeVars } from "../theme/themes";
@@ -84,25 +84,64 @@ function MdSample() {
   );
 }
 
+// The picture behind a transparent window: a quiet horizon drawn from the theme's own colours, so every theme gets one
+// without shipping artwork (Kanagawa gets its wave, Dracula a violet night).
+function Wallpaper({ id = "tg-sky" }: { id?: string }) {
+  return (
+    <svg className="tg-wallpaper" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice" aria-hidden>
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--accent)" stopOpacity="0.22" />
+          <stop offset="0.65" stopColor="var(--bg-0)" stopOpacity="0.4" />
+          <stop offset="1" stopColor="var(--bg-1)" stopOpacity="0.9" />
+        </linearGradient>
+      </defs>
+      <rect width="640" height="400" fill={`url(#${id})`} />
+      <circle cx="512" cy="96" r="22" fill="var(--syn-keyword)" opacity="0.35" />
+      <path
+        d="M0 300 C 90 282, 150 314, 240 300 S 400 276, 480 296 S 600 312, 640 300 L640 400 L0 400 Z"
+        fill="var(--accent)"
+        opacity="0.18"
+      />
+      <path
+        d="M0 330 C 100 312, 180 344, 270 330 S 420 308, 500 326 S 600 340, 640 330 L640 400 L0 400 Z"
+        fill="var(--syn-keyword)"
+        opacity="0.14"
+      />
+      <path
+        d="M0 360 C 120 344, 200 376, 300 362 S 460 340, 540 358 S 620 368, 640 362 L640 400 L0 400 Z"
+        fill="var(--bg-2)"
+        opacity="0.55"
+      />
+    </svg>
+  );
+}
+
 export function ThemeGallery({
   value,
+  glass,
   followsSystem,
   light,
   dark,
   onPick,
+  onGlass,
   onFollow,
   onLight,
   onDark,
+  onRemove,
   onRemoved,
 }: {
   value: string; // the theme settings.json would write (with System on: the one for the current appearance)
+  glass: boolean; // the transparency the preview shows
   followsSystem: boolean;
   light: string; // the theme while the system is light
   dark: string; // the theme while the system is dark
   onPick(id: string): void;
+  onGlass(on: boolean): void;
   onFollow(on: boolean): void;
   onLight(id: string): void;
   onDark(id: string): void;
+  onRemove(id: string): Promise<boolean>; // false: the page refused (an unsaved raw file); nothing was deleted
   onRemoved(id: string): void; // the pack folder is gone; the caller fixes the draft if it named it
 }) {
   const [kind, setKind] = useState<"themes" | "icons">("themes");
@@ -113,6 +152,7 @@ export function ThemeGallery({
   const [sample, setSample] = useState<Sample>("ts");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
+  const [bg, setBg] = useState(""); // the selected theme's own picture, a data URL
   // With System on, one slot is being edited at a time: the list offers only themes of that tone.
   const [slot, setSlot] = useState<"light" | "dark">(systemIsDark() ? "dark" : "light");
   const panel = useRef<HTMLDivElement>(null);
@@ -149,6 +189,16 @@ export function ThemeGallery({
   }, []);
 
   const entries = useMemo(() => themeList(), [packs]);
+  useEffect(() => {
+    let live = true;
+    void backend.themeBackground(sel).then(
+      (u) => live && setBg(u),
+      () => live && setBg(""),
+    );
+    return () => {
+      live = false;
+    };
+  }, [sel]);
   useEffect(() => {
     setSel(value);
   }, [value]);
@@ -187,11 +237,11 @@ export function ThemeGallery({
       return;
     }
     try {
-      themeVars(resolveTheme(sel, themeSpecs()), false, el.style);
+      themeVars(resolveTheme(sel, themeSpecs()), glass, el.style);
     } catch {
       /* a name without a theme keeps the last colours */
     }
-  }, [sel, packs]); // packs too: a pack named before it loads must still paint
+  }, [sel, glass, packs]); // packs too: a pack named before it loads must still paint
 
   const strip = (id: string) => {
     try {
@@ -222,7 +272,9 @@ export function ThemeGallery({
   const remove = async (id: string) => {
     setPending(null);
     try {
-      await backend.removeThemePack(id);
+      if (!(await onRemove(id))) {
+        return;
+      }
       const next = await backend.themePacks();
       setThemePacks(next);
       setPacks(next);
@@ -230,6 +282,24 @@ export function ThemeGallery({
         setSel(value === id ? DEFAULT_THEME : value);
       }
       onRemoved(id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const pickBackground = async () => {
+    try {
+      if (await backend.chooseThemeBackground(sel)) {
+        setBg(await backend.themeBackground(sel));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const clearBackground = async () => {
+    try {
+      await backend.removeThemeBackground(sel);
+      setBg("");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -345,6 +415,50 @@ export function ThemeGallery({
                   aria-label="Follow the system appearance"
                   className="set-switch"
                   onClick={() => onFollow(!followsSystem)}
+                >
+                  <span />
+                </button>
+              </span>
+            </div>
+          </div>
+          <div className="set-row">
+            <div className="set-copy">
+              <div className="set-label">Transparent window</div>
+              <div className="set-hint">Translucent chrome, with an optional picture for this theme's preview.</div>
+            </div>
+            <div className="set-control tg-appearance-control">
+              {glass && (
+                <span className="tg-bg">
+                  <button
+                    type="button"
+                    className="settings-btn tg-picture"
+                    onClick={() => void pickBackground()}
+                    title={`Pick a preview picture for ${chosen?.label ?? "this theme"}`}
+                  >
+                    <ImageIcon aria-hidden />
+                    Picture…
+                  </button>
+                  {bg && (
+                    <button
+                      type="button"
+                      className="tg-icon-btn"
+                      aria-label="Remove the picture"
+                      title="Use the drawn horizon instead"
+                      onClick={() => void clearBackground()}
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                </span>
+              )}
+              <span className="tg-switch">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={glass}
+                  aria-label="Transparent window"
+                  className="set-switch"
+                  onClick={() => onGlass(!glass)}
                 >
                   <span />
                 </button>
@@ -477,6 +591,7 @@ export function ThemeGallery({
               </button>
             </header>
             <div className="tg-preview" ref={panel} aria-label="Theme preview">
+              {glass && (bg ? <img className="tg-wallpaper" src={bg} alt="" /> : <Wallpaper />)}
               <div className="tg-app">
                 <div className="tg-titlebar">
                   <span className="tg-project">~/code/ayaz</span>
@@ -530,6 +645,7 @@ export function ThemeGallery({
                       {sample === "md" && <MdSample />}
                       {sample === "img" && (
                         <div className="tg-photo">
+                          {bg ? <img src={bg} alt="" /> : <Wallpaper id="tg-photo-sky" />}
                           <span>PNG</span>
                         </div>
                       )}

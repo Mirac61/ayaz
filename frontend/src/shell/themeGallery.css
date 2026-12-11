@@ -98,6 +98,7 @@
 }
 .tg-slots,
 .tg-slot,
+.tg-bg,
 .tg-switch {
   display: inline-flex;
   align-items: center;
@@ -146,6 +147,45 @@
 }
 .tg-switch {
   height: var(--row-sm);
+}
+.tg-bg {
+  gap: 4px;
+}
+.tg-picture {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tg-picture svg {
+  width: 14px;
+  height: 14px;
+}
+.tg-icon-btn {
+  width: var(--row-sm);
+  height: var(--row-sm);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-4);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.tg-icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.tg-icon-btn:hover {
+  background: var(--hover);
+  color: var(--status-error);
+}
+.tg-icon-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .tg-body {
@@ -437,6 +477,14 @@
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
 }
+.tg-wallpaper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
 .tg-app {
   position: relative;
   z-index: 1;
@@ -689,7 +737,14 @@
   overflow: hidden;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, var(--accent), var(--bg-2) 55%, var(--bg-1));
+  background: var(--bg-2);
+}
+.tg-photo > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .tg-photo span {
   position: relative;

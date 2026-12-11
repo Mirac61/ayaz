@@ -59,6 +59,13 @@ export function ChooseBackground(): $CancellablePromise<boolean> {
 }
 
 /**
+ * ChooseThemeBackground asks for a picture for one theme. false: the dialog was cancelled.
+ */
+export function ChooseThemeBackground(id: string): $CancellablePromise<boolean> {
+    return $Call.ByID(2229442466, id);
+}
+
+/**
  * DocsFolder writes the in-app docs (file name → Markdown, sent by the frontend) to <config>/docs and returns the folder.
  * Written on every call, so the files match the running version. Only plain *.md names are accepted.
  */
@@ -95,6 +102,13 @@ export function RemoveBackground(): $CancellablePromise<void> {
 }
 
 /**
+ * RemoveThemeBackground drops the picture of one theme; the generated horizon takes over again.
+ */
+export function RemoveThemeBackground(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2961702593, id);
+}
+
+/**
  * RemoveThemePack deletes one pack folder. The id must be a folder name; a missing folder is not an error.
  */
 export function RemoveThemePack(id: string): $CancellablePromise<void> {
@@ -121,6 +135,13 @@ export function Settings(): $CancellablePromise<string> {
  */
 export function Snippets(): $CancellablePromise<string> {
     return $Call.ByID(2530698798);
+}
+
+/**
+ * ThemeBackground returns the picture of one theme as a data URL, "" if it has none.
+ */
+export function ThemeBackground(id: string): $CancellablePromise<string> {
+    return $Call.ByID(570458737, id);
 }
 
 /**
