@@ -190,6 +190,12 @@ export function ThemeGallery({
 
   const entries = useMemo(() => themeList(), [packs]);
   useEffect(() => {
+    // The picture is only shown behind a transparent preview or in the preview.png tab; reading it on every arrow
+    // key while neither is visible would be a pile of needless reads.
+    if (!glass && sample !== "img") {
+      setBg("");
+      return;
+    }
     let live = true;
     void backend.themeBackground(sel).then(
       (u) => live && setBg(u),
@@ -198,7 +204,7 @@ export function ThemeGallery({
     return () => {
       live = false;
     };
-  }, [sel]);
+  }, [sel, glass, sample]);
   useEffect(() => {
     setSel(value);
   }, [value]);
@@ -591,7 +597,7 @@ export function ThemeGallery({
               </button>
             </header>
             <div className="tg-preview" ref={panel} aria-label="Theme preview">
-              {glass && (bg ? <img className="tg-wallpaper" src={bg} alt="" /> : <Wallpaper />)}
+              {glass && (bg ? <img className="tg-wallpaper" src={bg} alt="" onError={() => setBg("")} /> : <Wallpaper />)}
               <div className="tg-app">
                 <div className="tg-titlebar">
                   <span className="tg-project">~/code/ayaz</span>
@@ -645,7 +651,7 @@ export function ThemeGallery({
                       {sample === "md" && <MdSample />}
                       {sample === "img" && (
                         <div className="tg-photo">
-                          {bg ? <img src={bg} alt="" /> : <Wallpaper id="tg-photo-sky" />}
+                          {bg ? <img src={bg} alt="" onError={() => setBg("")} /> : <Wallpaper id="tg-photo-sky" />}
                           <span>PNG</span>
                         </div>
                       )}

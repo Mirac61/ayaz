@@ -603,9 +603,13 @@ test("the check marks the applied theme, a settings.json theme is not Built-in, 
   }
 });
 
+// A real 1×1 PNG, so the preview's <img> decodes and stays (a broken one falls back to the horizon).
+const PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
 test("light and dark slots are choices, and a theme's picture fills the transparent preview", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  vi.spyOn(backend, "themeBackground").mockResolvedValue("data:image/png;base64,AAAA");
+  vi.spyOn(backend, "themeBackground").mockResolvedValue(PNG);
   const onLight = vi.fn();
   const onDark = vi.fn();
   const host = document.body.appendChild(document.createElement("div"));
@@ -637,9 +641,7 @@ test("light and dark slots are choices, and a theme's picture fills the transpar
     darkSlot.dispatchEvent(new Event("change", { bubbles: true }));
     expect(onDark).toHaveBeenCalledWith("nord");
 
-    await vi.waitFor(() =>
-      expect(host.querySelector("img.tg-wallpaper")?.getAttribute("src")).toBe("data:image/png;base64,AAAA"),
-    );
+    await vi.waitFor(() => expect(host.querySelector("img.tg-wallpaper")?.getAttribute("src")).toBe(PNG));
 
     const lightNames = [...lightSlot.options].map((o) => o.textContent);
     expect(lightNames).toContain("Paper");
@@ -653,5 +655,35 @@ test("light and dark slots are choices, and a theme's picture fills the transpar
     await vi.waitFor(() => expect(choose).toHaveBeenCalledWith("paper"));
   } finally {
     root.unmount();
+  }
+});
+
+test("the picture is read only when shown, and a broken one falls back to the horizon", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const bgSpy = vi.spyOn(backend, "themeBackground").mockResolvedValue("data:image/png;base64,AAAA");
+
+  // Transparency off and the code tab showing: moving through the list reads no picture.
+  const first = render();
+  try {
+    await vi.waitFor(() => expect(first.host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const rows = [...first.host.querySelectorAll<HTMLElement>(".tg-row")];
+    rows[0].focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await vi.waitFor(() => expect(rows[1].getAttribute("aria-selected")).toBe("true"));
+    expect(bgSpy).not.toHaveBeenCalled();
+  } finally {
+    first.root.unmount();
+  }
+
+  // Transparency on: the picture is read, and a non-decodable one falls back to the drawn horizon.
+  const second = render(vi.fn(), vi.fn(), vi.fn(), true);
+  try {
+    await vi.waitFor(() => expect(bgSpy).toHaveBeenCalled());
+    await vi.waitFor(() => {
+      expect(second.host.querySelector("img.tg-wallpaper")).toBeNull(); // the broken picture did not stay
+      expect(second.host.querySelector("svg.tg-wallpaper")).not.toBeNull(); // the horizon took over
+    });
+  } finally {
+    second.root.unmount();
   }
 });
