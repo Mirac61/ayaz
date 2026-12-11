@@ -37,7 +37,7 @@ async function editor() {
 const rightClick = (content: HTMLElement, at: { left: number; top: number }) =>
   content.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: at.left + 1, clientY: at.top + 1 }));
 
-test("right click in an editor opens the menu at the pointer and puts the cursor where it landed", async () => {
+test("right click puts the cursor where it landed and opens the menu below the clicked line", async () => {
   const { ed, view, content } = await editor();
   const opened: { x: number; y: number; id: number }[] = [];
   ed.onEditorMenu = (at, id) => void opened.push({ ...at, id });
@@ -51,15 +51,21 @@ test("right click in an editor opens the menu at the pointer and puts the cursor
   expect(opened[0].id).toBe(1);
   expect(opened[0].x).toBeGreaterThan(0);
   expect(Math.abs(view.state.selection.main.head - target)).toBeLessThanOrEqual(2);
+  const lineBottom = view.documentTop + view.lineBlockAt(target).bottom;
+  expect(Math.abs(opened[0].y - (lineBottom + 2))).toBeLessThan(1);
 });
 
-test("a right click that lands inside a selection keeps the selection", async () => {
+test("a right click that lands inside a selection keeps the selection, and the menu clears its line", async () => {
   const { ed, view, content } = await editor();
-  ed.onEditorMenu = () => {};
+  const opened: { y: number }[] = [];
+  ed.onEditorMenu = (at) => void opened.push(at);
   view.dispatch({ selection: { anchor: 0, head: 8 } });
 
   rightClick(content, view.coordsAtPos(4)!);
 
   expect(view.state.selection.main.from).toBe(0);
   expect(view.state.selection.main.to).toBe(8);
+  // Below the selected line, so no strip of the selection is left over the menu's first row.
+  const lineBottom = view.documentTop + view.lineBlockAt(4).bottom;
+  expect(opened[0].y).toBeGreaterThanOrEqual(lineBottom);
 });

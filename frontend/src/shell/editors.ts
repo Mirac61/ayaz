@@ -356,7 +356,10 @@ export class Editors {
       if (pos !== null && !view.state.selection.ranges.some((r) => pos >= r.from && pos <= r.to)) {
         view.dispatch({ selection: { anchor: pos } });
       }
-      this.onEditorMenu({ x: e.clientX, y: e.clientY }, id);
+      // Below the clicked line: a menu at the pointer cuts through a selection on that line, leaving a bare strip of it
+      // over the first row.
+      const bottom = pos === null ? null : view.documentTop + view.lineBlockAt(pos).bottom;
+      this.onEditorMenu({ x: e.clientX, y: bottom === null ? e.clientY : bottom + 2 }, id);
     });
     view.scrollDOM.addEventListener("scroll", () => id === this.active && this.syncScroll(id));
     const fromPane = from === undefined ? undefined : this.panes.get(from);
