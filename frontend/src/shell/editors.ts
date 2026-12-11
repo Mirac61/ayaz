@@ -1229,9 +1229,10 @@ export class Editors {
     const current = () => this.opens.get(id) === gen;
     // A commit's side is a snapshot for the diff, never a rendered viewer: a tab click must not turn it into one.
     if (!source && !path.startsWith("rev://") && viewerFor(path)) {
-      // The viewer already showing this path stays as it is: remounting a browser tab would reload its page.
+      // A browser tab already showing this address stays as it is: remounting would reload its page.
+      // Other viewers (PDF, preview) keep their old behavior: a tab click remounts them.
       const here = this.panes.get(id);
-      if (here?.viewer && here.title === path) {
+      if (here?.viewer && path.startsWith(BROWSER) && here.title === path) {
         if (focus) {
           this.focus(id);
         }
