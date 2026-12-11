@@ -12,6 +12,12 @@ export function wheelZoom(deltaY: number, max = 1.1): number {
   return Math.min(max, Math.max(1 / max, Math.exp(-deltaY * WHEEL)));
 }
 
+// Points to pixels for the edit canvas: sharp at 2×, but never past the normal viewer's canvas budget
+// (its maxCanvasPixels), so an A0 page cannot ask for a 128 MB canvas.
+export function editScale(w: number, h: number, want = 2, cap = 5242880): number {
+  return Math.min(want, Math.sqrt(cap / (w * h)));
+}
+
 // Replaces page `index` (0-based) with the picture. The page keeps the size it had; an odd number of quarter turns
 // already swapped the picture, so width and height swap with it. pdf-lib loads on the first save, never with a PDF.
 export async function replacePage(

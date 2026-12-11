@@ -4,7 +4,7 @@
 // The measures "pdf:first-page" (K6) and "pdf:find" (K7) go to the performance timeline.
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import { draw, INK_WIDTH, NEUTRAL, strokeInk, type Ink, type Op } from "./imageEdit";
-import { fromBase64, replacePage, toBase64, wheelZoom } from "./pdfEdit";
+import { editScale, fromBase64, replacePage, toBase64, wheelZoom } from "./pdfEdit";
 import "./pdf.css";
 import "./image.css";
 
@@ -133,9 +133,9 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   // Editing the current page: the picture pdf.js rendered, the steps on it and the stroke under the pointer.
-  const PAGE_SCALE = 2; // points to pixels, so a saved page stays sharp
   let editing = false,
     editPage = 1,
+    pageScale = 2, // points to pixels of this edit; editScale caps it by the page's area
     note = "", // the last save or its error, in the status line
     base: HTMLCanvasElement | null = null, // the page as pdf.js rendered it
     flat: HTMLCanvasElement | null = null, // base plus the committed steps
@@ -347,17 +347,20 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
     try {
       const doc = await shown.promise;
       const page = await doc.getPage(viewer.currentPageNumber);
-      const vp = page.getViewport({ scale: PAGE_SCALE });
+      const one = page.getViewport({ scale: 1 });
+      pageScale = editScale(one.width, one.height);
+      const vp = page.getViewport({ scale: pageScale });
       const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.ceil(vp.width));
-      c.height = Math.max(1, Math.ceil(vp.height));
+      // Floor, so the capped area stays under the budget even with a fractional scale.
+      c.width = Math.max(1, Math.floor(vp.width));
+      c.height = Math.max(1, Math.floor(vp.height));
       await page.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp }).promise;
       if (disposed) {
         return;
       }
       base = c;
       baseSize = { w: c.width, h: c.height };
-      pageSize = { w: vp.width / PAGE_SCALE, h: vp.height / PAGE_SCALE };
+      pageSize = { w: vp.width / pageScale, h: vp.height / pageScale };
       editPage = viewer.currentPageNumber;
     } catch (e) {
       fail(e);
@@ -425,7 +428,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
     stroke = {
       pts: [editPoint(e)],
       color: inkColor,
-      width: INK_WIDTH[ink][inkSize] * PAGE_SCALE,
+      width: INK_WIDTH[ink][inkSize] * pageScale,
       alpha: ink === "pen" ? 1 : 0.35,
     };
     paintEdit();

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { fromBase64, replacePage, toBase64, wheelZoom } from "./pdfEdit";
+import { editScale, fromBase64, replacePage, toBase64, wheelZoom } from "./pdfEdit";
 
 // A 1×1 PNG: enough to prove the page takes an image, no canvas needed in a node test.
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -25,6 +25,14 @@ test("a turned page keeps its picture aspect through the swapped page size", asy
   const out = await replacePage(await src.save(), 0, fromBase64(PNG), { w: 300, h: 200 });
   const back = await PDFDocument.load(out);
   expect(back.getPage(0).getSize()).toEqual({ width: 300, height: 200 });
+});
+
+test("editScale stays sharp at 2x, but caps a big page like the normal viewer", () => {
+  expect(editScale(612, 792)).toBe(2); // a letter page renders at 1224×1584
+  expect(editScale(100, 100)).toBe(2);
+  const s = editScale(2384, 3370); // A0: 2× would be a 4768×6740 canvas
+  expect(s).toBeLessThan(2);
+  expect(Math.floor(2384 * s) * Math.floor(3370 * s)).toBeLessThanOrEqual(5242880);
 });
 
 test("a wheel event zooms by its delta, never a whole step at once", () => {
