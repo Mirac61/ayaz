@@ -76,6 +76,21 @@ test("a second write after the user's edit undoes only that write", async () => 
   expect(ed.bufferText("a.ts")).toBe("mine\nagent one\n");
 });
 
+test("a new file saved between two writes stays clean when the second is rejected", async () => {
+  const { ed, view } = setup();
+  await ed.agentWrite("new/x.ts", "agent one\n");
+  // the user empties the new file and saves it: it exists on disk now, empty
+  view().dispatch({ changes: { from: 0, to: view().state.doc.length } });
+  const b = ed.buffers.get("new/x.ts")!;
+  b.mtime = 1;
+  b.saved = b.state.doc;
+  b.pendingCreate = false;
+  await ed.agentWrite("new/x.ts", "agent two\n");
+  expect(ed.agentReject()).toEqual([]);
+  expect(ed.bufferText("new/x.ts")).toBe("");
+  expect(isDirty(ed.buffers.get("new/x.ts")!)).toBe(false);
+});
+
 test("an empty write to a new file waits for a save, and a reject drops it", async () => {
   const { ed, written } = setup();
   await ed.agentWrite("new/keep.ts", "");

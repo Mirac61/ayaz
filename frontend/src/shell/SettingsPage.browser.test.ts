@@ -337,6 +337,15 @@ test("the choice list opens under its button, Esc and a pick close it, the pick 
   expect(host.querySelector('ul[aria-label="Sign in"]')).toBeNull();
 });
 
+test("the Commands page shows the catalogue before a workspace publishes it", async () => {
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-commands", "tab"));
+  await vi.waitFor(() =>
+    expect([...host.querySelectorAll(".set-command .set-label")].map((e) => e.textContent)).toContain("Save all files"),
+  );
+  expect(host.querySelectorAll(".set-command").length).toBeGreaterThan(20);
+});
+
 test("an external keymap save refreshes the Commands page", async () => {
   localStorage.setItem("ayaz.commands", JSON.stringify([{ id: "file.save", title: "Save file" }]));
   const host = mount();

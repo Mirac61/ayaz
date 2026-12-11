@@ -1803,15 +1803,17 @@ export class Editors {
     }
     const buf = this.buffers.get(path);
     const have = this.agentFiles.get(path);
-    // the creation state before the first write: a second write keeps it, or a reject would claim a file that never was
-    const pendingCreate = have ? have.pendingCreate : !!buf?.pendingCreate;
+    // edited since the agent's last write: only what comes now can be undone, the edits stay
+    const reuse = have && view.state.doc.eq(have.after) ? have : undefined;
+    const before = reuse ? reuse.before : view.state.doc;
+    // a reused baseline keeps the creation state from before the first write; a new baseline takes the current one,
+    // so a file created or saved in between is not called pending again
+    const pendingCreate = reuse ? reuse.pendingCreate : !!buf?.pendingCreate;
     if (buf && !buf.mtime) {
       // the file is not on disk yet: an empty write waits for a save too, or :wa would skip it
       buf.pendingCreate = true;
     }
-    // edited since the agent's last write: only what comes now can be undone, the edits stay
-    const before = have && view.state.doc.eq(have.after) ? have.before : view.state.doc;
-    if (have && before !== have.before) {
+    if (have && !reuse) {
       closeDiff(view);
     }
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "agent.write" });

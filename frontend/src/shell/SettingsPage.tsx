@@ -29,7 +29,8 @@ import { EX } from "./exList";
 import { KeyBinding } from "./KeyBinding";
 import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
-import { publishedCommands } from "./recentCommands";
+import { publishedCommands, type CommandInfo } from "./recentCommands";
+import { fallbackCommands } from "./commandCatalogue";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
@@ -92,10 +93,17 @@ const GROUPS: readonly [title: string, prefixes: string[]][] = [
 const EX_GROUP = "Command line (:)";
 const groupOf = (id: string) => GROUPS.find(([, prefixes]) => prefixes.includes(id.split(".")[0]))?.[0] ?? "Other";
 
-// The commands a keymap.json may name, as the workbench publishes them. Without that list nothing is rejected.
+// The commands a keymap.json may name, as the workbench publishes them; a fresh install uses the static catalogue.
 function knownCommands(): (id: string) => boolean {
-  const ids = new Set(publishedCommands().map((c) => c.id));
+  const ids = new Set(catalogue().map((c) => c.id));
   return (id) => ids.size === 0 || ids.has(id);
+}
+
+// Settings can open from the start screen, before any workbench registered (and published) its commands.
+let fallback: CommandInfo[] | null = null;
+function catalogue(): CommandInfo[] {
+  const published = publishedCommands();
+  return published.length ? published : (fallback ??= fallbackCommands());
 }
 
 // Every command with its keys (the defaults plus keymap.json), then the ex lines; the filter matches all of it.
@@ -110,7 +118,7 @@ function CommandList({ keymap }: { keymap: string }) {
     }
     const defaults = defaultKeymap();
     const keys = withLeader(mergeKeymap(defaults, user), user);
-    const commands = publishedCommands()
+    const commands = catalogue()
       .sort((a, b) => a.title.localeCompare(b.title))
       .map((c) => ({
         id: c.id,

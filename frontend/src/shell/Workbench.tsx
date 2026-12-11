@@ -14,6 +14,7 @@ import {
   keysFor,
   mergeKeymap,
   parseUserKeymap,
+  resetOnFocus,
   Sequencer,
   withLeader,
   type Binding,
@@ -86,6 +87,7 @@ import { updaterStore, type UpdateProgress, type UpdateState } from "../core/upd
 import { applyDiagText } from "./diagText";
 import { mainKey, paletteKey, prettyKeys, splitTitle } from "./commandText";
 import { publishCommands, recentCommands, rememberCommand } from "./recentCommands";
+import { shellCommand } from "./commandCatalogue";
 import { forget, remember } from "./resume";
 import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
@@ -1103,8 +1105,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       ...agentCommands(c),
       ...viewCommands(c),
       {
-        id: "ayaz.checkForUpdates",
-        title: "Ayaz: Check for updates (:checkupdate)",
+        ...shellCommand("ayaz.checkForUpdates"),
         async run() {
           say("Checking for updates...");
           try {
@@ -1121,18 +1122,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "file.info",
-        title: "File info: language, position, indentation",
+        ...shellCommand("file.info"),
         run: () => setCard(true),
       },
       {
-        id: "view.cmdline",
-        title: "Open command line (:)",
+        ...shellCommand("view.cmdline"),
         run: () => run("find.commands", ":"),
       },
       {
-        id: "view.zen",
-        title: "Toggle Zen mode (<Space>uz, :zen)",
+        ...shellCommand("view.zen"),
         run() {
           setZen((z) => {
             const next = !z;
@@ -1142,8 +1140,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "md.preview",
-        title: "Toggle preview in a split (Markdown, Typst, LaTeX, SVG, HTML)",
+        ...shellCommand("md.preview"),
         run() {
           const b = ed.current();
           const doc = b && docBuild(b.path);
@@ -1175,8 +1172,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "file.openSide",
-        title: "Open file in a split on the right (Cmd/Ctrl+Enter in the file pickers)",
+        ...shellCommand("file.openSide"),
         run(a) {
           if (!a) {
             return fail("Pick a file with Cmd+Enter (Ctrl+Enter) in Find files, Recent files or Buffers");
@@ -1185,8 +1181,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "view.sidebar",
-        title: "Toggle file tree (pinned beside the code)",
+        ...shellCommand("view.sidebar"),
         run() {
           // from inside the drawer it keeps the tree that is already there
           if (peekRef.current && inTree()) {
@@ -1199,10 +1194,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           pinSidebar(on);
         },
       },
-      { id: "app.quit", title: "Close window (:qa)", run: (a) => quit(bang(a).force) },
+      { ...shellCommand("app.quit"), run: (a) => quit(bang(a).force) },
       {
-        id: "app.quitAllSave",
-        title: "Save all and close window (:wqa)",
+        ...shellCommand("app.quitAllSave"),
         run: async (a) => {
           const force = bang(a).force;
           try {
@@ -1219,8 +1213,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "file.saveAll",
-        title: "Save all files (:wa)",
+        ...shellCommand("file.saveAll"),
         run: async (a) => {
           const force = bang(a).force;
           try {
@@ -1241,8 +1234,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "folder.switch",
-        title: "Switch project (<Space>fp)",
+        ...shellCommand("folder.switch"),
         run: () =>
           setPicker({
             title: "Switch folder",
@@ -1283,21 +1275,19 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === OPEN_KEY ? null : it.label)),
           }),
       },
-      { id: "folder.open", title: `Open folder… (${OPEN_KEY})`, run: () => void switchProject(null) },
-      { id: "pane.close", title: "Close pane (:q)", run: (a) => closePane(bang(a).force) },
-      { id: "pane.splitDown", title: "Split pane down (:split)", run: () => splitPane("col") },
-      { id: "pane.splitRight", title: "Split pane right (:vsplit)", run: () => splitPane("row") },
+      { ...shellCommand("folder.open"), run: () => void switchProject(null) },
+      { ...shellCommand("pane.close"), run: (a) => closePane(bang(a).force) },
+      { ...shellCommand("pane.splitDown"), run: () => splitPane("col") },
+      { ...shellCommand("pane.splitRight"), run: () => splitPane("row") },
       {
-        id: "pane.next",
-        title: "Go to next pane (<C-w>w)",
+        ...shellCommand("pane.next"),
         run() {
           const ids = panes(lay.current);
           ed.focus(ids[(ids.indexOf(ed.active) + 1) % ids.length]);
         },
       },
       {
-        id: "pane.only",
-        title: "Close all other panes (:only, <C-w>o)",
+        ...shellCommand("pane.only"),
         run() {
           const ids = panes(lay.current);
           const keep = ids.includes(ed.active) ? ed.active : ids.includes(lastSplit.current) ? lastSplit.current : ids[0];
@@ -1312,19 +1302,18 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           setLayout(next);
         },
       },
-      { id: "pane.left", title: "Go to left pane", run: () => move("left") },
-      { id: "pane.down", title: "Go to pane below", run: () => move("down") },
-      { id: "pane.up", title: "Go to pane above", run: () => move("up") },
-      { id: "pane.right", title: "Go to right pane", run: () => move("right") },
-      { id: "pane.taller", title: "Pane taller (<C-w>+)", run: () => grow("col", STEP) },
-      { id: "pane.shorter", title: "Pane shorter (<C-w>-)", run: () => grow("col", -STEP) },
-      { id: "pane.wider", title: "Pane wider (<C-w>>)", run: () => grow("row", STEP) },
-      { id: "pane.narrower", title: "Pane narrower (<C-w><)", run: () => grow("row", -STEP) },
-      { id: "pane.equal", title: "Equal pane sizes (<C-w>=)", run: () => setLayout(equalize(lay.current)) },
-      { id: "term.maximize", title: "Maximize terminal panel", run: toggleMax },
+      { ...shellCommand("pane.left"), run: () => move("left") },
+      { ...shellCommand("pane.down"), run: () => move("down") },
+      { ...shellCommand("pane.up"), run: () => move("up") },
+      { ...shellCommand("pane.right"), run: () => move("right") },
+      { ...shellCommand("pane.taller"), run: () => grow("col", STEP) },
+      { ...shellCommand("pane.shorter"), run: () => grow("col", -STEP) },
+      { ...shellCommand("pane.wider"), run: () => grow("row", STEP) },
+      { ...shellCommand("pane.narrower"), run: () => grow("row", -STEP) },
+      { ...shellCommand("pane.equal"), run: () => setLayout(equalize(lay.current)) },
+      { ...shellCommand("term.maximize"), run: toggleMax },
       {
-        id: "tree.focus",
-        title: "Focus file tree",
+        ...shellCommand("tree.focus"),
         run() {
           const opening = !sidebarOn.current;
           flushSync(() => setSideTab("files"));
@@ -1338,16 +1327,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "git.status",
-        title: "Show Git changes in sidebar (<Space>gs)",
+        ...shellCommand("git.status"),
         run() {
           showDrawer();
           setSideTab("git");
         },
       },
       {
-        id: "git.toggleHistory",
-        title: "Show or hide git history",
+        ...shellCommand("git.toggleHistory"),
         async run() {
           // written to settings.json, so the settings page shows the same switch
           try {
@@ -1369,8 +1356,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "git.toggleGraphLines",
-        title: "Toggle git graph lines",
+        ...shellCommand("git.toggleGraphLines"),
         run() {
           const lines = !graphLinesRef.current;
           graphLinesRef.current = lines;
@@ -1384,13 +1370,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "ayaz.whatsNew",
-        title: "What's new in Ayaz (Feature highlights)",
+        ...shellCommand("ayaz.whatsNew"),
         run: () => setShowWhatsNew(true),
       },
       {
-        id: "app.docs",
-        title: "Docs (<F1>, :help, :help <topic>)",
+        ...shellCommand("app.docs"),
         async run(a) {
           if (a) {
             const doc = (await import("../docs/docsData")).findDoc(a);
@@ -1405,8 +1389,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "app.docsTopics",
-        title: "Docs: find topic",
+        ...shellCommand("app.docsTopics"),
         run: (a) =>
           setPicker({
             title: "Docs",
@@ -1424,15 +1407,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           }),
       },
       {
-        id: "term.dock",
-        title: "Move terminal panel (bottom, right, top)",
+        ...shellCommand("term.dock"),
         run: () => setDock((d) => DOCKS[(DOCKS.indexOf(d) + 1) % DOCKS.length]),
       },
-      { id: "term.panel", title: "Toggle terminal panel", run: togglePanel },
-      { id: "term.float", title: "Toggle floating scratch terminal (<Space>tf)", run: toggleFloatTerm },
+      { ...shellCommand("term.panel"), run: togglePanel },
+      { ...shellCommand("term.float"), run: toggleFloatTerm },
       {
-        id: "term.send",
-        title: "Send line or selection to terminal (<Space>ts)",
+        ...shellCommand("term.send"),
         run() {
           const v = ed.activeView();
           if (!v) {
@@ -1467,11 +1448,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           say("Sent to terminal");
         },
       },
-      { id: "term.tab", title: "Terminal in a tab (<Space>tt)", run: termTab },
-      { id: "term.split", title: "Terminal in a split (:terminal)", run: () => termSplit() },
+      { ...shellCommand("term.tab"), run: termTab },
+      { ...shellCommand("term.split"), run: () => termSplit() },
       {
-        id: "term.moveToEditor",
-        title: "Move panel terminal to editor tab (<Space>to)",
+        ...shellCommand("term.moveToEditor"),
         run() {
           const cwd = ed.termCwd(PANEL) || undefined;
           const target = lastSplit.current > 0 ? lastSplit.current : 1;
@@ -1483,8 +1463,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "term.moveToPanel",
-        title: "Move terminal to bottom panel",
+        ...shellCommand("term.moveToPanel"),
         run() {
           if (ed.active <= 0 || !ed.isTerm(ed.active)) {
             return fail("Active tab is not a terminal");
@@ -1501,8 +1480,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "term.lazygit",
-        title: "lazygit",
+        ...shellCommand("term.lazygit"),
         // One lazygit: it is shown again if running. A new one is a tab of the active pane; files open beside it, drag them to a side.
         run() {
           const lg = ed.termTitled("lazygit");
@@ -1518,8 +1496,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "task.run",
-        title: "Run a task (settings.json, Makefile, Taskfile, .vscode/tasks.json)",
+        ...shellCommand("task.run"),
         async run() {
           const tasks = await loadTasks();
           if (!tasks.length) {
@@ -1534,14 +1511,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "task.last",
-        title: "Run the last task again",
+        ...shellCommand("task.last"),
         run: () => (lastTask ? lastTask() : fail("No task run yet: <Space>rr")),
       },
-      { id: "term.normal", title: "Terminal normal mode", run: () => ed.termNormal() },
+      { ...shellCommand("term.normal"), run: () => ed.termNormal() },
       {
-        id: "find.commands",
-        title: "Command palette",
+        ...shellCommand("find.commands"),
         run: (a) => {
           const taskList = loadTasks();
           setPicker({
@@ -1619,8 +1594,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       },
       {
-        id: "keymap.show",
-        title: "Show all key bindings (:keymap)",
+        ...shellCommand("keymap.show"),
         run: () => {
           const bs = bindingsRef.current ?? [];
           const title = (id: string) => commands.list().find((c) => c.id === id)?.title ?? id;
@@ -2015,8 +1989,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         shadow.feed(k, of("normal"));
       }
     };
+    const stopFocus = resetOnFocus([s, shadow], window);
     window.addEventListener("keydown", onKey, true);
     return () => {
+      stopFocus();
       s.reset();
       shadow.reset();
       seq.current = null;
