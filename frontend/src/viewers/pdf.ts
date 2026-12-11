@@ -1,8 +1,12 @@
 // PDF viewer on pdf.js' PDFViewer (ADR-0004), loaded on the first PDF. Keys like a pager:
 // j/k scroll, <C-d>/<C-u> half a page, gg/G, J/K next/previous page, + - zoom, 0 page width, 1 100 %, / n N search.
+// The buttons in the top right and <C->wheel do the zooming too.
 // The measures "pdf:first-page" (K6) and "pdf:find" (K7) go to the performance timeline.
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
+import { draw, INK_WIDTH, NEUTRAL, strokeInk, type Ink, type Op } from "./imageEdit";
+import { fromBase64, replacePage, toBase64 } from "./pdfEdit";
 import "./pdf.css";
+import "./image.css";
 
 const LINE = 40; // px per j/k
 const ZOOM = 1.1;
@@ -19,6 +23,19 @@ const load = async () => {
   ]);
 };
 
+// The place to return to: what the viewer kept for this file, or null for a fresh open. A missing or broken page
+// means "start at the beginning", never page 0 or NaN.
+export function pdfPlace(state: unknown): { page: number; scale: string } | null {
+  const s = state as { page?: unknown; scale?: unknown } | null | undefined;
+  if (!s || typeof s.page !== "number" || !Number.isFinite(s.page) || s.page < 1) {
+    return null;
+  }
+  return {
+    page: Math.floor(s.page),
+    scale: typeof s.scale === "string" && s.scale ? s.scale : "page-width",
+  };
+}
+
 export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   const t0 = performance.now();
   const box = document.createElement("div");
@@ -32,7 +49,70 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   find.className = "pdf-find";
   find.setAttribute("aria-label", "Search in PDF");
   find.hidden = true;
-  el.append(box, find);
+  const bar = document.createElement("div");
+  bar.className = "pdf-bar image-bar"; // the image viewer's 36 px row, so the editor tools fit in without a second style
+  const editFrame = document.createElement("div");
+  editFrame.className = "pdf-edit";
+  editFrame.tabIndex = 0;
+  editFrame.hidden = true;
+  const editCanvas = document.createElement("canvas");
+  editCanvas.className = "pdf-edit-canvas";
+  editFrame.append(editCanvas);
+  // One icon button, drawn and sized like every other icon button in the chrome (ui/ui.css).
+  const mk = (glyph: string, title: string, fn: () => void) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ui-icon";
+    b.dataset.glyph = glyph;
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      fn();
+      (editing ? editFrame : box).focus();
+    });
+    return b;
+  };
+  // A tool is the same icon button, marked as part of the row; a hairline groups them like in the image editor.
+  const tool = (glyph: string, title: string, fn: () => void) => {
+    const b = mk(glyph, title, fn);
+    b.classList.add("image-tool");
+    return b;
+  };
+  const svgTool = (title: string, paths: string[], fn: () => void) => {
+    const b = mk("", title, fn);
+    delete b.dataset.glyph;
+    b.classList.add("image-tool");
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    for (const d of paths) {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", d);
+      svg.append(p);
+    }
+    b.append(svg);
+    return b;
+  };
+  const sep = () => {
+    const s = document.createElement("span");
+    s.className = "image-sep";
+    return s;
+  };
+  const tools = document.createElement("div");
+  tools.className = "image-tools";
+  const zoomGroup = document.createElement("div");
+  zoomGroup.className = "image-zoom";
+  const row = document.createElement("div");
+  row.className = "image-row";
+  bar.append(row);
+  el.append(box, find, bar, editFrame);
 
   let viewer: import("pdfjs-dist/web/pdf_viewer.mjs").PDFViewer | null = null;
   let bus: import("pdfjs-dist/web/pdf_viewer.mjs").EventBus | null = null;
@@ -40,7 +120,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   let shown: import("pdfjs-dist").PDFDocumentLoadingTask | null = null; // the document on screen
   let open: ((url: string) => Promise<void>) | undefined; // set once pdf.js has loaded
   let renderer: import("./pdfRender").Renderer | null = null;
-  let keep: { page: number; scale: string } | null = null; // page and zoom to restore after a reload
+  let keep = pdfPlace(ctx.state); // page and zoom to restore after a reload or a tab switch
   let disposed = false,
     error = "",
     matches = "",
@@ -51,6 +131,354 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
     error = `can't show this PDF: ${e instanceof Error ? e.message : e}`;
     ctx.onStatus();
   };
+
+  // Editing the current page: the picture pdf.js rendered, the steps on it and the stroke under the pointer.
+  const PAGE_SCALE = 2; // points to pixels, so a saved page stays sharp
+  let editing = false,
+    editPage = 1,
+    note = "", // the last save or its error, in the status line
+    base: HTMLCanvasElement | null = null, // the page as pdf.js rendered it
+    flat: HTMLCanvasElement | null = null, // base plus the committed steps
+    baseSize = { w: 0, h: 0 }, // in picture pixels
+    pageSize = { w: 0, h: 0 }; // in PDF points
+  let ops: Op[] = [],
+    past: Op[][] = [],
+    future: Op[][] = [];
+  let ink: "pen" | "marker" | null = null,
+    inkColor = "#f07178",
+    inkSize = 1,
+    stroke: Ink | null = null;
+  const stem = () =>
+    decodeURIComponent(ctx.url.slice(ctx.url.lastIndexOf("/") + 1))
+      .replace(/[?#].*$/, "")
+      .replace(/\.[^.]+$/, "") || "pdf";
+
+  // The page plus the stroke being drawn; the committed steps are already in flat, so a move costs one draw.
+  const paintEdit = () => {
+    if (!flat) {
+      return;
+    }
+    editCanvas.width = flat.width;
+    editCanvas.height = flat.height;
+    const g = editCanvas.getContext("2d")!;
+    g.drawImage(flat, 0, 0);
+    if (stroke) {
+      strokeInk(g, stroke);
+    }
+  };
+  function renderEdit() {
+    if (!base) {
+      return;
+    }
+    flat = draw(base, baseSize, ops, NEUTRAL);
+    paintEdit();
+  }
+  const snapshot = () => {
+    past.push(ops.slice());
+    future = []; // a fresh step drops the steps that undo had taken back
+    if (past.length > 50) {
+      past.shift();
+    }
+  };
+  const undo = () => {
+    const p = past.pop();
+    if (!p) {
+      return;
+    }
+    future.push(ops);
+    ops = p;
+    renderEdit();
+  };
+  const redo = () => {
+    const f = future.pop();
+    if (!f) {
+      return;
+    }
+    past.push(ops);
+    ops = f;
+    renderEdit();
+  };
+  const turn = (d: 1 | -1) => {
+    snapshot();
+    ops.push({ k: "rot", d });
+    renderEdit();
+  };
+  const reset = () => {
+    snapshot();
+    ops = [];
+    renderEdit();
+  };
+
+  // Pen and highlighter, the same colours and sizes as in the image editor; the icons are masks there too.
+  const penBtn = mk("", "Pen", () => setInk(ink === "pen" ? null : "pen"));
+  delete penBtn.dataset.glyph;
+  penBtn.classList.add("image-tool", "image-pen");
+  const markerBtn = mk("", "Highlighter", () => setInk(ink === "marker" ? null : "marker"));
+  delete markerBtn.dataset.glyph;
+  markerBtn.classList.add("image-tool", "image-marker");
+  const panel = document.createElement("div");
+  panel.className = "image-ink-panel";
+  panel.hidden = true;
+  const colorBtns: HTMLButtonElement[] = [];
+  for (const c of ["#f07178", "#e0af68", "#9ece6a", "#7aa2f7", "#e6e6e6"]) {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "image-swatch";
+    swatch.style.background = c;
+    swatch.title = c;
+    swatch.setAttribute("aria-label", `Ink ${c}`);
+    swatch.classList.toggle("on", c === inkColor);
+    swatch.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      inkColor = c;
+      for (const x of colorBtns) {
+        x.classList.toggle("on", x === swatch);
+      }
+      editFrame.focus();
+    });
+    colorBtns.push(swatch);
+    panel.append(swatch);
+  }
+  panel.append(sep());
+  const sizeBtns: HTMLButtonElement[] = [];
+  [4, 8, 12].forEach((dot, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "image-ink-size";
+    b.title = ["Thin line", "Medium line", "Thick line"][i];
+    b.setAttribute("aria-label", b.title);
+    const d = document.createElement("span");
+    d.className = "image-ink-dot";
+    d.style.width = `${dot}px`;
+    d.style.height = `${dot}px`;
+    b.append(d);
+    b.classList.toggle("on", i === inkSize);
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      inkSize = i;
+      sizeBtns.forEach((x, j) => x.classList.toggle("on", j === i));
+      editFrame.focus();
+    });
+    sizeBtns.push(b);
+    panel.append(b);
+  });
+  function setInk(kind: "pen" | "marker" | null) {
+    ink = kind;
+    penBtn.classList.toggle("on", kind === "pen");
+    markerBtn.classList.toggle("on", kind === "marker");
+    panel.hidden = kind === null;
+    editFrame.classList.toggle("inking", kind !== null);
+    placeInkPanel();
+    if (kind === null) {
+      stroke = null;
+      paintEdit();
+    }
+  }
+  // The colours sit under the tool that is on, like in the image editor.
+  function placeInkPanel() {
+    if (panel.hidden) {
+      return;
+    }
+    const anchor = ink === "pen" ? penBtn : markerBtn;
+    const r = bar.getBoundingClientRect(),
+      b = anchor.getBoundingClientRect();
+    const w = panel.offsetWidth;
+    panel.style.left = `${Math.round(Math.max(8, Math.min(r.width - w - 8, b.left - r.left + b.width / 2 - w / 2)))}px`;
+  }
+
+  const editBtn = tool("\uf044", "Edit this page", () => void setEdit(!editing));
+  editBtn.classList.add("image-edit");
+  const saveBtn = tool("\uf0c7", "Save a PDF copy next to the file", () => void savePdf());
+  saveBtn.classList.add("image-save");
+  saveBtn.style.display = "none";
+  tools.append(
+    sep(),
+    svgTool("Rotate the page left", ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"], () => turn(-1)),
+    svgTool("Rotate the page right", ["M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5"], () => turn(1)),
+    sep(),
+    penBtn,
+    markerBtn,
+    sep(),
+    svgTool("Undo the last step", ["M19 12H5", "m12 19-7-7 7-7"], undo),
+    svgTool("Redo the step undo took back", ["M5 12h14", "m12 5 7 7-7 7"], redo),
+    tool("\uf12d", "Back to the original", reset),
+  );
+  bar.append(panel);
+  zoomGroup.append(
+    mk("\uf010", "Zoom out", () => zoom(1 / ZOOM)),
+    mk("\uf00e", "Zoom in", () => zoom(ZOOM)),
+    mk("\uf0b2", "Fit the page", () => fitPage("page-fit")),
+    mk("\uf07e", "Fit the width", () => fitPage("page-width")),
+  );
+  row.append(editBtn, tools, zoomGroup, saveBtn);
+
+  // The page under the pen becomes a canvas in the pane; the viewer waits underneath until it is done.
+  async function setEdit(on: boolean) {
+    if (on === editing) {
+      return;
+    }
+    if (!on) {
+      editing = false;
+      setInk(null);
+      stroke = null;
+      base = flat = null;
+      ops = [];
+      past = [];
+      future = [];
+      note = "";
+      editFrame.hidden = true;
+      box.hidden = false;
+      bar.classList.remove("editing");
+      editBtn.dataset.glyph = "\uf044";
+      editBtn.title = editBtn.getAttribute("aria-label") ?? "Edit this page";
+      editBtn.setAttribute("aria-label", "Edit this page");
+      zoomGroup.style.display = "";
+      saveBtn.style.display = "none";
+      saveBtn.style.marginLeft = "";
+      box.focus();
+      ctx.onStatus();
+      return;
+    }
+    if (disposed || !viewer || !shown) {
+      return;
+    }
+    try {
+      const doc = await shown.promise;
+      const page = await doc.getPage(viewer.currentPageNumber);
+      const vp = page.getViewport({ scale: PAGE_SCALE });
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.ceil(vp.width));
+      c.height = Math.max(1, Math.ceil(vp.height));
+      await page.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp }).promise;
+      if (disposed) {
+        return;
+      }
+      base = c;
+      baseSize = { w: c.width, h: c.height };
+      pageSize = { w: vp.width / PAGE_SCALE, h: vp.height / PAGE_SCALE };
+      editPage = viewer.currentPageNumber;
+    } catch (e) {
+      fail(e);
+      return;
+    }
+    editing = true;
+    ops = [];
+    past = [];
+    future = [];
+    note = "";
+    box.hidden = true;
+    find.hidden = true;
+    editFrame.hidden = false;
+    bar.classList.add("editing");
+    editBtn.dataset.glyph = "\uf00d";
+    editBtn.title = "Leave edit mode";
+    editBtn.setAttribute("aria-label", "Leave edit mode");
+    zoomGroup.style.display = "none";
+    saveBtn.style.display = "";
+    saveBtn.style.marginLeft = "auto"; // the zoom is gone while editing; save takes its end of the row
+    renderEdit();
+    editFrame.focus();
+    ctx.onStatus();
+  }
+
+  // The edited page is saved as a copy: pdf-lib replaces just that page with the picture, every other page stays.
+  async function savePdf() {
+    if (!ctx.saveNew || !base || !editing) {
+      return;
+    }
+    saveBtn.disabled = true;
+    try {
+      const c = draw(base, baseSize, ops, NEUTRAL);
+      const png = fromBase64(c.toDataURL("image/png").split(",")[1]);
+      const turns = ops.filter((op) => op.k === "rot" && op.d !== 2).length % 2;
+      const size = turns ? { w: pageSize.h, h: pageSize.w } : pageSize;
+      const bytes = await (await fetch(ctx.url)).arrayBuffer();
+      const out = await replacePage(bytes, editPage - 1, png, size);
+      note = `saved ${await ctx.saveNew(`${stem()}-edited.pdf`, toBase64(out))}`;
+    } catch (e) {
+      note = `can't save: ${e instanceof Error ? e.message : e}`;
+    }
+    saveBtn.disabled = false;
+    ctx.onStatus();
+  }
+
+  const editPoint = (e: PointerEvent) => {
+    const r = editCanvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) * editCanvas.width) / r.width,
+      y: ((e.clientY - r.top) * editCanvas.height) / r.height,
+    };
+  };
+  editCanvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !ink || !editing) {
+      return;
+    }
+    editFrame.focus();
+    try {
+      editCanvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* a synthetic pointer: no capture to take */
+    }
+    snapshot(); // the whole stroke is one step
+    stroke = {
+      pts: [editPoint(e)],
+      color: inkColor,
+      width: INK_WIDTH[ink][inkSize] * PAGE_SCALE,
+      alpha: ink === "pen" ? 1 : 0.35,
+    };
+    paintEdit();
+  });
+  const commitStroke = () => {
+    if (!stroke) {
+      return;
+    }
+    ops.push({ k: "ink", ink: stroke });
+    stroke = null;
+    renderEdit();
+  };
+  editCanvas.addEventListener("pointermove", (e) => {
+    if (!stroke) {
+      return;
+    }
+    if (!e.buttons) {
+      commitStroke(); // the up was lost outside the canvas: end the stroke instead of growing it forever
+      return;
+    }
+    stroke.pts.push(editPoint(e));
+    paintEdit();
+  });
+  editCanvas.addEventListener("pointerup", commitStroke);
+  editCanvas.addEventListener("pointercancel", () => {
+    stroke = null;
+    paintEdit();
+  });
+  editFrame.addEventListener("keydown", (e) => {
+    const f: Record<string, () => void> = {
+      u: undo,
+      r: redo,
+      "[": () => turn(-1),
+      "]": () => turn(1),
+    };
+    if (e.key === "Escape") {
+      void setEdit(false);
+    } else if (!f[e.key]) {
+      return;
+    } else {
+      f[e.key]();
+    }
+    e.preventDefault();
+  });
+  tools.addEventListener(
+    "scroll",
+    () => {
+      placeInkPanel();
+      tools.classList.toggle("back", tools.scrollLeft > 1);
+      tools.classList.toggle("more", tools.scrollWidth - tools.clientWidth - tools.scrollLeft > 1);
+    },
+    { passive: true },
+  );
 
   const search = (again: boolean, previous = false) => {
     if (!query || !bus) {
@@ -130,7 +558,13 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
         ctx.onStatus();
       });
       for (const ev of ["pagechanging", "scalechanging"]) {
-        bus.on(ev, () => ctx.onStatus());
+        bus.on(ev, () => {
+          // The page and zoom a tab switch returns to; a destroyed viewer reports nothing.
+          if (viewer?.pagesCount) {
+            ctx.remember?.({ page: viewer.currentPageNumber, scale: viewer.currentScaleValue });
+          }
+          ctx.onStatus();
+        });
       }
       // No scripting manager, so JavaScript inside a PDF never runs. A newer load wins over one still running.
       open = async (url) => {
@@ -179,6 +613,24 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
       viewer.currentScale = Math.min(10, Math.max(0.1, viewer.currentScale * f));
     }
   };
+  const fitPage = (value: string) => {
+    if (viewer) {
+      viewer.currentScaleValue = value;
+    }
+  };
+  // Ctrl or Command with the wheel zooms, around its middle (a trackpad pinch arrives this way too);
+  // a plain wheel keeps scrolling the pages.
+  box.addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.ctrlKey && !e.metaKey) {
+        return;
+      }
+      e.preventDefault();
+      zoom(e.deltaY < 0 ? ZOOM : 1 / ZOOM);
+    },
+    { passive: false },
+  );
   const keys: Record<string, () => void> = {
     j: () => scroll(LINE),
     k: () => scroll(-LINE),
@@ -188,8 +640,8 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
     "+": () => zoom(ZOOM),
     "=": () => zoom(ZOOM),
     "-": () => zoom(1 / ZOOM),
-    "0": () => viewer && (viewer.currentScaleValue = "page-width"),
-    "1": () => viewer && (viewer.currentScaleValue = "1"),
+    "0": () => fitPage("page-width"),
+    "1": () => fitPage("1"),
     "/": () => {
       find.hidden = false;
       find.value = query;
@@ -202,7 +654,13 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   box.addEventListener("keydown", (e) => {
     let f: (() => void) | undefined;
     if (e.ctrlKey && !e.metaKey && !e.altKey) {
-      f = { d: () => scroll(box.clientHeight / 2), u: () => scroll(-box.clientHeight / 2) }[e.key];
+      f = {
+        d: () => scroll(box.clientHeight / 2),
+        u: () => scroll(-box.clientHeight / 2),
+        "=": () => zoom(ZOOM),
+        "+": () => zoom(ZOOM),
+        "-": () => zoom(1 / ZOOM),
+      }[e.key];
     } else if (!e.metaKey && !e.altKey) {
       if (e.key === "g") {
         // gg: two within a second
@@ -234,7 +692,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   });
 
   return {
-    focus: () => box.focus(),
+    focus: () => (editing ? editFrame : box).focus(),
     dispose: () => {
       disposed = true;
       void task?.destroy();
@@ -243,12 +701,16 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
       viewer?.cleanup();
       box.remove();
       find.remove();
+      bar.remove();
+      editFrame.remove();
     },
     status: () =>
       error ||
-      (viewer?.pagesCount
-        ? `page ${viewer.currentPageNumber}/${viewer.pagesCount}  ${Math.round(viewer.currentScale * 100)}%${matches ? "  " + matches : ""}`
-        : "loading"),
+      (editing
+        ? `page ${editPage}/${viewer?.pagesCount ?? 1}  editing${note ? `  ${note}` : ""}`
+        : viewer?.pagesCount
+          ? `page ${viewer.currentPageNumber}/${viewer.pagesCount}  ${Math.round(viewer.currentScale * 100)}%${matches ? "  " + matches : ""}`
+          : "loading"),
     // A file caught halfway through being written fails to load and keeps the old one; its next change loads it again.
     reload: () => {
       if (viewer?.pagesCount) {

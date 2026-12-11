@@ -1,0 +1,36 @@
+import { expect, test } from "vitest";
+import { PDFDocument } from "pdf-lib";
+import { fromBase64, replacePage, toBase64 } from "./pdfEdit";
+
+// A 1×1 PNG: enough to prove the page takes an image, no canvas needed in a node test.
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+test("replacePage puts the picture on the page and leaves the others alone", async () => {
+  const src = await PDFDocument.create();
+  src.addPage([200, 300]).drawText("old page", { x: 10, y: 10 });
+  src.addPage([400, 500]);
+  const before = await src.save();
+
+  const out = await replacePage(before, 0, fromBase64(PNG), { w: 200, h: 300 });
+  const back = await PDFDocument.load(out);
+
+  expect(back.getPageCount()).toBe(2);
+  expect(back.getPage(0).getSize()).toEqual({ width: 200, height: 300 });
+  expect(back.getPage(1).getSize()).toEqual({ width: 400, height: 500 });
+});
+
+test("a turned page keeps its picture aspect through the swapped page size", async () => {
+  const src = await PDFDocument.create();
+  src.addPage([200, 300]);
+  const out = await replacePage(await src.save(), 0, fromBase64(PNG), { w: 300, h: 200 });
+  const back = await PDFDocument.load(out);
+  expect(back.getPage(0).getSize()).toEqual({ width: 300, height: 200 });
+});
+
+test("the base64 helpers keep every byte, also past one chunk", () => {
+  const small = new Uint8Array([0, 1, 2, 253, 254, 255]);
+  expect([...fromBase64(toBase64(small))]).toEqual([...small]);
+
+  const big = new Uint8Array(0x8000 + 3).map((_, i) => i % 256);
+  expect([...fromBase64(toBase64(big))]).toEqual([...big]);
+});

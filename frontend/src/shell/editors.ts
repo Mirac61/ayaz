@@ -203,6 +203,7 @@ export class Editors {
   private pairMaps = new WeakMap<EditorView, PairMap>();
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
+  private viewStates = new Map<string, unknown>(); // path → a viewer's zoom, pan or page, so a tab switch returns to it
   private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
   // the sides of the commit diffs opened so far, each mapped to its counterpart: the paths cannot tell them apart
   private revPairs = new Map<string, string>();
@@ -1329,6 +1330,9 @@ export class Editors {
       onStatus: () => id === this.active && this.emit(),
       openURL: (u) => browsable(u) && void backend.openURL(u),
       getContent: () => this.buffers.get(cleanPath)?.state.doc.toString() ?? null,
+      saveNew: (name, base64) => this.saveNew(cleanPath.slice(0, cleanPath.lastIndexOf("/") + 1), name, base64),
+      state: this.viewStates.get(path),
+      remember: (s) => this.viewStates.set(path, s),
     });
     el.addEventListener("focusin", () => this.setActive(id));
     if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW)) {
@@ -1338,6 +1342,25 @@ export class Editors {
     if (focus) {
       this.focus(id);
     }
+  }
+
+  // A viewer's edited copy (an image or a PDF) goes next to the original as a new file: an existing one is never replaced.
+  async saveNew(dir: string, name: string, base64: string): Promise<string> {
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name,
+      ext = dot > 0 ? name.slice(dot) : "";
+    for (let n = 1; n <= 50; n++) {
+      const path = dir + (n === 1 ? name : `${stem}-${n}${ext}`);
+      try {
+        await this.files.writeNew(path, base64);
+        return path;
+      } catch (e) {
+        if (!/exist/i.test(String(e))) {
+          throw e;
+        }
+      }
+    }
+    throw new Error(`no free name for ${name}`);
   }
 
   // Opens path with the cursor at line (1-based) and col (UTF-16 units), centered: quickfix jumps.
@@ -2030,6 +2053,13 @@ export class Editors {
       this.lastEdits.delete(p);
       if (np) {
         this.lastEdits.set(np, t);
+      }
+    }
+    for (const [p, state] of [...this.viewStates]) {
+      const np = map(p);
+      this.viewStates.delete(p);
+      if (np) {
+        this.viewStates.set(np, state);
       }
     }
     for (const [id, p] of this.panes) {

@@ -1,0 +1,41 @@
+// Saving an edited PDF page. The page is drawn as a picture (rotate, pen, highlighter) and written back with
+// pdf-lib as one new page with that image; every other page stays untouched. Pure helpers, testable without a viewer.
+export interface PageSize {
+  w: number;
+  h: number;
+}
+
+// Replaces page `index` (0-based) with the picture. The page keeps the size it had; an odd number of quarter turns
+// already swapped the picture, so width and height swap with it. pdf-lib loads on the first save, never with a PDF.
+export async function replacePage(
+  bytes: ArrayBuffer | Uint8Array,
+  index: number,
+  png: Uint8Array,
+  size: PageSize,
+): Promise<Uint8Array> {
+  const { PDFDocument } = await import("pdf-lib");
+  const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
+  const image = await pdf.embedPng(png);
+  const page = pdf.insertPage(index + 1, [size.w, size.h]);
+  page.drawImage(image, { x: 0, y: 0, width: size.w, height: size.h });
+  pdf.removePage(index);
+  return pdf.save();
+}
+
+export function fromBase64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+// In chunks: String.fromCharCode(...bytes) over a whole PDF overflows the argument limit.
+export function toBase64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
