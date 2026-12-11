@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
 import { serverFor } from "../lang/registry";
-import { DEFAULTS, fileSettings, loadSettings, parseSettings, settings, settingsError } from "./settings";
+import {
+  availableThemes,
+  DEFAULTS,
+  fileSettings,
+  loadSettings,
+  parseSettings,
+  setThemePacks,
+  settings,
+  settingsError,
+  themeName,
+} from "./settings";
 import template from "../../../app/settings.default.json?raw";
 
 test("defaults: Go indents with tabs and formats on save, Markdown wraps", () => {
@@ -244,4 +254,31 @@ test("agent.auth: auto by default, login and apikey accepted, anything else refu
   expect(parseSettings('{"agent": {"command": "x", "auth": "apikey"}}').agent.auth).toBe("apikey");
   expect(parseSettings('{"agent": {"command": "x", "auth": "login"}}').agent.auth).toBe("login");
   expect(() => parseSettings('{"agent": {"command": "x", "auth": "password"}}')).toThrow('"agent.auth"');
+});
+
+test("theme packs: available before settings.json names one, and gone when its folder is", () => {
+  const frost = {
+    id: "frost",
+    name: "Frost",
+    json: JSON.stringify({ id: "frost", name: "Frost", extends: "nord", ui: { bg0: "#0b0f14" } }),
+  };
+  try {
+    expect(setThemePacks([frost])).toEqual({});
+    expect(availableThemes()).toContain("frost");
+    loadSettings('{"theme": "frost"}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("frost");
+
+    // The folder is deleted: the default takes over instead of painting nothing.
+    setThemePacks([]);
+    expect(availableThemes()).not.toContain("frost");
+    expect(settings().theme).toBe(DEFAULTS.theme);
+
+    // A pack that does not parse is skipped and named to Settings, not silently dropped.
+    expect(setThemePacks([{ id: "broken", json: "{" }])).toHaveProperty("broken");
+    expect(availableThemes()).not.toContain("broken");
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
 });

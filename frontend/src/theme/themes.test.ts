@@ -4,6 +4,7 @@ import {
   applyTheme,
   BUILTIN_THEMES,
   DEFAULT_THEME,
+  installedThemes,
   resolveTheme,
   SYNTAX_KEYS,
   TERMINAL_KEYS,
@@ -123,4 +124,65 @@ test("applyTheme sets the variables; with glass the surfaces are the theme's own
   }
   applyTheme(BUILTIN_THEMES.graphite, true, root);
   expect(set.get("--tab")).toBe("transparent"); // an inactive tab stays see-through, not a solid box
+});
+
+test("installedThemes: a pack extends a built-in theme and carries its own ui, syntax and terminal", () => {
+  const json = JSON.stringify({
+    id: "frost",
+    name: "Frost",
+    version: "1.0.0",
+    extends: "nord",
+    ui: { bg0: "#0b0f14" },
+    syntax: { keyword: "#c792ea" },
+    terminal: { background: "#0b0f14" },
+  });
+  const { specs, labels, problems } = installedThemes([{ id: "frost", name: "Frost", json }]);
+  expect(problems).toEqual({});
+  expect(labels).toEqual({ frost: "Frost" });
+  expect(specs.frost).toMatchObject({ extends: "nord", ui: { bg0: "#0b0f14" } });
+  const theme = resolveTheme("frost", specs);
+  expect(theme.ui.bg0).toBe("#0b0f14");
+  expect(theme.ui.bg1).toBe(BUILTIN_THEMES.nord.ui.bg1); // the rest comes from the base
+  expect(theme.syntax.keyword).toBe("#c792ea");
+});
+
+test("installedThemes: every skip says why, and a name from built-ins or another pack never joins", () => {
+  const pack = (id: string, body: object | string, extra: { problem?: string; name?: string } = {}) => ({
+    id,
+    name: extra.name,
+    problem: extra.problem,
+    json: typeof body === "string" ? body : JSON.stringify(body),
+  });
+  const base = { extends: "nord" };
+  const { specs, labels, problems } = installedThemes([
+    pack("nord", base), // a built-in's name
+    pack("broken", "{"), // not JSON
+    pack("nofile", "", { problem: "no readable theme.json" }), // Go's problem wins
+    pack("nobase", { ui: { bg0: "#000" } }), // no extends
+    pack("notbuiltin", { extends: "frost" }), // extends a pack
+    pack("badkey", { ...base, ui: { nope: "#000" } }), // unknown colour name
+    pack("badcolor", { ...base, ui: { bg0: "blue" } }), // not a colour
+    pack("Bad_ID", base), // not an id
+    pack("ok", { ...base, ui: { bg0: "#111" } }, { name: "  " }), // a nameless pack keeps its id
+  ]);
+  expect(Object.keys(specs)).toEqual(["ok"]);
+  expect(labels).toEqual({ ok: "ok" });
+  expect(Object.keys(problems).sort()).toEqual([
+    "Bad_ID",
+    "badcolor",
+    "badkey",
+    "broken",
+    "nobase",
+    "nofile",
+    "nord",
+    "notbuiltin",
+  ]);
+  expect(problems.nord).toContain("built-in");
+  expect(problems.nofile).toBe("no readable theme.json");
+  expect(problems.nobase).toContain("extends");
+  expect(problems.notbuiltin).toContain("built-in");
+  expect(problems.badkey).toContain("themes/badkey/theme.json");
+  expect(problems.badkey).toContain("unknown color");
+  expect(problems.badcolor).toContain("#7e9cd8");
+  expect(problems.Bad_ID).toContain("folder name");
 });
