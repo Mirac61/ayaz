@@ -40,7 +40,7 @@ ayaz/
       editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter)
       lang/               # extension → language package + LSP server
       terminal/           # terminal.ts: start-chunk facade; xterm.ts: xterm.js + PTY stream, loaded on first use
-      viewers/            # pdf, image, html, browser, diagram (Mermaid, PlantUML)
+      viewers/            # pdf, image (+ imageEdit: rotate, flip, crop), html, browser, diagram (Mermaid, PlantUML)
       agent/              # ACP client, thread, transport
       debug/              # DAP client and adapters
       theme/              # tokens (CSS variables, CM6, xterm)
@@ -86,7 +86,7 @@ ayaz/
 | `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |
 | `lang` | table extension/filename → language package (lazy) + LSP server ID |
 | `terminal` | xterm.js provider, renderer choice, terminal normal mode. `terminal.ts` is in the start chunk and must not import xterm at run time; everything that does goes in `xterm.ts`, loaded with the first terminal |
-| `viewers/*` | PDF, image, HTML, browser, diagram (Mermaid, PlantUML) |
+| `viewers/*` | PDF, image (zoom and pan by wheel or keys; `imageEdit.ts` rotates, flips and crops, and saves a PNG copy), HTML, browser, diagram (Mermaid, PlantUML) |
 | `debug` | DAP client, per-language adapters (Go, Python, lldb) and `launch.json` (`launchConfig.ts`, the last choice in `launchStore.ts`) |
 
 ## Provider interface
