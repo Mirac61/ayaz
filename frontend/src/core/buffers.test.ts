@@ -127,6 +127,11 @@ describe("Buffers", () => {
     expect(disk.get("a.go")?.content).toBe("yx");
     expect(isDirty(b)).toBe(false);
     await bufs.save(b); // mtime was updated, so a second save is no conflict
+    // a file that is not on disk yet is dirty even while empty, and the save clears that too
+    b.pendingCreate = true;
+    expect(isDirty(b)).toBe(true);
+    await bufs.save(b);
+    expect(isDirty(b)).toBe(false);
   });
 
   test("external change is a conflict, force overwrites", async () => {
