@@ -4,7 +4,14 @@ import type { Buffer } from "../../core/buffers";
 import type { Files } from "../../core/backend";
 import type { PickerSource } from "../Picker";
 import type { Ctx } from "./context";
-import { gitCommands } from "./git";
+import { browseURL, commitAction, gitCommands } from "./git";
+
+// The clipboard is a Wails binding, which a unit test has none of.
+vi.mock("../../core/backend", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../../core/backend")>();
+  return { ...mod, backend: { ...mod.backend, copy: vi.fn() } };
+});
+import { backend } from "../../core/backend";
 
 const commit = (hash: string, subject: string) => ({
   hash,
@@ -159,6 +166,11 @@ test("line history clamps a cursor after the last line break to the last real li
   expect((await lineHistory(4, 4, "one\n", "one\n")).log).toEqual(["lines a.txt 1 1"]);
 });
 
+test("line history keeps the last line of a file without a final line break", async () => {
+  // "one\ntwo" has no synthetic empty line: line 2 is the last line git has
+  expect((await lineHistory(7, 7, "one\ntwo", "one\ntwo")).log).toEqual(["lines a.txt 2 2"]);
+});
+
 test("line history keeps an empty last line of a linewise selection", async () => {
   expect((await lineHistory(0, 4, "one\n\nthree\n", "one\n\nthree\n", true)).log).toEqual(["lines a.txt 1 2"]);
 });
@@ -167,6 +179,35 @@ test("line history does not run when the text differs from the committed file, s
   const h = await lineHistory(0, 0, "new\n", "old\n");
   expect(h.log).toEqual(["fail Commit your changes first: line numbers must match the committed file"]);
   expect(h.picker()).toBeNull();
+});
+
+test("a commit's file links to its commit, a working file to its line", async () => {
+  const calls: string[] = [];
+  const files = {
+    gitCommitURL: async (rev: string) => (calls.push(`commit ${rev}`), "https://x/commit"),
+    gitBrowseURL: async (path: string, line: number, permalink: boolean) => (
+      calls.push(`browse ${path} ${line} ${permalink}`),
+      "https://x/browse"
+    ),
+  };
+  expect(await browseURL(files, "rev://abc123^/src/a.go", 3, false)).toBe("https://x/commit");
+  expect(await browseURL(files, "src/a.go", 3, true)).toBe("https://x/browse");
+  expect(calls).toEqual(["commit abc123", "browse src/a.go 3 true"]);
+});
+
+test("copying a commit's hash reports it", async () => {
+  const say: string[] = [],
+    fail: string[] = [];
+  await commitAction(
+    {} as Files,
+    (t) => say.push(t),
+    (t) => fail.push(t),
+    "copy",
+    { hash: "aaaa1111", short: "aaaa" },
+  );
+  expect(backend.copy).toHaveBeenCalledWith("aaaa1111");
+  expect(say).toEqual(["Copied the hash of aaaa"]);
+  expect(fail).toEqual([]);
 });
 
 test("<C-o> on a listed commit reports why it cannot open", async () => {

@@ -7,7 +7,7 @@ import { getCM } from "@replit/codemirror-vim";
 import { ago, blameText, showBlame } from "../../editor/blame";
 import { moveConflict, resolveAll, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
-import { diffSide, isDirty, lf, type Buffer } from "../../core/buffers";
+import { diffSide, isDirty, lf, parseRev, type Buffer } from "../../core/buffers";
 import type { Item } from "../Picker";
 import { errText, onView, type Ctx } from "./context";
 
@@ -32,6 +32,17 @@ export async function commitAction(
     fail(errText(e));
   }
 }
+
+// The URL of <Space>go/<Space>gy: a commit's file links to its commit (the file exists only there), a working file to its line.
+export const browseURL = (
+  files: { gitBrowseURL: Files["gitBrowseURL"]; gitCommitURL: Files["gitCommitURL"] },
+  path: string,
+  line: number,
+  permalink: boolean,
+) => {
+  const rev = parseRev(path)?.rev;
+  return rev ? files.gitCommitURL(rev.replace(/\^$/, "")) : files.gitBrowseURL(diffSide(path)?.real ?? path, line, permalink);
+};
 
 export function gitCommands(c: Ctx): Command[] {
   const blame = async () => {
@@ -115,8 +126,10 @@ export function gitCommands(c: Ctx): Command[] {
     const doc = v.state.doc,
       { from, to } = v.state.selection.main,
       end = doc.lineAt(to),
-      // a cursor after the last line break sits on a synthetic empty line that git does not have
-      clamp = (n: number) => Math.max(1, Math.min(n, doc.lines - 1)),
+      // a cursor after the last line break sits on a synthetic empty line that git does not have; a file
+      // without a final line break has no synthetic line, so its last line counts
+      lastLine = doc.line(doc.lines).length > 0 ? doc.lines : doc.lines - 1,
+      clamp = (n: number) => Math.max(1, Math.min(n, lastLine)),
       first = clamp(doc.lineAt(from).number);
     // a selection that ends at a line's start does not include that line; Vim's V does, even when it is empty
     const last = clamp(!getCM(v)?.state.vim?.visualLine && to > from && end.from === to ? end.number - 1 : end.number);
@@ -140,16 +153,15 @@ export function gitCommands(c: Ctx): Command[] {
     if (!b || line === null || b.path.startsWith("/")) {
       return c.fail("No file in this folder");
     }
-    const path = diffSide(b.path)?.real ?? b.path;
     let url: string;
     try {
-      url = await c.files.gitBrowseURL(path, line, permalink);
+      url = await browseURL(c.files, b.path, line, permalink);
     } catch (e) {
       return c.fail(errText(e));
     }
     if (permalink) {
       await backend.copy(url);
-      c.say(`Copied the link to ${path}:${line}`);
+      c.say(`Copied the link to ${b.path}:${line}`);
     } else {
       await backend.openURL(url);
     }
