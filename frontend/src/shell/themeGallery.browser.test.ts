@@ -64,6 +64,19 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     });
     expect(getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim()).toBe(windowBg);
 
+    // A code span really carries a syntax class, and the mounted rules colour exactly that class.
+    await vi.waitFor(
+      () => {
+        const span = host.querySelector<HTMLElement>(".tg-code span[class]");
+        expect(span).not.toBeNull();
+        const rules = document.head.querySelector('style[data-ayaz="theme-preview-syntax"]')!.textContent!;
+        for (const cls of span!.className.split(" ")) {
+          expect(rules).toContain(cls);
+        }
+      },
+      { timeout: 5000 },
+    );
+
     // A light preview sets color-scheme: light on the panel.
     const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
     paper.focus();
