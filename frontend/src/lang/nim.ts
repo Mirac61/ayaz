@@ -118,6 +118,8 @@ export const nim = StreamLanguage.define<NimState>({
       }
       return "variable";
     }
+    // the marker applies to the name right after it: in `proc `+`(a, b)` the backtick ends it, so `a` is no definition
+    state.def = false;
     if (stream.match(/^[+*/\\<>!?^&%|~=$@.:-]+/)) {
       return "operator";
     }

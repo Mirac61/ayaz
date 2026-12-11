@@ -33,3 +33,9 @@ test("character literals take hex, Unicode and decimal escapes", () => {
     ["string", "'\\123'"],
   ]);
 });
+
+test("a backtick operator ends the definition marker", () => {
+  // `proc `+`(a, b: int)` defines the operator; the first parameter is no definition
+  const out = tokens("proc `+`(a, b: int)");
+  expect(out.find(([, text]) => text === "a")?.[0]).toBe("variableName");
+});
