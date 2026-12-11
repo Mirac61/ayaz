@@ -91,6 +91,18 @@ test("a new file saved between two writes stays clean when the second is rejecte
   expect(isDirty(ed.buffers.get("new/x.ts")!)).toBe(false);
 });
 
+test("an unsaved new file emptied between two writes stays pending when the second is rejected", async () => {
+  const { ed, view } = setup();
+  await ed.agentWrite("new/empty.ts", "agent one\n");
+  // the user empties the file but does not save: it still does not exist on disk
+  view().dispatch({ changes: { from: 0, to: view().state.doc.length } });
+  await ed.agentWrite("new/empty.ts", "agent two\n");
+  expect(ed.agentReject()).toEqual([]);
+  const b = ed.buffers.get("new/empty.ts")!;
+  expect(b.state.doc.toString()).toBe("");
+  expect(isDirty(b)).toBe(true);
+});
+
 test("an empty write to a new file waits for a save, and a reject drops it", async () => {
   const { ed, written } = setup();
   await ed.agentWrite("new/keep.ts", "");
