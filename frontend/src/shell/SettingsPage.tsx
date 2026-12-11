@@ -9,6 +9,7 @@ import {
   loadSettings,
   parseSettings,
   settings as currentSettings,
+  systemIsDark,
   themeList,
   type MdElement,
 } from "../core/settings";
@@ -563,6 +564,69 @@ export function SettingsPage({ ws }: { ws: Info }) {
     }
   }, [apply, busy, edits, files, json, keymap, keymapMtime, mtime, raw, text]);
 
+  // The Themes page applies at once, as every editor's theme picker does. Only the fields it moved are written, so
+  // drafts on other pages stay drafts; the form keeps them and the saved baseline follows the file. Writes queue up:
+  // a fast second click is carried out against the file the first one left, never dropped or written from stale text.
+  const fileText = useRef(text);
+  fileText.current = text;
+  const fileMtime = useRef(mtime);
+  fileMtime.current = mtime;
+  const savedRef = useRef(savedForm);
+  savedRef.current = savedForm;
+  const draftRef = useRef(form); // the form including clicks that are still queued
+  draftRef.current = form;
+  const writeChain = useRef<Promise<void>>(Promise.resolve());
+
+  const applyFields = useCallback(
+    (patch: Partial<FormValues>, only: readonly string[]) => {
+      draftRef.current = { ...draftRef.current, ...patch };
+      setForm(draftRef.current);
+      writeChain.current = writeChain.current
+        .then(async () => {
+          // The latest draft, not the click's snapshot: a queued slot change must not be undone by a later remove.
+          const moved = changedValues(toChanges(draftRef.current), toChanges(savedRef.current));
+          const changes = Object.fromEntries(Object.entries(moved).filter(([key]) => only.includes(key)));
+          if (Object.keys(changes).length === 0) {
+            return;
+          }
+          let next: string;
+          try {
+            next = writeSettings(fileText.current, changes);
+            parseSettings(next);
+          } catch (e) {
+            setProblem(e instanceof Error ? e.message : String(e));
+            return;
+          }
+          setBusy(true);
+          setProblem("");
+          try {
+            const stamp = await files.writeText(FILE, next, fileMtime.current);
+            const baseline = fromSettings(parseSettings(next));
+            fileText.current = next;
+            fileMtime.current = stamp;
+            savedRef.current = baseline;
+            setText(next);
+            setJson(next);
+            setMtime(stamp);
+            setSavedForm(baseline);
+            loadSettings(next);
+            setNote("Saved");
+          } catch (e) {
+            setProblem(`${errText(e)}. Revert to load the file from disk.`);
+          } finally {
+            setBusy(false);
+          }
+        })
+        .catch((e) => setProblem(errText(e))); // keep the chain alive for the next click
+    },
+    [files],
+  );
+
+  const pickTheme = (id: string) => applyFields({ theme: id }, ["theme"]);
+  const followSystem = (on: boolean) => applyFields({ themeFollowsSystem: on }, ["themeFollowsSystem"]);
+  const setSlot = (slot: "light" | "dark", id: string) =>
+    applyFields(slot === "light" ? { themeLight: id } : { themeDark: id }, [slot === "light" ? "themeLight" : "themeDark"]);
+
   // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
   // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
   // one more try before they go, like the workbench's second close.
@@ -829,31 +893,25 @@ export function SettingsPage({ ws }: { ws: Info }) {
 
             {panel === "themes" && (
               <ThemeGallery
-                value={form.theme}
-                onPick={(id) => set("theme", id)}
+                value={form.themeFollowsSystem ? (systemIsDark() ? form.themeDark : form.themeLight) : form.theme}
+                followsSystem={form.themeFollowsSystem}
+                light={form.themeLight}
+                dark={form.themeDark}
+                onPick={pickTheme}
+                onFollow={followSystem}
+                onLight={(id) => setSlot("light", id)}
+                onDark={(id) => setSlot("dark", id)}
                 onRemoved={(id) => {
-                  // The pack folder is gone. If settings.json on disk still names it, write the fallback at once, so
-                  // closing the window without Save never leaves a dead theme in the file. Other drafts stay put.
-                  if (savedForm.theme === id) {
-                    void (async () => {
-                      try {
-                        const next = writeSettings(text, { theme: DEFAULTS.theme });
-                        parseSettings(next);
-                        const stamp = await files.writeText(FILE, next, mtime);
-                        setText(next);
-                        setMtime(stamp);
-                        if (json === text) {
-                          setJson(next); // no JSON-page draft to keep in step
-                        }
-                        setSavedForm((f) => ({ ...f, theme: DEFAULTS.theme }));
-                        loadSettings(next);
-                      } catch (e) {
-                        setProblem(`${errText(e)}. Revert to load the file from disk.`);
-                      }
-                    })();
-                  }
-                  if (form.theme === id) {
-                    set("theme", DEFAULTS.theme);
+                  const now = draftRef.current; // a just-clicked slot is already in here
+                  if (now.theme === id || now.themeLight === id || now.themeDark === id) {
+                    applyFields(
+                      {
+                        theme: now.theme === id ? DEFAULTS.theme : now.theme,
+                        themeLight: now.themeLight === id ? DEFAULTS.themeLight : now.themeLight,
+                        themeDark: now.themeDark === id ? DEFAULTS.themeDark : now.themeDark,
+                      },
+                      ["theme", "themeLight", "themeDark"],
+                    );
                   }
                   setNote("Pack removed.");
                 }}

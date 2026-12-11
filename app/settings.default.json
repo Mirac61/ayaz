@@ -44,6 +44,10 @@
   // The color theme: chrome, editor syntax and terminal together. Built in: "frostnacht", "graphite", "kanagawa",
   // "tokyo-night", "catppuccin-mocha", "gruvbox-dark", plus every name in "themes" below. <Space>ft switches for this session.
   "theme": "frostnacht",
+  // Follow the desktop's light or dark appearance and pick one of two themes.
+  // "themeFollowsSystem": false,
+  // "themeLight": "paper",
+  // "themeDark": "frostnacht",
 
   // Your own themes, each on top of another one ("extends", default "frostnacht"): name only what you change.
   // A theme named like a built-in one ("tokyo-night") changes that one.

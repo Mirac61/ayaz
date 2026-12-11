@@ -339,3 +339,30 @@ test("themeList: a pack folder named like a built-in never blocks the built-in",
     loadSettings("");
   }
 });
+
+test("themeName: with System on, the desktop's appearance picks the theme", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) };
+    loadSettings('{"theme": "nord", "themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("paper");
+
+    g.window = { matchMedia: () => ({ matches: true }) };
+    expect(themeName()).toBe("nord");
+
+    loadSettings('{"theme": "graphite"}');
+    expect(themeName()).toBe("graphite");
+  } finally {
+    g.window = old;
+    loadSettings("");
+  }
+});
+
+test("settings: themeLight and themeDark must name themes", () => {
+  expect(() => parseSettings('{"themeLight": "nope"}')).toThrow("unknown theme");
+  expect(() => parseSettings('{"themeDark": 5}')).toThrow('"themeDark"');
+  expect(parseSettings('{"themeFollowsSystem": true}').themeFollowsSystem).toBe(true);
+  expect(() => parseSettings('{"themeFollowsSystem": "yes"}')).toThrow('"themeFollowsSystem"');
+});
