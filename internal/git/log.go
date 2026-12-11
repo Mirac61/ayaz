@@ -94,6 +94,28 @@ func FileLog(root, rel string, limit int) ([]LogCommit, error) {
 	return parseLog(out), nil
 }
 
+// LineLog returns the newest commits that changed the lines from..to (1-based) of rel as committed at HEAD.
+// limit is 1..500, 0 means 100. Unlike FileLog it fails when git cannot follow the range (untracked file, no such line).
+func LineLog(root, rel string, from, to, limit int) ([]LogCommit, error) {
+	if from < 1 || to < from {
+		return nil, fmt.Errorf("invalid line range: %d..%d", from, to)
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	limit = min(limit, 500)
+	// -L takes no pathspec: the path is part of the option, and -s keeps the patches out
+	out, ok, err := run(root, "log", "-s", fmt.Sprintf("-L%d,%d:./%s", from, to, filepath.ToSlash(rel)),
+		fmt.Sprintf("-n%d", limit), "--encoding=UTF-8", "-z", logFormat, "--end-of-options", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, errors.New(strings.TrimSpace(string(out)))
+	}
+	return parseLog(out), nil
+}
+
 // Files returns the files rev touched, against its first parent for merges. Paths are relative to root,
 // which may be a subfolder of the repository (files outside it are left out).
 func Files(root, rev string) ([]CommitFile, error) {

@@ -45,7 +45,7 @@ The watcher behaves differently per OS, so run `go test` on macOS as well as Lin
 
 ## Frontend, Node (`*.test.ts`)
 
-- `core/commands`, `core/keymap`: registering, context resolution, conflicts.
+- `core/commands`, `core/keymap`: registering, context resolution, conflicts, the `⌘K` mirror of the leader and the keys a terminal keeps for itself.
 - `editor/mdlive`: the decoration function `(EditorState, ranges) → [{from, to, kind}]`, as explicit arrays.
 - `core/settings`, `core/snippets`, `core/tasks` and the other pure helpers in `core/`.
 - `backend.ts` is replaced by a fake backend everywhere (in-memory file system).
@@ -66,7 +66,7 @@ The basics that must feel exactly like nvim:
 | Group | Keys |
 |---|---|
 | Moving | `h j k l`, `w b e`, `W B E`, `0 ^ $`, `gg G`, `{number}G`, `f t F T ; ,`, `%`, `Ctrl-d Ctrl-u`, `H M L`, `zz` |
-| Search | `/ ?`, `n N`, `* #` |
+| Search | `/ ?` (also with Vim patterns such as `\<`, `\c`, `\(`), `n N`, `* #` |
 | Insert | `i a I A o O`, `Esc`, `jk` (own mapping) |
 | Edit | `x`, `r`, `dd yy cc`, `D C`, `p P`, `u Ctrl-r`, `.`, `J`, `>> <<`, `~` |
 | Operators + motions | `d c y` with any motion above (`dw`, `c$`, `y}`, `dG` …), counts (`3dd`, `5j`) |
@@ -75,7 +75,7 @@ The basics that must feel exactly like nvim:
 | Registers | `"ay "ap`, `"+y "+p` (system clipboard), `"0p` |
 | Macros | `qa … q`, `@a`, `@@` |
 | Marks and jumps | `ma 'a`, `Ctrl-o Ctrl-i` |
-| Ex | `:w :q :wq :e`, `:s` / `:%s` with flags, `:{number}` |
+| Ex | `:w :q :wq :e`, `:s` / `:%s` with flags, `:{number}`, `:retab`, `:bn` `:bp`, `:ls`, `:tabnew` |
 | Folds | `za zc zo zR zM` |
 | Added on top | `ZZ ZQ`, `& g; g, gp gP Ctrl-]`, `:ls :b :bn :bp :bd :only`, `:set nu rnu wrap` (kept across restarts) |
 

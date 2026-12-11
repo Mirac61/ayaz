@@ -14,7 +14,13 @@ beforeEach(() => {
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
 function setup(
-  over: { agent?: ReturnType<typeof fakeAgent>; read?: (p: string) => Promise<string>; buffers?: Record<string, string> } = {},
+  over: {
+    agent?: ReturnType<typeof fakeAgent>;
+    read?: (p: string) => Promise<string>;
+    buffers?: Record<string, string>;
+    // holds a permission question open until the test resolves it
+    choose?: () => Promise<void>;
+  } = {},
 ) {
   const a = over.agent ?? fakeAgent();
   const thread: string[] = [];
@@ -36,9 +42,14 @@ function setup(
     {
       buffer: (p) => over.buffers?.[p] ?? null,
       write: async (p, t) => void writes.push([p, t]),
+      pending: () => (kept.length ? [] : writes.map(([p]) => p)),
       accept: () => void kept.push("keep"),
-      reject: () => void kept.push("undo"),
-      choose: async (_t, answers) => (asked.push(answers), picks.length ? picks.shift() : 0),
+      reject: () => (kept.push("undo"), []),
+      choose: async (_t, answers) => {
+        asked.push(answers);
+        await over.choose?.();
+        return picks.length ? picks.shift() : 0;
+      },
     },
   );
   return { a, s, thread, status, said, writes, kept, picks, asked, connects: () => connects };
@@ -366,22 +377,19 @@ test("the permission is asked as a list, a pick answers with its option, dismiss
   b.a.end();
   await q2;
   expect(b.a.replies.find((r) => r.result?.outcome).result).toEqual({ outcome: { outcome: "cancelled" } });
+  expect(b.said.join()).toContain("closed without an answer");
 });
 
-test("allow always is not asked again for the same kind, and is noted in the thread", async () => {
-  const { a, s, picks, asked, thread } = setup({ agent: fakeAgent({ edit: { path: "/ws/a.txt", text: "x" } }) });
-  picks.push(1);
-  const q = s.ask("one");
-  await tick();
-  a.end();
-  await q;
-  const again = s.ask("two");
-  await tick();
-  a.end();
-  await again;
-  expect(asked).toHaveLength(1);
-  expect(a.replies.filter((r) => r.result?.outcome?.optionId === "once")).toHaveLength(1);
-  expect(thread[thread.length - 1]).toContain("Allowed for this session: edit");
+test("allow always goes to the agent; Ayaz keeps asking what the agent asks, also for the same kind", async () => {
+  const { a, s, picks, asked } = setup({ agent: fakeAgent({ edit: { path: "/ws/a.txt", text: "x" } }) });
+  picks.push(1, 0);
+  for (const q of ["one", "two"]) {
+    const p = s.ask(q);
+    await tick();
+    a.end();
+    await p;
+  }
+  expect(asked).toHaveLength(2);
 });
 
 test("auto mode allows without asking", async () => {
@@ -423,16 +431,6 @@ test("after the first answer the agent writes a title, which names the conversat
   expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(2);
 });
 
-test("a title is asked once, and an agent without an answer leaves the question as the title", async () => {
-  const { a, s } = setup({ agent: fakeAgent({ title: "   " }) });
-  const q = s.ask("edit story");
-  await tick();
-  a.end();
-  await q;
-  await tick();
-  expect(s.title).toBe("");
-});
-
 test("ask, auto and plan: plan is the agent's own mode, auto is Ayaz's", async () => {
   const { a, s } = setup();
   await s.prepare();
@@ -470,4 +468,186 @@ test("an agent that answers set_config_option with only some options doesn't mak
   await s.setMode("plan");
   expect(s.mode).toBe("plan");
   expect(s.modes).toContain("plan");
+});
+
+const OPTIONS = [{ optionId: "once", name: "Once", kind: "allow_once" }];
+const permission = (a: ReturnType<typeof fakeAgent>) =>
+  a.request("session/request_permission", { sessionId: "s1", toolCall: { toolCallId: "t" }, options: OPTIONS });
+const prompts = (a: ReturnType<typeof fakeAgent>) =>
+  a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1");
+const update = (a: ReturnType<typeof fakeAgent>, u: object) =>
+  a.raw(JSON.stringify({ method: "session/update", params: { sessionId: "s1", update: u } }));
+
+test("two permission questions are asked one after the other, both answered", async () => {
+  const open: (() => void)[] = [];
+  const { a, s, asked } = setup({ choose: () => new Promise<void>((r) => open.push(r)) });
+  await s.prepare();
+  const one = permission(a),
+    two = permission(a);
+  await tick();
+  // the second question waits until the first one is answered
+  expect(asked).toHaveLength(1);
+  open.shift()!();
+  await tick();
+  expect(asked).toHaveLength(2);
+  open.shift()!();
+  await tick();
+  for (const id of [one, two]) {
+    expect(a.replies.find((r) => r.id === id).result.outcome.outcome).toBe("selected");
+  }
+});
+
+test("stop closes the open question and the waiting one; neither is granted", async () => {
+  const signals: AbortSignal[] = [];
+  const a = fakeAgent();
+  const s = new AgentSession(
+    "/ws",
+    { changed: () => {} },
+    () => a.transport,
+    () => "x",
+    async () => "",
+    () => {},
+    () => {},
+    {
+      buffer: () => null,
+      write: async () => {},
+      pending: () => [],
+      accept: () => {},
+      reject: () => [],
+      choose: (_t, _a, signal) => new Promise((r) => (signals.push(signal), signal.addEventListener("abort", () => r(0)))),
+    },
+  );
+  const p = s.ask("x");
+  await tick();
+  const one = permission(a),
+    two = permission(a);
+  await tick();
+  s.cancel();
+  await p;
+  await tick();
+  expect(signals).toHaveLength(1);
+  for (const id of [one, two]) {
+    expect(a.replies.filter((r) => r.id === id).map((r) => r.result.outcome.outcome)).toEqual(["cancelled"]);
+  }
+});
+
+test("a mentioned file with unsaved text goes along as it is in the editor", async () => {
+  const { a, s } = setup({ buffers: { "a.go": "unsaved" } });
+  const p = s.ask("see @a.go");
+  await tick();
+  a.end();
+  await p;
+  expect(prompts(a)[0].params.prompt[1].resource.text).toBe("unsaved");
+});
+
+test("a mentioned file behind ./ is the open buffer too", async () => {
+  const { a, s } = setup({ buffers: { "a.go": "unsaved" } });
+  const p = s.ask("see @./a.go");
+  await tick();
+  a.end();
+  await p;
+  expect(prompts(a)[0].params.prompt[1].resource.text).toBe("unsaved");
+});
+
+test("stop while a mentioned file is read sends no prompt", async () => {
+  let release!: (text: string) => void;
+  const { a, s, status } = setup({ read: () => new Promise<string>((r) => (release = r)) });
+  await s.prepare();
+  const p = s.ask("see @a.go");
+  await tick();
+  s.cancel();
+  release("x");
+  await p;
+  expect(prompts(a)).toHaveLength(0);
+  expect(status[status.length - 1]).toBe("idle");
+});
+
+test("an agent that ended while idle is replaced for the next question", async () => {
+  const { a, s, said, connects, status } = setup();
+  await s.prepare();
+  a.hangUp();
+  await tick();
+  const p = s.ask("hi");
+  await tick();
+  a.end();
+  await p;
+  expect(connects()).toBe(2);
+  expect(said).toEqual([]);
+  expect(status[status.length - 1]).toBe("idle");
+});
+
+test("an ended agent is replaced without the old context count", async () => {
+  const { a, s } = setup();
+  const p = s.ask("hi");
+  await tick();
+  a.end();
+  await p;
+  expect(s.usage).toEqual({ used: 34200, size: 200000 });
+  a.hangUp();
+  await tick();
+  await s.prepare();
+  expect(s.usage).toBeNull();
+});
+
+test("the agent leaving plan mode shows, and stays left in the next conversation", async () => {
+  const { a, s } = setup();
+  await s.prepare();
+  await s.setMode("plan");
+  update(a, { sessionUpdate: "current_mode_update", currentModeId: "default" });
+  await tick();
+  expect(s.mode).toBe("ask");
+  await s.reset();
+  await tick();
+  expect(s.mode).toBe("ask");
+});
+
+test("the agent leaving plan mode in a config_option_update stays left in the next conversation", async () => {
+  const { a, s } = setup();
+  await s.prepare();
+  await s.setMode("plan");
+  update(a, {
+    sessionUpdate: "config_option_update",
+    configOptions: [
+      {
+        id: "mode",
+        name: "Mode",
+        category: "mode",
+        type: "select",
+        currentValue: "default",
+        options: [
+          { value: "default", name: "Ask" },
+          { value: "plan", name: "Plan" },
+        ],
+      },
+    ],
+  });
+  await tick();
+  expect(s.mode).toBe("ask");
+  await s.reset();
+  await tick();
+  expect(s.mode).toBe("ask");
+});
+
+test("picking the mode in the options list decides what the next conversation starts with", async () => {
+  const { s } = setup();
+  await s.prepare();
+  await s.setMode("plan");
+  await s.setOption("mode", "default");
+  expect(s.mode).toBe("ask");
+  await s.reset();
+  await tick();
+  expect(s.mode).toBe("ask");
+});
+
+test("a conversation asks for its title once, also when none comes back", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ title: "   " }) });
+  for (const q of ["one", "two"]) {
+    const p = s.ask(q);
+    await tick();
+    a.end();
+    await p;
+    await tick();
+  }
+  expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(2);
+  expect(s.title).toBe("");
 });

@@ -71,7 +71,7 @@ test("empty window offers the project switch", async ({ page }) => {
   await page.keyboard.type(" bd"); // close the tab: the window is empty again, notes.md is a recent file
   const hub = page.locator(".pane-empty");
   await expect(hub).toContainText("Switch project");
-  await expect(hub.locator(".hub-row", { hasText: "Switch project" }).locator("kbd")).toHaveText("<Space>fp");
+  await expect(hub.locator(".hub-row", { hasText: "Switch project" }).locator("kbd")).toHaveText("fp"); // the Space is drawn as a symbol
   await expect(hub.locator(".hub-project")).toHaveCount(3);
   await expect(hub.locator(".pane-empty-file")).toContainText("notes.md");
   await shot(page, "ui-overhaul-start");

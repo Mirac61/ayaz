@@ -5,7 +5,7 @@ import { touch } from "./recentCommands";
 const icon = commandIcon("term.ex");
 
 // The ex lines worth suggesting in the palette's ":" mode. A "!" variant is named in the text, not listed twice.
-const EX: [cmd: string, desc: string][] = [
+export const EX: [cmd: string, desc: string][] = [
   ["w", "Save the file (w! forces)"],
   ["wa", "Save all modified files"],
   ["q", "Close the tab or window (q! discards)"],
@@ -24,6 +24,7 @@ const EX: [cmd: string, desc: string][] = [
   ["set wrap", "Wrap long lines"],
   ["set nowrap", "Do not wrap long lines"],
   ["noh", "Clear search highlighting"],
+  ["retab", "Rewrite the tabs of the file (retab! for spaces too)"],
   ["checkupdate", "Check for Ayaz updates"],
   ["help", "Show key bindings"],
 ];

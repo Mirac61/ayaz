@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
 import type { Editors } from "./editors";
-import { previewKindForPath, restoreSwap } from "./Workbench";
+import { nativeActivation, previewKindForPath, restoreSwap } from "./Workbench";
 
 function makeFakeEditors(slowPath: string, docs: Record<string, string>) {
   const buffersMap = new Map<string, { path: string; state: EditorState }>();
@@ -85,6 +85,23 @@ test("restoreSwap still restores and adopts the swap when opening another file s
   expect(fake.buffersMap.get("a.ts")?.state.doc.toString()).toBe("swap a");
   expect(fake.adopted).toEqual(["a.ts"]);
   expect(fake.shown()).toBe("other.ts");
+});
+
+test("restoreSwap marks a swap for a file that is not on disk as a creation", async () => {
+  const fake = makeFakeEditors("never", {});
+  await restoreSwap(fake.ed, "new.ts", "");
+  const b = fake.buffersMap.get("new.ts") as unknown as { mtime?: number; pendingCreate?: boolean };
+  expect(b.mtime).toBeUndefined();
+  expect(b.pendingCreate).toBe(true);
+});
+
+test("Space on a native button is left to the browser", () => {
+  const button = { closest: () => ({}) } as unknown as Element;
+  const div = { closest: () => null } as unknown as Element;
+  expect(nativeActivation(button, "<Space>")).toBe(true);
+  expect(nativeActivation(button, "Enter")).toBe(false);
+  expect(nativeActivation(div, "<Space>")).toBe(false);
+  expect(nativeActivation(null, "<Space>")).toBe(false);
 });
 
 test("previewKindForPath treats .svg and .html extensions case-insensitively", () => {

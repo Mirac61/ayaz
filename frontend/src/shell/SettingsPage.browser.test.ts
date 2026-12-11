@@ -17,11 +17,15 @@ const readText = vi.hoisted(() => vi.fn());
 const writeText = vi.hoisted(() => vi.fn());
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
+const configHook = vi.hoisted(() => ({ fire: (_file: string) => {} })); // the listener for a save in another window
 
 vi.mock("../core/backend", () => ({
   backend: {
     files: () => ({ readText, writeText }),
-    onConfigChanged: () => () => {},
+    onConfigChanged: (fn: (file: string) => void) => {
+      configHook.fire = fn;
+      return () => {};
+    },
     onCloseRequest: (_ws: string, fn: () => void) => {
       closeHook.ask = fn;
       return () => {};
@@ -76,9 +80,11 @@ beforeEach(() => {
   writeText.mockReset().mockResolvedValue(2);
   closeWindow.mockClear();
   closeHook.ask = () => {};
+  configHook.fire = () => {};
 });
 
 afterEach(() => {
+  localStorage.removeItem("ayaz.commands");
   for (const host of hosts.splice(0)) {
     host.remove();
   }
@@ -329,4 +335,98 @@ test("the choice list opens under its button, Esc and a pick close it, the pick 
   await choose(host, button, "API key");
   await vi.waitFor(() => expect(button.textContent).toBe("API key"));
   expect(host.querySelector('ul[aria-label="Sign in"]')).toBeNull();
+});
+
+test("the Commands page shows the catalogue before a workspace publishes it", async () => {
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-commands", "tab"));
+  await vi.waitFor(() =>
+    expect([...host.querySelectorAll(".set-command .set-label")].map((e) => e.textContent)).toContain("Save all files"),
+  );
+  expect(host.querySelectorAll(".set-command").length).toBeGreaterThan(20);
+});
+
+test("an external keymap save refreshes the Commands page", async () => {
+  localStorage.setItem("ayaz.commands", JSON.stringify([{ id: "file.save", title: "Save file" }]));
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-commands", "tab"));
+  const bindings = () => [...host.querySelectorAll(".set-command:first-of-type .key-binding")].map((k) => k.textContent);
+  await vi.waitFor(() => expect(bindings()).toContain("w"));
+
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: `[{ "keys": "<Space>e", "command": "file.save" }]`, mtime: 2 }
+      : { path, content: FILE, mtime: 1 },
+  );
+  configHook.fire("keymap.json");
+
+  await vi.waitFor(() => expect(bindings()).toContain("e"));
+  expect(bindings()).not.toContain("w");
+});
+
+test("an automatic keymap reload keeps edits typed while it reads", async () => {
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-keymaps", "tab"));
+  const editor = await find<HTMLElement>(host, ".settings-editor .cm-content", "raw editor");
+  await userEvent.click(editor); // focus, so the draft is clean when the event arrives
+
+  let release!: () => void;
+  readText.mockImplementation(async (path: string) => {
+    if (path === "keymap.json") {
+      await new Promise<void>((r) => (release = r));
+      return { path, content: "[]", mtime: 2 };
+    }
+    return { path, content: FILE, mtime: 1 };
+  });
+  configHook.fire("keymap.json");
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+
+  // The read is still running: these edits are newer than the disk content it will return.
+  await userEvent.keyboard("// typed{Enter}");
+  release();
+
+  await vi.waitFor(() => expect(editor.textContent).toContain("// typed"));
+  expect(editor.textContent).not.toBe("[]");
+});
+
+test("the Commands filter matches a literal command id", async () => {
+  localStorage.setItem("ayaz.commands", JSON.stringify([{ id: "lsp.workspaceSymbols", title: "Workspace symbols" }]));
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-commands", "tab"));
+  const filter = await find<HTMLInputElement>(host, "[aria-label='Filter commands']", "filter");
+  await userEvent.fill(filter, "lsp.workspaceSymbols");
+  await vi.waitFor(() => expect(host.querySelectorAll(".set-command")).toHaveLength(1));
+});
+
+test("keymap.json with an unknown command is not written", async () => {
+  localStorage.setItem("ayaz.commands", JSON.stringify([{ id: "file.save", title: "Save file" }]));
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: `[{ "keys": "<Space>x", "command": "missing.command" }]`, mtime: 1 }
+      : { path, content: FILE, mtime: 1 },
+  );
+  const host = mount();
+  (await category(host, "Keymaps")).click();
+  await find(host, ".settings-editor .cm-content", "keymap editor");
+
+  await type(host, " ");
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  await vi.waitFor(() => expect(banner.textContent).toContain("unknown command"));
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+test("the Commands page lists the published commands with their keys, keymap.json included", async () => {
+  localStorage.setItem("ayaz.commands", JSON.stringify([{ id: "file.save", title: "Save file" }]));
+  const host = mount();
+  const tab = await find<HTMLButtonElement>(host, "#settings-tab-commands", "tab");
+  await userEvent.click(tab);
+  await vi.waitFor(() => expect(host.querySelector(".set-command [aria-label='Space']")).not.toBeNull());
+  const bound = [...host.querySelectorAll(".set-command:first-of-type .key-binding")].map((k) => k.textContent);
+  expect(bound).toContain("w");
+  await userEvent.fill(await find<HTMLInputElement>(host, "[aria-label='Filter commands']", "filter"), "set nowrap");
+  await vi.waitFor(() => expect(host.querySelectorAll(".set-command")).toHaveLength(1));
 });

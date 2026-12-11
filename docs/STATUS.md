@@ -25,7 +25,7 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [ ] Embedded-Debugger (Pico: OpenOCD, GDB)
 - [ ] Embedded-Basics (Pico-SDK, ESP32 später)
 - [x] Agent (ACP): Client, Panel rechts, Rechte-Liste, Edits als Diff mit Annehmen/Ablehnen, Anmeldung in den Einstellungen (#211, #212); offen: echter Lauf mit OpenCode, Review nur für Dateien, die der Agent über Ayaz schreibt
-- [ ] Vim-Treue (`:retab`)
+- [x] Vim-Treue (`:retab`)
 
 ## Roadmap: offen aus fertigen Teilen
 
@@ -33,4 +33,4 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [ ] E6 Scrollen: Smooth Scrolling, animierter Einrückungs-Scope
 - [ ] E9 Theme folgt dem Desktop (caelestia)
 - [ ] M84 Prose-Check: eigener Client, kein Wörterbuch, kein LaTeX
-- [ ] M85 Sprachen: Zig, Elixir, Nim, Svelte, Vue, Terraform, Gleam ohne Farben
+- [ ] M85 Sprachen: Zig und Gleam ohne Farben

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { KeyBinding } from "./KeyBinding";
 import { Glyph } from "./Tree";
 import type { Preview, Span } from "./preview";
 
 export interface Item {
   label: string;
+  id?: string; // when the label is not the thing's name, e.g. a command shown without its keys
+  binding?: string; // right-aligned, how to run it
   fill?: string; // picking fills the input instead of closing, e.g. ":%s/" in the ":" list
   positions?: number[]; // code point indices into label to highlight
   icon?: [string, string];
@@ -262,7 +265,8 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
                 id={`picker-${i}`}
                 role="option"
                 aria-selected={i === cur}
-                aria-label={it.label} // the label is split into spans for the dim part; the name stays one string
+                // the label is split into spans for the dim part; the name stays one string, with its shortcut for screen readers
+                aria-label={it.binding ? `${it.label} (${it.binding})` : it.label}
                 className={i === cur ? "picker-item cursor" : "picker-item"}
                 onMouseDown={(e) => {
                   e.preventDefault();
@@ -272,6 +276,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
                 {it.icon && <Glyph icon={it.icon} />}
                 <span className={it.dir ? "picker-label split" : "picker-label"}>{highlight(it)}</span>
                 {it.hint && <span className="picker-hint">{it.hint}</span>}
+                {it.binding && <KeyBinding keys={it.binding} />}
                 {it.action && (
                   <button
                     type="button"

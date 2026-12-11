@@ -37,5 +37,10 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | TOML | `taplo` |
 | Dockerfile | `docker-langserver` (`bun add -g dockerfile-language-server-nodejs`) |
 | LaTeX, Typst | `texlab`, `tinymist` |
+| Vue | `vue-language-server` (`bun add -g @vue/language-server`) |
+| Svelte | `svelteserver` (`bun add -g svelte-language-server`) |
+| Elixir | `elixir-ls` |
+| Nim | `nimlangserver` (`nimble install nimlangserver`) |
+| Terraform | `terraform-ls` |
 
 Debugging needs the adapter for the language: `dlv` (Go), `debugpy` (Python), `lldb-dap` (C, C++, Rust).

@@ -30,6 +30,50 @@ describe("GitChanges remote toolbar and commit field", () => {
   });
 });
 
+describe("GitChanges remote distance", () => {
+  test("the push and pull buttons count the commits that wait", () => {
+    const noop = async () => {};
+    const html = renderToString(
+      createElement(GitChanges, {
+        status: {},
+        branch: "main",
+        ahead: 2,
+        behind: 1,
+        onOpen: noop,
+        onDiff: noop,
+        onLeave: noop,
+        onLazygit: noop,
+        onPush: noop,
+        onPull: noop,
+      }),
+    );
+    expect(html).toContain("Push 2 commits to the remote");
+    expect(html).toContain("Pull 1 commit from the remote");
+    // The statusline carries the numbers; the panel header stays quiet.
+    expect(html).not.toContain("branch-distance");
+  });
+
+  test("in sync, the buttons stay plain", () => {
+    const noop = async () => {};
+    const html = renderToString(
+      createElement(GitChanges, {
+        status: {},
+        branch: "main",
+        ahead: 0,
+        behind: 0,
+        onOpen: noop,
+        onDiff: noop,
+        onLeave: noop,
+        onLazygit: noop,
+        onPush: noop,
+        onPull: noop,
+      }),
+    );
+    expect(html).toContain('title="Push commits to the remote"');
+    expect(html).toContain('title="Pull changes from the remote"');
+  });
+});
+
 describe("GitChanges branch access and commit dock", () => {
   test("renders the branch trigger, both section labels and the commit dock", () => {
     const noop = async () => {};

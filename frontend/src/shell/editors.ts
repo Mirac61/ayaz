@@ -1,5 +1,5 @@
 import { startDrag } from "./dnd";
-import { Chunk } from "@codemirror/merge";
+import { Chunk, getOriginalDoc } from "@codemirror/merge";
 import { EditorState, Transaction, Annotation, Text, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { testResults, type FileResults } from "../core/testResults";
@@ -8,7 +8,19 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
-import { Buffers, DOCS, diff, diffSide, isDiffPair, isDirty, isSiblingSides, isVirtual, type Buffer } from "../core/buffers";
+import {
+  Buffers,
+  DOCS,
+  diff,
+  diffSide,
+  isBaseSide,
+  isDiffPair,
+  isDirty,
+  isSiblingSides,
+  isVirtual,
+  parseRev,
+  type Buffer,
+} from "../core/buffers";
 import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
@@ -52,6 +64,7 @@ import { followLine, lineMap, syncMarks } from "../editor/diffmarks";
 import {
   agentDiff,
   closeDiff,
+  noDiff,
   diffWith,
   differsFromHead,
   headEffects,
@@ -129,6 +142,35 @@ export function cursorAt(doc: Text, line: number, col: number): number {
   return Math.min(l.from + Math.max(col, 0), l.to);
 }
 
+// One side of a commit's file diff: its buffer, and the open pane that already shows that side.
+export interface RevSlot {
+  path: string;
+  pane?: number;
+}
+
+// Which side of a commit's file diff opens first and where the other one goes. The left side is the parent, the
+// right one the commit; an open side keeps its pane, and only a missing one splits off.
+export interface RevPlan {
+  first: RevSlot;
+  second: RevSlot;
+  keep: boolean; // both sides were open: nothing splits
+  splitBefore: boolean; // the new pane goes left of the active one
+}
+
+export function revPanePlan(left: string, right: string, before?: number, after?: number): RevPlan {
+  const at = (side: "left" | "right"): RevSlot => ({
+    path: side === "right" ? right : left,
+    pane: side === "right" ? after : before,
+  });
+  if (before !== undefined && after !== undefined) {
+    return { first: at("right"), second: at("left"), keep: true, splitBefore: false };
+  }
+  if (before !== undefined) {
+    return { first: at("left"), second: at("right"), keep: false, splitBefore: false };
+  }
+  return { first: at("right"), second: at("left"), keep: false, splitBefore: true };
+}
+
 const KEEP_CLOSED = 15;
 
 type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
@@ -162,6 +204,8 @@ export class Editors {
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
   private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
+  // the sides of the commit diffs opened so far, each mapped to its counterpart: the paths cannot tell them apart
+  private revPairs = new Map<string, string>();
   // buffer → its latest side refresh: an older read must not show over it
   private refreshSeq = new WeakMap<Buffer, number>();
   onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes
@@ -364,6 +408,27 @@ export class Editors {
       this.cursors[b.path] = b.state.selection.main.head;
       // it had none, an older list from the session must not return
       delete this.bps[b.path];
+    }
+  }
+
+  // A commit's diff sides are snapshots: only the pair on screen stays, older ones would keep one buffer per commit.
+  dropRevTabs(keep: string[]) {
+    // A side still displayed in another pane (a :vsplit) keeps its tab and buffer; only the other panes forget it.
+    const shown = new Set([...this.panes.values()].map((p) => (p.buf ? p.buf.path : p.title)));
+    for (const [id, list] of this.tabs) {
+      let removed = false;
+      const pane = this.panes.get(id),
+        displayed = pane ? (pane.buf?.path ?? pane.title) : undefined;
+      for (const path of list.filter((p) => p.startsWith("rev://") && !keep.includes(p) && p !== displayed)) {
+        list.splice(list.indexOf(path), 1);
+        if (!shown.has(path)) {
+          this.buffers.drop(path);
+        }
+        removed = true;
+      }
+      if (removed) {
+        this.renderTabs(id);
+      }
     }
   }
 
@@ -681,7 +746,7 @@ export class Editors {
     const open = this.currentTab(id);
     // With the tab bar switched off the line still says which file this is.
     // a snapshot side is its own view: just its tab, not the files that were open in that pane
-    const shown = this.tabsOn && !diffSide(open ?? "") ? all : all.filter((t) => t === open);
+    const shown = this.tabsOn && !diffSide(open ?? "") && !parseRev(open ?? "") ? all : all.filter((t) => t === open);
     // the bar stays without tabs too: its + is always there
     let bar = old.find((b) => b.dataset.group === String(id)) ?? (multi ? undefined : old[0]);
     if (!bar) {
@@ -734,7 +799,7 @@ export class Editors {
         const web = path.startsWith(BROWSER);
         const isPreview = path.startsWith(PREVIEW);
         const active = path === cur,
-          slash = term || web || isPreview ? -1 : path.lastIndexOf("/");
+          slash = term || web || isPreview || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
         const t = document.createElement("button");
         t.type = "button";
         t.className = active ? "tab active" : "tab";
@@ -742,15 +807,17 @@ export class Editors {
         t.setAttribute("aria-selected", String(active));
         t.title = path;
         const name = Object.assign(document.createElement("span"), { className: "tab-name" });
-        const diff = diffSide(path);
-        const real = diff ? diff.real : isPreview ? path.slice(PREVIEW.length) : path;
-        const headSlash = diff || isPreview ? real.lastIndexOf("/") : slash;
-        if (diff) {
+        const diff = diffSide(path),
+          rev = parseRev(path);
+        const real = diff ? diff.real : rev ? rev.file : isPreview ? path.slice(PREVIEW.length) : path;
+        const headSlash = diff || rev || isPreview ? real.lastIndexOf("/") : slash;
+        if (diff || rev) {
           const badge = document.createElement("span");
           badge.className = "tab-head-badge";
-          badge.textContent = diff.side;
-          // the snapshot side keeps its version badge only
-          name.append(badge);
+          // a commit side shows the short hash, with its ^ on the parent's side
+          badge.textContent = diff ? diff.side : rev!.rev.replace(/^([0-9a-f]{7})[0-9a-f]*/, "$1");
+          // a snapshot side keeps its version badge only; a commit's sides have no working tab that names the file
+          name.append(badge, ...(rev ? [real.slice(headSlash + 1)] : []));
         } else if (isPreview) {
           const badge = document.createElement("span");
           badge.className = "tab-preview-badge";
@@ -784,7 +851,8 @@ export class Editors {
           t.classList.add("term");
         }
         t.append(name);
-        const b = diff ? undefined : this.buffers.get(real);
+        // a revision side is a read-only snapshot: the workspace file with the same name is another buffer
+        const b = diff || rev ? undefined : this.buffers.get(real);
         if (b && isDirty(b)) {
           t.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
         }
@@ -815,7 +883,7 @@ export class Editors {
     }
     bar.querySelectorAll(":scope > .tab-plus, :scope > .pane-close").forEach((el) => el.remove());
     // no + on either side of a comparison: it is one view, not a place for new files
-    if (!diffSide(cur ?? "") && !compared.has(cur ?? "")) {
+    if (!diffSide(cur ?? "") && !parseRev(cur ?? "") && !compared.has(cur ?? "")) {
       bar.append(plus);
     }
     if (multi || own) {
@@ -976,7 +1044,7 @@ export class Editors {
   }
 
   // Markdown source and preview (the same buffer, one pane in the reading view) keep the same line at the top.
-  // Diff split pairs (head://<path> and <path>) stay synchronized.
+  // Diff split pairs (head://<path> and <path>, or rev:// at a commit and at its parent) stay synchronized.
   // Only the active pane leads, so the scroll it causes in the other one doesn't come back.
   syncScroll(id: number) {
     const v = this.panes.get(id)?.view,
@@ -990,9 +1058,9 @@ export class Editors {
       }
       if (o.buf === b && isReading(o.view.state) !== isReading(v.state)) {
         o.view.dispatch({ effects: v.scrollSnapshot() });
-      } else if (o.buf && isDiffPair(b.path, o.buf.path)) {
+      } else if (o.buf && isDiffPair(b.path, o.buf.path, this.revPairs)) {
         o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
-        this.scrollToLine(v, o.view, !!diffSide(b.path));
+        this.scrollToLine(v, o.view, isBaseSide(b.path));
       } else if (o.buf && isSiblingSides(b.path, o.buf.path)) {
         o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
         this.scrollSibling(v, o.view, diffSide(b.path)!.real);
@@ -1037,11 +1105,11 @@ export class Editors {
   private diffPairs(): [EditorView, EditorView][] {
     const out: [EditorView, EditorView][] = [];
     for (const h of this.panes.values()) {
-      if (!h.view || !h.buf || !diffSide(h.buf.path)) {
+      if (!h.view || !h.buf || !isBaseSide(h.buf.path)) {
         continue;
       }
       for (const f of this.panes.values()) {
-        if (f.view && f.buf && isDiffPair(h.buf.path, f.buf.path)) {
+        if (f.view && f.buf && isDiffPair(h.buf.path, f.buf.path, this.revPairs)) {
           out.push([h.view, f.view]);
         }
       }
@@ -1165,7 +1233,8 @@ export class Editors {
     const gen = (this.opens.get(id) ?? 0) + 1;
     this.opens.set(id, gen);
     const current = () => this.opens.get(id) === gen;
-    if (!source && viewerFor(path)) {
+    // A commit's side is a snapshot for the diff, never a rendered viewer: a tab click must not turn it into one.
+    if (!source && !path.startsWith("rev://") && viewerFor(path)) {
       if (path.startsWith(PREVIEW)) {
         const clean = path.slice(PREVIEW.length);
         if (!this.buffers.get(clean)) {
@@ -1217,8 +1286,8 @@ export class Editors {
     }
     if (path.startsWith(DOCS) && !isReading(v.state)) {
       toggleReading(v); // docs always read rendered, like a help page
-    } else if (extOf(path) === "md" && !diffSide(path)) {
-      // head:// and idx:// are sides of a diff split, which the reading view would hide
+    } else if (extOf(path) === "md" && !diffSide(path) && !path.startsWith("rev://")) {
+      // head://, idx:// and rev:// are sides of a diff split, which the reading view would hide
       const mode = settings().markdownReadingMode;
       if (mode === "always") {
         if (!isReading(v.state)) {
@@ -1454,6 +1523,19 @@ export class Editors {
 
   runInTerminal(args: { args: string[]; cwd?: string; env?: Record<string, string | null>; title?: string }) {
     return this.onRunInTerminal ? this.onRunInTerminal(args) : Promise.resolve();
+  }
+
+  onDiffRev?: (hash: string, f: { path: string; oldPath?: string }) => Promise<void>;
+
+  // A commit's file before and after, side by side.
+  diffRev(hash: string, f: { path: string; oldPath?: string }): Promise<void> {
+    return this.onDiffRev ? this.onDiffRev(hash, f) : Promise.resolve();
+  }
+
+  // The one pair a commit diff may couple: before and after of the same file, also after a rename.
+  pairRevSides(left: string, right: string) {
+    this.revPairs.set(left, right);
+    this.revPairs.set(right, left);
   }
 
   onDiffSplit?: (path: string) => Promise<void>;
@@ -1697,8 +1779,9 @@ export class Editors {
     return !!v;
   }
 
-  // What the agent wrote and nobody has accepted or rejected yet: the file's text from before its first write.
-  private agentOriginals = new Map<string, Text>();
+  // What the agent wrote and nobody has accepted or rejected yet: the file's text from before, as the agent left it,
+  // and the texts the user typed in between (a redo of one must not pass for the agent's own text).
+  private agentFiles = new Map<string, { before: Text; after: Text; userDocs: Text[]; pendingCreate: boolean }>();
 
   // The text of a loaded buffer, unsaved edits included; null when the file isn't open.
   bufferText(path: string) {
@@ -1706,60 +1789,130 @@ export class Editors {
   }
 
   // The agent writes a file: the text goes into its buffer as one edit (undo brings it back), shown as a diff with a
-  // button per block. Nothing reaches the disk; :w saves what is left. A missing file is created empty first.
+  // button per block. No file is written; :w saves what is left. A missing file is an empty buffer until then.
   async agentWrite(path: string, text: string) {
-    if (!this.buffers.get(path)) {
-      await this.files.readText(path).catch(() => this.files.create(path, false));
+    const slash = path.lastIndexOf("/");
+    if (slash > 0 && !this.buffers.get(path)) {
+      // a new file needs its folder, or neither :w nor the crash backup can write it
+      await this.files.readText(path).catch(() => this.files.create(path.slice(0, slash), true).catch(() => {}));
     }
     const id = await this.open(path, this.active, false, false);
     const view = id === null ? undefined : this.panes.get(id)?.view;
     if (!view) {
       throw new Error(`${path} could not be opened`);
     }
-    if (!this.agentOriginals.has(path)) {
-      this.agentOriginals.set(path, view.state.doc);
+    const buf = this.buffers.get(path);
+    const have = this.agentFiles.get(path);
+    // edited since the agent's last write: only what comes now can be undone, the edits stay
+    const reuse = have && view.state.doc.eq(have.after) ? have : undefined;
+    const before = reuse ? reuse.before : view.state.doc;
+    // a reused baseline keeps the creation state from before the first write; a new baseline takes the current one,
+    // so a file created or saved in between is not called pending again
+    const pendingCreate = reuse ? reuse.pendingCreate : !!buf?.pendingCreate;
+    if (buf && !buf.mtime) {
+      // the file is not on disk yet: an empty write waits for a save too, or :wa would skip it
+      buf.pendingCreate = true;
+    }
+    if (have && !reuse) {
+      closeDiff(view);
     }
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "agent.write" });
-    agentDiff(view, this.agentOriginals.get(path)!);
+    this.agentFiles.set(path, { before, after: view.state.doc, userDocs: [], pendingCreate });
+    agentDiff(view, before);
     this.uncover(view);
   }
 
-  // The view that shows a buffer, if one does.
-  private viewWith(path: string) {
-    const b = this.buffers.get(path);
-    return [...this.panes.values()].find((p) => p.buf === b && p.view)?.view;
+  // A block's own buttons are decisions about the agent's text, not edits of the user: undo for the whole file still
+  // works after them, and a kept block stays kept.
+  private agentBlocks(path: string, trs: readonly Transaction[]) {
+    for (const tr of trs) {
+      const file = this.agentFiles.get(path);
+      // a synced copy is another pane's transaction, which was counted there already
+      if (!file || tr.annotation(synced)) {
+        continue;
+      }
+      // keeping a block leaves the buffer as it is, so it counts beside the user's own edits too
+      if (tr.isUserEvent("accept")) {
+        file.before = getOriginalDoc(tr.state);
+        continue;
+      }
+      const decision = tr.isUserEvent("revert") || tr.isUserEvent("undo") || tr.isUserEvent("redo");
+      if (!decision) {
+        // the user's own edit: a redo that brings it back must not count as the agent's text
+        if (tr.docChanged && !tr.isUserEvent("agent.write")) {
+          // a Text snapshot shares its structure with the live document: one string per edit would keep every copy alive
+          file.userDocs.push(tr.state.doc);
+        }
+        continue;
+      }
+      // only a block decision that started at the text the agent left, and its undo or redo
+      if (!tr.startState.doc.eq(file.after) || !isDiffing(tr.state) || file.userDocs.some((d) => d.eq(tr.state.doc))) {
+        continue;
+      }
+      file.after = tr.state.doc;
+    }
+  }
+
+  private viewsOf(b: Buffer) {
+    return [...this.panes.values()].filter((p) => p.buf === b && p.view).map((p) => p.view!);
+  }
+
+  private endAgentDiff(b: Buffer) {
+    const views = this.viewsOf(b);
+    if (views.length === 0) {
+      b.state = b.state.update({ effects: noDiff() }).state;
+    }
+    for (const v of views) {
+      closeDiff(v);
+    }
   }
 
   // The files the agent changed that still wait for a decision.
   get agentPending() {
-    return [...this.agentOriginals.keys()];
+    return [...this.agentFiles.keys()];
   }
 
-  // Keeps what the agent wrote (the buffer stays changed and unsaved); returns how many files.
+  // Keeps what the agent wrote (the buffer stays changed and unsaved).
   agentAccept() {
-    const n = this.agentOriginals.size;
-    for (const path of this.agentOriginals.keys()) {
-      const v = this.viewWith(path);
-      if (v) {
-        closeDiff(v);
+    for (const path of this.agentFiles.keys()) {
+      const b = this.buffers.get(path);
+      if (b) {
+        this.endAgentDiff(b);
       }
     }
-    this.agentOriginals.clear();
-    return n;
+    this.agentFiles.clear();
   }
 
-  // Puts every file the agent wrote back to its text from before; returns how many files.
+  // Puts the files the agent wrote back to their text from before. One that changed since stays as it is, with its
+  // diff and buttons, and is returned: putting it back would throw those edits away.
   agentReject() {
-    const n = this.agentOriginals.size;
-    for (const [path, original] of this.agentOriginals) {
-      const v = this.viewWith(path);
-      if (v) {
-        closeDiff(v);
-        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: original.toString() }, userEvent: "agent.reject" });
+    const left: string[] = [];
+    for (const [path, { before, after, pendingCreate }] of this.agentFiles) {
+      const b = this.buffers.get(path);
+      if (!b) {
+        // saved, closed and evicted: there is no text left to restore or compare
+        this.agentFiles.delete(path);
+        continue;
       }
+      const view = this.viewsOf(b)[0];
+      const doc = view ? view.state.doc : b.state.doc;
+      if (!doc.eq(after)) {
+        left.push(path);
+        continue;
+      }
+      this.endAgentDiff(b);
+      const spec = { changes: { from: 0, to: doc.length, insert: before }, userEvent: "agent.reject" };
+      if (view) {
+        view.dispatch(spec);
+      } else {
+        b.state = b.state.update(spec).state;
+      }
+      // restore the creation state from before the write: an earlier accepted creation keeps waiting for a save
+      b.pendingCreate = pendingCreate;
+      this.agentFiles.delete(path);
     }
-    this.agentOriginals.clear();
-    return n;
+    this.emit();
+    return left;
   }
 
   // HEAD moved (a commit, checkout): every loaded buffer compares against the new HEAD.
@@ -2360,7 +2513,9 @@ export class Editors {
           }
         }
       }
-      p.buf.state = v.state; // the docs are equal now; keep the state of the pane that was typed in
+      // the docs are equal now; keep the state of the pane that was typed in
+      p.buf.state = v.state;
+      this.agentBlocks(p.buf.path, trs);
       if (trs.some((t) => t.docChanged)) {
         this.scheduleDiffMarks();
         this.lastEdits.set(p.buf.path, Date.now());

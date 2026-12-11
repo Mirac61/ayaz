@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { parseKeys, type Binding } from "../core/keymap";
+import { isMac, parseKeys, type Binding } from "../core/keymap";
+import { prettyKeys } from "./commandText";
 import { settings } from "../core/settings";
 
 // Names for the leader groups, so "<Space>f" reads "+find" instead of "+11 keymaps". Other prefixes keep the count.
@@ -24,7 +25,8 @@ export function Hints({ keys, next, title }: { keys: string[]; next: Binding[]; 
     const k = parseKeys(b.keys)[keys.length];
     groups.set(k, [...(groups.get(k) ?? []), b]);
   }
-  const prefix = keys.join("");
+  // ⌘K mirrors <Space> only when withLeader generated these bindings; a user-owned prefix keeps its own counts.
+  const prefix = next.some((b) => b.alias) ? keys.join("").replace(/^<[DA]-k>/, "<Space>") : keys.join("");
   // The four Harpoon slots are one row, "1-4", not four.
   const slot = (bs: Binding[]) => /^harpoon\.goto\d$/.test(bs[0].command);
   const rows = [...groups].filter(([k, bs]) => !(slot(bs) && k !== "1")).sort(([a], [b]) => a.localeCompare(b));
@@ -33,7 +35,7 @@ export function Hints({ keys, next, title }: { keys: string[]; next: Binding[]; 
       <div className="hints-title">
         {keys.map((k, i) => (
           <span key={i} className="hints-key">
-            {k}
+            {/^<[DA]-k>$/.test(k) ? prettyKeys(k, isMac) : k}
           </span>
         ))}
         {GROUPS[prefix] && <span className="group named">{GROUPS[prefix]}</span>}

@@ -97,10 +97,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The scan reads the stdlib of the toolchain: go.mod stays on 1.27.4, but the check needs the patched 1.27.5
+      # (GO-2026-7037, GO-2026-7038, three more from the standard library). release.yml builds the shipped binaries
+      # with the same version, so the scan covers the stdlib that is actually shipped.
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: "1.27.5"
           cache-dependency-path: go.sum
 
       - name: Cache apt packages

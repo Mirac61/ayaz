@@ -31,7 +31,8 @@ ayaz main.go:12                   # jump to a line in the running window of that
 EDITOR="ayaz --wait" git commit   # git waits until you close the buffer
 ```
 
-The leader key is `Space`. Everything is a command with an ID, and `<Space>fk` lists them all.
+Everything is a command with an ID. The leader key is `Space`; `⌘K` (`Alt+K` on Linux and Windows) does the same.
+`<Space>fk`, `⌘K f k` or the Commands page in the settings list them all.
 
 | Keys | Does |
 |---|---|
@@ -48,8 +49,8 @@ The leader key is `Space`. Everything is a command with an ID, and `<Space>fk` l
 
 | Area | What you get |
 |---|---|
-| Vim | An emulation, not Neovim: [`@replit/codemirror-vim`](https://github.com/replit/codemirror-vim) plus Ayaz's own extensions. Supported: motions, text objects (also structural ones such as functions and arguments), operators, `.`, registers, macros, visual and block mode, `:` commands, surround. Not supported: Vimscript, Lua config, plugins, and 100 % compatibility with Vim |
-| Languages | language servers for Go, C/C++, TypeScript/JavaScript, HTML/CSS/JSON, Java, Python, Rust, Lua, YAML, TOML, Dockerfile, LaTeX and Typst: diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server shows an install hint instead of failing |
+| Vim | An emulation, not Neovim: [`@replit/codemirror-vim`](https://github.com/replit/codemirror-vim) plus Ayaz's own extensions. Supported: motions, text objects (also structural ones such as functions and arguments), operators, `.`, registers, macros, visual and block mode, `:` commands, surround, and Vim patterns in `/`, `?`, `:s`, `:g` and `:v`. Not supported: Vimscript, Lua config, plugins, and 100 % compatibility with Vim |
+| Languages | language servers for Go, C/C++, TypeScript/JavaScript, HTML/CSS/JSON, Java, Python, Rust, Lua, YAML, TOML, Dockerfile, LaTeX, Typst, Vue, Svelte, Elixir, Nim and Terraform: diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server shows an install hint instead of failing |
 | Debugging | Go (Delve), Python (debugpy), C, C++ and Rust (lldb-dap): breakpoints, stepping, variables |
 | Documents | Markdown renders while you type, with a reading view and a side-by-side preview. PDFs and images (PNG, JPG, GIF, WebP, SVG) open in the same panes as text |
 | Terminal | a real PTY (xterm.js), so `htop`, `lazygit` and `nvim` work; `file:line:col` in the output opens the file |

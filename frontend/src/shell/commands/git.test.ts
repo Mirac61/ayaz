@@ -1,10 +1,17 @@
 import { EditorState, type Text } from "@codemirror/state";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Buffer } from "../../core/buffers";
 import type { Files } from "../../core/backend";
 import type { PickerSource } from "../Picker";
 import type { Ctx } from "./context";
-import { gitCommands } from "./git";
+import { browseURL, commitAction, gitCommands } from "./git";
+
+// The clipboard is a Wails binding, which a unit test has none of.
+vi.mock("../../core/backend", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../../core/backend")>();
+  return { ...mod, backend: { ...mod.backend, copy: vi.fn() } };
+});
+import { backend } from "../../core/backend";
 
 const commit = (hash: string, subject: string) => ({
   hash,
@@ -118,4 +125,96 @@ test("git.mergeView opens the merge view for the real file, from any of its side
   const none = ctx(null, "git.mergeView");
   await none.run();
   expect(none.log).toEqual(["fail No file open"]);
+});
+
+// git.lineHistory with the cursor or a selection on a three-line file
+async function lineHistory(anchor: number, head: number, doc = "one\ntwo\nthree\n", committed = doc, visualLine = false) {
+  const log: string[] = [];
+  const state = EditorState.create({ doc, selection: { anchor, head } });
+  const b = { path: "a.txt", state } as unknown as Buffer;
+  let picker: PickerSource | null = null;
+  const c = {
+    files: {
+      gitHead: async () => ({ tracked: true, text: committed.replace(/\n/g, "\r\n") }),
+      gitLineLog: async (p: string, from: number, to: number) => {
+        log.push(`lines ${p} ${from} ${to}`);
+        return [commit("aaaa1111", "edit")];
+      },
+      gitCommitURL: async () => {
+        throw new Error("no remote named origin");
+      },
+    } as unknown as Files,
+    ed: { current: () => b, activeView: () => ({ state, cm: { state: { vim: { visualLine } } } }) },
+    say: (t: string) => void log.push(`say ${t}`),
+    fail: (t: string) => void log.push(`fail ${t}`),
+    setPicker: (p: PickerSource | null) => void (picker = p),
+  } as unknown as Ctx;
+  await gitCommands(c)
+    .find((x) => x.id === "git.lineHistory")!
+    .run();
+  return { log, picker: () => picker };
+}
+
+test("line history asks for the cursor line, or the selected lines in either direction", async () => {
+  expect((await lineHistory(5, 5)).log).toEqual(["lines a.txt 2 2"]);
+  expect((await lineHistory(9, 1)).log).toEqual(["lines a.txt 1 3"]);
+  // ending at the start of line 3 leaves line 3 out
+  expect((await lineHistory(0, 8)).log).toEqual(["lines a.txt 1 2"]);
+});
+
+test("line history clamps a cursor after the last line break to the last real line", async () => {
+  expect((await lineHistory(4, 4, "one\n", "one\n")).log).toEqual(["lines a.txt 1 1"]);
+});
+
+test("line history keeps the last line of a file without a final line break", async () => {
+  // "one\ntwo" has no synthetic empty line: line 2 is the last line git has
+  expect((await lineHistory(7, 7, "one\ntwo", "one\ntwo")).log).toEqual(["lines a.txt 2 2"]);
+});
+
+test("line history keeps an empty last line of a linewise selection", async () => {
+  expect((await lineHistory(0, 4, "one\n\nthree\n", "one\n\nthree\n", true)).log).toEqual(["lines a.txt 1 2"]);
+});
+
+test("line history does not run when the text differs from the committed file, saved or not", async () => {
+  const h = await lineHistory(0, 0, "new\n", "old\n");
+  expect(h.log).toEqual(["fail Commit your changes first: line numbers must match the committed file"]);
+  expect(h.picker()).toBeNull();
+});
+
+test("a commit's file links to its commit, a working file to its line", async () => {
+  const calls: string[] = [];
+  const files = {
+    gitCommitURL: async (rev: string) => (calls.push(`commit ${rev}`), "https://x/commit"),
+    gitBrowseURL: async (path: string, line: number, permalink: boolean) => (
+      calls.push(`browse ${path} ${line} ${permalink}`),
+      "https://x/browse"
+    ),
+  };
+  expect(await browseURL(files, "rev://abc123^/src/a.go", 3, false)).toBe("https://x/commit");
+  expect(await browseURL(files, "src/a.go", 3, true)).toBe("https://x/browse");
+  expect(calls).toEqual(["commit abc123", "browse src/a.go 3 true"]);
+});
+
+test("copying a commit's hash reports it", async () => {
+  const say: string[] = [],
+    fail: string[] = [];
+  await commitAction(
+    {} as Files,
+    (t) => say.push(t),
+    (t) => fail.push(t),
+    "copy",
+    { hash: "aaaa1111", short: "aaaa" },
+  );
+  expect(backend.copy).toHaveBeenCalledWith("aaaa1111");
+  expect(say).toEqual(["Copied the hash of aaaa"]);
+  expect(fail).toEqual([]);
+});
+
+test("<C-o> on a listed commit reports why it cannot open", async () => {
+  const h = await lineHistory(0, 0);
+  const key = h.picker()!.key!;
+  expect(key.match({ key: "o", ctrlKey: true } as never)).toBe(true);
+  expect(key.match({ key: "x", ctrlKey: true } as never)).toBe(false);
+  key.run();
+  await vi.waitFor(() => expect(h.log).toContain("fail no remote named origin"));
 });

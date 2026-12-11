@@ -109,11 +109,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.hub-row kbd {
-  flex: none;
-  font: var(--text-sm) var(--font-mono);
-  color: var(--fg-2);
-}
 .hub-meta {
   flex: none;
   max-width: 60%;
@@ -130,10 +125,6 @@
   padding: 6px 8px 0;
   font: var(--text-sm) var(--font-ui);
   color: var(--fg-4);
-}
-.hub-more kbd {
-  font: var(--text-sm) var(--font-mono);
-  color: var(--fg-2);
 }
 .hub-more kbd + span {
   margin-left: auto;

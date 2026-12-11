@@ -1,6 +1,17 @@
 import { afterEach, expect, test, vi } from "vitest";
 import template from "../../../app/keymap.default.json?raw";
-import { defaultKeymap, keyName, keysFor, mergeKeymap, parseKeys, parseUserKeymap, Sequencer, type Binding } from "./keymap";
+import {
+  defaultKeymap,
+  keyName,
+  keysFor,
+  mergeKeymap,
+  parseKeys,
+  parseUserKeymap,
+  resetOnFocus,
+  Sequencer,
+  type Binding,
+  withLeader,
+} from "./keymap";
 
 const ev = (key: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}, code = "") => ({
   key,
@@ -219,4 +230,58 @@ test("defaultKeymap binds <Space>go and <Space>gy to the GitHub line links", () 
   const km = defaultKeymap();
   expect(km.find((b) => b.keys === "<Space>go")?.command).toBe("git.browse");
   expect(km.find((b) => b.keys === "<Space>gy")?.command).toBe("git.copyLink");
+});
+
+test("⌘K mirrors every leader binding, unless keymap.json uses ⌘K itself", () => {
+  const all = withLeader(defaultKeymap(true), [], true);
+  expect(all).toContainEqual(expect.objectContaining({ keys: "<D-k>gp", command: "git.push", context: "global" }));
+  const own = [{ keys: "<D-k>", command: "file.save", context: "global" as const }];
+  expect(withLeader(defaultKeymap(true), own, true).some((b) => b.keys === "<D-k>gp")).toBe(false);
+  // a binding in normal mode would be swallowed by the capture handler all the same
+  const normal = [{ keys: "<D-k>", command: "file.save", context: "normal" as const }];
+  expect(withLeader(defaultKeymap(true), normal, true).some((b) => b.keys === "<D-k>gp")).toBe(false);
+});
+
+test("only withLeader's mirrors are marked as aliases", () => {
+  const all = withLeader(defaultKeymap(true), [], true);
+  expect(all.find((b) => b.keys === "<D-k>gp")?.alias).toBe(true);
+  expect(all.find((b) => b.keys === "<Space>gp")?.alias).toBeUndefined();
+});
+
+test("⌘K mirrors a leader binding whose user spelling is canonicalized", () => {
+  const user: Binding[] = [{ keys: "<space>ff", command: "find.recent", context: "normal" }];
+  const all = withLeader(mergeKeymap(defaultKeymap(true), user), user, true);
+  expect(all).toContainEqual(expect.objectContaining({ keys: "<D-k>ff", command: "find.recent", context: "global" }));
+  // The replaced default must not leave a find.files mirror behind.
+  expect(all.some((b) => b.keys === "<D-k>ff" && b.command === "find.files")).toBe(false);
+});
+
+test("the terminal keeps <C-w> and <C-s>, and hides the Alt+K leader", () => {
+  const term = keysFor(withLeader(defaultKeymap(false), [], false), "terminal");
+  expect(term.some((b) => b.keys === "<C-w>")).toBe(false);
+  expect(term.some((b) => b.keys === "<C-s>")).toBe(false);
+  expect(term.some((b) => b.keys.startsWith("<A-k>"))).toBe(false);
+  expect(term.length).toBeGreaterThan(0);
+  // on macOS the leader is ⌘K, which a shell does not use
+  const mac = keysFor(withLeader(defaultKeymap(true), [], true), "terminal");
+  expect(mac.some((b) => b.keys === "<D-k>gp")).toBe(true);
+});
+
+test("the terminal keeps the user's own Alt+K binding where Alt+K is no leader", () => {
+  const user: Binding[] = [{ keys: "<A-k>x", command: "find.files", context: "global" }];
+  const mac = keysFor(withLeader(mergeKeymap(defaultKeymap(true), user), user, true), "terminal");
+  expect(mac.some((b) => b.keys === "<A-k>x")).toBe(true);
+});
+
+test("a focus change resets pending key sequences", () => {
+  const a = { reset: vi.fn() },
+    b = { reset: vi.fn() },
+    target = new EventTarget();
+  const stop = resetOnFocus([a, b], target);
+  target.dispatchEvent(new Event("focusin"));
+  expect(a.reset).toHaveBeenCalledTimes(1);
+  expect(b.reset).toHaveBeenCalledTimes(1);
+  stop();
+  target.dispatchEvent(new Event("focusin"));
+  expect(a.reset).toHaveBeenCalledTimes(1);
 });

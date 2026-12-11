@@ -567,6 +567,15 @@ func (s *WorkspaceService) GitCommit(ws, msg string) error {
 	return nil
 }
 
+// GitUpstream reports the branch and its distance to the remote tracking branch (how many commits to push and to pull).
+func (s *WorkspaceService) GitUpstream(ws string) (git.Summary, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return git.Summary{}, err
+	}
+	return git.Upstream(w.Root)
+}
+
 // GitPush pushes committed changes to the remote.
 func (s *WorkspaceService) GitPush(ws string) error {
 	w, err := s.reg.Get(ws)
@@ -722,6 +731,27 @@ func (s *WorkspaceService) GitFileLog(ws, rel string, limit int) ([]git.LogCommi
 		return nil, err
 	}
 	return git.FileLog(w.Root, rel, limit)
+}
+
+// GitLineLog is the newest commits that changed the lines from..to of path.
+func (s *WorkspaceService) GitLineLog(ws, rel string, from, to, limit int) ([]git.LogCommit, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	if err := resolveGitPath(w, rel); err != nil {
+		return nil, err
+	}
+	return git.LineLog(w.Root, rel, from, to, limit)
+}
+
+// GitCommitURL is the web address of a commit on origin.
+func (s *WorkspaceService) GitCommitURL(ws, rev string) (string, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return "", err
+	}
+	return git.CommitURL(w.Root, rev)
 }
 
 // GitStashes lists the stashes, newest first.

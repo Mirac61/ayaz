@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -61,10 +62,28 @@ func StartWith(dir, shell, command string, o Options) (*Agent, error) {
 		}
 		run += " " + command
 	}
-	cmd := proc.Command(shell, run)
+	var cmd *exec.Cmd
+	env := o.Env
+	if len(o.Env) > 0 && runtime.GOOS != "windows" {
+		// The login shell's profile may export the same names. So the values travel under private names, never on the
+		// command line, and are copied over after the profile ran.
+		env = nil
+		set, drop := "", ""
+		for _, kv := range o.Env {
+			name, value, _ := strings.Cut(kv, "=")
+			private := "AYAZ_AGENT_" + name
+			env = append(env, private+"="+value)
+			set += "export " + name + `="$` + private + `"; `
+			drop += " -u " + private
+		}
+		// a profile with tracing on would print the key into the log
+		cmd = proc.ShellCommand(shell, quietShell(shell)+set+"exec env"+drop+" "+run)
+	} else {
+		cmd = proc.Command(shell, run)
+	}
 	cmd.Dir = dir
-	if len(o.Env) > 0 {
-		cmd.Env = append(os.Environ(), o.Env...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
 	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -94,6 +113,15 @@ func StartWith(dir, shell, command string, o Options) (*Agent, error) {
 		}
 	}()
 	return &Agent{cmd: cmd, in: in, out: bufio.NewReaderSize(out, 64<<10)}, nil
+}
+
+// quietShell turns tracing off before the credential is expanded: a profile with `set -x` would print the export line
+// into the log. fish has no `set +x` and traces while fish_trace is set and not empty, so it gets an empty global.
+func quietShell(shell string) string {
+	if filepath.Base(shell) == "fish" {
+		return "set -g fish_trace; "
+	}
+	return "set +x; "
 }
 
 // Send writes one message plus the newline that ends it. A message must not contain a newline itself (JSON.stringify

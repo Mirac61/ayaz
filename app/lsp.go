@@ -34,6 +34,11 @@ var lspServers = map[string]string{
 	"texlab":              "texlab",
 	"lua-language-server": "lua-language-server",
 	"dockerfile":          "docker-langserver --stdio",
+	"vue":                 "vue-language-server --stdio",
+	"svelte":              "svelteserver --stdio",
+	"elixir":              "elixir-ls",
+	"nim":                 "nimlangserver",
+	"terraform":           "terraform-ls serve",
 	"marksman":            "marksman server",
 	"harper":              "harper-ls --stdio",
 }

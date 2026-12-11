@@ -1,9 +1,10 @@
 import { Vim, type CodeMirror } from "@replit/codemirror-vim";
 import { indentUnit } from "@codemirror/language";
+import type { ChangeSpec, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
-// Ex commands codemirror-vim doesn't have (M63): :m (move lines), :t and :co (copy lines), :> and :< (shift lines).
-// Ranges are the ones it parses for every command: `:2,4m0`, `:.,+1t$`, `:'<,'>>`.
+// Ex commands codemirror-vim doesn't have (M63): :m (move lines), :t and :co (copy lines), :> and :< (shift lines),
+// :retab (rewrite whitespace). Ranges are the ones it parses for every command: `:2,4m0`, `:.,+1t$`, `:'<,'>>`.
 
 // A destination line, 0-based, -1 for "above the first line" (:m0): a number, ".", "$", and "+N" / "-N" from the cursor.
 export function parseAddress(arg: string, cursor: number, last: number): number | null {
@@ -14,6 +15,114 @@ export function parseAddress(arg: string, cursor: number, last: number): number 
   const base = m[1] === undefined || m[1] === "." ? cursor : m[1] === "$" ? last : Number(m[1]) - 1;
   const offset = m[2] ? (m[3] === "" ? 1 : Number(m[3])) * (m[2] === "-" ? -1 : 1) : 0;
   return base + offset;
+}
+
+// The screen column `text` ends at, a tab going to the next multiple of `tabSize`.
+function columns(text: string, tabSize: number): number {
+  let col = 0;
+  for (const ch of text) {
+    col = ch === "\t" ? col + tabSize - (col % tabSize) : col + 1;
+  }
+  return col;
+}
+
+// Whitespace that covers the columns [from, to): tabs where one fits on a tabstop, spaces for the rest.
+function fill(from: number, to: number, tabSize: number, tabs: boolean): string {
+  if (!tabs) {
+    return " ".repeat(to - from);
+  }
+  let out = "";
+  for (let col = from; col < to;) {
+    const next = col + tabSize - (col % tabSize);
+    if (next <= to) {
+      out += "\t";
+      col = next;
+    } else {
+      out += " ".repeat(to - col);
+      col = to;
+    }
+  }
+  return out;
+}
+
+// One line as Vim's :retab leaves it: every run of spaces and tabs that holds a tab is written again,
+// with tabs when the file indents with tabs. A run of spaces alone changes only with `!`.
+export function retabLine(text: string, tabSize: number, tabs: boolean, bang = false): string {
+  if (!Number.isInteger(tabSize) || tabSize < 1) {
+    return text;
+  }
+  let out = "",
+    col = 0;
+  for (let i = 0; i < text.length;) {
+    // One column per code point, the same unit as columns() and atColumn().
+    const ch = String.fromCodePoint(text.codePointAt(i)!);
+    if (ch !== " " && ch !== "\t") {
+      out += ch;
+      col += 1;
+      i += ch.length;
+      continue;
+    }
+    let j = i,
+      end = col;
+    while (j < text.length && (text[j] === " " || text[j] === "\t")) {
+      end = text[j] === "\t" ? end + tabSize - (end % tabSize) : end + 1;
+      j++;
+    }
+    const run = text.slice(i, j);
+    out += run.includes("\t") || (bang && tabs) ? fill(col, end, tabSize, tabs) : run;
+    col = end;
+    i = j;
+  }
+  return out;
+}
+
+// The changes :retab makes in lines [first, last] (0-based), the whole document by default.
+export function retabChanges(
+  doc: Text,
+  tabSize: number,
+  tabs: boolean,
+  [first, last]: [number, number],
+  bang = false,
+): ChangeSpec[] {
+  const out: ChangeSpec[] = [];
+  for (let n = Math.max(first, 0) + 1; n <= Math.min(last, doc.lines - 1) + 1; n++) {
+    const line = doc.line(n),
+      text = retabLine(line.text, tabSize, tabs, bang);
+    if (text !== line.text) {
+      out.push({ from: line.from, to: line.to, insert: text });
+    }
+  }
+  return out;
+}
+
+// The offset in `text` nearest to screen column `column`; a tab has one position, its start.
+function atColumn(text: string, column: number, tabSize: number): number {
+  let col = 0,
+    i = 0;
+  for (const ch of text) {
+    const next = ch === "\t" ? col + tabSize - (col % tabSize) : col + 1;
+    if (next > column) {
+      return i;
+    }
+    col = next;
+    i += ch.length;
+  }
+  return text.length;
+}
+
+// The whole lines [first, last] (0-based) with the line break that follows them, or the one before at the end of
+// the file, and the cursor on the line that takes their place.
+export function deleteLines(view: EditorView, [first, last]: [number, number]) {
+  if (view.state.readOnly) {
+    return;
+  }
+  const doc = view.state.doc,
+    from = last === doc.lines - 1 && first > 0 ? doc.line(first).to : doc.line(first + 1).from,
+    to = last === doc.lines - 1 ? doc.length : doc.line(last + 2).from,
+    line = doc.line(Math.min(first + 1, doc.lines));
+  view.dispatch({ changes: { from, to }, userEvent: "delete" });
+  const after = view.state.doc.line(Math.min(line.number, view.state.doc.lines));
+  view.dispatch({ selection: { anchor: after.from + /^[ \t]*/.exec(after.text)![0].length } });
 }
 
 // The lines of the range as [first, last], 0-based.
@@ -103,4 +212,33 @@ export function installEx() {
   }
   Vim.defineEx(">", ">", (cm: CodeMirror, p) => shift(cm.cm6!, range(cm, p), 1));
   Vim.defineEx("<", "<", (cm: CodeMirror, p) => shift(cm.cm6!, range(cm, p), -1));
+  // :retab rewrites the whitespace of its range, the whole file without one; :retab! takes space-only runs too.
+  // The buffer changes and the saving is the user's.
+  Vim.defineEx("retab", "ret", (cm: CodeMirror, p) => {
+    const view = cm.cm6!;
+    // A read-only revision snapshot must not change through the direct dispatch either.
+    if (view.state.readOnly) {
+      return;
+    }
+    const doc = view.state.doc,
+      tabSize = view.state.tabSize,
+      tabs = view.state.facet(indentUnit).includes("\t"),
+      bang = (p.argString ?? "").trim().startsWith("!");
+    const first = Math.max(p.line ?? 0, 0),
+      last = Math.min(p.line === undefined ? doc.lines - 1 : (p.lineEnd ?? p.line), doc.lines - 1);
+    // Vim keeps the screen column of the cursor, not its offset: a tab written as spaces covers more cells.
+    const head = view.state.selection.main.head,
+      line = doc.lineAt(head),
+      start = head - line.from,
+      before = columns(line.text.slice(0, start), tabSize),
+      // On a tab Vim sits on its last cell, not its first.
+      col = before + (line.text[start] === "\t" ? tabSize - (before % tabSize) - 1 : 0);
+    const changes = retabChanges(doc, tabSize, tabs, [first, last], bang);
+    if (!changes.length) {
+      return;
+    }
+    view.dispatch({ changes, userEvent: "input.indent" });
+    const now = view.state.doc.line(line.number);
+    view.dispatch({ selection: { anchor: now.from + atColumn(now.text, col, tabSize) } });
+  });
 }

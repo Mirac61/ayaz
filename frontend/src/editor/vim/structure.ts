@@ -1,10 +1,11 @@
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState } from "@codemirror/state";
+import type { EditorState, Text } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 
-// Text objects from the syntax tree: af/if (function), ac/ic (class, struct, interface), aa/ia (argument),
-// ]f/[f (next function) and growing a selection by syntax nodes. Node names are those of the grammars we load
-// (Go, JavaScript/TypeScript, C/C++, Java); a name that isn't in the tables just finds nothing.
+// Text objects: af/if (function), ac/ic (class, struct, interface), aa/ia (argument) from the syntax tree,
+// i"/a", i'/a' and it/at from the text of the line or the document, ]f/[f (next function) and growing a
+// selection by syntax nodes. Node names are those of the grammars we load (Go, JavaScript/TypeScript,
+// C/C++, Java); a name that isn't in the tables just finds nothing.
 
 export type Kind = "function" | "class" | "argument";
 export interface Range {
@@ -153,6 +154,169 @@ function argumentRange(state: EditorState, pos: number, inner: boolean): Range |
     return { from: a.from, to: a.to };
   }
   return null;
+}
+
+// Whether the character at i is escaped by an odd number of backslashes.
+function escaped(text: string, i: number): boolean {
+  let n = 0;
+  while (i - 1 - n >= 0 && text[i - 1 - n] === "\\") {
+    n++;
+  }
+  return n % 2 === 1;
+}
+
+// The quoted string on the line around pos; a backslash keeps a quote inside it. Vim's i" and a" stay in one line.
+export function quoteRange(state: EditorState, pos: number, quote: string, inner: boolean): Range | null {
+  const line = state.doc.lineAt(pos),
+    text = line.text,
+    at = pos - line.from;
+  const spans: [number, number][] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== quote || escaped(text, i)) {
+      continue;
+    }
+    let j = i + 1;
+    while (j < text.length && (text[j] !== quote || escaped(text, j))) {
+      j++;
+    }
+    if (j === text.length) {
+      break; // an unclosed quote opens no string
+    }
+    spans.push([i, j]);
+    i = j;
+  }
+  // Vim first takes the string the cursor is in or on. Otherwise it looks back for a quote and forward for the
+  // next one, so on the space between two strings the pair is the two quotes around it.
+  let span = spans.find(([a, b]) => a <= at && at <= b);
+  if (!span) {
+    let open = -1;
+    for (let i = at - 1; i >= 0; i--) {
+      if (text[i] === quote && !escaped(text, i)) {
+        open = i;
+        break;
+      }
+    }
+    if (open < 0) {
+      span = spans[0]; // no quote before the cursor: the next string
+    } else {
+      for (let i = open + 1; i < text.length && !span; i++) {
+        if (text[i] === quote && !escaped(text, i)) {
+          span = [open, i];
+        }
+      } // a quote before but none after: no string under the cursor
+    }
+  }
+  if (!span) {
+    return null;
+  }
+  const [a, b] = span;
+  if (inner) {
+    return { from: line.from + a + 1, to: line.from + b };
+  }
+  // a" takes the whitespace after the string, or the one before it at the end of the line.
+  const after = /^[ \t]*/.exec(text.slice(b + 1))![0].length,
+    before = after ? 0 : /[ \t]*$/.exec(text.slice(0, a))![0].length;
+  return { from: line.from + a - before, to: line.from + b + 1 + after };
+}
+
+const VOID = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+// The end of the tag that starts at `at`, skipping quoted attribute values (`class="a>b"`); -1 when it never closes.
+function tagEnd(text: string, at: number): number {
+  let quote = "";
+  for (let i = at + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = "";
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return i + 1;
+    } else if (ch === "<") {
+      return -1; // a new tag starts first: broken markup
+    }
+  }
+  return -1;
+}
+
+// One copy per document version: the tag scan walks the whole file.
+const texts = new WeakMap<Text, string>();
+function textOf(state: EditorState): string {
+  let text = texts.get(state.doc);
+  if (text === undefined) {
+    text = state.doc.toString();
+    texts.set(state.doc, text);
+  }
+  return text;
+}
+
+// The element around pos: the count-th tag pair from inside out, read from the text, so a broken or unclosed tag
+// finds nothing.
+export function tagRange(state: EditorState, pos: number, inner: boolean, count = 1): Range | null {
+  const text = textOf(state),
+    open: { name: string; from: number; to: number }[] = [],
+    // Per tag name, the indices of its open tags; a close tag takes the last one without scanning the stack.
+    byName = new Map<string, number[]>(),
+    pairs: { from: number; openTo: number; closeFrom: number; to: number; size: number }[] = [];
+  for (let i = text.indexOf("<"); i >= 0; i = text.indexOf("<", i + 1)) {
+    if (text.startsWith("<!--", i)) {
+      const comment = text.indexOf("-->", i + 4);
+      i = comment < 0 ? text.length : comment + 2;
+      continue;
+    }
+    const end = tagEnd(text, i);
+    if (end < 0) {
+      continue;
+    }
+    const body = text.slice(i, end),
+      m = /^<(\/?)\s*([A-Za-z][\w:-]*)/.exec(body);
+    if (!m) {
+      continue; // a doctype, an instruction or a "<" in the text
+    }
+    const name = m[2].toLowerCase();
+    if (m[1]) {
+      // A close tag closes the nearest open one of its name; a stray close tag is ignored.
+      const stack = byName.get(name),
+        j = stack?.pop();
+      if (j !== undefined) {
+        const tag = open[j];
+        // tagEnd is exclusive: the character after ">" is already outside the pair.
+        if (tag.from <= pos && pos < end) {
+          pairs.push({ from: tag.from, openTo: tag.to, closeFrom: i, to: end, size: end - tag.from });
+        }
+      }
+    } else if (!body.endsWith("/>") && !VOID.has(name)) {
+      const stack = byName.get(name) ?? [];
+      stack.push(open.length);
+      byName.set(name, stack);
+      open.push({ name, from: i, to: end });
+    }
+    i = end - 1; // carry on after this tag
+  }
+  // Smallest pair first; on equal size the one that starts later is the tag under the cursor (a sibling's <).
+  pairs.sort((a, b) => a.size - b.size || b.from - a.from);
+  // A count past the outermost pair finds nothing, like Vim's 3it with only two pairs.
+  const best = pairs[Math.max(count, 1) - 1];
+  if (!best) {
+    return null;
+  }
+  return inner ? { from: best.openTo, to: best.closeFrom } : { from: best.from, to: best.to };
 }
 
 // Where the next (forward) or previous function starts, relative to pos; null at the last or first one.

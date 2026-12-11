@@ -3,6 +3,7 @@ import { FileSearch, FolderOpen, GitBranch, SquareTerminal, TextSearch } from "l
 import { backend } from "../core/backend";
 import { AyazLogo } from "./AyazLogo";
 import { recentFolders } from "./folders";
+import { KeyBinding } from "./KeyBinding";
 import { ago, branchText } from "./startPage";
 import "./startHub.css";
 
@@ -41,6 +42,10 @@ export function StartHub({ name, root, branch, changes, files, covered, keys, ru
     };
   }, [others.map((f) => f.root).join("\n")]);
 
+  const key = (command: string) => {
+    const k = keys(command);
+    return k && <KeyBinding keys={k} />;
+  };
   const action = (command: string, what: string, icon: ReactNode) => (
     <button
       key={command}
@@ -52,7 +57,7 @@ export function StartHub({ name, root, branch, changes, files, covered, keys, ru
     >
       <span className="hub-icon">{icon}</span>
       <span className="hub-what">{what}</span>
-      <kbd>{keys(command)}</kbd>
+      {key(command)}
     </button>
   );
 
@@ -85,9 +90,9 @@ export function StartHub({ name, root, branch, changes, files, covered, keys, ru
           {action("term.panel", "Terminal", <SquareTerminal />)}
           <div className="hub-more">
             <span>Command palette</span>
-            <kbd>{keys("find.commands")}</kbd>
+            {key("find.commands")}
             <span>File tree</span>
-            <kbd>{keys("tree.focus")}</kbd>
+            {key("tree.focus")}
           </div>
         </section>
 

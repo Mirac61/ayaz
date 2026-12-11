@@ -1,13 +1,48 @@
 // Git in the buffer: hunks in the gutter and the diff against HEAD.
-import { backend } from "../../core/backend";
+import { backend, type Files } from "../../core/backend";
+import type { LogCommit } from "../../../bindings/github.com/Mirac61/ayaz/internal/git";
 import type { Command } from "../../core/commands";
 import { Text } from "@codemirror/state";
+import { getCM } from "@replit/codemirror-vim";
 import { ago, blameText, showBlame } from "../../editor/blame";
 import { moveConflict, resolveAll, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
-import { diffSide, isDirty } from "../../core/buffers";
+import { diffSide, isDirty, lf, parseRev, type Buffer } from "../../core/buffers";
 import type { Item } from "../Picker";
 import { errText, onView, type Ctx } from "./context";
+
+// What a commit in a list offers besides its diff: the full hash to the clipboard, or its page on origin.
+export type CommitAction = "copy" | "open";
+
+export async function commitAction(
+  files: Files,
+  say: (text: string) => void,
+  fail: (text: string) => void,
+  action: CommitAction,
+  commit: { hash: string; short: string },
+) {
+  try {
+    if (action === "copy") {
+      await backend.copy(commit.hash);
+      say(`Copied the hash of ${commit.short}`);
+    } else {
+      await backend.openURL(await files.gitCommitURL(commit.hash));
+    }
+  } catch (e) {
+    fail(errText(e));
+  }
+}
+
+// The URL of <Space>go/<Space>gy: a commit's file links to its commit (the file exists only there), a working file to its line.
+export const browseURL = (
+  files: { gitBrowseURL: Files["gitBrowseURL"]; gitCommitURL: Files["gitCommitURL"] },
+  path: string,
+  line: number,
+  permalink: boolean,
+) => {
+  const rev = parseRev(path)?.rev;
+  return rev ? files.gitCommitURL(rev.replace(/\^$/, "")) : files.gitBrowseURL(diffSide(path)?.real ?? path, line, permalink);
+};
 
 export function gitCommands(c: Ctx): Command[] {
   const blame = async () => {
@@ -24,20 +59,27 @@ export function gitCommands(c: Ctx): Command[] {
     showBlame(v, blameText(info));
   };
 
-  // <Space>gH lists the commits that touched the file; Enter diffs the buffer against the file as that commit had it.
-  const fileHistory = async () => {
-    const b = c.ed.current();
-    if (!b || b.path.startsWith("/") || b.path.includes("://")) {
-      return c.fail("No file in this folder");
-    }
-    const commits = await c.files.gitFileLog(b.path);
-    if (!commits.length) {
-      return c.fail(`No commits for "${b.path}" yet`);
-    }
+  // A list of commits for the open file: Enter diffs the buffer against the file as that commit had it.
+  const pickCommit = (b: Buffer, title: string, commits: LogCommit[]) => {
+    const items = commits.map((m) => ({ label: m.subject, hint: `${m.short} · ${m.author} · ${ago(m.time)}` }));
+    // the row the cursor is on, for the keys that act on it
+    let row = 0,
+      action: CommitAction = "copy";
     c.setPicker({
-      title: `Git history of ${b.path}`,
-      query: async () => commits.map((m) => ({ label: m.subject, hint: `${m.short} · ${m.author} · ${ago(m.time)}` })),
-      footer: "Enter diff against the working text",
+      title,
+      query: async () => items,
+      footer: "Enter diff against the working text · <C-y> copy hash · <C-o> open on origin",
+      cursor: (it) => void (row = it ? Math.max(0, items.indexOf(it as (typeof items)[number])) : 0),
+      key: {
+        match: (e) => {
+          if (!e.ctrlKey || e.metaKey || e.altKey || (e.key !== "y" && e.key !== "o")) {
+            return false;
+          }
+          action = e.key === "y" ? "copy" : "open";
+          return true;
+        },
+        run: () => void commitAction(c.files, c.say, c.fail, action, commits[row]),
+      },
       pick: (_it, i) =>
         void c.files
           .gitFileAt(b.path, commits[i].hash)
@@ -55,6 +97,55 @@ export function gitCommands(c: Ctx): Command[] {
     });
   };
 
+  const historyFile = () => {
+    const b = c.ed.current();
+    return b && !b.path.startsWith("/") && !b.path.includes("://") ? b : null;
+  };
+
+  // <Space>gH lists the commits that touched the file.
+  const fileHistory = async () => {
+    const b = historyFile();
+    if (!b) {
+      return c.fail("No file in this folder");
+    }
+    const commits = await c.files.gitFileLog(b.path);
+    if (!commits.length) {
+      return c.fail(`No commits for "${b.path}" yet`);
+    }
+    pickCommit(b, `Git history of ${b.path}`, commits);
+  };
+
+  // <Space>gR lists the commits that changed the selected lines, or the cursor's line.
+  const lineHistory = async () => {
+    const b = historyFile(),
+      v = c.ed.activeView();
+    if (!b || !v) {
+      return c.fail("No file in this folder");
+    }
+    // read before the first await: the selection and Vim's mode are those of the key press
+    const doc = v.state.doc,
+      { from, to } = v.state.selection.main,
+      end = doc.lineAt(to),
+      // a cursor after the last line break sits on a synthetic empty line that git does not have; a file
+      // without a final line break has no synthetic line, so its last line counts
+      lastLine = doc.line(doc.lines).length > 0 ? doc.lines : doc.lines - 1,
+      clamp = (n: number) => Math.max(1, Math.min(n, lastLine)),
+      first = clamp(doc.lineAt(from).number);
+    // a selection that ends at a line's start does not include that line; Vim's V does, even when it is empty
+    const last = clamp(!getCM(v)?.state.vim?.visualLine && to > from && end.from === to ? end.number - 1 : end.number);
+    // shortcut: git counts committed lines; map the buffer's lines through the diff if asking with edits is common
+    const committed = await c.files.gitHead(b.path);
+    if (committed.tracked && doc.toString() !== lf(committed.text)) {
+      return c.fail("Commit your changes first: line numbers must match the committed file");
+    }
+    const commits = await c.files.gitLineLog(b.path, first, last);
+    const lines = first === last ? `line ${first}` : `lines ${first} to ${last}`;
+    if (!commits.length) {
+      return c.fail(`No commits for ${lines} of "${b.path}"`);
+    }
+    pickCommit(b, `Git history of ${b.path}, ${lines}`, commits);
+  };
+
   // <Space>go opens the cursor line on origin's web view, <Space>gy copies a permalink to it (the commit, not the branch).
   const link = async (permalink: boolean) => {
     const b = c.ed.current(),
@@ -62,16 +153,15 @@ export function gitCommands(c: Ctx): Command[] {
     if (!b || line === null || b.path.startsWith("/")) {
       return c.fail("No file in this folder");
     }
-    const path = diffSide(b.path)?.real ?? b.path;
     let url: string;
     try {
-      url = await c.files.gitBrowseURL(path, line, permalink);
+      url = await browseURL(c.files, b.path, line, permalink);
     } catch (e) {
       return c.fail(errText(e));
     }
     if (permalink) {
       await backend.copy(url);
-      c.say(`Copied the link to ${path}:${line}`);
+      c.say(`Copied the link to ${b.path}:${line}`);
     } else {
       await backend.openURL(url);
     }
@@ -132,6 +222,11 @@ export function gitCommands(c: Ctx): Command[] {
       id: "git.fileHistory",
       title: "Git history of this file: diff against a commit (<Space>gH)",
       run: () => fileHistory().catch((e) => c.fail(errText(e))),
+    },
+    {
+      id: "git.lineHistory",
+      title: "Git history of these lines (<Space>gR)",
+      run: () => lineHistory().catch((e) => c.fail(errText(e))),
     },
     {
       id: "git.toggleInlineBlame",

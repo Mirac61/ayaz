@@ -779,6 +779,24 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   },
   "rust-analyzer": { all: "rustup component add rust-analyzer" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
+  vue: { all: "npm i -g @vue/language-server" },
+  svelte: { all: "npm i -g svelte-language-server" },
+  nim: { all: "nimble install nimlangserver" },
+  elixir: {
+    darwin: "brew install elixir-ls",
+    windows:
+      "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases, keep the release files together, and create elixir-ls.bat next to language_server.bat that calls it, then put elixir-ls.bat on PATH",
+    "linux-arch":
+      "install elixir-ls from the AUR (for example yay -S elixir-ls), or use the release from github.com/elixir-lsp/elixir-ls/releases",
+    linux: "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases and put language_server.sh on PATH as elixir-ls",
+  },
+  terraform: {
+    darwin: "brew install hashicorp/tap/terraform-ls",
+    windows: "winget install Hashicorp.TerraformLanguageServer",
+    "linux-arch":
+      "install terraform-ls from the AUR (for example yay -S terraform-ls), or install it from github.com/hashicorp/terraform-ls/releases",
+    linux: "install terraform-ls from github.com/hashicorp/terraform-ls/releases",
+  },
 
   tinymist: {
     darwin: "brew install tinymist",
@@ -897,11 +915,34 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   },
 };
 
+// The executable the built-in command starts, where the server name is not the binary (app/lsp.go has the commands).
+const DEFAULT_BIN: Record<string, string> = {
+  ts: "typescript-language-server",
+  html: "vscode-html-language-server",
+  css: "vscode-css-language-server",
+  json: "vscode-json-language-server",
+  pyright: "pyright-langserver",
+  roslyn: "roslyn-language-server",
+  yaml: "yaml-language-server",
+  dockerfile: "docker-langserver",
+  vue: "vue-language-server",
+  svelte: "svelteserver",
+  elixir: "elixir-ls",
+  nim: "nimlangserver",
+  terraform: "terraform-ls",
+  harper: "harper-ls",
+};
+
 export function installHint(server: string, platform: PlatformId = activePlatform): string {
+  const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
   const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
+  // A configured command that points at another executable wins: installing the default server would not fix it.
+  // Arguments alone ("gopls -remote=auto") keep the install hint, and a server without one still names the command.
+  if (cmd && (cmd !== (DEFAULT_BIN[server] ?? server) || !entry)) {
+    return `${cmd} not found in PATH`;
+  }
   if (!entry) {
-    const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
-    return cmd ? `${cmd} not found in PATH` : "";
+    return "";
   }
   if (entry.all) {
     return entry.all;

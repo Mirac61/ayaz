@@ -146,6 +146,13 @@ export function GitCommitFiles(ws: string, rev: string): $CancellablePromise<git
 }
 
 /**
+ * GitCommitURL is the web address of a commit on origin.
+ */
+export function GitCommitURL(ws: string, rev: string): $CancellablePromise<string> {
+    return $Call.ByID(222675719, ws, rev);
+}
+
+/**
  * GitCreateBranch creates a branch at HEAD and switches to it.
  */
 export function GitCreateBranch(ws: string, name: string): $CancellablePromise<void> {
@@ -203,6 +210,13 @@ export function GitHead(ws: string, path: string): $CancellablePromise<$models.H
  */
 export function GitIndex(ws: string, path: string): $CancellablePromise<$models.HeadFile> {
     return $Call.ByID(1084272005, ws, path);
+}
+
+/**
+ * GitLineLog is the newest commits that changed the lines from..to of path.
+ */
+export function GitLineLog(ws: string, rel: string, $from: number, to: number, limit: number): $CancellablePromise<git$0.LogCommit[] | null> {
+    return $Call.ByID(3131571289, ws, rel, $from, to, limit);
 }
 
 /**
@@ -308,6 +322,13 @@ export function GitUnstageAll(ws: string): $CancellablePromise<void> {
  */
 export function GitUnstageFile(ws: string, path: string): $CancellablePromise<void> {
     return $Call.ByID(3579542696, ws, path);
+}
+
+/**
+ * GitUpstream reports the branch and its distance to the remote tracking branch (how many commits to push and to pull).
+ */
+export function GitUpstream(ws: string): $CancellablePromise<git$0.Summary> {
+    return $Call.ByID(639733202, ws);
 }
 
 /**

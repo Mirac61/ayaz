@@ -1,6 +1,6 @@
 # 05 – Roadmap
 
-Updated 2026-12-09 · Each milestone was a vertical slice: afterwards the app starts and can do a bit more than before. What was built in detail and how it was tested is in the commit and PR history; this page is the overview.
+Updated 2026-12-11 · Each milestone was a vertical slice: afterwards the app starts and can do a bit more than before. What was built in detail and how it was tested is in the commit and PR history; this page is the overview.
 
 - **[Own]** = I write it myself: worth learning, well-scoped, testable.
 - **[Glue]** = wire up a library, little logic of our own.
@@ -19,8 +19,8 @@ Updated 2026-12-09 · Each milestone was a vertical slice: afterwards the app st
 | Phase 3 · Viewers | M10–M12 | Images, PDFs and a separate Markdown preview. | done |
 | Phase 4 · Shipping | M13–M14 | Several windows and packaging. | done |
 | Phase 5 · Daily use | M15–M67 | Everything that came up while using it: sessions, Git, tasks, history, more languages, Vim fidelity. | done |
-| Phase 6 · Debugger and polish | M68–M93 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks, formatters, C#/.NET, diff and merge view, agent. | done |
-| Planned | The plans in the table below | Git log, embedded debugger, C#, and more | planned |
+| Phase 6 · Debugger and polish | M68–M94 | Debugger for four languages, auto-update, Docs Hub, themes, releases, prose check, more languages, test runner, launch configurations, VS Code tasks, formatters, C#/.NET, diff and merge view, agent, Git history. | done |
+| Planned | The plans in the table below | Embedded debugger, C#, and more | planned |
 
 ## Done
 
@@ -132,6 +132,7 @@ M0–M5 have no date recorded.
 | M91 | C#/.NET | C# highlighting and the Roslyn language server with pull diagnostics (#195, #196), dotnet tasks from `.sln`, `.slnx` and `.csproj` in `<Space>rr` (#197), and debugging with netcoredbg (#198). | 2026-12-09 |
 | M92 | Diff and merge view | The side-by-side diff marks changed lines and scrolls both sides line by line; `<Space>gI` (`:Gdiffindex`) compares with the index and follows a stage; `<Space>mv` (`:Gmerge`) opens ours, the file with its conflict markers and theirs side by side. A comparison names the file once, its sides carry only their version (HEAD, INDEX, OURS, THEIRS) and one comparison is open at a time. Every conflict block in any editor has Accept ours, Accept theirs and Accept both buttons above it, and the first block of a file with several also Accept all ours and Accept all theirs (also in the palette). | 2026-12-09 |
 | M93 | Agent (ACP) | A coding agent as a subprocess over the Agent Client Protocol, as a panel on the right (`<Space>It`; `<Space>I` asks, `<Space>Ia` picks Claude, OpenCode or your own command). The question can carry `@file` and the selection, `/` lists the agent's commands and skills. Model, effort and Ask/Auto/Plan from the panel. Edits the agent writes go into the buffer as a diff with a keep and an undo button per block (`<Space>Iy` / `<Space>Il` for all); permission questions are a list. Earlier conversations (`<Space>Ih`), a title the agent writes, sign-in under Settings > Agent (own login or an API key kept in the keychain). | 2026-12-09 |
+| M94 | Git history | The History page lists the commits and opens their files and diffs (#167, #217); `<Space>gH` shows the history of a file (#193), `<Space>gR` of the selected lines, with copy hash and open on origin (#218). | 2026-12-10 |
 
 ## Planned
 
@@ -139,9 +140,9 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 
 | Group | Plan | What it is about |
 |:--|:--|:--|
-| Git and review | Git log | The project history is a page (#167) and the history of a file is `<Space>gH` (#193); the history of a line selection is still missing. |
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
+| Languages | Vue TypeScript bridge | Vue 3 files with `<script setup lang="ts">`: forward Volar 3's `tsserver/request` to a TypeScript server, mirror documents and merge its diagnostics. Plan: `docs/plans/2026-12-11-vue-typescript-bridge-plan.md`. |
 | Editor | Vim fidelity | Vim patterns instead of JavaScript patterns in `:s` and `:g`, `:retab`, and the text-object details that differ from Vim. |
 
 ## Open
@@ -155,7 +156,7 @@ Small UI items from the old "Extended" list that are not done, and what is still
 | E9 Theme | Follow the desktop theme (caelestia) | More themes are done (M79). |
 | E11 Agent | Inline agent at the cursor like Zed | Removed in 2026-11 (canned answers only); the Agent (ACP) panel (M90) replaced it. An inline agent at the cursor is still missing. |
 | Prose check (M84) | Separate client, not in diagnostic lists, full sync, no restart, no dictionary, no LaTeX | `ProseClient` (`editor/prose.ts`, `proseCheck`, `proseLanguage`, `proseActions`) runs beside `@codemirror/lsp-client` rather than adding multi-server support to `LSPPlugin`, so `K`, `<Space>ca` and `<Space>fd`/`]d` do not include `harper-ls` hits. Synchronisation sends the full document text without crash restart, command-only dictionary actions ("Add to dictionary") and `ltex-ls` are not supported, LaTeX (`.tex`) is excluded, and `prose` is off by default until enabled in `settings.json` or per session with `prose.toggle` (`<Space>up`). |
-| More languages (M89) | Highlighting-only fallback, no custom parser in settings, extensionless files, missing modes | The `@codemirror/legacy-modes` fallback (`legacyLanguages`) has no LSP, no indentation rules, no structural text objects (`af`/`ic`) and no file-tree icons of its own. A custom server under `servers` in `settings.json` cannot pick a highlighting package, `languageId` defaults to the first extension, and files without an extension (such as `Makefile`) only match through the filename list in code. Zig, Elixir, Nim, Svelte, Vue, Terraform and Gleam have no `@codemirror/legacy-modes` mode and stay uncoloured until a stream parser or an approved Lezer dependency is added. |
+| More languages (M89) | Highlighting-only fallback, no custom parser in settings, extensionless files, missing modes | The `@codemirror/legacy-modes` fallback (`legacyLanguages`) has no LSP, no indentation rules, no structural text objects (`af`/`ic`) and no file-tree icons of its own. A custom server under `servers` in `settings.json` cannot pick a highlighting package, `languageId` defaults to the first extension, and files without an extension (such as `Makefile`) only match through the filename list in code. Zig and Gleam have no `@codemirror/legacy-modes` mode and stay uncoloured until a stream parser or an approved Lezer dependency is added. |
 | Test runner (M86) | Text output only, top-level tests, no coverage, Rust and C# missing | The runner's output is read as text, not as JSON. Go subtests are not found on their own, a `go.mod` in a subfolder does not work, only Go tests can be debugged, only Go says when the tests did not build, there is no coverage, and Rust and C# have no adapter yet. `go test` names a failing line by file name only, so in a subfolder the quickfix entry does not open the file. |
 | Launch configurations (M87) | No `${env:NAME}`, attach or `compounds` | `${env:NAME}`, `${command:…}`, attach, `postDebugTask` and `compounds` are missing, and `envFile` takes one file. A running `preLaunchTask` cannot be cancelled (10 minute limit). The `type` names of the VS Code extensions are not checked against the extensions. |
 | VS Code tasks (M88) | Shell/process and `${workspaceFolder}` only, no problem matchers, `dependsOn` or platform overrides, read-only on open | Only `shell` and `process` tasks (or tasks without `type`) with a string `label` and `command` are loaded; extension task types (`npm`, `cmake`, `typescript`) and `dependsOn`-only tasks without a command are skipped. Only `${workspaceFolder}` is expanded (in `label`, `command`, `args`, `options.cwd` and `options.env`); any other `${…}` variable in `label`, `command`, `args`, `options.cwd` or `options.env` skips the task. Problem matchers, platform overrides (`windows`, `osx`, `linux`) and `dependsOn` on command tasks are ignored; output is parsed with Ayaz's own problem matcher (`core/tasks.ts`), and columnless GNU assembler errors (`main.S:12: Error: …`) still need a manual check. Background tasks (`isBackground`) run in a terminal split like any other task and do not work as a `preLaunchTask` when they never exit. `.vscode/tasks.json` is read-only (never written by Ayaz) and is read when opening `<Space>rr`, without watching the file for changes. |

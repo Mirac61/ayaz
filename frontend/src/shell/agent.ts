@@ -35,9 +35,13 @@ export interface AskContext {
 export interface AgentEdits {
   buffer(relative: string): string | null;
   write(relative: string, text: string): Promise<void>;
+  // the files written that still wait for a decision
+  pending(): string[];
   accept(): void;
-  reject(): void;
-  choose(title: string, answers: string[]): Promise<number | undefined>;
+  // returns the files it left alone because they changed since the agent wrote them
+  reject(): string[];
+  // signal closes the question without an answer
+  choose(title: string, answers: string[], signal: AbortSignal): Promise<number | undefined>;
 }
 
 export class AgentSession {
@@ -50,8 +54,10 @@ export class AgentSession {
   private cmds: AgentCommand[] = [];
   private used: { used: number; size: number } | null = null;
   private stopAsked = false;
-  // kinds of tool calls the user allowed for the rest of this session
-  private allowed = new Set<string>();
+  // aborted by stop or a dropped session: the questions open or waiting then are not answered with a choice
+  private questions = new AbortController();
+  // one permission question at a time: there is one picker
+  private asked: Promise<unknown> = Promise.resolve();
   // auto mode: permission questions are answered "allow once" without asking; the edits still wait for review
   auto = false;
   // a short title written by the agent for the conversation; empty until it has one
@@ -60,8 +66,6 @@ export class AgentSession {
   private wantPlan = false;
   // the agent offered a plan mode; kept while its options are not there (before it starts, after a new conversation)
   private hadPlan = false;
-  // files the agent wrote that still wait for keep or undo
-  private touched = new Set<string>();
   private thread = new Thread();
   private id = String(Date.now());
   // an earlier conversation is shown: the agent knows nothing of it, so the next question starts a new one
@@ -142,53 +146,57 @@ export class AgentSession {
     writeTextFile: async (path, text) => {
       const rel = this.inside(path);
       await this.edits.write(rel, text);
-      this.touched.add(rel);
       this.show();
     },
+    // "Allow always" goes to the agent, which knows what it covers; Ayaz remembers nothing of its own.
     requestPermission: async (call, options) => {
-      const kind = call.kind ?? "other";
       const once = options.find((o) => o.kind === "allow_once") ?? options.find((o) => o.kind === "allow_always");
-      if ((this.auto || this.allowed.has(kind)) && once) {
+      if (this.auto && once) {
         return once.optionId;
       }
-      const i = await this.edits.choose(
-        (call.title ?? "Allow this?").replace(/\s+/g, " "),
-        options.map((o) => o.name),
-      );
-      const o = i === undefined ? undefined : options[i];
-      if (!o) {
-        return "cancelled";
-      }
-      if (o.kind === "allow_always") {
-        this.allowed.add(kind);
-        this.thread.apply({
-          sessionUpdate: "tool_call",
-          toolCallId: `allow-${kind}`,
-          title: `Allowed for this session: ${kind}`,
-          status: "completed",
-        });
-        this.show();
-      }
-      return o.optionId;
+      const { signal } = this.questions;
+      const answer = this.asked.then(async () => {
+        if (signal.aborted) {
+          return undefined;
+        }
+        const i = await this.edits.choose(
+          (call.title ?? "Allow this?").replace(/\s+/g, " "),
+          options.map((o) => o.name),
+          signal,
+        );
+        if (i === undefined && !signal.aborted) {
+          this.say("Agent: the question was closed without an answer");
+        }
+        return i;
+      });
+      // the next question waits until the picker of this one is gone
+      this.asked = answer.catch(() => {}).then(() => new Promise((r) => setTimeout(r, 0)));
+      const i = await answer;
+      return (!signal.aborted && i !== undefined && options[i]?.optionId) || "cancelled";
     },
   };
 
+  private dismiss() {
+    this.questions.abort();
+    this.questions = new AbortController();
+  }
+
   // The files the agent changed and nobody has decided on yet.
   get changed(): string[] {
-    return [...this.touched];
+    return this.edits.pending();
   }
 
   // Keeps the agent's edits (the buffers stay changed and unsaved), or puts the files back as they were.
   keep() {
     this.edits.accept();
-    this.touched.clear();
     this.show();
   }
 
+  // Returns the files left alone because they changed since the agent wrote them.
   undo() {
-    this.edits.reject();
-    this.touched.clear();
+    const left = this.edits.reject();
     this.show();
+    return left;
   }
 
   // A path of the agent as a workspace-relative one; one outside the workspace is an error for the agent.
@@ -208,11 +216,23 @@ export class AgentSession {
 
   private drop() {
     this.gen++;
+    this.dismiss();
     this.client?.close();
     this.client = null;
-    this.allowed.clear();
     this.connecting = null;
     this.sessionId = "";
+  }
+
+  // An agent that ended while nothing was asked is replaced; the thread stays on screen, so say what the new one lacks.
+  private revive() {
+    if (this.client?.ended && this.state !== "working") {
+      this.drop();
+      // the new session counts its context from zero; the old count would warn about the wrong one
+      this.used = null;
+      if (this.thread.entries.length) {
+        this.say("The agent had ended: the new one doesn't know the earlier questions");
+      }
+    }
   }
 
   // Connects once; later asks use the same session.
@@ -236,8 +256,15 @@ export class AgentSession {
           if (typeof t === "string" && t.trim()) {
             this.setTitle(t);
           }
+        } else if (u.sessionUpdate === "current_mode_update") {
+          const id = (u as unknown as { currentModeId?: unknown }).currentModeId;
+          if (typeof id === "string") {
+            this.opts = this.opts.map((o) => (o.category === "mode" ? { ...o, currentValue: id } : o));
+            this.followPlan();
+          }
         } else if (u.sessionUpdate === "config_option_update") {
           this.opts = parseOptions((u as { configOptions: unknown }).configOptions);
+          this.followPlan();
         } else if (u.sessionUpdate === "usage_update") {
           const { used, size } = u as unknown as { used?: unknown; size?: unknown };
           this.used = typeof used === "number" && typeof size === "number" && size > 0 ? { used, size } : null;
@@ -270,6 +297,7 @@ export class AgentSession {
     if (this.past) {
       void this.reset(); // synchronous: a second ask in this tick still meets "working"
     }
+    this.revive();
     this.set("working"); // before the first await: a second ask in the same tick is refused
     this.stopAsked = false;
     const gen = this.gen;
@@ -284,6 +312,13 @@ export class AgentSession {
         return this.set("idle"); // stopped while the agent was still starting
       }
       const blocks: ContentBlock[] = [{ type: "text", text }, ...(await this.mentioned(text))];
+      if (gen !== this.gen) {
+        return;
+      }
+      if (this.stopAsked) {
+        // stopped while the files were read
+        return this.set("idle");
+      }
       if (ctx?.selection) {
         blocks.push({ type: "resource", resource: { uri: fileUri(this.root, ctx.path), text: ctx.selection } });
       } else if (ctx) {
@@ -304,6 +339,7 @@ export class AgentSession {
     return this.titled;
   }
 
+  private titleAsked = false;
   private titling = "";
   private titleText = "";
 
@@ -324,10 +360,12 @@ export class AgentSession {
   private async writeTitle(gen: number) {
     const q = this.thread.entries.find((e) => e.kind === "user");
     const a = this.thread.entries.find((e) => e.kind === "agent");
-    if (this.titled || this.titling || q?.kind !== "user" || a?.kind !== "agent" || !this.client) {
+    if (this.titleAsked || this.titled || this.titling || q?.kind !== "user" || a?.kind !== "agent" || !this.client) {
       return;
     }
     const c = this.client;
+    // once per conversation, also when no title comes back
+    this.titleAsked = true;
     try {
       const { sessionId } = await c.openSession(this.root);
       this.titling = sessionId;
@@ -352,12 +390,12 @@ export class AgentSession {
   private async mentioned(text: string): Promise<ContentBlock[]> {
     const paths = [...new Set([...text.matchAll(/(?:^|\s)@(\S+)/g)].map((m) => m[1]))].slice(0, MENTIONS);
     const out: ContentBlock[] = [];
-    for (const p of paths) {
+    for (const raw of paths) {
+      // the same file as @a.go: the buffers are keyed by the plain path
+      const p = raw.replace(/^(\.\/)+/, "");
       try {
-        out.push({
-          type: "resource",
-          resource: { uri: fileUri(this.root, p), text: (await this.readFile(p)).slice(0, MENTION_CHARS) },
-        });
+        const text = this.edits.buffer(p) ?? (await this.readFile(p));
+        out.push({ type: "resource", resource: { uri: fileUri(this.root, p), text: text.slice(0, MENTION_CHARS) } });
       } catch {
         // not a file
       }
@@ -380,6 +418,7 @@ export class AgentSession {
 
   // Starts the agent before the first question, so its models and modes can be chosen.
   async prepare() {
+    this.revive();
     if (this.connecting || this.disposed) {
       return;
     }
@@ -402,6 +441,7 @@ export class AgentSession {
         ...this.opts.map((o) => next.find((n) => n.id === o.id) ?? (o.id === id ? { ...o, currentValue: value } : o)),
         ...next.filter((n) => !this.opts.some((o) => o.id === n.id)),
       ];
+      this.followPlan();
     } catch (e) {
       this.say(`Agent: ${(e as Error).message.replace(/^Internal error: /, "")}`, true);
     }
@@ -428,6 +468,11 @@ export class AgentSession {
     return { id: o.id, plan: plan.value, base: base?.value, current: o.currentValue === plan.value };
   }
 
+  // The agent's reported mode wins over the remembered choice, or the next conversation starts in plan mode again.
+  private followPlan() {
+    this.wantPlan = !!this.planOption()?.current;
+  }
+
   async setMode(m: "ask" | "auto" | "plan") {
     this.auto = m === "auto";
     this.wantPlan = m === "plan";
@@ -442,6 +487,7 @@ export class AgentSession {
   }
 
   cancel() {
+    this.dismiss();
     if (this.state !== "working") {
       return;
     }
@@ -461,6 +507,7 @@ export class AgentSession {
     this.used = null;
     this.thread = new Thread();
     this.titled = "";
+    this.titleAsked = false;
     this.id = String(Date.now());
     this.past = false;
     this.set("idle");
@@ -483,6 +530,7 @@ export class AgentSession {
     this.thread.entries = structuredClone(saved.entries);
     this.id = saved.id;
     this.titled = saved.title;
+    this.titleAsked = false;
     this.past = true;
     this.set("idle");
     this.show();

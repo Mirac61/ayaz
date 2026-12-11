@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { Buffers, diff, diffSide, isDiffPair, isDirty } from "./buffers";
+import { Buffers, diff, diffSide, isDiffPair, isDirty, isVirtual, parseRev, revSides } from "./buffers";
 import type { Files } from "./backend";
 
 // In-memory Files with the same conflict rule as Go's WriteText.
@@ -48,6 +48,8 @@ function fakeFiles(init: Record<string, string>) {
     gitRebase: async () => {},
     gitLog: async () => [],
     gitFileLog: async () => [],
+    gitLineLog: async () => [],
+    gitCommitURL: async () => "",
     gitCommitFiles: async () => [],
     gitFileAt: async () => ({ text: "", tracked: false }),
     swapWrite: async (path, text) => void swaps.set(path, text),
@@ -87,15 +89,18 @@ describe("Buffers", () => {
     const [a, b, c] = await Promise.all(["a.go", "b.go", "c.go"].map((p) => bufs.open(p)));
     await bufs.open("d.go");
     const v = await bufs.virtual("docs://x", "doc");
+    // a commit's side is virtual (read-only), but it is one buffer per commit: it may go
+    await bufs.virtual("rev://abc1234/b.ts", "old");
     b.state = edit(b.state, "dirty ");
-    const gone = bufs.dropIdle(["a.go", "b.go", "c.go", "docs://x"], (x) => x === c);
-    expect(gone.map((x) => x.path)).toEqual(["a.go"]);
+    const gone = bufs.dropIdle(["a.go", "b.go", "c.go", "docs://x", "rev://abc1234/b.ts"], (x) => x === c);
+    expect(gone.map((x) => x.path)).toEqual(["a.go", "rev://abc1234/b.ts"]);
     expect(bufs.get("a.go")).toBeUndefined();
     expect(bufs.get("b.go")).toBe(b);
     expect(bufs.get("c.go")).toBe(c);
     // not named, not touched
     expect(bufs.get("d.go")).toBeDefined();
     expect(bufs.get("docs://x")).toBe(v);
+    expect(bufs.get("rev://abc1234/b.ts")).toBeUndefined();
     expect(a).toBeDefined();
   });
 
@@ -122,6 +127,11 @@ describe("Buffers", () => {
     expect(disk.get("a.go")?.content).toBe("yx");
     expect(isDirty(b)).toBe(false);
     await bufs.save(b); // mtime was updated, so a second save is no conflict
+    // a file that is not on disk yet is dirty even while empty, and the save clears that too
+    b.pendingCreate = true;
+    expect(isDirty(b)).toBe(true);
+    await bufs.save(b);
+    expect(isDirty(b)).toBe(false);
   });
 
   test("external change is a conflict, force overwrites", async () => {
@@ -326,4 +336,31 @@ test("sideText reads the snapshot again after the index changed", async () => {
   expect(await bufs.sideText("idx://a.go")).toBe("one");
   staged = "two";
   expect(await bufs.sideText("idx://a.go")).toBe("two");
+});
+
+test("a commit's file: both sides, rename, pairing", () => {
+  expect(revSides("abc1234", { path: "b.ts", oldPath: "a.ts" })).toEqual({
+    left: "rev://abc1234^/a.ts",
+    right: "rev://abc1234/b.ts",
+  });
+  expect(parseRev("rev://abc1234^/dir/a.ts")).toEqual({ rev: "abc1234^", file: "dir/a.ts" });
+  // git prints a name with a line terminator NUL-delimited, so it can reach the path
+  expect(parseRev("rev://abc1234^/a\nb.ts")).toEqual({ rev: "abc1234^", file: "a\nb.ts" });
+  // the opener names the pair: a rename's two names would never meet on their own
+  const pairs = new Map([
+    ["rev://abc1234^/a.ts", "rev://abc1234/b.ts"],
+    ["rev://abc1234/b.ts", "rev://abc1234^/a.ts"],
+  ]);
+  expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/b.ts", pairs)).toBe(true);
+  expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/b.ts")).toBe(false);
+  // two files of one commit are no pair, even side by side
+  expect(isDiffPair("rev://abc1234^/a.ts", "rev://abc1234/c.ts", pairs)).toBe(false);
+  expect(isDiffPair("rev://abc1234/b.ts", "b.ts", pairs)).toBe(false);
+  expect(isVirtual("rev://abc1234/b.ts")).toBe(true);
+});
+
+test("a rev:// side the commit does not have loads empty", async () => {
+  const files = { gitFileAt: async () => ({ tracked: false, text: "" }) } as unknown as Files;
+  const bufs = new Buffers(files, async (_p, doc) => EditorState.create({ doc }));
+  expect((await bufs.open("rev://abc1234^/new.ts")).state.doc.toString()).toBe("");
 });

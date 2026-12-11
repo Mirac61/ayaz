@@ -4,7 +4,7 @@ import { go } from "@codemirror/lang-go";
 import { javascript } from "@codemirror/lang-javascript";
 import { cpp } from "@codemirror/lang-cpp";
 import { java } from "@codemirror/lang-java";
-import { functionStart, growRange, objectRange, scopesAt, type Kind } from "./structure";
+import { functionStart, growRange, objectRange, scopesAt, tagRange, type Kind } from "./structure";
 
 // "|" marks the cursor; the answer is the text of the range.
 function text(lang: unknown, src: string, kind: Kind, inner: boolean, count = 1) {
@@ -85,6 +85,37 @@ describe("function jumps", () => {
     expect(functionStart(state, at("func c"), true)).toBeNull();
     expect(functionStart(state, at("func c"), false)).toBe(at("func() {}\n}"));
     expect(functionStart(state, at("func a"), false)).toBeNull();
+  });
+});
+
+describe("tags", () => {
+  const read = (src: string, inner: boolean, count?: number) => {
+    const at = src.indexOf("|");
+    const doc = src.slice(0, at) + src.slice(at + 1);
+    const r = tagRange(EditorState.create({ doc }), at, inner, count);
+    return r && doc.slice(r.from, r.to);
+  };
+
+  test("a count past the outermost pair finds nothing", () => {
+    expect(read("<a><b>x|y</b></a>", false, 1)).toBe("<b>xy</b>");
+    expect(read("<a><b>x|y</b></a>", false, 2)).toBe("<a><b>xy</b></a>");
+    expect(read("<a><b>x|y</b></a>", false, 3)).toBeNull();
+  });
+
+  test("nested tags of the same name close inside out", () => {
+    expect(read("<i><i>x|y</i></i>", false, 1)).toBe("<i>xy</i>");
+    expect(read("<i><i>x|y</i></i>", false, 2)).toBe("<i><i>xy</i></i>");
+    expect(read("<i><i>x|y</i></i>", true, 2)).toBe("<i>xy</i>");
+  });
+
+  test("on the < of a sibling tag the following one wins", () => {
+    // both pairs contain the position, the later one is the tag under the cursor
+    expect(read("<p>a</p>|<p>b</p>", false, 1)).toBe("<p>b</p>");
+  });
+
+  test("a position right after a close tag belongs to the outer pair", () => {
+    // the inner pair ends before "y"; including that boundary would make dat take <b> instead of the div
+    expect(read("<div><b>x</b>|y</div>", false, 1)).toBe("<div><b>x</b>y</div>");
   });
 });
 

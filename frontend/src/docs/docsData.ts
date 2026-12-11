@@ -90,7 +90,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<Space>mv\` | \`:Gmerge\` / \`:Gm\` | Merge view in a conflict: ours, the file, theirs |
 | \`<Space>gg\` | \`term.lazygit\` | Open Lazygit terminal interface |
 
-The Git tab has three pages under the branch row: **Changes** (staging and commit), **Stash** and **History** (the latest commits with their branch lanes). \`H\` switches between Changes and History, \`S\` between Changes and Stash, \`j\`/\`k\` move, \`A\` switches between the current branch with its upstream and all branches (also **All branches** above the list). The \`⋯\` button turns the graph lines off or hides the history. It stays hidden until you turn **Git history** on again under Settings, Window (or run **Show or hide git history**). On **Stash**, **Stash changes** puts everything away, new files included, with an optional note; each entry can be brought back and removed (\`p\`), applied and kept (\`a\`) or deleted after a question (\`x\`).
+The Git tab has three pages under the branch row: **Changes** (staging and commit), **Stash** and **History** (the latest commits with their branch lanes). \`H\` switches between Changes and History, \`S\` between Changes and Stash, \`j\`/\`k\` move, \`A\` switches between the current branch with its upstream and all branches (also **All branches** above the list). \`Enter\` or a click on a commit lists its files; on a file it shows that commit's change side by side, read-only. The \`⋯\` button turns the graph lines off or hides the history. It stays hidden until you turn **Git history** on again under Settings, Window (or run **Show or hide git history**). On **Stash**, **Stash changes** puts everything away, new files included, with an optional note; each entry can be brought back and removed (\`p\`), applied and kept (\`a\`) or deleted after a question (\`x\`).
 
 ---
 
@@ -341,6 +341,7 @@ Ayaz features a complete, zero-terminal Git suite directly built into the editor
    - **Diff Splitting:** Press \`D\` on any changed item to inspect a side-by-side diff against HEAD.
    - **Inline Blame:** Toggle ghost blame info with \`<Space>ub\` or view blame on current line with \`<Space>gb\`.
    - **File history:** \`<Space>gH\` lists the commits that touched the file; Enter diffs the buffer against that commit.
+   - **Line history:** \`<Space>gR\` does the same for the cursor line or the selected lines (the file must match the last commit). In both lists \`<C-y>\` copies the hash and \`<C-o>\` opens the commit on origin; on the History page the keys are \`y\` and \`o\`.
 `,
   },
   {
