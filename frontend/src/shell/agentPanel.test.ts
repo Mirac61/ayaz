@@ -1,5 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { segments } from "./AgentPanel";
+import { blocks, Blocks, segments } from "./AgentPanel";
 import { agentName } from "./commands/agent";
 
 test("segments: text and code blocks, also a block that is still streaming", () => {
@@ -11,6 +13,50 @@ test("segments: text and code blocks, also a block that is still streaming", () 
   // the closing fence has not arrived yet
   expect(segments("```ts\nconst a = 1")).toEqual([{ code: true, lang: "ts", body: "const a = 1" }]);
   expect(segments("plain")).toEqual([{ code: false, lang: "", body: "plain" }]);
+});
+
+test("blocks: headings, lists (nested and mixed), quotes, rules and paragraphs that keep their line breaks", () => {
+  expect(blocks("## Plan\n\n- one\n  - two\n- three\n\n1. first\n2. second")).toEqual([
+    { kind: "h", level: 2, text: "Plan" },
+    {
+      kind: "list",
+      ordered: false,
+      items: [
+        { text: "one", depth: 0 },
+        { text: "two", depth: 1 },
+        { text: "three", depth: 0 },
+      ],
+    },
+    {
+      kind: "list",
+      ordered: true,
+      items: [
+        { text: "first", depth: 0 },
+        { text: "second", depth: 0 },
+      ],
+    },
+  ]);
+  expect(blocks("> note\n> more\n\ntext\nnext line")).toEqual([
+    { kind: "quote", text: "note\nmore" },
+    { kind: "p", text: "text\nnext line" },
+  ]);
+  expect(blocks("a\n\n---\n\n***")).toEqual([{ kind: "p", text: "a" }, { kind: "rule" }, { kind: "rule" }]);
+  expect(blocks("   \n\n")).toEqual([]);
+  // a rule is not a bullet, and "#1" is not a heading
+  expect(blocks("---")).toEqual([{ kind: "rule" }]);
+  expect(blocks("#1 priority")).toEqual([{ kind: "p", text: "#1 priority" }]);
+});
+
+test("Blocks: draws headings, list markers, bold and code, quotes and rules as structure", () => {
+  const html = renderToStaticMarkup(
+    createElement(Blocks, { text: "## Plan\n\n- use `gofmt`\n\n**Done** here\n\n> careful\n\n---" }),
+  );
+  expect(html).toContain('class="agent-heading h2"');
+  expect(html).toContain('class="agent-list-block"');
+  expect(html).toContain("<code>gofmt</code>");
+  expect(html).toContain("<strong>Done</strong>");
+  expect(html).toContain('class="agent-quote"');
+  expect(html).toContain('class="agent-rule"');
 });
 
 test("agentName: a preset by its name, else the command's first word", () => {

@@ -90,13 +90,155 @@ export function turns(entries: readonly Entry[]): { e: Entry; n: number }[][] {
   return out.map((t) => t.sort((a, b) => rank(a.e) - rank(b.e) || a.n - b.n));
 }
 
-// `code` in a line of text
+// `code` and **bold** in a line of text
 function Inline({ text }: { text: string }) {
   return (
     <>
       {text
-        .split(/(`[^`\n]+`)/)
-        .map((p, i) => (p.startsWith("`") && p.endsWith("`") && p.length > 2 ? <code key={i}>{p.slice(1, -1)}</code> : p))}
+        .split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)
+        .filter(Boolean)
+        .map((p, i) => {
+          if (p.startsWith("`") && p.endsWith("`") && p.length > 2) {
+            return <code key={i}>{p.slice(1, -1)}</code>;
+          }
+          if (p.startsWith("**") && p.endsWith("**") && p.length > 4) {
+            return <strong key={i}>{p.slice(2, -2)}</strong>;
+          }
+          return p;
+        })}
+    </>
+  );
+}
+
+export type Block =
+  | { kind: "p"; text: string }
+  | { kind: "h"; level: number; text: string }
+  | { kind: "list"; ordered: boolean; items: { text: string; depth: number }[] }
+  | { kind: "quote"; text: string }
+  | { kind: "rule" };
+
+// The agent writes Markdown; the text between its code fences becomes headings, lists, quotes, rules and paragraphs.
+// A single newline inside a paragraph stays a line break (the panel draws text as it is, not as a page).
+export function blocks(text: string): Block[] {
+  const out: Block[] = [];
+  let para: string[] = [];
+  let items: { text: string; depth: number }[] = [];
+  let ordered = false;
+  let quote: string[] = [];
+
+  const flushPara = () => {
+    if (para.length) {
+      out.push({ kind: "p", text: para.join("\n") });
+      para = [];
+    }
+  };
+  const flushList = () => {
+    if (items.length) {
+      out.push({ kind: "list", ordered, items });
+      items = [];
+    }
+  };
+  const flushQuote = () => {
+    if (quote.length) {
+      out.push({ kind: "quote", text: quote.join("\n") });
+      quote = [];
+    }
+  };
+  const flushAll = () => {
+    flushPara();
+    flushList();
+    flushQuote();
+  };
+
+  for (const raw of text.replace(/\r\n/g, "\n").split("\n")) {
+    const line = raw.trimEnd();
+    if (!line.trim()) {
+      flushAll();
+      continue;
+    }
+    const heading = /^(#{1,4})\s+(.+)$/.exec(line);
+    if (heading) {
+      flushAll();
+      out.push({ kind: "h", level: heading[1].length, text: heading[2] });
+      continue;
+    }
+    if (/^\s*([-*_])\s*(?:\1\s*){2,}$/.test(line)) {
+      flushAll();
+      out.push({ kind: "rule" });
+      continue;
+    }
+    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+    const numbered = bullet ? null : /^\s*\d+[.)]\s+(.*)$/.exec(line);
+    if (bullet || numbered) {
+      flushPara();
+      flushQuote();
+      const isOrdered = !bullet;
+      if (items.length && ordered !== isOrdered) {
+        flushList();
+      }
+      ordered = isOrdered;
+      items.push({ text: (bullet ?? numbered)![1], depth: Math.min(3, Math.floor((raw.length - raw.trimStart().length) / 2)) });
+      continue;
+    }
+    const quoted = /^\s*>\s?(.*)$/.exec(line);
+    if (quoted) {
+      flushPara();
+      flushList();
+      quote.push(quoted[1]);
+      continue;
+    }
+    flushList();
+    flushQuote();
+    para.push(line);
+  }
+  flushAll();
+  return out;
+}
+
+// A piece of the agent's answer between two code blocks: its Markdown, drawn as the few blocks the panel knows.
+export function Blocks({ text }: { text: string }) {
+  return (
+    <>
+      {blocks(text).map((b, i) => {
+        switch (b.kind) {
+          case "h":
+            return (
+              <p key={i} className={`agent-heading h${Math.min(b.level, 3)}`}>
+                <Inline text={b.text} />
+              </p>
+            );
+          case "list": {
+            const rows = b.items.map((it, n) => (
+              <li key={n} style={{ marginLeft: `${it.depth * 14}px` }}>
+                <Inline text={it.text} />
+              </li>
+            ));
+            return b.ordered ? (
+              <ol key={i} className="agent-list-block">
+                {rows}
+              </ol>
+            ) : (
+              <ul key={i} className="agent-list-block">
+                {rows}
+              </ul>
+            );
+          }
+          case "quote":
+            return (
+              <blockquote key={i} className="agent-quote">
+                <Inline text={b.text} />
+              </blockquote>
+            );
+          case "rule":
+            return <hr key={i} className="agent-rule" />;
+          default:
+            return (
+              <p key={i}>
+                <Inline text={b.text} />
+              </p>
+            );
+        }
+      })}
     </>
   );
 }
@@ -239,19 +381,7 @@ function Row({ e, done }: { e: Entry; done: boolean }) {
       return (
         <div className="agent-text">
           {segments(e.text).map((s, n) =>
-            s.code ? (
-              <Code key={n} lang={s.lang} body={s.body} />
-            ) : (
-              s.body
-                .trim()
-                .split(/\n{2,}/)
-                .filter(Boolean)
-                .map((p, i) => (
-                  <p key={`${n}.${i}`}>
-                    <Inline text={p} />
-                  </p>
-                ))
-            ),
+            s.code ? <Code key={n} lang={s.lang} body={s.body} /> : <Blocks key={n} text={s.body.trim()} />,
           )}
           {done && <CopyText text={e.text} />}
         </div>
