@@ -23,76 +23,62 @@ function mount(items: MenuItem[], onClose = vi.fn()) {
 }
 
 const key = (k: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
-const topRows = () =>
-  [...document.querySelectorAll<HTMLElement>(".ui-menu:not(.sub) button .ui-menu-label")].map((e) => e.textContent);
-const subRows = () => [...document.querySelectorAll<HTMLElement>(".ui-menu.sub button .ui-menu-label")].map((e) => e.textContent);
-const sel = (where: string) => document.querySelector<HTMLElement>(`${where} button.sel .ui-menu-label`)?.textContent;
+const rows = () => [...document.querySelectorAll<HTMLElement>(".ui-menu button .ui-menu-label")].map((e) => e.textContent);
+const heading = () => document.querySelector<HTMLElement>(".ui-menu-head")?.textContent;
+const selected = () => document.querySelector<HTMLElement>(".ui-menu button.sel .ui-menu-label")?.textContent;
 
 function menu(picked: string[]): MenuItem[] {
   return [
-    {
-      label: "Refactor",
-      submenu: [
-        { label: "Rename symbol…", run: () => picked.push("rename") },
-        { separator: true, label: "-" },
-        { label: "Extract…", run: () => picked.push("extract") },
-      ],
-    },
+    { label: "Refactor", heading: true },
+    { label: "Rename symbol…", run: () => picked.push("rename") },
+    { label: "Extract…", run: () => picked.push("extract") },
     { separator: true, label: "-" },
     { label: "Format document", run: () => picked.push("format") },
   ];
 }
 
-test("a submenu opens on click, skips separators and runs its entry", async () => {
+test("the headings are no rows: the keyboard starts on the first action and skips the separator", async () => {
+  const picked: string[] = [];
+  mount(menu(picked));
+  await vi.waitFor(() => expect(rows()).toEqual(["Rename symbol…", "Extract…", "Format document"]));
+  expect(heading()).toBe("Refactor");
+  expect(selected()).toBe("Rename symbol…");
+
+  key("ArrowDown");
+  await vi.waitFor(() => expect(selected()).toBe("Extract…"));
+  key("ArrowDown"); // over the separator to the formatter
+  await vi.waitFor(() => expect(selected()).toBe("Format document"));
+  key("ArrowDown"); // wraps, past the heading, to the first action
+  await vi.waitFor(() => expect(selected()).toBe("Rename symbol…"));
+});
+
+test("Enter runs the picked entry and closes the menu", async () => {
   const picked: string[] = [];
   const onClose = mount(menu(picked));
-  await vi.waitFor(() => expect(topRows()).toEqual(["Refactor", "Format document"]));
-  expect(subRows()).toEqual([]);
+  await vi.waitFor(() => expect(selected()).toBe("Rename symbol…"));
 
-  // A click on the parent only opens the submenu; the menu stays.
-  document.querySelector<HTMLElement>(".ui-menu:not(.sub) button")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-  await vi.waitFor(() => expect(subRows()).toEqual(["Rename symbol…", "Extract…"]));
-  expect(onClose).not.toHaveBeenCalled();
-  expect(sel(".ui-menu.sub")).toBe("Rename symbol…");
-
-  // Down skips the separator, Enter runs the entry and closes both levels.
   key("ArrowDown");
-  await vi.waitFor(() => expect(sel(".ui-menu.sub")).toBe("Extract…"));
+  await vi.waitFor(() => expect(selected()).toBe("Extract…"));
   key("Enter");
+
   expect(picked).toEqual(["extract"]);
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-test("ArrowRight opens the submenu, ArrowLeft closes only it", async () => {
+test("a click on a row runs it", async () => {
   const picked: string[] = [];
-  const onClose = mount(menu(picked));
-  await vi.waitFor(() => expect(topRows()).toEqual(["Refactor", "Format document"]));
+  mount(menu(picked));
+  await vi.waitFor(() => expect(rows()).toHaveLength(3));
 
-  key("ArrowRight");
-  await vi.waitFor(() => expect(subRows()).toEqual(["Rename symbol…", "Extract…"]));
-
-  key("ArrowLeft");
-  await vi.waitFor(() => expect(subRows()).toEqual([]));
-  expect(onClose).not.toHaveBeenCalled();
-
-  // Down lands on Format document (the separator is no row), Enter runs it.
-  key("ArrowDown");
-  await vi.waitFor(() => expect(sel(".ui-menu")).toBe("Format document"));
-  key("Enter");
+  [...document.querySelectorAll<HTMLElement>(".ui-menu button")]
+    .find((b) => b.textContent?.includes("Format"))!
+    .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
   expect(picked).toEqual(["format"]);
-  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-test("Esc closes an open submenu first, a second Esc the menu", async () => {
+test("Esc closes the menu", async () => {
   const onClose = mount(menu([]));
-  await vi.waitFor(() => expect(topRows()).toEqual(["Refactor", "Format document"]));
-
-  key("ArrowRight");
-  await vi.waitFor(() => expect(subRows()).toEqual(["Rename symbol…", "Extract…"]));
-
-  key("Escape");
-  await vi.waitFor(() => expect(subRows()).toEqual([]));
-  expect(onClose).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(rows()).toHaveLength(3));
 
   key("Escape");
   expect(onClose).toHaveBeenCalledTimes(1);

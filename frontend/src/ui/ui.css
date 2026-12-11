@@ -50,20 +50,19 @@
 .ui-menu {
   position: fixed;
   z-index: 41;
-  min-width: 220px;
+  min-width: 248px;
   margin: 0;
-  padding: 4px 0;
+  padding: 5px 0;
   display: flex;
   flex-direction: column;
 }
 .ui-menu button {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
+  gap: 10px;
   width: 100%;
-  height: var(--row);
-  padding: 0 12px;
+  height: var(--row-lg);
+  padding: 0 10px;
   font: var(--text-sm) var(--font-ui);
   color: var(--fg-1);
   text-align: left;
@@ -75,25 +74,34 @@
 .ui-menu button.sel {
   background: var(--hover);
 }
+.ui-menu button.sel .ui-menu-icon {
+  color: var(--accent);
+}
 .ui-menu kbd {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
   font: var(--text-xs) var(--font-mono);
   color: var(--fg-4);
 }
-.ui-menu.sub {
-  z-index: 42;
-}
 .ui-menu-sep {
   height: 1px;
-  margin: 4px 12px;
+  margin: 5px 10px;
   background: var(--edge);
 }
-.ui-menu-arrow {
+.ui-menu-head {
+  padding: 6px 10px 3px;
+}
+.ui-menu-icon {
   flex: none;
-  margin-left: auto;
-  color: var(--fg-4);
-  font: var(--text-xs) var(--font-ui);
+  display: flex;
+  justify-content: center;
+  width: 16px;
+  color: var(--fg-3);
 }
 .ui-menu-label {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 10px;

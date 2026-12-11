@@ -147,7 +147,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
     {
       id: "lsp.codeAction",
       title: "Code actions",
-      // arg narrows to a kind ("refactor.extract"), like the editor's refactor submenu.
+      // arg narrows to a kind ("refactor.extract"), like the editor's refactor group.
       async run(kind) {
         const v = ed.activeView();
         const all = v && (await codeActions(v, ws.id));

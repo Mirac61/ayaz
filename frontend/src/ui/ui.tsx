@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SyntheticEvent } from "react";
 import "./ui.css";
 
 // The chrome never takes the focus from the editor: buttons use mousedown with preventDefault and tabIndex -1, except
@@ -81,87 +81,46 @@ export interface MenuItem {
   label: string;
   hint?: string; // the key that does the same
   glyph?: string; // Nerd Font glyph before the label
-  run?(): void; // not needed on a submenu's parent
-  submenu?: MenuItem[]; // a second level, opened to the side
+  icon?: ComponentType<{ size?: number; strokeWidth?: number }>; // line icon before the label, like the toolbar's
+  run?(): void; // not needed on a heading
+  heading?: boolean; // a group caption above its rows, not a row to pick
   separator?: boolean; // a line between groups
 }
 
-const MENU_ROW = 28; // px, --row in tokens.css
-const MENU_W = 240; // min-width 220 plus its border and a little room
+const MENU_ROW = 32; // px, --row-lg in tokens.css
+const MENU_W = 260; // min-width 248 plus its border and a little room
 const MENU_GAP = 8; // room to the window edge
 
-// The rows a keyboard can land on: separators are skipped.
-const selectable = (items: MenuItem[]) => items.flatMap((it, i) => (it.separator ? [] : [i]));
+// The rows a keyboard can land on: headings and separators are skipped.
+const selectable = (items: MenuItem[]) => items.flatMap((it, i) => (it.separator || it.heading ? [] : [i]));
 const stepIn = (items: MenuItem[], from: number, d: number) => {
   const rows = selectable(items);
   const at = rows.indexOf(from);
   return rows.length ? rows[(at + d + rows.length) % rows.length] : from;
 };
-const menuHeight = (items: MenuItem[]) => items.reduce((n, it) => n + (it.separator ? 9 : MENU_ROW), 0) + 8;
+const rowHeight = (it: MenuItem) => (it.separator ? 9 : it.heading ? 24 : MENU_ROW);
+const menuHeight = (items: MenuItem[]) => items.reduce((n, it) => n + rowHeight(it), 0) + 10;
 
-// A menu at a point; a submenu opens to the side. Esc, a click outside or a pick closes it; the pick runs after it is gone.
+// A menu at a point. Esc, a click outside or a pick closes it; the pick runs after it is gone.
 export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose(): void }) {
   const [sel, setSel] = useState(() => selectable(items)[0] ?? 0);
-  const [sub, setSub] = useState<{ index: number; x: number; y: number } | null>(null);
-  const [subSel, setSubSel] = useState(0);
-  const root = useRef<HTMLElement>(null);
-  const live = useRef({ sel, sub, subSel });
-  live.current = { sel, sub, subSel };
-
-  // Open item i's submenu at its row (or under the pointer); an item without one closes the open submenu.
-  const openSub = (i: number, row?: DOMRect) => {
-    const kids = items[i]?.submenu;
-    if (!kids?.length) {
-      setSub(null);
-      return;
-    }
-    const box = row ?? root.current?.querySelector<HTMLElement>(`button[data-index="${i}"]`)?.getBoundingClientRect();
-    setSub({ index: i, x: box ? box.right - 4 : at.x + MENU_W - 4, y: box ? box.top : at.y });
-    setSubSel(selectable(kids)[0] ?? 0);
-  };
-  const pick = (it: MenuItem) => {
-    if (it.submenu) {
-      return; // a click only opens it
-    }
-    onClose();
-    it.run?.();
-  };
+  const selRef = useRef(sel);
+  selRef.current = sel;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { sel: cur, sub: open, subSel: curSub } = live.current;
-      const list = open ? (items[open.index].submenu ?? []) : items;
-      const here = open ? curSub : cur;
       const down = e.key === "ArrowDown" || (e.ctrlKey && e.key === "n");
       const up = e.key === "ArrowUp" || (e.ctrlKey && e.key === "p");
       if (down || up) {
         e.preventDefault();
         e.stopPropagation();
-        const next = stepIn(list, here, down ? 1 : -1);
-        if (open) {
-          setSubSel(next);
-        } else {
-          setSel(next);
-        }
+        setSel((i) => stepIn(items, i, down ? 1 : -1));
         return;
       }
-      if (e.key === "ArrowRight") {
-        if (open || !items[cur]?.submenu) {
-          return;
-        }
+      if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        openSub(cur);
-        return;
-      }
-      if (e.key === "Escape" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (open) {
-          setSub(null);
-        } else {
-          onClose();
-        }
+        onClose();
         return;
       }
       if (e.key !== "Enter") {
@@ -169,18 +128,12 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
       }
       e.preventDefault();
       e.stopPropagation();
-      const it = list[here];
+      const it = items[selRef.current];
       if (!it) {
         return;
       }
-      if (open) {
-        onClose();
-        it.run?.();
-      } else if (it.submenu) {
-        openSub(cur);
-      } else {
-        pick(it);
-      }
+      onClose();
+      it.run?.();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -188,58 +141,46 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
 
   const left = Math.max(MENU_GAP, Math.min(at.x, window.innerWidth - MENU_W - MENU_GAP));
   const top = Math.max(MENU_GAP, Math.min(at.y, window.innerHeight - menuHeight(items) - MENU_GAP));
-  const subItems = sub ? (items[sub.index].submenu ?? []) : [];
-  // Beside the parent, or on its left when the window ends there.
-  const subLeft = sub && sub.x + MENU_W + MENU_GAP > window.innerWidth ? Math.max(MENU_GAP, left - MENU_W + 4) : (sub?.x ?? 0);
-  const subTop = sub ? Math.max(MENU_GAP, Math.min(sub.y, window.innerHeight - menuHeight(subItems) - MENU_GAP)) : 0;
   const away = (e: SyntheticEvent) => {
     e.preventDefault();
     onClose();
   };
-  const row = (list: MenuItem[], active: number, hover: (i: number) => void, pickIt: (it: MenuItem) => void, key: string) =>
-    list.map((it, i) =>
-      it.separator ? (
-        <div key={`${key}-sep-${i}`} className="ui-menu-sep" role="separator" />
-      ) : (
-        <button
-          key={`${key}-${it.label}`}
-          type="button"
-          role="menuitem"
-          data-index={i}
-          className={i === active ? "sel" : undefined}
-          aria-haspopup={it.submenu ? "menu" : undefined}
-          aria-expanded={it.submenu && key === "root" ? sub?.index === i : undefined}
-          onMouseEnter={() => {
-            hover(i);
-            if (key === "root") {
-              openSub(i);
-            }
-          }}
-          onMouseDown={press(() => (it.submenu ? key === "root" && openSub(i) : pickIt(it)))}
-        >
-          <span className="ui-menu-label" data-glyph={it.glyph}>
-            {it.label}
-          </span>
-          {it.hint && <kbd>{it.hint}</kbd>}
-          {it.submenu && (
-            <span className="ui-menu-arrow" aria-hidden>
-              {"\u25b8"}
-            </span>
-          )}
-        </button>
-      ),
-    );
   return (
     <>
       <div className="ui-backdrop" onMouseDown={away} onContextMenu={away} />
-      <menu className="ui-menu" role="menu" ref={root} style={{ left, top }}>
-        {row(items, sel, setSel, pick, "root")}
+      <menu className="ui-menu" role="menu" style={{ left, top }}>
+        {items.map((it, i) =>
+          it.heading ? (
+            <div key={`head-${it.label}`} className="ui-menu-head label">
+              {it.label}
+            </div>
+          ) : it.separator ? (
+            <div key={`sep-${i}`} className="ui-menu-sep" role="separator" />
+          ) : (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              className={i === sel ? "sel" : undefined}
+              onMouseEnter={() => setSel(i)}
+              onMouseDown={press(() => {
+                onClose();
+                it.run?.();
+              })}
+            >
+              {it.icon && (
+                <span className="ui-menu-icon" aria-hidden>
+                  <it.icon size={15} strokeWidth={1.8} />
+                </span>
+              )}
+              <span className="ui-menu-label" data-glyph={it.glyph}>
+                {it.label}
+              </span>
+              {it.hint && <kbd>{it.hint}</kbd>}
+            </button>
+          ),
+        )}
       </menu>
-      {sub && (
-        <menu className="ui-menu sub" role="menu" style={{ left: subLeft, top: subTop }}>
-          {row(subItems, subSel, setSubSel, pick, "sub")}
-        </menu>
-      )}
     </>
   );
 }
