@@ -47,6 +47,41 @@ test("blocks: headings, lists (nested and mixed), quotes, rules and paragraphs t
   expect(blocks("#1 priority")).toEqual([{ kind: "p", text: "#1 priority" }]);
 });
 
+test("blocks: a blank line between list items keeps one list, the next non-list line ends it", () => {
+  expect(blocks("1. Install\n\n2. Run")).toEqual([
+    {
+      kind: "list",
+      ordered: true,
+      items: [
+        { text: "Install", depth: 0 },
+        { text: "Run", depth: 0 },
+      ],
+    },
+  ]);
+  expect(blocks("- a\n\n- b")).toEqual([
+    {
+      kind: "list",
+      ordered: false,
+      items: [
+        { text: "a", depth: 0 },
+        { text: "b", depth: 0 },
+      ],
+    },
+  ]);
+  expect(blocks("- a\n\ntext")).toEqual([
+    { kind: "list", ordered: false, items: [{ text: "a", depth: 0 }] },
+    { kind: "p", text: "text" },
+  ]);
+  expect(blocks("- a\n\n## H")).toEqual([
+    { kind: "list", ordered: false, items: [{ text: "a", depth: 0 }] },
+    { kind: "h", level: 2, text: "H" },
+  ]);
+  expect(blocks("- a\n\n1. b")).toEqual([
+    { kind: "list", ordered: false, items: [{ text: "a", depth: 0 }] },
+    { kind: "list", ordered: true, items: [{ text: "b", depth: 0 }] },
+  ]);
+});
+
 test("Blocks: draws headings, list markers, bold and code, quotes and rules as structure", () => {
   const html = renderToStaticMarkup(
     createElement(Blocks, { text: "## Plan\n\n- use `gofmt`\n\n**Done** here\n\n> careful\n\n---" }),

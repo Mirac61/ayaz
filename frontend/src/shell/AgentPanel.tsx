@@ -153,7 +153,9 @@ export function blocks(text: string): Block[] {
   for (const raw of text.replace(/\r\n/g, "\n").split("\n")) {
     const line = raw.trimEnd();
     if (!line.trim()) {
-      flushAll();
+      // A blank line loosens a list but does not end it; the next non-list line does.
+      flushPara();
+      flushQuote();
       continue;
     }
     const heading = /^(#{1,4})\s+(.+)$/.exec(line);

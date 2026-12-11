@@ -47,3 +47,30 @@ test("an answer's Markdown reads as structure: heading above the text, indented 
     host.remove();
   }
 });
+
+// Agents often separate points with a blank line; that loosens the list, it must not split it.
+test("a blank line between list items keeps one list: ordered items keep counting, bullets keep their rhythm", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(createElement(Blocks, { text: "1. Install\n\n2. Run\n\n- a\n\n- b" }));
+
+  try {
+    await vi.waitFor(() => expect(body.querySelector("ol")).not.toBeNull());
+    const lists = body.querySelectorAll("ol.agent-list-block");
+    expect(lists.length).toBe(1);
+    const items = lists[0].querySelectorAll<HTMLElement>("li");
+    // one ordered list with both items numbers them 1. and 2.; two lists would restart at 1.
+    expect([...items].map((li) => li.textContent)).toEqual(["Install", "Run"]);
+    // the list rhythm, not the 8px gap a second list block would add
+    expect(getComputedStyle(items[1]).marginTop).toBe("2px");
+    const bullets = body.querySelectorAll("ul.agent-list-block");
+    expect(bullets.length).toBe(1);
+    expect(bullets[0].querySelectorAll("li").length).toBe(2);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
