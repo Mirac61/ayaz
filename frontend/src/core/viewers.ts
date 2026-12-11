@@ -12,6 +12,7 @@ export interface ViewHandle {
 export interface ViewContext {
   url: string; // the file under /fs/
   onStatus(): void; // status() changed
+  onNavigate?(address: string): void; // the browser's page changed: the tab path follows it
   openURL?(url: string): void; // links inside the file, in the system browser
   getContent?(): string | null; // live text from open buffer (e.g. for live SVG / HTML)
 }
@@ -27,6 +28,9 @@ const providers: ViewProvider[] = [];
 export const registerViewer = (p: ViewProvider) => void providers.push(p);
 export const BROWSER = "browser://"; // a browser tab's path: browser://localhost:3000
 export const PREVIEW = "preview://"; // an HTML or live preview tab's path: preview://index.html
+// The address the next `:browse` opens: the last page a browser tab showed, port changes included.
+export let lastBrowse = "localhost:3000";
+export const rememberBrowse = (address: string) => (lastBrowse = address);
 // The workspace path behind a preview tab: "preview://site/index.html" → "site/index.html", anything else unchanged.
 export const previewPath = (path: string) => (path.startsWith(PREVIEW) ? path.slice(PREVIEW.length) : path);
 export const viewerFor = (path: string) =>

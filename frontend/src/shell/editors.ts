@@ -40,7 +40,7 @@ import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
 import { resolveLink } from "../terminal/links";
 import { openTerminal, setTermZoom, termFontSize, termZoom, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { BROWSER, PREVIEW, fsUrl, viewerFor, type ViewHandle } from "../core/viewers";
+import { BROWSER, PREVIEW, fsUrl, rememberBrowse, viewerFor, type ViewHandle } from "../core/viewers";
 import "../viewers/browser";
 import "../viewers/html";
 import "../viewers/image";
@@ -1229,6 +1229,14 @@ export class Editors {
     const current = () => this.opens.get(id) === gen;
     // A commit's side is a snapshot for the diff, never a rendered viewer: a tab click must not turn it into one.
     if (!source && !path.startsWith("rev://") && viewerFor(path)) {
+      // The viewer already showing this path stays as it is: remounting a browser tab would reload its page.
+      const here = this.panes.get(id);
+      if (here?.viewer && here.title === path) {
+        if (focus) {
+          this.focus(id);
+        }
+        return id;
+      }
       if (path.startsWith(PREVIEW)) {
         const clean = path.slice(PREVIEW.length);
         if (!this.buffers.get(clean)) {
@@ -1327,6 +1335,7 @@ export class Editors {
     p.viewer = viewerFor(path)!.mount(body, {
       url: path.startsWith(BROWSER) ? path.slice(BROWSER.length) : fsUrl(this.wsId, cleanPath),
       onStatus: () => id === this.active && this.emit(),
+      onNavigate: (address) => this.browserNavigated(id, address),
       openURL: (u) => browsable(u) && void backend.openURL(u),
       getContent: () => this.buffers.get(cleanPath)?.state.doc.toString() ?? null,
     });
@@ -1338,6 +1347,36 @@ export class Editors {
     if (focus) {
       this.focus(id);
     }
+  }
+
+  // A browser tab follows the address it navigated to: its path is that address, so a changed port stays in the
+  // tab, the session and the reopened page instead of falling back to the URL the tab was opened with.
+  browserNavigated(id: number, address: string) {
+    const p = this.panes.get(id);
+    const to = BROWSER + address;
+    if (!p?.viewer || !p.title || !p.title.startsWith(BROWSER) || p.title === to) {
+      return;
+    }
+    const from = p.title;
+    p.title = to;
+    rememberBrowse(address);
+    const list = this.tabs.get(id),
+      at = list?.indexOf(from) ?? -1;
+    if (list && at >= 0) {
+      list[at] = to;
+    }
+    for (const [pane, path] of this.alternates) {
+      if (path === from) {
+        this.alternates.set(pane, to);
+      }
+    }
+    for (const [i, path] of this.closed.entries()) {
+      if (path === from) {
+        this.closed[i] = to;
+      }
+    }
+    this.renderTabs(id);
+    this.emit();
   }
 
   // Opens path with the cursor at line (1-based) and col (UTF-16 units), centered: quickfix jumps.
@@ -1965,11 +2004,14 @@ export class Editors {
         b.mtime = r.mtime;
       }
     }
-    const viewerPath = (title?: string) => (title?.startsWith(PREVIEW) ? title.slice(PREVIEW.length) : (title ?? ""));
+    // A browser tab is a page, not a workspace file: neither a watcher batch nor a rescan may reload it.
+    const viewerPath = (title?: string) =>
+      title?.startsWith(PREVIEW) ? title.slice(PREVIEW.length) : title?.startsWith(BROWSER) ? null : (title ?? "");
     for (const p of this.panes.values()) {
-      if (p.viewer && hit(viewerPath(p.title))) {
+      const file = p.viewer ? viewerPath(p.title) : null;
+      if (file !== null && hit(file)) {
         touched = true;
-        p.viewer.reload?.();
+        p.viewer!.reload?.();
       }
     }
     if (touched) {

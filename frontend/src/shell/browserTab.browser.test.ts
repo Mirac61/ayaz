@@ -1,0 +1,63 @@
+import { afterEach, expect, test, vi } from "vitest";
+import type { Files } from "../core/backend";
+import { lastBrowse } from "../core/viewers";
+import { Editors } from "./editors";
+import "../theme/tokens.css";
+import "./shell.css";
+
+const files = {
+  list: async () => [],
+  readText: async () => ({ content: "", mtime: 1000 }),
+  gitHead: async () => ({ content: "", tracked: false }),
+  gitIndex: async () => ({ content: "", staged: false }),
+} as unknown as Files;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
+
+function mountBrowserTab(path = "browser://localhost:3000/") {
+  const fetchMock = vi.fn(() => Promise.resolve(new Response("")));
+  vi.stubGlobal("fetch", fetchMock);
+  const pane = document.createElement("div");
+  pane.className = "pane";
+  document.body.append(pane);
+  const ed = new Editors(files, "/ws", "", () => {});
+  ed.attach(1, pane);
+  return { ed, pane, fetchMock, open: () => ed.open(path, 1) };
+}
+
+test("opening the tab that is already showing keeps its page instead of reloading it", async () => {
+  const { ed, pane, fetchMock, open } = mountBrowserTab();
+  await open();
+  const frame = pane.querySelector("iframe");
+  const probes = fetchMock.mock.calls.length;
+
+  await ed.open("browser://localhost:3000/", 1); // a tab click
+
+  expect(pane.querySelector("iframe")).toBe(frame); // not remounted
+  expect(fetchMock.mock.calls.length).toBe(probes); // and not probed/reloaded again
+});
+
+test("an address typed into the bar moves the tab, so the new port sticks", async () => {
+  const { ed, pane, open } = mountBrowserTab();
+  await open();
+  const input = pane.querySelector<HTMLInputElement>(".browser-field input")!;
+
+  input.value = "localhost:8000/";
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+  await vi.waitFor(() => expect(ed.currentTab(1)).toBe("browser://localhost:8000/"));
+  expect(lastBrowse).toBe("localhost:8000/"); // the next :browse starts here too
+});
+
+test("a watcher rescan does not reload a browser tab", async () => {
+  const { ed, fetchMock, open } = mountBrowserTab();
+  await open();
+  const probes = fetchMock.mock.calls.length;
+
+  await ed.diskChanged(null);
+
+  expect(fetchMock.mock.calls.length).toBe(probes);
+});

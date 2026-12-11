@@ -1,6 +1,7 @@
 // Browser viewer for local pages (dev servers): an address bar over an <iframe>. Tab path: "browser://localhost:3000/x".
 // A server that isn't up yet gets a waiting screen that retries and offers the dev servers that do answer.
-// shortcut: iframe only, so no devtools, no back/forward (a cross-origin frame hides its history), and the tab keeps the URL it was opened with;
+// shortcut: iframe only, so no devtools, no back/forward (a cross-origin frame hides its history); the tab follows the
+// address bar, so a port changed there stays until the tab is closed;
 // upgrade to a native WKWebView if pages beyond localhost are ever needed.
 import { registerViewer, BROWSER, type ViewContext, type ViewHandle } from "../core/viewers";
 import "./browser.css";
@@ -71,6 +72,7 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   waiting.hidden = true;
 
   let current = "",
+    told = ctx.url, // the address the tab already knows, so it is only told about real moves
     state: "loading" | "up" | "down" | "invalid" = "loading",
     gen = 0,
     timer = 0;
@@ -129,6 +131,13 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
     }
     current = url;
     address.value = url;
+    // The tab path is the address without its scheme: browser://localhost:8000/. Tell it about a move at once,
+    // so the tab carries the new port even while the page is still starting up.
+    const next = url.slice(url.indexOf("//") + 2);
+    if (next !== told) {
+      told = next;
+      ctx.onNavigate?.(next);
+    }
     show("loading");
     if (await answers(url)) {
       if (my !== gen) {
