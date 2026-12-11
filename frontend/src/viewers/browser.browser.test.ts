@@ -36,6 +36,32 @@ test("another address in the bar loads that page and tells the tab about it", as
   expect(onNavigate).toHaveBeenCalledWith("localhost:8000/");
 });
 
+test("an https address keeps its scheme, so the tab does not fall back to http", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(new Response(""))),
+  );
+  const { host, onNavigate } = mount("https://localhost:5173");
+  const frame = host.querySelector<HTMLIFrameElement>("iframe")!;
+
+  await vi.waitFor(() => expect(frame.src).toBe("https://localhost:5173/"));
+  expect(onNavigate).not.toHaveBeenCalled(); // the tab was opened with exactly this address
+});
+
+test("a dead port is retried alone instead of rescanning every dev port", async () => {
+  const fetchMock = vi.fn((_url: string) => Promise.reject(new Error("refused")));
+  vi.stubGlobal("fetch", fetchMock);
+  const { handle } = mount("localhost:3999/");
+
+  await vi.waitFor(() => expect(handle.status()).toBe("waiting for the server"));
+  const surveyed = fetchMock.mock.calls.length; // the address itself plus the nine dev ports
+  expect(surveyed).toBe(10);
+
+  await vi.waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(surveyed), { timeout: 4000 });
+  const retried = fetchMock.mock.calls.slice(surveyed).map(([url]) => String(url));
+  expect(retried.every((url) => url === "http://localhost:3999/")).toBe(true);
+});
+
 test("an address outside localhost leaves the tab where it was", async () => {
   vi.stubGlobal(
     "fetch",

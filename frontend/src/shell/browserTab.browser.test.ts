@@ -52,6 +52,18 @@ test("an address typed into the bar moves the tab, so the new port sticks", asyn
   expect(lastBrowse).toBe("localhost:8000/"); // the next :browse starts here too
 });
 
+test("an https address keeps its scheme in the tab, so restoring does not load http", async () => {
+  const { ed, pane, open } = mountBrowserTab("browser://https://localhost:5173");
+  await open();
+  expect(ed.currentTab(1)).toBe("browser://https://localhost:5173");
+
+  const input = pane.querySelector<HTMLInputElement>(".browser-field input")!;
+  input.value = "https://localhost:5174/";
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+  await vi.waitFor(() => expect(ed.currentTab(1)).toBe("browser://https://localhost:5174/"));
+});
+
 test("a watcher rescan does not reload a browser tab", async () => {
   const { ed, fetchMock, open } = mountBrowserTab();
   await open();

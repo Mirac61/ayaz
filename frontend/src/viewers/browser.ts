@@ -37,6 +37,9 @@ export function localUrl(text: string): string | null {
   }
 }
 
+// The address as the tab spells it: https keeps its scheme, so reopening the tab does not fall back to http.
+const tabAddress = (url: string) => (url.startsWith("https://") ? url : url.slice(url.indexOf("//") + 2));
+
 // Whether something answers there. no-cors: any HTTP answer counts, the body stays unreadable; only a refused connection fails.
 const answers = (url: string) =>
   fetch(url, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(PROBE_MS) }).then(
@@ -71,8 +74,10 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   const waiting = el("div", "browser-waiting");
   waiting.hidden = true;
 
+  const first = localUrl(ctx.url);
   let current = "",
-    told = ctx.url, // the address the tab already knows, so it is only told about real moves
+    told = first ? tabAddress(first) : ctx.url, // the address the tab already knows, so it is only told about real moves
+    scanned = "", // the dead address whose open ports are already on the waiting screen
     state: "loading" | "up" | "down" | "invalid" = "loading",
     gen = 0,
     timer = 0;
@@ -126,14 +131,14 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
     const my = ++gen;
     const url = localUrl(text);
     if (!url) {
+      scanned = "";
       drawWaiting(null, []);
       return show("invalid");
     }
     current = url;
     address.value = url;
-    // The tab path is the address without its scheme: browser://localhost:8000/. Tell it about a move at once,
-    // so the tab carries the new port even while the page is still starting up.
-    const next = url.slice(url.indexOf("//") + 2);
+    // Tell the tab about a move at once, so it carries the new port even while the page is still starting up.
+    const next = tabAddress(url);
     if (next !== told) {
       told = next;
       ctx.onNavigate?.(next);
@@ -143,6 +148,7 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
       if (my !== gen) {
         return;
       }
+      scanned = ""; // a server that went away again gets a fresh port scan
       show("up");
       box.dataset.busy = "";
       frame.src = url;
@@ -151,10 +157,16 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
     if (my !== gen) {
       return;
     }
-    const u = new URL(url);
-    drawWaiting(url, await scan(u.hostname, u.port));
-    if (my !== gen) {
-      return;
+    // Scan once per dead address: retrying every 2 s needs no new port survey, and a survey of nine ports per
+    // retry would keep knocking on dev servers that were not asked for.
+    if (scanned !== url) {
+      const u = new URL(url);
+      const ports = await scan(u.hostname, u.port);
+      if (my !== gen) {
+        return;
+      }
+      scanned = url;
+      drawWaiting(url, ports);
     }
     show("down");
     timer = window.setTimeout(() => void load(url), RETRY_MS);
