@@ -90,9 +90,6 @@
   margin: 5px 10px;
   background: var(--edge);
 }
-.ui-menu-head {
-  padding: 6px 10px 3px;
-}
 .ui-menu-icon {
   flex: none;
   display: flex;
@@ -113,4 +110,20 @@
   text-align: center;
   font: var(--text-md) var(--font-mono);
   color: var(--fg-3);
+}
+
+.key-binding {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-4);
+  font: var(--text-sm) var(--font-mono);
+}
+.key-binding svg {
+  width: 13px;
+  height: 13px;
 }

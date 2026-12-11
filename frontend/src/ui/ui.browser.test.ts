@@ -24,31 +24,30 @@ function mount(items: MenuItem[], onClose = vi.fn()) {
 
 const key = (k: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
 const rows = () => [...document.querySelectorAll<HTMLElement>(".ui-menu button .ui-menu-label")].map((e) => e.textContent);
-const heading = () => document.querySelector<HTMLElement>(".ui-menu-head")?.textContent;
 const selected = () => document.querySelector<HTMLElement>(".ui-menu button.sel .ui-menu-label")?.textContent;
 
 function menu(picked: string[]): MenuItem[] {
   return [
-    { label: "Refactor", heading: true },
-    { label: "Rename symbol…", run: () => picked.push("rename") },
-    { label: "Extract…", run: () => picked.push("extract") },
+    { label: "Rename symbol…", hint: "␣ c r", run: () => picked.push("rename") },
+    { label: "Extract…", hint: "␣ c e", run: () => picked.push("extract") },
     { separator: true, label: "-" },
-    { label: "Format document", run: () => picked.push("format") },
+    { label: "Format document", hint: "␣ c f", run: () => picked.push("format") },
   ];
 }
 
-test("the headings are no rows: the keyboard starts on the first action and skips the separator", async () => {
+test("the keyboard starts on the first action and skips the separator", async () => {
   const picked: string[] = [];
   mount(menu(picked));
   await vi.waitFor(() => expect(rows()).toEqual(["Rename symbol…", "Extract…", "Format document"]));
-  expect(heading()).toBe("Refactor");
   expect(selected()).toBe("Rename symbol…");
+  // The Space of a chord is its symbol, like the start page and the picker draw it.
+  expect(document.querySelector(".ui-menu .key-binding svg")).not.toBeNull();
 
   key("ArrowDown");
   await vi.waitFor(() => expect(selected()).toBe("Extract…"));
   key("ArrowDown"); // over the separator to the formatter
   await vi.waitFor(() => expect(selected()).toBe("Format document"));
-  key("ArrowDown"); // wraps, past the heading, to the first action
+  key("ArrowDown"); // wraps to the first action
   await vi.waitFor(() => expect(selected()).toBe("Rename symbol…"));
 });
 

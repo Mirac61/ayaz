@@ -732,7 +732,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
     ed.onEditorMenu = (at) => {
       const v = ed.activeView();
-      setEditorMenu({ ...at, items: refactorMenu(!!v && hasLsp(v), (id, arg) => void run(id, arg)) });
+      setEditorMenu({ ...at, items: refactorMenu(!!v && hasLsp(v), (id, arg) => void run(id, arg), isMac) });
     };
     ed.onTabMenu = (at, path, id) => {
       const items: MenuItem[] = [{ label: "Close", run: () => void ed.tabClose(path, id) }];

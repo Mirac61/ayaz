@@ -1,5 +1,15 @@
+import { Space } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SyntheticEvent } from "react";
 import "./ui.css";
+
+// One binding as quiet text, no keycaps (as in Zed): a gap between the keys of a sequence, Space as its symbol.
+export function KeyBinding({ keys }: { keys: string }) {
+  return (
+    <kbd className="key-binding">
+      {keys.split(" ").map((k, i) => (k === "␣" ? <Space key={i} role="img" aria-label="Space" /> : <span key={i}>{k}</span>))}
+    </kbd>
+  );
+}
 
 // The chrome never takes the focus from the editor: buttons use mousedown with preventDefault and tabIndex -1, except
 // the statusline fields (Seg), which stay reachable with Tab.
@@ -79,11 +89,10 @@ export function Seg({
 
 export interface MenuItem {
   label: string;
-  hint?: string; // the key that does the same
+  hint?: string; // the key that does the same, as KeyBinding prints it ("␣ c r")
   glyph?: string; // Nerd Font glyph before the label
   icon?: ComponentType<{ size?: number; strokeWidth?: number }>; // line icon before the label, like the toolbar's
-  run?(): void; // not needed on a heading
-  heading?: boolean; // a group caption above its rows, not a row to pick
+  run?(): void;
   separator?: boolean; // a line between groups
 }
 
@@ -91,15 +100,14 @@ const MENU_ROW = 32; // px, --row-lg in tokens.css
 const MENU_W = 260; // min-width 248 plus its border and a little room
 const MENU_GAP = 8; // room to the window edge
 
-// The rows a keyboard can land on: headings and separators are skipped.
-const selectable = (items: MenuItem[]) => items.flatMap((it, i) => (it.separator || it.heading ? [] : [i]));
+// The rows a keyboard can land on: separators are skipped.
+const selectable = (items: MenuItem[]) => items.flatMap((it, i) => (it.separator ? [] : [i]));
 const stepIn = (items: MenuItem[], from: number, d: number) => {
   const rows = selectable(items);
   const at = rows.indexOf(from);
   return rows.length ? rows[(at + d + rows.length) % rows.length] : from;
 };
-const rowHeight = (it: MenuItem) => (it.separator ? 9 : it.heading ? 24 : MENU_ROW);
-const menuHeight = (items: MenuItem[]) => items.reduce((n, it) => n + rowHeight(it), 0) + 10;
+const menuHeight = (items: MenuItem[]) => items.reduce((n, it) => n + (it.separator ? 9 : MENU_ROW), 0) + 10;
 
 // A menu at a point. Esc, a click outside or a pick closes it; the pick runs after it is gone.
 export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose(): void }) {
@@ -150,11 +158,7 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
       <div className="ui-backdrop" onMouseDown={away} onContextMenu={away} />
       <menu className="ui-menu" role="menu" style={{ left, top }}>
         {items.map((it, i) =>
-          it.heading ? (
-            <div key={`head-${it.label}`} className="ui-menu-head label">
-              {it.label}
-            </div>
-          ) : it.separator ? (
+          it.separator ? (
             <div key={`sep-${i}`} className="ui-menu-sep" role="separator" />
           ) : (
             <button
@@ -176,7 +180,7 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
               <span className="ui-menu-label" data-glyph={it.glyph}>
                 {it.label}
               </span>
-              {it.hint && <kbd>{it.hint}</kbd>}
+              {it.hint && <KeyBinding keys={it.hint} />}
             </button>
           ),
         )}

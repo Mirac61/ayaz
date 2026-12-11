@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { KeyBinding } from "./KeyBinding";
+import { KeyBinding } from "../ui/ui";
 import { Glyph } from "./Tree";
 import type { Preview, Span } from "./preview";
 

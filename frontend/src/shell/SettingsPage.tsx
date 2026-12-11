@@ -26,7 +26,7 @@ import { AyazLogo } from "./AyazLogo";
 import { errText } from "./commands/context";
 import { commandKeys, splitTitle } from "./commandText";
 import { EX } from "./exList";
-import { KeyBinding } from "./KeyBinding";
+import { KeyBinding } from "../ui/ui";
 import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
 import { publishedCommands, type CommandInfo } from "./recentCommands";

@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
 import type { CommitFile, FileStatus, LogCommit, StashEntry } from "../core/backend";
 import { ContextMenu, type MenuItem } from "../ui/ui";
+import { isMac } from "../core/keymap";
+import { prettyKeys } from "./commandText";
 import { cursorAfter, GitHistory, type HistRow } from "./GitHistory";
 import { GitStash, type StashKeys, type StashOp } from "./GitStash";
 import { Glyph } from "./Tree";
@@ -517,7 +519,7 @@ export const GitChanges: React.FC<Props> = ({
       { label: "Diff split against HEAD", hint: "D", run: () => diffSplitItem(item.path) },
       { label: "Inline diff against HEAD", hint: "d", run: () => diffItem(item.path) },
       { label: "Open file", hint: "Enter", run: () => openItem(item.path) },
-      { label: "Open Lazygit", hint: "<Space>gg", run: onLazygit },
+      { label: "Open Lazygit", hint: prettyKeys("<Space>gg", isMac), run: onLazygit },
     ];
     setMenu({
       x: e.clientX,

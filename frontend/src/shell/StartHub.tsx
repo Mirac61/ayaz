@@ -3,7 +3,7 @@ import { FileSearch, FolderOpen, GitBranch, SquareTerminal, TextSearch } from "l
 import { backend } from "../core/backend";
 import { AyazLogo } from "./AyazLogo";
 import { recentFolders } from "./folders";
-import { KeyBinding } from "./KeyBinding";
+import { KeyBinding } from "../ui/ui";
 import { ago, branchText } from "./startPage";
 import "./startHub.css";
 
