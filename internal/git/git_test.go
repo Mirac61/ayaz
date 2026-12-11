@@ -398,6 +398,8 @@ func TestWatchSeesAFetch(t *testing.T) {
 func TestWatchSeesUpstreamRefChangeInLinkedWorktree(t *testing.T) {
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	gitIn(t, t.TempDir(), "init", "-q", "--bare", origin)
+	// The clone reads this repository's HEAD; without the branch it points at, the clone has no HEAD to detach from.
+	gitIn(t, t.TempDir(), "--git-dir", origin, "symbolic-ref", "HEAD", "refs/heads/main")
 	seed := repo(t)
 	gitIn(t, seed, "remote", "add", "origin", origin)
 	gitIn(t, seed, "push", "-q", "-u", "origin", "main")
