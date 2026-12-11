@@ -105,7 +105,7 @@ jobs:
       - name: Installer (Windows)
         if: runner.os == 'Windows'
         run: |
-          task windows:create:nsis:installer
+          task windows:create:nsis:installer VERSION=${{ steps.version.outputs.version }}
           cp bin/*-installer.exe "${{ matrix.installer }}"
 
       - name: Installer (Linux)

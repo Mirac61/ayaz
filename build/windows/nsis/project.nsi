@@ -35,9 +35,14 @@ Unicode true
 ####
 !include "wails_tools.nsh"
 
-# The version information for this two must consist of 4 parts
-VIProductVersion "${INFO_PRODUCTVERSION}.0"
-VIFileVersion    "${INFO_PRODUCTVERSION}.0"
+# VIProductVersion/VIFileVersion need exactly 4 numeric parts. The build task
+# passes INFO_PRODUCTVERSION_NUMERIC for pre-release tags (0.22.0-rc.1 -> 0.22.0.0);
+# the fallback covers a plain 3-part INFO_PRODUCTVERSION.
+!ifndef INFO_PRODUCTVERSION_NUMERIC
+    !define INFO_PRODUCTVERSION_NUMERIC "${INFO_PRODUCTVERSION}.0"
+!endif
+VIProductVersion "${INFO_PRODUCTVERSION_NUMERIC}"
+VIFileVersion    "${INFO_PRODUCTVERSION_NUMERIC}"
 
 VIAddVersionKey "CompanyName"     "${INFO_COMPANYNAME}"
 VIAddVersionKey "FileDescription" "${INFO_PRODUCTNAME} Installer"
