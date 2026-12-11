@@ -9,7 +9,9 @@ import {
   setThemePacks,
   settings,
   settingsError,
+  themeList,
   themeName,
+  themeSpecs,
 } from "./settings";
 import template from "../../../app/settings.default.json?raw";
 
@@ -297,6 +299,29 @@ test("theme packs: a pack gone before the start only resets the theme, the rest 
     expect(settingsError()).not.toBe("");
     expect(settings().fontSize).toBe(20);
   } finally {
+    loadSettings("");
+  }
+});
+
+test("themeList: built-ins by their names, packs with the name they give themselves, broken packs with the reason", () => {
+  try {
+    setThemePacks([
+      {
+        id: "pack",
+        name: "My Pack",
+        json: JSON.stringify({ id: "pack", name: "My Pack", extends: "nord", ui: { bg0: "#101010" } }),
+      },
+      { id: "broken", json: "{" },
+    ]);
+    const list = themeList();
+    expect(list.find((t) => t.id === "tokyo-night")).toEqual({ id: "tokyo-night", label: "Tokyo Night", pack: false });
+    expect(list.find((t) => t.id === "pack")).toMatchObject({ label: "My Pack", pack: true });
+    expect(list.find((t) => t.id === "pack")?.problem).toBeUndefined();
+    expect(list.find((t) => t.id === "broken")).toMatchObject({ pack: true });
+    expect(list.find((t) => t.id === "broken")?.problem).toBeTruthy();
+    expect(themeSpecs().pack).toMatchObject({ ui: { bg0: "#101010" } });
+  } finally {
+    setThemePacks([]);
     loadSettings("");
   }
 });

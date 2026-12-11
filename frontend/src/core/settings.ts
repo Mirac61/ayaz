@@ -445,6 +445,7 @@ let current = DEFAULTS;
 let problem = "";
 let packSpecs: Record<string, ThemeSpec> = {}; // the themes installed under <config>/themes
 let packProblems: Record<string, string> = {}; // id → why that pack is skipped
+let packLabels: Record<string, string> = {}; // id → the name a pack gives itself
 let glassOverride: boolean | null = null; // the transparency command
 let proseOverride: boolean | null = null; // the prose check command (<Space>up)
 let vimOverride: boolean | null = null; // the vim mode toggle override
@@ -462,6 +463,38 @@ export const glassOn = () => glassOverride ?? !!current.glass;
 // Prose check is on when <Space>up said so for this session, else as settings.json has it.
 export const proseOn = () => proseOverride ?? current.prose;
 export const availableThemes = () => themeNames(allSpecs());
+export const themeSpecs = () => allSpecs();
+
+// A theme as Settings lists it: the name it shows, whether it came as a pack, and why a pack is unusable.
+export interface ThemeEntry {
+  id: string;
+  label: string;
+  pack: boolean;
+  problem?: string;
+}
+
+const prettyName = (id: string) =>
+  id
+    .split("-")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(" ");
+
+// Every theme the app can paint, built-ins first and then the packs. A pack that does not parse is in the list too, so
+// the Themes page can say why instead of leaving a folder invisible.
+export function themeList(): ThemeEntry[] {
+  const ids = themeNames(allSpecs());
+  for (const id of Object.keys(packProblems)) {
+    if (!ids.includes(id)) {
+      ids.push(id);
+    }
+  }
+  return ids.map((id) => ({
+    id,
+    label: packLabels[id] ?? prettyName(id),
+    pack: id in packSpecs || id in packProblems,
+    ...(packProblems[id] ? { problem: packProblems[id] } : {}),
+  }));
+}
 
 const VIM_KEY = "ayaz.vim";
 const VIM_FILE_KEY = "ayaz.vim.file"; // settings.json's "vim" at the last load
@@ -528,9 +561,13 @@ export function toggleProse(): boolean {
 // Reads the theme packs from <config>/themes (before settings.json, so "theme" may name one). A pack that cannot be
 // used is remembered with its problem; when the active theme was one of them, the default takes over.
 export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, string> {
-  const { specs, problems } = installedThemes(packs);
+  const { specs, labels, problems } = installedThemes(packs);
   packSpecs = specs;
   packProblems = problems;
+  packLabels = Object.fromEntries(packs.map((p) => [p.id, p.name?.trim() || prettyName(p.id)]));
+  for (const [id, label] of Object.entries(labels)) {
+    packLabels[id] = label;
+  }
   if (!availableThemes().includes(themeName())) {
     override = "";
     current = { ...current, theme: DEFAULT_THEME };

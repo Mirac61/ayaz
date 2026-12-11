@@ -31,6 +31,7 @@ import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
 import { publishedCommands } from "./recentCommands";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
+import { ThemeGallery } from "./ThemeGallery";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
 
@@ -44,6 +45,7 @@ const SECTIONS = [
   { id: "editor", title: "Editor", hint: "Text, indentation and what the editor does on save." },
   { id: "server", title: "Language server", hint: "What the server shows while you type." },
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
+  { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
@@ -706,7 +708,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         </div>
 
         <section
-          className={raw ? "settings-pane raw" : "settings-pane"}
+          className={raw ? "settings-pane raw" : panel === "themes" ? "settings-pane gallery" : "settings-pane"}
           id="settings-panel"
           role="tabpanel"
           aria-labelledby={`settings-tab-${panel}`}
@@ -813,6 +815,19 @@ export function SettingsPage({ ws }: { ws: Info }) {
                   />
                 </Row>
               </div>
+            )}
+
+            {panel === "themes" && (
+              <ThemeGallery
+                value={form.theme}
+                onPick={(id) => set("theme", id)}
+                onRemoved={(id) => {
+                  if (form.theme === id) {
+                    set("theme", DEFAULTS.theme);
+                  }
+                  setNote("Pack removed. Save keeps the fallback theme.");
+                }}
+              />
             )}
 
             {panel === "markdown" && (
