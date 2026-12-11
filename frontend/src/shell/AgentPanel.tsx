@@ -203,7 +203,7 @@ export function blocks(text: string): Block[] {
         flushList();
       }
       ordered = isOrdered;
-      items.push({ text: (bullet ?? numbered)![1], depth: Math.min(3, Math.floor((raw.length - raw.trimStart().length) / 2)) });
+      items.push({ text: (bullet ?? numbered)![1], depth: Math.floor((raw.length - raw.trimStart().length) / 2) });
       continue;
     }
     const quoted = /^\s*>\s?(.*)$/.exec(line);
@@ -227,15 +227,18 @@ export function Blocks({ text }: { text: string }) {
     <>
       {blocks(text).map((b, i) => {
         switch (b.kind) {
-          case "h":
+          case "h": {
+            // The answer is a fragment of the page, so its headings start at h2; the classes keep the token sizes.
+            const Tag = `h${Math.min(b.level + 1, 4)}` as "h2" | "h3" | "h4";
             return (
-              <p key={i} className={`agent-heading h${Math.min(b.level, 3)}`}>
+              <Tag key={i} className={`agent-heading h${Math.min(b.level, 3)}`}>
                 <Inline text={b.text} />
-              </p>
+              </Tag>
             );
+          }
           case "list": {
             const rows = b.items.map((it, n) => (
-              <li key={n} style={{ marginLeft: `${it.depth * 14}px` }}>
+              <li key={n} style={{ marginLeft: `calc(var(--agent-indent) * ${it.depth})` }}>
                 <Inline text={it.text} />
               </li>
             ));

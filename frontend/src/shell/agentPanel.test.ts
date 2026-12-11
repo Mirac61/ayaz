@@ -110,6 +110,23 @@ test("Blocks: italic, links and bold across a line break render; unsafe links st
   expect(renderToStaticMarkup(createElement(Blocks, { text: "2 * 3 * 4" }))).toContain("2 * 3 * 4");
 });
 
+test("Blocks: headings are semantic h2 to h4; nesting indents past the third level", () => {
+  const html = renderToStaticMarkup(createElement(Blocks, { text: "# One\n\n## Two\n\n### Three\n\n#### Four" }));
+  expect(html).toContain('<h2 class="agent-heading h1">');
+  expect(html).toContain('<h3 class="agent-heading h2">');
+  expect(html).toContain('<h4 class="agent-heading h3">');
+  expect(blocks("- a\n        - deep")).toEqual([
+    {
+      kind: "list",
+      ordered: false,
+      items: [
+        { text: "a", depth: 0 },
+        { text: "deep", depth: 4 },
+      ],
+    },
+  ]);
+});
+
 test("agentName: a preset by its name, else the command's first word", () => {
   expect(agentName("opencode acp")).toBe("OpenCode");
   expect(agentName("my-agent --acp")).toBe("my-agent");

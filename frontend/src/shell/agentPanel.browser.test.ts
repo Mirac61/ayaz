@@ -20,7 +20,7 @@ test("an answer's Markdown reads as structure: heading above the text, indented 
   const root = createRoot(body);
   root.render(
     createElement(Blocks, {
-      text: "# Result\n\n- one\n  - two\n\n1. first\n\n> careful\n\n---\n\nThe **end** is near",
+      text: "# Result\n\n- one\n  - two\n        - deep\n\n1. first\n\n> careful\n\n---\n\nThe **end** is near",
     }),
   );
 
@@ -30,15 +30,18 @@ test("an answer's Markdown reads as structure: heading above the text, indented 
     const heading = body.querySelector<HTMLElement>(".agent-heading")!;
     const paras = body.querySelectorAll<HTMLElement>("p");
     const para = paras[paras.length - 1];
+    expect(heading.tagName).toBe("H2");
     expect(size(heading)).toBeGreaterThan(size(para));
     expect(getComputedStyle(heading).fontWeight).toBe("600");
     // the first heading has no room above it: an answer starts at its first line
     expect(getComputedStyle(heading).marginTop).toBe("0px");
 
     const list = body.querySelector<HTMLElement>("ul.agent-list-block")!;
-    const nested = list.querySelectorAll<HTMLElement>("li")[1];
+    const points = list.querySelectorAll<HTMLElement>("li");
     expect(getComputedStyle(list).paddingLeft).toBe("18px");
-    expect(getComputedStyle(nested).marginLeft).toBe("14px");
+    // one indent step per level, past the old cap of three
+    expect(getComputedStyle(points[1]).marginLeft).toBe("14px");
+    expect(getComputedStyle(points[2]).marginLeft).toBe("56px");
 
     const quote = body.querySelector<HTMLElement>("blockquote.agent-quote")!;
     expect(getComputedStyle(quote).borderLeftWidth).toBe("2px");
