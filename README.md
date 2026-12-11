@@ -19,7 +19,7 @@ Grab the installer or archive for your system from the [latest release](https://
 |---|---|---|
 | `ayaz-macos-arm64.dmg` | macOS, Apple silicon | Open it and drag `ayaz.app` into `/Applications`. Not notarized either: use the same *Open Anyway* step as the zip. |
 | `ayaz-macos-arm64.zip` | macOS, Apple silicon | Move `ayaz.app` to `/Applications`. It isn't notarized: open it once, then allow it under System Settings → Privacy & Security → *Open Anyway*, or run `xattr -dr com.apple.quarantine /Applications/ayaz.app`. |
-| `ayaz-windows-amd64-setup.exe` | Windows 10/11, x64 | Guided installer with Start menu and Desktop shortcuts; uninstall under Apps. SmartScreen warns about the unsigned installer: *More info → Run anyway*. Needs WebView2. |
+| `ayaz-windows-amd64-setup.exe` | Windows 10/11, x64 | Guided per-user installer into `%LOCALAPPDATA%\Programs\Ayaz` (no admin prompt), with Start menu and Desktop shortcuts; uninstall under Apps. SmartScreen warns about the unsigned installer: *More info → Run anyway*. Needs WebView2. |
 | `ayaz-linux-amd64.deb` / `.rpm` | Linux, x64 | `sudo apt install ./ayaz-linux-amd64.deb` or `sudo dnf install ./ayaz-linux-amd64.rpm`; the package pulls `gtk4` and `webkitgtk-6.0`. |
 | `ayaz-linux-amd64.tar.gz` | Linux, x64 | Put `ayaz` on your `PATH` and `ayaz.desktop` in `~/.local/share/applications`. Needs `gtk4` and `webkitgtk-6.0`. |
 | `ayaz-windows-amd64.zip` | Windows 10/11, x64 | Unzip and run `ayaz.exe`. SmartScreen warns about the unsigned exe: *More info → Run anyway*. Needs WebView2. |
