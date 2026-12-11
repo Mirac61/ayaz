@@ -14,6 +14,8 @@ export interface ViewContext {
   onStatus(): void; // status() changed
   openURL?(url: string): void; // links inside the file, in the system browser
   getContent?(): string | null; // live text from open buffer (e.g. for live SVG / HTML)
+  // Writes bytes (base64) as a new file next to this one, named name or name-2 and so on; resolves to its path.
+  saveNew?(name: string, base64: string): Promise<string>;
 }
 
 export interface ViewProvider {

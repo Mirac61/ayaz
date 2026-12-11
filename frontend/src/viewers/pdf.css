@@ -1,7 +1,7 @@
-/* PDF viewer (viewers/pdf.ts). PDFViewer needs an absolutely positioned, scrolling container. */
+/* PDF viewer (viewers/pdf.ts). PDFViewer needs an absolutely positioned, scrolling container, below the tool row. */
 .pdf-viewer {
   position: absolute;
-  inset: 0;
+  inset: var(--head) 0 0 0;
   overflow: auto;
   outline: none;
   background: transparent;
@@ -9,6 +9,23 @@
 .pdf-viewer .pdfViewer .page {
   margin: 8px auto;
   border: 0;
+}
+/* The tool row: the same 36 px bar the image viewer carries, with icon buttons from ui/ui.css. */
+.pdf-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--head);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--bg-tabs);
 }
 .pdf-find {
   position: absolute;

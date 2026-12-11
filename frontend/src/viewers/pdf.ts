@@ -1,5 +1,6 @@
 // PDF viewer on pdf.js' PDFViewer (ADR-0004), loaded on the first PDF. Keys like a pager:
 // j/k scroll, <C-d>/<C-u> half a page, gg/G, J/K next/previous page, + - zoom, 0 page width, 1 100 %, / n N search.
+// The buttons in the top right and <C->wheel do the zooming too.
 // The measures "pdf:first-page" (K6) and "pdf:find" (K7) go to the performance timeline.
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import "./pdf.css";
@@ -32,7 +33,31 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   find.className = "pdf-find";
   find.setAttribute("aria-label", "Search in PDF");
   find.hidden = true;
-  el.append(box, find);
+  const bar = document.createElement("div");
+  bar.className = "pdf-bar";
+  // One icon button, drawn and sized like every other icon button in the chrome (ui/ui.css).
+  const mk = (glyph: string, title: string, fn: () => void) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ui-icon";
+    b.dataset.glyph = glyph;
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      fn();
+      box.focus();
+    });
+    return b;
+  };
+  bar.append(
+    mk("\uf010", "Zoom out", () => zoom(1 / ZOOM)),
+    mk("\uf00e", "Zoom in", () => zoom(ZOOM)),
+    mk("\uf0b2", "Fit the page", () => fitPage("page-fit")),
+    mk("\uf07e", "Fit the width", () => fitPage("page-width")),
+  );
+  el.append(box, find, bar);
 
   let viewer: import("pdfjs-dist/web/pdf_viewer.mjs").PDFViewer | null = null;
   let bus: import("pdfjs-dist/web/pdf_viewer.mjs").EventBus | null = null;
@@ -179,6 +204,24 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
       viewer.currentScale = Math.min(10, Math.max(0.1, viewer.currentScale * f));
     }
   };
+  const fitPage = (value: string) => {
+    if (viewer) {
+      viewer.currentScaleValue = value;
+    }
+  };
+  // Ctrl or Command with the wheel zooms, around its middle (a trackpad pinch arrives this way too);
+  // a plain wheel keeps scrolling the pages.
+  box.addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.ctrlKey && !e.metaKey) {
+        return;
+      }
+      e.preventDefault();
+      zoom(e.deltaY < 0 ? ZOOM : 1 / ZOOM);
+    },
+    { passive: false },
+  );
   const keys: Record<string, () => void> = {
     j: () => scroll(LINE),
     k: () => scroll(-LINE),
@@ -188,8 +231,8 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
     "+": () => zoom(ZOOM),
     "=": () => zoom(ZOOM),
     "-": () => zoom(1 / ZOOM),
-    "0": () => viewer && (viewer.currentScaleValue = "page-width"),
-    "1": () => viewer && (viewer.currentScaleValue = "1"),
+    "0": () => fitPage("page-width"),
+    "1": () => fitPage("1"),
     "/": () => {
       find.hidden = false;
       find.value = query;
@@ -202,7 +245,13 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   box.addEventListener("keydown", (e) => {
     let f: (() => void) | undefined;
     if (e.ctrlKey && !e.metaKey && !e.altKey) {
-      f = { d: () => scroll(box.clientHeight / 2), u: () => scroll(-box.clientHeight / 2) }[e.key];
+      f = {
+        d: () => scroll(box.clientHeight / 2),
+        u: () => scroll(-box.clientHeight / 2),
+        "=": () => zoom(ZOOM),
+        "+": () => zoom(ZOOM),
+        "-": () => zoom(1 / ZOOM),
+      }[e.key];
     } else if (!e.metaKey && !e.altKey) {
       if (e.key === "g") {
         // gg: two within a second
@@ -243,6 +292,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
       viewer?.cleanup();
       box.remove();
       find.remove();
+      bar.remove();
     },
     status: () =>
       error ||

@@ -21,3 +21,26 @@ test("image viewer: formats, zoom, back to the editor", async ({ page }) => {
   await expect(page.locator(".cm-content")).toContainText("func hello");
   await expect(status).toHaveAttribute("data-position", "1:1");
 });
+
+// The buttons zoom, and an edit (rotate, then save) writes a PNG copy next to the file.
+test("image viewer: buttons zoom and an edit saves a copy", async ({ page }) => {
+  await page.goto("/");
+  const tree = page.getByRole("tree", { name: "Files" });
+  const status = page.locator(".statusline");
+  await tree.getByRole("treeitem", { name: "pic.png" }).click();
+  await expect(status).toContainText("100% fit  64×32");
+
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(status).toContainText("125%  64×32");
+  await page.getByRole("button", { name: "Actual size" }).click();
+  await expect(status).toContainText("100%  64×32");
+  await page.getByRole("button", { name: "Fit the picture" }).click();
+  await expect(status).toContainText("100% fit");
+
+  await page.getByRole("button", { name: "Rotate, flip and crop" }).click();
+  await expect(status).toContainText("64×32  edit");
+  await page.getByRole("button", { name: "Rotate right" }).click();
+  await expect(status).toContainText("32×64  edit");
+  await page.getByRole("button", { name: "Save a PNG copy next to the file" }).click();
+  await expect(tree.getByRole("treeitem", { name: "pic-edited.png" })).toBeVisible();
+});

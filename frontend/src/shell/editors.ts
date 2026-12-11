@@ -48,6 +48,7 @@ import "../viewers/diagram";
 import { diagramKind } from "../core/diagram";
 import "../viewers/pdf";
 import { backend } from "../core/backend";
+import { notify } from "../core/notifications";
 import { Jumps, type Spot } from "./jumps";
 import { browsable } from "../editor/mdlive";
 import { historyRoute, viewPath, vimEx } from "../editor/vim/setup";
@@ -1313,6 +1314,7 @@ export class Editors {
       onStatus: () => id === this.active && this.emit(),
       openURL: (u) => browsable(u) && void backend.openURL(u),
       getContent: () => this.buffers.get(cleanPath)?.state.doc.toString() ?? null,
+      saveNew: (name, base64) => this.saveNew(cleanPath.slice(0, cleanPath.lastIndexOf("/") + 1), name, base64),
     });
     el.addEventListener("focusin", () => this.setActive(id));
     if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW)) {
@@ -1322,6 +1324,26 @@ export class Editors {
     if (focus) {
       this.focus(id);
     }
+  }
+
+  // A viewer's edited copy (an image) goes next to the original as a new file: an existing one is never replaced.
+  async saveNew(dir: string, name: string, base64: string): Promise<string> {
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name,
+      ext = dot > 0 ? name.slice(dot) : "";
+    for (let n = 1; n <= 50; n++) {
+      const path = dir + (n === 1 ? name : `${stem}-${n}${ext}`);
+      try {
+        await this.files.writeNew(path, base64);
+        notify.info(`Saved ${path}`);
+        return path;
+      } catch (e) {
+        if (!/exist/i.test(String(e))) {
+          throw e;
+        }
+      }
+    }
+    throw new Error(`no free name for ${name}`);
   }
 
   // Opens path with the cursor at line (1-based) and col (UTF-16 units), centered: quickfix jumps.

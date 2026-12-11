@@ -1,19 +1,228 @@
-/* Image viewer (viewers/image.ts): the image is positioned by a transform from the top left. */
+/* Image viewer (viewers/image.ts): the tool row on top, the picture in the frame below, like the browser viewer. */
 .image-viewer {
+  --bar-h: 44px; /* taller than a header: each tool carries its word under the glyph */
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size; /* the bar drops the zoom in a very narrow pane */
   outline: none;
-  background: transparent;
 }
-.image-viewer img {
+.image-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+.image-frame img,
+.image-canvas {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
   image-rendering: auto;
 }
+/* The part a crop would keep; everything around it dims. */
+.image-crop {
+  position: absolute;
+  pointer-events: none;
+  outline: 1px solid var(--accent);
+  box-shadow: 0 0 0 9999px color-mix(in srgb, var(--bg-0) 55%, transparent);
+}
 /* A drawn diagram (viewers/diagram.ts): on white, so the black lines show on dark themes. */
 .image-viewer.diagram img {
   background: white;
+}
+
+/* The tool row: one button per tool, its glyph over its word, so the two read as one. */
+.image-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  height: var(--bar-h);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--bg-tabs);
+}
+/* One row: edit stays at the left edge in both modes, the tools take the space while editing, and the zoom with save
+   closes the row at the right. A narrow window scrolls only the tools; edit, zoom and save stay in view. */
+.image-row {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+.image-tools {
+  display: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.image-tools::-webkit-scrollbar {
+  display: none;
+}
+/* A fade at a cut edge shows that more tools wait in a narrow window. */
+.image-tools.more {
+  mask-image: linear-gradient(to right, black calc(100% - 20px), transparent);
+}
+.image-tools.back {
+  mask-image: linear-gradient(to left, black calc(100% - 20px), transparent);
+}
+.image-tools.more.back {
+  mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent);
+}
+.image-bar.editing .image-tools {
+  display: flex;
+}
+.image-tool {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 46px;
+  height: 38px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-2);
+  cursor: pointer;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.image-tool:hover:not(:disabled) {
+  color: var(--fg-1);
+  background: var(--hover);
+}
+.image-tool:active:not(:disabled) {
+  background: color-mix(in srgb, var(--fg-1) 9%, transparent);
+}
+.image-tool:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.image-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.image-tool .image-glyph {
+  font: 15px/15px var(--font-mono);
+}
+.image-tool .image-word {
+  font: var(--text-xs) / 12px var(--font-mono);
+}
+/* The tool that is on: the edit mode and the open tone panel. */
+.image-tool.on,
+.image-bar.editing .image-edit {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+/* A hairline between two groups of tools. */
+.image-sep {
+  flex: none;
+  width: 1px;
+  height: 22px;
+  margin: 0 7px;
+  background: var(--edge);
+}
+/* The zoom as one small control: minus, the number, plus and fit in a shared frame. */
+.image-zoom {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  height: 30px;
+  margin-left: auto;
+  padding: 1px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.image-zoom .ui-icon {
+  width: 26px;
+  height: 26px;
+  color: var(--fg-2);
+}
+.image-zoom .ui-icon[data-glyph]::before {
+  font-size: 13px;
+}
+.image-zoom .ui-icon:hover {
+  color: var(--fg-1);
+  background: var(--hover);
+}
+/* The zoom, as text: it is a number, not a glyph. */
+.image-zoom .image-scale {
+  width: 46px;
+  height: 26px;
+  min-width: 0;
+  padding: 0 2px;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-2);
+}
+/* A very narrow pane drops the zoom control; the wheel and the keys still zoom. */
+@container (max-width: 360px) {
+  .image-zoom {
+    display: none;
+  }
+}
+/* Save is the one action that writes: it carries the accent, softly filled. */
+.image-save {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.image-save:hover:not(:disabled) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.image-save:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+/* The tone panel under the bar: three sliders, each with its name and its value. */
+.image-adjust {
+  position: absolute;
+  top: calc(var(--bar-h) + 4px);
+  left: 10px; /* moved under the adjust tool when it opens */
+  z-index: 3;
+  box-sizing: border-box;
+  width: min(250px, calc(100% - 16px)); /* never wider than the pane */
+  padding: 8px 12px;
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  background: var(--overlay);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4);
+}
+.image-adjust-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+}
+.image-adjust-row label {
+  width: 68px;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-2);
+}
+.image-adjust-row input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.image-adjust-row output {
+  width: 36px;
+  text-align: right;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-2);
 }
