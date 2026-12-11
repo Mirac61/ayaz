@@ -13,7 +13,8 @@ maintainer: "Mirac61 <97228434+Mirac61@users.noreply.github.com>"
 description: "Keyboard-first code editor"
 vendor: ""
 homepage: "https://github.com/Mirac61/ayaz"
-license: "MIT"
+# PolyForm Shield is not on the SPDX license list, so use the LicenseRef form.
+license: "LicenseRef-PolyForm-Shield-1.0.0"
 release: "1"
 
 contents:
