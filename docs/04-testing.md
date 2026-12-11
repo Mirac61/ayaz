@@ -162,7 +162,7 @@ Five jobs in `ci.yml` run side by side on Ubuntu for every pull request and push
 
 A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`; the frontend jobs cache nothing, because restoring Bun's package cache cost ~5 s while `bun install` needs 1 s. The GTK/WebKit packages are installed in all three Go jobs because the Wails cgo build needs the headers; the downloaded `.deb` files are cached too (`APT_ARCHIVES`, see `scripts/ci-apt.sh`), so only the first run pays for them. The installs run in parallel, so they do not add wall-clock time.
 
-`release.yml` builds the macOS, Windows and Linux archives on `v*` tags.
+`release.yml` builds the macOS, Windows and Linux archives on `v*` tags, plus the platform installers (`.dmg`, NSIS `.exe`, `.deb` and `.rpm`). The in-app updater only takes the archives; `MatchAsset` skips every other asset.
 
 ## When is a change "tested"?
 

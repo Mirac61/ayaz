@@ -6,13 +6,13 @@
 name: "ayaz"
 arch: ${GOARCH}
 platform: "linux"
-version: "0.1.0"
+version: "${VERSION}"
 section: "default"
 priority: "extra"
-maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
+maintainer: "Mirac61 <97228434+Mirac61@users.noreply.github.com>"
 description: "Keyboard-first code editor"
 vendor: ""
-homepage: "https://wails.io"
+homepage: "https://github.com/Mirac61/ayaz"
 license: "MIT"
 release: "1"
 

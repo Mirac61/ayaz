@@ -36,10 +36,13 @@ jobs:
         include:
           - os: macos-latest
             archive: ayaz-macos-arm64.zip
+            installer: ayaz-macos-arm64.dmg
           - os: windows-latest
             archive: ayaz-windows-amd64.zip
+            installer: ayaz-windows-amd64-setup.exe
           - os: ubuntu-24.04
             archive: ayaz-linux-amd64.tar.gz
+            installer: ayaz-linux-amd64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -75,8 +78,39 @@ jobs:
       - name: Install Wails3 CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
+      # The package metadata (nfpm.yaml) takes its version from this, so the .deb and .rpm carry the tag.
+      - name: Package version
+        id: version
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+
+      # NSIS is not on the Windows runner image.
+      - name: Install NSIS (Windows installer)
+        if: runner.os == 'Windows'
+        run: choco install nsis --no-progress -y
+
       - name: Build
         run: task ${{ runner.os == 'macOS' && 'package' || 'build' }}
+
+      - name: Installer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          task darwin:create:dmg
+          cp bin/ayaz.dmg "${{ matrix.installer }}"
+
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          task windows:create:nsis:installer
+          cp bin/*-installer.exe "${{ matrix.installer }}"
+
+      - name: Installer (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          task linux:create:deb linux:create:rpm VERSION=${{ steps.version.outputs.version }}
+          cp bin/ayaz.deb "${{ matrix.installer }}.deb"
+          cp bin/ayaz.rpm "${{ matrix.installer }}.rpm"
 
       - name: Archive (macOS)
         if: runner.os == 'macOS'
@@ -96,7 +130,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.archive }}
-          path: ${{ matrix.archive }}
+          path: |
+            ${{ matrix.archive }}
+            ${{ matrix.installer }}*
           if-no-files-found: error
 
   publish-assets:
