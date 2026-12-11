@@ -323,6 +323,13 @@ test("removing a pack that fills a follow-system slot repaints and saves both fa
   // No error banner: paintTheme resolved a healthy slot, and the gallery keeps listing themes.
   expect(host.querySelector(".settings-banner")).toBeNull();
   await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(0));
+  // The slot dropdowns show the healthy defaults, not the removed pack as a disabled selected value.
+  const selects = [...host.querySelectorAll<HTMLSelectElement>(".tg-slot select")];
+  expect(selects).toHaveLength(2);
+  for (const s of selects) {
+    expect(s.value).not.toBe("pack");
+  }
+  expect(selects[0].value).toBe("paper"); // the light slot fell back to its default
 });
 
 test("a close request closes a clean window", async () => {

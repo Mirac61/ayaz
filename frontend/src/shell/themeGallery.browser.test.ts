@@ -404,6 +404,82 @@ test("a slot keeps its own theme, a broken pack stays reachable, and the list ke
   }
 });
 
+test("with System on, the slot checks say which appearance they serve", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(
+    createElement(ThemeGallery, {
+      value: "paper",
+      followsSystem: true,
+      light: "paper",
+      dark: "nord",
+      onPick: vi.fn(),
+      onFollow: vi.fn(),
+      onLight: vi.fn(),
+      onDark: vi.fn(),
+      onRemoved: vi.fn(),
+    }),
+  );
+  const checkOf = (name: string) =>
+    [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes(name))?.querySelector(".tg-check");
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(0));
+    // The desktop is light, so the light slot (Paper) is the applied theme.
+    await vi.waitFor(() => expect(checkOf("Paper")).not.toBeNull());
+    expect(checkOf("Paper")!.getAttribute("aria-label")).toBe("In use");
+
+    // Editing the dark slot marks Nord for the dark desktop, distinguishable from the applied theme.
+    [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Dark")!.click();
+    await vi.waitFor(() => expect(checkOf("Nord")).not.toBeNull());
+    expect(checkOf("Nord")!.getAttribute("aria-label")).toBe("In use when dark");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("Esc restores the applied theme even with System on", async () => {
+  const lightPack = {
+    ...pack,
+    json: JSON.stringify({ id: "pack", name: "My Pack", extends: "paper", ui: { bg0: "#abcdef" } }),
+  };
+  vi.spyOn(backend, "themePacks").mockResolvedValue([lightPack]);
+  loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(
+    createElement(ThemeGallery, {
+      value: "paper",
+      followsSystem: true,
+      light: "paper",
+      dark: "nord",
+      onPick: vi.fn(),
+      onFollow: vi.fn(),
+      onLight: vi.fn(),
+      onDark: vi.fn(),
+      onRemoved: vi.fn(),
+    }),
+  );
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(0));
+    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
+    row.focus();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#abcdef"),
+    );
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe(BUILTIN_THEMES.paper.ui.bg0),
+    );
+    const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
+    expect(paper.getAttribute("aria-selected")).toBe("true");
+  } finally {
+    root.unmount();
+  }
+});
+
 test("the check marks the applied theme, a settings.json theme is not Built-in, and Use theme disarms when filtered out", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   loadSettings('{"theme": "nord", "themes": {"mine": {"extends": "paper"}}}');

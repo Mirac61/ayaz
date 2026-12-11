@@ -269,6 +269,9 @@ export function ThemeGallery({
   const canUse = !!chosen && !chosen.problem;
   const useLabel = followsSystem ? `Use for ${slot}` : "Use theme";
   const applied = themeName(); // the check marks the theme in use, not the draft the form is holding
+  // With System on both slots carry a check; say which appearance each one serves, so the two are distinguishable.
+  const checkLabel = (id: string) =>
+    id === applied ? "In use" : followsSystem && id === light ? "In use when light" : "In use when dark";
 
   const onRowKey = (e: React.KeyboardEvent, t: ThemeEntry) => {
     if (e.key === "Enter" && !t.problem) {
@@ -415,7 +418,7 @@ export function ThemeGallery({
                     <span className={t.problem ? "tg-problem" : "tg-meta"}>{t.problem ?? meta(t)}</span>
                   </span>
                   {(t.id === applied || (followsSystem && (t.id === light || t.id === dark))) && (
-                    <Check className="tg-check" aria-label="In use" />
+                    <Check className="tg-check" aria-label={checkLabel(t.id)} />
                   )}
                   {t.pack && (
                     <button
