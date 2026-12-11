@@ -308,7 +308,8 @@ export function tagRange(state: EditorState, pos: number, inner: boolean, count 
     }
     i = end - 1; // carry on after this tag
   }
-  pairs.sort((a, b) => a.size - b.size);
+  // Smallest pair first; on equal size the one that starts later is the tag under the cursor (a sibling's <).
+  pairs.sort((a, b) => a.size - b.size || b.from - a.from);
   // A count past the outermost pair finds nothing, like Vim's 3it with only two pairs.
   const best = pairs[Math.max(count, 1) - 1];
   if (!best) {

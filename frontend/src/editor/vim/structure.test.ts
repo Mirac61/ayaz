@@ -107,6 +107,11 @@ describe("tags", () => {
     expect(read("<i><i>x|y</i></i>", false, 2)).toBe("<i><i>xy</i></i>");
     expect(read("<i><i>x|y</i></i>", true, 2)).toBe("<i>xy</i>");
   });
+
+  test("on the < of a sibling tag the following one wins", () => {
+    // both pairs contain the position, the later one is the tag under the cursor
+    expect(read("<p>a</p>|<p>b</p>", false, 1)).toBe("<p>b</p>");
+  });
 });
 
 describe("growing a selection", () => {

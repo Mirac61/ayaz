@@ -268,7 +268,8 @@ export function vimSearchPattern(src: string): Result<string> {
   if (!p.pattern) {
     return "";
   }
-  if (p.pattern === body && !p.flags && !suffix) {
+  // a "/" gets a backslash even when nothing else was translated: the library reads it as the start of its flags
+  if (p.pattern === body && !p.flags && !suffix && !p.pattern.includes("/")) {
     return src;
   }
   const flags = [...new Set(p.flags + suffix)].join("");

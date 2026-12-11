@@ -174,7 +174,11 @@ export function installStructural() {
       // The lines as the register keeps them: without the line break that belongs to the line before (the last
       // line of the file has none after it), and pushText adds the linewise line break.
       const to = last === doc.lines - 1 ? doc.length : doc.line(last + 2).from;
-      Vim.getRegisterController().pushText(input.registerName, "delete", doc.sliceString(doc.line(first + 1).from, to), true);
+      const text = doc.sliceString(doc.line(first + 1).from, to);
+      // A read-only snapshot deletes nothing, and Vim leaves the register alone then; an empty range has nothing to keep.
+      if (text && !view.state.readOnly) {
+        Vim.getRegisterController().pushText(input.registerName, "delete", text, true);
+      }
       deleteLines(view, [first, last]);
       return null;
     }

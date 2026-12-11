@@ -113,6 +113,8 @@ describe("vimSearchPattern", () => {
     ["a\\{2,3\\}", "a{2,3}"],
     // The library reads an unescaped "/" as the start of its flags.
     ["a/b\\+", "a\\/b+"],
+    // even when there is no Vim construct to translate
+    ["a/b", "a\\/b"],
     // like :s, the delimiter gets a backslash even inside a collection
     ["[a/b]\\+", "[a\\/b]+"],
     // A trailing "/i" is the library's flag suffix, not part of the pattern: translate and keep the flag.

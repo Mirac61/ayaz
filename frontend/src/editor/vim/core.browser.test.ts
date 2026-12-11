@@ -612,10 +612,12 @@ test(":retab keeps the cursor on an untouched line with an astral character", as
   expect(v.state.selection.main.head).toBe(3);
 });
 
-test("dG leaves a read-only snapshot unchanged", async () => {
+test("dG leaves a read-only snapshot unchanged and its register alone", async () => {
   const v = mount("a\nb|c", [EditorState.readOnly.of(true)]);
+  Vim.getRegisterController().pushText('"', "yank", "kept", false);
   await userEvent.keyboard("dG");
   expect(v.state.doc.toString()).toBe("a\nbc");
+  expect(Vim.getRegisterController().getRegister('"').toString()).toBe("kept");
 });
 
 test(":retab leaves a read-only snapshot unchanged", async () => {
