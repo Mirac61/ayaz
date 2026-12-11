@@ -84,7 +84,7 @@ const REMOVE_KEY = isMac ? "Cmd+Backspace" : "Ctrl+Delete";
 const HOME_RE = /^\/(?:Users|home)\/[^/]+/;
 import { updaterStore, type UpdateProgress, type UpdateState } from "../core/updater";
 import { applyDiagText } from "./diagText";
-import { commandKeys, mainKey, prettyKeys, splitTitle } from "./commandText";
+import { mainKey, paletteKey, prettyKeys, splitTitle } from "./commandText";
 import { publishCommands, recentCommands, rememberCommand } from "./recentCommands";
 import { forget, remember } from "./resume";
 import { startDrag } from "./dnd";
@@ -891,8 +891,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       const before = sidePane(true),
         after = sidePane(false);
       const plan = revPanePlan(left, right, before, after);
-      // the previous commit's sides would stay behind as hidden tabs, each with its snapshot buffer
-      ed.dropRevTabs([left, right]);
       if (ed.isReading()) {
         // it would hide this side of the diff
         ed.toggleReading();
@@ -905,9 +903,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         }
         if (plan.keep) {
           await ed.open(plan.second.path, plan.second.pane, true);
+          ed.dropRevTabs([left, right]); // both reused panes show the new sides now
           ed.syncScroll(ed.active);
           return;
         }
+        // The reused pane shows the new side; an extra pane keeps what it displayed, so drop after the open.
+        ed.dropRevTabs([left, right]);
         const nid = splitPane("row", undefined, first, plan.splitBefore);
         openNext.current.set(nid, plan.second.path);
       } catch (e) {
@@ -1558,6 +1559,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }
               const cs = commands.list();
               const byTitle = new Map(cs.map((c) => [c.title, c]));
+              // The palette shows the same bindings as the Commands page: a key keymap.json removed stays out.
+              const defaults = defaultKeymap();
               // The project's tasks sit among the commands as "Task: name".
               const tasks = new Map((await taskList).map((t) => [`Task: ${t.name}`, t]));
               const titles = [...byTitle.keys(), ...tasks.keys()];
@@ -1578,14 +1581,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                   return { label: m.path, positions: m.positions ?? [], icon: commandIcon("task.run"), hint: t.cmd };
                 }
                 const cmd = byTitle.get(m.path)!;
-                const bound = (bindingsRef.current ?? []).filter((b) => b.command === cmd.id).map((b) => b.keys);
                 // The match positions count into the full title; the name is its start, so they still fit.
                 return {
                   id: cmd.id,
                   label: splitTitle(cmd.title).name,
                   positions: m.positions ?? [],
                   icon: commandIcon(cmd.id),
-                  binding: mainKey(commandKeys(cmd.title, bound, isMac), isVim()),
+                  binding: paletteKey(cmd.title, cmd.id, bindingsRef.current ?? [], defaults, isMac, isVim()),
                 };
               });
               // A line that reads as an ex command ("w", "%s/a/b/") runs as one: first when it looks like one, else last.

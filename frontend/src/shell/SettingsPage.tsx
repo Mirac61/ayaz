@@ -453,6 +453,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
   settingsDirtyRef.current = settingsDirty;
   const keymapDirtyRef = useRef(false);
   keymapDirtyRef.current = keymap !== keymapText;
+  const keymapRef = useRef("");
+  keymapRef.current = keymap;
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -490,18 +492,26 @@ export function SettingsPage({ ws }: { ws: Info }) {
     void load();
   }, [load]);
 
-  const loadKeymap = useCallback(async () => {
-    try {
-      const f = await files.readText(KEYMAP);
-      setKeymapText(f.content);
-      setKeymap(f.content);
-      setKeymapMtime(f.mtime);
-    } catch (e) {
-      setProblem(`${KEYMAP}: ${errText(e)}`);
-    } finally {
-      setKeymapLoaded(true);
-    }
-  }, [files]);
+  const loadKeymap = useCallback(
+    async (auto = false) => {
+      const draft = keymapRef.current;
+      try {
+        const f = await files.readText(KEYMAP);
+        // An automatic reload that lost the race to a keystroke keeps the draft; Revert passes auto=false.
+        if (auto && keymapRef.current !== draft) {
+          return;
+        }
+        setKeymapText(f.content);
+        setKeymap(f.content);
+        setKeymapMtime(f.mtime);
+      } catch (e) {
+        setProblem(`${KEYMAP}: ${errText(e)}`);
+      } finally {
+        setKeymapLoaded(true);
+      }
+    },
+    [files],
+  );
 
   // keymap.json is read when a page that needs it opens, not with the window.
   useEffect(() => {
@@ -517,7 +527,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         if (file === FILE && !settingsDirtyRef.current) {
           void load();
         } else if (file === KEYMAP && !keymapDirtyRef.current) {
-          void loadKeymap(); // a save in another window: Commands shows the new bindings, a draft here stays
+          void loadKeymap(true); // a save in another window: Commands shows the new bindings, a draft here stays
         }
       }),
     [load, loadKeymap],

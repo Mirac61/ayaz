@@ -915,13 +915,32 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   },
 };
 
+// The executable the built-in command starts, where the server name is not the binary (app/lsp.go has the commands).
+const DEFAULT_BIN: Record<string, string> = {
+  ts: "typescript-language-server",
+  html: "vscode-html-language-server",
+  css: "vscode-css-language-server",
+  json: "vscode-json-language-server",
+  pyright: "pyright-langserver",
+  roslyn: "roslyn-language-server",
+  yaml: "yaml-language-server",
+  dockerfile: "docker-langserver",
+  vue: "vue-language-server",
+  svelte: "svelteserver",
+  elixir: "elixir-ls",
+  nim: "nimlangserver",
+  terraform: "terraform-ls",
+  harper: "harper-ls",
+};
+
 export function installHint(server: string, platform: PlatformId = activePlatform): string {
-  // A configured command wins: installing the default server would not fix what the user pointed the language at.
   const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
-  if (cmd) {
+  const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
+  // A configured command that points at another executable wins: installing the default server would not fix it.
+  // Arguments alone ("gopls -remote=auto") keep the install hint, and a server without one still names the command.
+  if (cmd && (cmd !== (DEFAULT_BIN[server] ?? server) || !entry)) {
     return `${cmd} not found in PATH`;
   }
-  const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
   if (!entry) {
     return "";
   }

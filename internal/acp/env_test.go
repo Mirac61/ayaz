@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -95,6 +97,10 @@ func TestFishTracingDoesNotPrintTheKey(t *testing.T) {
 	if err != nil {
 		t.Skip("fish is not installed")
 	}
+	// fish_trace exists since 3.1; an older fish reads the config below without tracing, and the fixture check would fail.
+	if !fishHasTracing(fish) {
+		t.Skip("fish older than 3.1 has no fish_trace")
+	}
 	home := t.TempDir()
 	config := filepath.Join(home, ".config", "fish")
 	if err := os.MkdirAll(config, 0o700); err != nil {
@@ -130,6 +136,21 @@ func TestFishTracingDoesNotPrintTheKey(t *testing.T) {
 	if got := logs.String(); !strings.Contains(got, "set -g fish_trace") {
 		t.Fatalf("the fish tracing fixture did not run: %q", got)
 	}
+}
+
+// fishHasTracing reports whether the fish binary knows fish_trace, which arrived in 3.1.
+func fishHasTracing(bin string) bool {
+	out, err := exec.Command(bin, "--version").Output()
+	if err != nil {
+		return true // not being able to ask is no reason to skip the check
+	}
+	m := regexp.MustCompile(`(\d+)\.(\d+)`).FindStringSubmatch(string(out))
+	if m == nil {
+		return true
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return major > 3 || (major == 3 && minor >= 1)
 }
 
 // A key exported by the login profile must not win over the one given to the agent.

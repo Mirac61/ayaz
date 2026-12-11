@@ -46,3 +46,17 @@ const isChord = (key: string) =>
 
 // The one binding a palette row shows: the Vim one with Vim mode on, the shortcut without it, else whatever there is.
 export const mainKey = (keys: readonly string[], vim: boolean) => keys.find((k) => isChord(k) !== vim) ?? keys[0];
+
+// The shortcut a command palette row shows: its effective bindings, with the command's defaults passed as controlled so
+// a key that keymap.json removed does not come back from the title.
+export function paletteKey(
+  title: string,
+  id: string,
+  bindings: readonly { command: string; keys: string }[],
+  defaults: readonly { command: string; keys: string }[],
+  mac: boolean,
+  vim: boolean,
+): string | undefined {
+  const keys = (list: readonly { command: string; keys: string }[]) => list.filter((b) => b.command === id).map((b) => b.keys);
+  return mainKey(commandKeys(title, keys(bindings), mac, keys(defaults)), vim);
+}

@@ -413,11 +413,17 @@ export class Editors {
 
   // A commit's diff sides are snapshots: only the pair on screen stays, older ones would keep one buffer per commit.
   dropRevTabs(keep: string[]) {
+    // A side still displayed in another pane (a :vsplit) keeps its tab and buffer; only the other panes forget it.
+    const shown = new Set([...this.panes.values()].map((p) => (p.buf ? p.buf.path : p.title)));
     for (const [id, list] of this.tabs) {
       let removed = false;
-      for (const path of list.filter((p) => p.startsWith("rev://") && !keep.includes(p))) {
+      const pane = this.panes.get(id),
+        displayed = pane ? (pane.buf?.path ?? pane.title) : undefined;
+      for (const path of list.filter((p) => p.startsWith("rev://") && !keep.includes(p) && p !== displayed)) {
         list.splice(list.indexOf(path), 1);
-        this.buffers.drop(path);
+        if (!shown.has(path)) {
+          this.buffers.drop(path);
+        }
         removed = true;
       }
       if (removed) {
