@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { Files } from "../core/backend";
-import { lastBrowse } from "../core/viewers";
+import { lastBrowse, rememberBrowse } from "../core/viewers";
 import { Editors } from "./editors";
 import "../theme/tokens.css";
 import "./shell.css";
@@ -19,6 +19,7 @@ afterEach(() => {
   }
   vi.unstubAllGlobals();
   document.body.replaceChildren();
+  rememberBrowse("localhost:3000"); // lastBrowse is module-global; no test leaves it moved
 });
 
 function mountBrowserTab(path = "browser://localhost:3000/") {
@@ -55,6 +56,22 @@ test("an address typed into the bar moves the tab, so the new port sticks", asyn
 
   await vi.waitFor(() => expect(ed.currentTab(1)).toBe("browser://localhost:8000/"));
   expect(lastBrowse).toBe("localhost:8000/"); // the next :browse starts here too
+});
+
+test("the tab bar carries the new address, and clicking that tab keeps the moved page", async () => {
+  const { ed, pane, open } = mountBrowserTab();
+  await open();
+  const frame = pane.querySelector("iframe");
+  const input = pane.querySelector<HTMLInputElement>(".browser-field input")!;
+
+  input.value = "localhost:8000/";
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+  // The strip renders from tabPaths: the tab itself must move, not just the pane's title.
+  await vi.waitFor(() => expect(ed.tabPaths(1)).toEqual(["browser://localhost:8000/"]));
+
+  await ed.open(ed.tabPaths(1)[0], 1); // a click on the tab goes through the tab bar's path
+  expect(pane.querySelector("iframe")).toBe(frame); // the moved page stays, no reload
 });
 
 test("an https address keeps its scheme in the tab, so restoring does not load http", async () => {
