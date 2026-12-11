@@ -15,6 +15,13 @@ cd "$ROOT_DIR"
 
 echo "==> Releasing Ayaz $TAG ($VERSION)..."
 
+# Only the Windows build gets $VERSION injected via ldflags; the macOS and Linux
+# binaries embed app/version.go, which release-please bumps on main.
+GO_VERSION="$(sed -n 's/.*AppVersion = "\([^"]*\)".*/\1/p' app/version.go)"
+if [[ "$GO_VERSION" != "$VERSION" ]]; then
+  echo "Warning: app/version.go is $GO_VERSION, not $VERSION. macOS/Linux binaries will report $GO_VERSION."
+fi
+
 # Ensure dist directory is clean
 rm -rf dist
 mkdir -p dist bin
@@ -22,19 +29,37 @@ mkdir -p dist bin
 echo "==> 1. Building frontend..."
 (cd frontend && bun install --frozen-lockfile && bun run build)
 
-echo "==> 2. Building macOS package..."
+echo "==> 2. Building macOS package and dmg..."
 wails3 task darwin:package
 COPYFILE_DISABLE=1 ditto -c -k --keepParent --norsrc bin/ayaz.app dist/ayaz-macos-arm64.zip
+wails3 task darwin:create:dmg
+cp bin/ayaz.dmg dist/ayaz-macos-arm64.dmg
 
 echo "==> 3. Cross-compiling Windows (amd64)..."
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build \
-  -trimpath \
-  -ldflags="-w -s -H windowsgui -X github.com/Mirac61/ayaz/app.AppVersion=$VERSION" \
-  -o bin/ayaz.exe .
+# The task injects $VERSION into the exe and the installer (user scope, no UAC).
+if command -v makensis >/dev/null 2>&1; then
+  wails3 task windows:create:nsis:installer ARCH=amd64 VERSION="$VERSION"
+  cp bin/ayaz-amd64-installer.exe dist/ayaz-windows-amd64-setup.exe
+else
+  echo "==> Skipping Windows setup.exe: makensis not found (brew install makensis)."
+  wails3 task windows:build ARCH=amd64 VERSION="$VERSION"
+fi
 (cd bin && zip -q -9 ../dist/ayaz-windows-amd64.zip ayaz.exe)
 
-echo "==> 4. Generating SHA256SUMS..."
-(cd dist && shasum -a 256 *.zip > SHA256SUMS)
+echo "==> 4. Building Linux packages (amd64)..."
+# Cross-compiling the CGO Linux binary needs Docker with the wails-cross image.
+if docker info >/dev/null 2>&1 && docker image inspect wails-cross >/dev/null 2>&1; then
+  wails3 task linux:build ARCH=amd64
+  GOARCH=amd64 wails3 task linux:generate:dotdesktop linux:generate:deb linux:generate:rpm VERSION="$VERSION"
+  cp bin/ayaz.deb dist/ayaz-linux-amd64.deb
+  cp bin/ayaz.rpm dist/ayaz-linux-amd64.rpm
+  tar -czf dist/ayaz-linux-amd64.tar.gz -C bin ayaz
+else
+  echo "==> Skipping Linux .deb/.rpm/tar.gz: Docker with the wails-cross image is required (task setup:docker)."
+fi
+
+echo "==> 5. Generating SHA256SUMS..."
+(cd dist && shasum -a 256 * > SHA256SUMS)
 
 echo "==> Built artifacts in dist/:"
 ls -lh dist/
