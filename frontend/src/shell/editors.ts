@@ -396,6 +396,9 @@ export class Editors {
 
   private pushClosed(...paths: string[]) {
     this.closed = [...this.closed.filter((p) => !paths.includes(p)), ...paths].slice(-50);
+    for (const p of paths) {
+      this.viewStates.delete(p); // a closed tab's zoom and pan go with it; a tab switch keeps them
+    }
     // A closed file keeps its buffer for a quick reopen, but only the last KEEP_CLOSED: every one holds its document, syntax tree and undo history.
     const open = new Set([...this.tabs.values()].flat());
     const shown = new Set([...this.panes.values()].map((p) => p.buf));
@@ -1356,7 +1359,9 @@ export class Editors {
         return path;
       } catch (e) {
         if (!/exist/i.test(String(e))) {
-          throw e;
+          // The status line names the file, not the whole disk path the backend reports.
+          const msg = e instanceof Error ? e.message : String(e);
+          throw new Error(this.root ? msg.split(this.root + "/").join("") : msg);
         }
       }
     }

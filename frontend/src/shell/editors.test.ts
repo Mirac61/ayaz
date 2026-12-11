@@ -591,15 +591,35 @@ test("saveNew gives up after 50 tries", async () => {
   expect(written).toEqual([]);
 });
 
-test("saveNew re-throws errors that are not a name clash", async () => {
+test("saveNew re-throws errors that are not a name clash, without the disk path", async () => {
   const { ed } = fakeSaveNew([], () => new Error("open /ws/p.png: permission denied"));
-  await expect(ed.saveNew("/ws/", "p.png", "AA")).rejects.toThrow("permission denied");
+  await expect(ed.saveNew("/ws/", "p.png", "AA")).rejects.toThrow("open p.png: permission denied");
 });
 
 test("saveNew names a file without an extension too", async () => {
   const { ed, written } = fakeSaveNew(["/ws/pic"]);
   expect(await ed.saveNew("/ws/", "pic", "AA")).toBe("/ws/pic-2");
   expect(written.map((w) => w.path)).toEqual(["/ws/pic-2"]);
+});
+
+test("closing a tab forgets its viewer state; other files keep theirs", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const viewStates = new Map<string, unknown>([
+    ["pic.png", { scale: 2 }],
+    ["other.png", { scale: 3 }],
+  ]);
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes: new Map([[1, { buf: { path: "a.ts" }, mode: "normal" }]]),
+    tabs: new Map([[1, ["pic.png", "a.ts"]]]),
+    closed: [],
+    viewStates,
+    buffers: { dropIdle: () => [] },
+    renderTabs: () => {},
+  });
+  await ed.tabClose("pic.png");
+  expect(viewStates.has("pic.png")).toBe(false);
+  expect(viewStates.get("other.png")).toEqual({ scale: 3 });
 });
 
 test("a rename takes the alternate file along", async () => {
