@@ -46,7 +46,7 @@
 .pdf-edit-canvas {
   max-width: 100%;
   max-height: 100%;
-  background: #fff;
+  background: white;
   box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
   touch-action: none;
 }
