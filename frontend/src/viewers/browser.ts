@@ -38,7 +38,7 @@ export function localUrl(text: string): string | null {
 }
 
 // The address as the tab spells it: https keeps its scheme, so reopening the tab does not fall back to http.
-const tabAddress = (url: string) => (url.startsWith("https://") ? url : url.slice(url.indexOf("//") + 2));
+export const tabAddress = (url: string) => (url.startsWith("https://") ? url : url.slice(url.indexOf("//") + 2));
 
 // Whether something answers there. no-cors: any HTTP answer counts, the body stays unreadable; only a refused connection fails.
 const answers = (url: string) =>
