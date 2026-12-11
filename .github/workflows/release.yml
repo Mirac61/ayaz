@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+  # Manual dispatch only refreshes the release-please PR; assets are built and
+  # published only when release-please creates a release (release_created=true).
   workflow_dispatch:
 
 permissions:
@@ -93,7 +95,9 @@ jobs:
           choco install nsis --no-progress -y
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
 
+      # Windows builds once inside windows:create:nsis:installer (deps: build).
       - name: Build
+        if: runner.os != 'Windows'
         run: task ${{ runner.os == 'macOS' && 'package' || 'build' }}
 
       - name: Installer (macOS)
@@ -111,7 +115,8 @@ jobs:
       - name: Installer (Linux)
         if: runner.os == 'Linux'
         run: |
-          task linux:create:deb linux:create:rpm VERSION=${{ steps.version.outputs.version }}
+          # generate:* instead of create:* to reuse the binary and .desktop from the Build step.
+          task linux:generate:deb linux:generate:rpm VERSION=${{ steps.version.outputs.version }}
           cp bin/ayaz.deb "${{ matrix.installer }}.deb"
           cp bin/ayaz.rpm "${{ matrix.installer }}.rpm"
 
