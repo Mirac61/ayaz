@@ -17,6 +17,13 @@ test("a command lists each way to run it once", () => {
   expect(commandKeys("Agent: ask (<Space>I)", ["<Space>I"], true)).toEqual(["␣ I"]);
 });
 
+test("a key a keymap removed or moved does not come back from the title", () => {
+  expect(commandKeys("Line history (<Space>gR)", [], true, ["<Space>gR"])).toEqual([]);
+  expect(commandKeys("Line history (<Space>gR)", ["<Space>gL"], true, ["<Space>gR"])).toEqual(["␣ g L"]);
+  // Ex lines are not keymap-controlled and stay.
+  expect(commandKeys("Save file (:w)", [], true, ["<Space>s"])).toEqual([":w"]);
+});
+
 test("a palette row shows the binding that fits the editing mode", () => {
   expect(mainKey(["⌘P", "␣ f f"], true)).toBe("␣ f f");
   expect(mainKey(["␣ f f", "⌘P"], false)).toBe("⌘P");

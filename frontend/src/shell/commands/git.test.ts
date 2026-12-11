@@ -155,6 +155,10 @@ test("line history asks for the cursor line, or the selected lines in either dir
   expect((await lineHistory(0, 8)).log).toEqual(["lines a.txt 1 2"]);
 });
 
+test("line history clamps a cursor after the last line break to the last real line", async () => {
+  expect((await lineHistory(4, 4, "one\n", "one\n")).log).toEqual(["lines a.txt 1 1"]);
+});
+
 test("line history keeps an empty last line of a linewise selection", async () => {
   expect((await lineHistory(0, 4, "one\n\nthree\n", "one\n\nthree\n", true)).log).toEqual(["lines a.txt 1 2"]);
 });

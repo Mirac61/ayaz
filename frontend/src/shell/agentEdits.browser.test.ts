@@ -8,7 +8,11 @@ const open: Editors[] = [];
 afterEach(() => {
   // detach first: a delayed blame lookup must not take a pane that is gone for the active one
   for (const ed of open.splice(0)) {
-    ed.detach(1, true);
+    // a split makes pane 2 too; removing its DOM does not destroy its EditorView
+    const panes = (ed as unknown as { panes: Map<number, unknown> }).panes;
+    for (const id of [...panes.keys()]) {
+      ed.detach(id, true);
+    }
   }
   document.body.replaceChildren();
 });
@@ -86,6 +90,21 @@ test("an empty write to a new file waits for a save, and a reject drops it", asy
   await ed.agentWrite("new/gone.ts", "");
   expect(ed.agentReject()).toEqual([]);
   expect(isDirty(ed.buffers.get("new/gone.ts")!)).toBe(false);
+});
+
+test("a rejected write keeps an earlier accepted creation waiting for its save", async () => {
+  const { ed } = setup();
+  await ed.agentWrite("new/keep.ts", "");
+  ed.agentAccept();
+  expect(isDirty(ed.buffers.get("new/keep.ts")!)).toBe(true);
+
+  // the second write did not create the file: rejecting it must not drop the accepted empty file
+  await ed.agentWrite("new/keep.ts", "later\n");
+  expect(ed.agentReject()).toEqual([]);
+  const b = ed.buffers.get("new/keep.ts")!;
+  expect(b.state.doc.toString()).toBe("");
+  expect(isDirty(b)).toBe(true);
+  expect(ed.agentPending).toEqual([]);
 });
 
 test("a redo of the user's own edit is not taken for the agent's text", async () => {

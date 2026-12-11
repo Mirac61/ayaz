@@ -82,7 +82,8 @@ export const nim = StreamLanguage.define<NimState>({
       stream.skipToEnd();
       return "comment";
     }
-    if (stream.match(/^r"(?:[^"\\]|\\.)*"/)) {
+    // Raw strings keep backslashes literal; a doubled quote is a quote, so the match can run past the first one.
+    if (stream.match(/^r"(?:[^"]|"")*"/)) {
       return "string";
     }
     if (stream.match(/^"(?:[^"\\]|\\.)*"/)) {
@@ -92,7 +93,8 @@ export const nim = StreamLanguage.define<NimState>({
       stream.skipToEnd();
       return "string";
     }
-    if (stream.match(/^'(?:\\.|[^'\\])'/)) {
+    // Character literals also take hex, Unicode and decimal escapes: '\x41', '\u0041', '\123'.
+    if (stream.match(/^'(?:\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\\d{1,3}|\\.|[^'\\])'/)) {
       return "string";
     }
     if (

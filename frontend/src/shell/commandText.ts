@@ -26,9 +26,17 @@ export function prettyKeys(keys: string, mac: boolean): string {
 }
 
 // Everything that runs a command: the keymap's bindings first, then what only the title names (ex lines, local keys).
-export function commandKeys(title: string, bound: readonly string[], mac: boolean): string[] {
+// controlled: the default keys of this command. A key a user keymap removed or moved must not come back from the title.
+export function commandKeys(title: string, bound: readonly string[], mac: boolean, controlled: readonly string[] = []): string[] {
   const { typed } = splitTitle(title);
-  return [...new Set([...bound, ...typed].map((k) => (k.startsWith(":") ? k : prettyKeys(k, mac))))];
+  const blocked = new Set(controlled.map((k) => prettyKeys(k, mac)));
+  return [
+    ...new Set(
+      [...bound, ...typed.filter((k) => k.startsWith(":") || !blocked.has(prettyKeys(k, mac)))].map((k) =>
+        k.startsWith(":") ? k : prettyKeys(k, mac),
+      ),
+    ),
+  ];
 }
 
 // A shortcut is an F-key, a ⌘/Super/Alt chord (or a sequence starting with one) or a single modifier chord; everything

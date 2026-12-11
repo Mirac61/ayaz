@@ -784,14 +784,17 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   nim: { all: "nimble install nimlangserver" },
   elixir: {
     darwin: "brew install elixir-ls",
-    windows: "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases and put language_server.sh on PATH as elixir-ls",
-    "linux-arch": "sudo pacman -S elixir-ls",
+    windows:
+      "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases, keep the release files together, and create elixir-ls.bat next to language_server.bat that calls it, then put elixir-ls.bat on PATH",
+    "linux-arch":
+      "install elixir-ls from the AUR (for example yay -S elixir-ls), or use the release from github.com/elixir-lsp/elixir-ls/releases",
     linux: "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases and put language_server.sh on PATH as elixir-ls",
   },
   terraform: {
     darwin: "brew install hashicorp/tap/terraform-ls",
     windows: "winget install Hashicorp.TerraformLanguageServer",
-    "linux-arch": "sudo pacman -S terraform-ls",
+    "linux-arch":
+      "install terraform-ls from the AUR (for example yay -S terraform-ls), or install it from github.com/hashicorp/terraform-ls/releases",
     linux: "install terraform-ls from github.com/hashicorp/terraform-ls/releases",
   },
 
@@ -913,10 +916,14 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
 };
 
 export function installHint(server: string, platform: PlatformId = activePlatform): string {
+  // A configured command wins: installing the default server would not fix what the user pointed the language at.
+  const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
+  if (cmd) {
+    return `${cmd} not found in PATH`;
+  }
   const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
   if (!entry) {
-    const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
-    return cmd ? `${cmd} not found in PATH` : "";
+    return "";
   }
   if (entry.all) {
     return entry.all;

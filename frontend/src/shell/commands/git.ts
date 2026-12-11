@@ -114,10 +114,12 @@ export function gitCommands(c: Ctx): Command[] {
     // read before the first await: the selection and Vim's mode are those of the key press
     const doc = v.state.doc,
       { from, to } = v.state.selection.main,
-      first = doc.lineAt(from).number,
-      end = doc.lineAt(to);
+      end = doc.lineAt(to),
+      // a cursor after the last line break sits on a synthetic empty line that git does not have
+      clamp = (n: number) => Math.max(1, Math.min(n, doc.lines - 1)),
+      first = clamp(doc.lineAt(from).number);
     // a selection that ends at a line's start does not include that line; Vim's V does, even when it is empty
-    const last = !getCM(v)?.state.vim?.visualLine && to > from && end.from === to ? end.number - 1 : end.number;
+    const last = clamp(!getCM(v)?.state.vim?.visualLine && to > from && end.from === to ? end.number - 1 : end.number);
     // shortcut: git counts committed lines; map the buffer's lines through the diff if asking with edits is common
     const committed = await c.files.gitHead(b.path);
     if (committed.tracked && doc.toString() !== lf(committed.text)) {

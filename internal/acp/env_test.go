@@ -104,6 +104,8 @@ func TestFishTracingDoesNotPrintTheKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	// fish reads its config from XDG_CONFIG_HOME when that is set; pin it to the temporary home.
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	logs := &lockedBuffer{}
 	log.SetOutput(logs)
 	defer log.SetOutput(os.Stderr)
@@ -123,6 +125,10 @@ func TestFishTracingDoesNotPrintTheKey(t *testing.T) {
 		t.Fatalf("stderr was not read: %q", got)
 	} else if strings.Contains(got, "from-the-keychain") {
 		t.Fatalf("the key reached the log: %q", got)
+	}
+	// The config.fish above must have run, or this test would pass without testing the suppression.
+	if got := logs.String(); !strings.Contains(got, "set -g fish_trace") {
+		t.Fatalf("the fish tracing fixture did not run: %q", got)
 	}
 }
 

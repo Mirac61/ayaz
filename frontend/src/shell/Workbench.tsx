@@ -128,8 +128,15 @@ export async function restoreSwap(ed: Editors, path: string, text: string) {
   await ed.open(path);
   const buf = ed.buffers.get(path) ?? (await ed.buffers.open(path));
   const b = await ed.edit(path, [diff(buf.state.doc.toString(), text)]);
+  if (!b.mtime) {
+    // the file is not on disk: the swap is the only sign that it was created, even when it is empty
+    b.pendingCreate = true;
+  }
   ed.buffers.adoptSwap(b);
 }
+
+// A native button turns Space into a click itself; the key sequencer must not swallow it.
+export const nativeActivation = (target: Element | null, key: string) => key === "<Space>" && !!target?.closest?.("button");
 
 // The palette's list on a fresh install, before any command has been used.
 const STARTER = [
@@ -523,9 +530,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           choose: (title, answers, signal) =>
             new Promise((resolve) => {
               let done = false;
+              // A question that was answered or dismissed must not stay attached to the session's signal.
+              let abort = () => {};
               const finish = (i?: number) => {
                 if (!done) {
                   done = true;
+                  signal.removeEventListener("abort", abort);
                   resolve(i);
                 }
               };
@@ -536,10 +546,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 pick: (item) => finish(answers.indexOf(item.label)),
                 close: () => finish(undefined),
               };
-              signal.addEventListener("abort", () => {
+              abort = () => {
                 setPickerRef.current((p) => (p === source ? null : p));
                 finish(undefined);
-              });
+              };
+              signal.addEventListener("abort", abort);
               setPickerRef.current(source);
             }),
         },
@@ -880,6 +891,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       const before = sidePane(true),
         after = sidePane(false);
       const plan = revPanePlan(left, right, before, after);
+      // the previous commit's sides would stay behind as hidden tabs, each with its snapshot buffer
+      ed.dropRevTabs([left, right]);
       if (ed.isReading()) {
         // it would hide this side of the diff
         ed.toggleReading();
@@ -1823,11 +1836,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       async (list) => {
         const offer: typeof list = [];
         for (const s of list) {
+          // null: the file is gone, so an empty swap may be the only trace of a file the user created
           const disk = await files.readText(s.path).then(
             (f) => lf(f.content),
-            () => "",
+            () => null,
           );
-          if (disk === s.text) {
+          if (disk !== null && disk === s.text) {
             await files.swapRemove(s.path);
           } else {
             offer.push(s);
@@ -1972,6 +1986,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               (t as HTMLElement)?.isContentEditable ||
               !!t?.closest?.("input, textarea, [contenteditable='true']"))));
       if (!k) {
+        return;
+      }
+      if (nativeActivation(t, k)) {
+        s.reset();
+        shadow.reset();
         return;
       }
       if (isEditable) {

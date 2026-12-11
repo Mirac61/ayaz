@@ -241,6 +241,20 @@ test("⌘K mirrors every leader binding, unless keymap.json uses ⌘K itself", (
   expect(withLeader(defaultKeymap(true), normal, true).some((b) => b.keys === "<D-k>gp")).toBe(false);
 });
 
+test("only withLeader's mirrors are marked as aliases", () => {
+  const all = withLeader(defaultKeymap(true), [], true);
+  expect(all.find((b) => b.keys === "<D-k>gp")?.alias).toBe(true);
+  expect(all.find((b) => b.keys === "<Space>gp")?.alias).toBeUndefined();
+});
+
+test("⌘K mirrors a leader binding whose user spelling is canonicalized", () => {
+  const user: Binding[] = [{ keys: "<space>ff", command: "find.recent", context: "normal" }];
+  const all = withLeader(mergeKeymap(defaultKeymap(true), user), user, true);
+  expect(all).toContainEqual(expect.objectContaining({ keys: "<D-k>ff", command: "find.recent", context: "global" }));
+  // The replaced default must not leave a find.files mirror behind.
+  expect(all.some((b) => b.keys === "<D-k>ff" && b.command === "find.files")).toBe(false);
+});
+
 test("the terminal keeps <C-w> and <C-s>, and hides the Alt+K leader", () => {
   const term = keysFor(withLeader(defaultKeymap(false), [], false), "terminal");
   expect(term.some((b) => b.keys === "<C-w>")).toBe(false);

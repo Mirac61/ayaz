@@ -25,8 +25,8 @@ export function Hints({ keys, next, title }: { keys: string[]; next: Binding[]; 
     const k = parseKeys(b.keys)[keys.length];
     groups.set(k, [...(groups.get(k) ?? []), b]);
   }
-  // ⌘K mirrors <Space>, so it shows the same group names.
-  const prefix = keys.join("").replace(/^<[DA]-k>/, "<Space>");
+  // ⌘K mirrors <Space> only when withLeader generated these bindings; a user-owned prefix keeps its own counts.
+  const prefix = next.some((b) => b.alias) ? keys.join("").replace(/^<[DA]-k>/, "<Space>") : keys.join("");
   // The four Harpoon slots are one row, "1-4", not four.
   const slot = (bs: Binding[]) => /^harpoon\.goto\d$/.test(bs[0].command);
   const rows = [...groups].filter(([k, bs]) => !(slot(bs) && k !== "1")).sort(([a], [b]) => a.localeCompare(b));

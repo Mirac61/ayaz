@@ -31,9 +31,10 @@ export function vimEx(cm: CodeMirror, line: string): string | null {
   return out;
 }
 
-// The ex history gets the line as typed, not as translated: a recalled translation would be translated again.
-function keepTyped(typed: string, sent: string) {
-  const h = Vim.getVimGlobalState_().exCommandHistoryController;
+// The ex and search history get the line as typed, not as translated: a recalled translation would be translated
+// again and mean something else.
+function keepTyped(typed: string, sent: string, search = false) {
+  const h = search ? Vim.getVimGlobalState_().searchHistoryController : Vim.getVimGlobalState_().exCommandHistoryController;
   if (sent !== typed) {
     const i = h.historyBuffer.lastIndexOf(sent);
     if (i >= 0) {
@@ -91,10 +92,12 @@ function installPatterns() {
     const keyUp = opts.onKeyUp;
     return openWith(
       (input?: unknown) => {
-        const sent = query(typedOf(input), true);
+        const typed = typedOf(input);
+        const sent = query(typed, true);
         // Nothing to search after an error, and the message stays readable instead of jumping to a stale match.
         if (sent !== null) {
           callback?.(sent);
+          keepTyped(typed, sent, true);
         }
       },
       keyUp

@@ -180,6 +180,11 @@ test("installHint: platform-specific installation commands for Windows, macOS, a
   expect(installHint("typst", "windows")).toBe("winget install typst");
   expect(installHint("typst", "linux-debian")).toBe("sudo apt install typst");
 
+  // ElixirLS and TerraformLS: no official Arch package, and ElixirLS needs a Windows wrapper.
+  expect(installHint("elixir", "linux-arch")).toContain("AUR");
+  expect(installHint("elixir", "windows")).toContain("elixir-ls.bat");
+  expect(installHint("terraform", "linux-arch")).toContain("AUR");
+
   // clangd
   expect(installHint("clangd", "darwin")).toBe("xcode-select --install, or brew install llvm");
   expect(installHint("clangd", "windows")).toBe("winget install LLVM.LLVM");
@@ -204,20 +209,25 @@ test("installHint: Vue, Svelte, Elixir, Nim and Terraform", () => {
   expect(installHint("svelte", "darwin")).toBe("npm i -g svelte-language-server");
   expect(installHint("nim", "windows")).toBe("nimble install nimlangserver");
   expect(installHint("elixir", "darwin")).toBe("brew install elixir-ls");
-  expect(installHint("elixir", "windows")).toContain("language_server.sh");
+  expect(installHint("elixir", "windows")).toContain("elixir-ls.bat");
   expect(installHint("terraform", "windows")).toBe("winget install Hashicorp.TerraformLanguageServer");
 });
 
-test("installHint: custom server from settings.json names its command and PATH; built-ins stay unchanged", () => {
+test("installHint: a configured command wins over the default install hint", () => {
   try {
     setUserServers({
       zls: { command: "zls --enable-snippets", extensions: ["zig"] },
       gopls: { command: "custom-gopls", extensions: ["go"] },
+      vue: { command: "my-vue-ls", extensions: ["vue"] },
     });
     expect(installHint("zls")).toBe("zls not found in PATH");
     expect(installHint("unknown-server")).toBe("");
     expect(installHint("toString")).toBe("");
-    expect(installHint("gopls")).toBe("go install golang.org/x/tools/gopls@latest");
+    // Installing the default server would not fix a configured command that is missing.
+    expect(installHint("gopls")).toBe("custom-gopls not found in PATH");
+    expect(installHint("vue")).toBe("my-vue-ls not found in PATH");
+    // A built-in with no override keeps its install hint.
+    expect(installHint("tinymist", "linux")).toBe("cargo install --locked tinymist");
   } finally {
     setUserServers({});
   }

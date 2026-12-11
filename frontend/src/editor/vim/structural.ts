@@ -134,36 +134,41 @@ export function installStructural() {
   // an empty line behind, and a linewise range cannot start above the cursor line, so the delete runs here.
   // A motion that deletes and then returns null, so the operator has nothing left to do. The register, which the
   // operator would have filled, is filled here: without it "ad} would delete and "ap would paste something old.
+  // Change and yank keep the library's characterwise paragraph endpoint; only delete takes whole lines.
   Vim.defineMotion("linewiseEnd", (cm, head, args, _vim, input) => {
     const view = cm.cm6!,
       doc = view.state.doc,
       at = head.line,
       repeat = Math.max((args as { repeat?: number }).repeat ?? 1, 1),
       toEnd = !!(args as { toEnd?: boolean }).toEnd;
-    let first = at,
-      last = doc.lines - 1;
+    // The line the motion ends on: the counted line or the last one for G, the paragraph break for }.
+    let target: number;
     if (toEnd) {
-      // G goes to the counted line, or to the last one; a count above the cursor deletes upwards.
-      last = (args as { repeatIsExplicit?: boolean }).repeatIsExplicit ? Math.min(repeat, doc.lines) - 1 : doc.lines - 1;
-      if (last < at) {
-        first = last;
-        last = at;
-      }
+      target = (args as { repeatIsExplicit?: boolean }).repeatIsExplicit ? Math.min(repeat, doc.lines) - 1 : doc.lines - 1;
     } else {
-      // } walks repeat paragraph breaks; the delete ends on the line before the break it lands on.
-      let from = at,
-        stop = doc.lines;
-      for (let r = 0; r < repeat; r++) {
-        stop = doc.lines;
-        for (let n = from + 2; n <= doc.lines; n++) {
-          if (!doc.line(n).text.trim()) {
-            stop = n - 1;
-            break;
-          }
+      // Like the library's paragraph motion: a paragraph ends before an empty line, and the scan first crosses
+      // a run of empty lines at the cursor. Whitespace-only lines are text, not a boundary.
+      const empty = (line: number) => line >= doc.lines || doc.line(line + 1).text === "";
+      let line = at;
+      for (let left = repeat; left > 0; line++) {
+        if (!empty(line) && empty(line + 1)) {
+          left--;
         }
-        from = stop;
+        if (line + 1 >= doc.lines) {
+          line = doc.lines;
+          break;
+        }
       }
-      last = Math.max(stop - 1, at);
+      target = Math.min(line, doc.lines);
+    }
+    let first = at,
+      last = target;
+    if (toEnd && target < at) {
+      // A count above the cursor deletes upwards.
+      first = target;
+      last = at;
+    } else if (!toEnd) {
+      last = Math.max(Math.min(target, doc.lines) - 1, at);
     }
     if (input.operator === "delete") {
       // The lines as the register keeps them: without the line break that belongs to the line before (the last
@@ -173,15 +178,25 @@ export function installStructural() {
       deleteLines(view, [first, last]);
       return null;
     }
-    const line = doc.line(last + 1);
+    // Change and yank end at the original target, not at the normalized delete bounds. A characterwise
+    // paragraph motion that ends in column 0 ends at the end of the previous line, like Vim's exclusive rule
+    // (the operator does not adjust this itself).
+    if (!toEnd) {
+      const boundary = Math.min(target, doc.lines);
+      return cm.posFromIndex(boundary >= doc.lines ? doc.length : Math.max(doc.line(boundary + 1).from - 1, at));
+    }
+    const line = doc.line(Math.min(target, doc.lines - 1) + 1);
     return cm.posFromIndex(line.from + /^[ \t]*/.exec(line.text)![0].length);
   });
-  for (const [keys, args] of [
-    ["}", {}],
-    ["G", { toEnd: true, explicitRepeat: true }],
-  ] as const) {
-    Vim.mapCommand(keys, "motion", "linewiseEnd", { ...args, linewise: true }, { context: "operatorPending" });
-  }
+  Vim.mapCommand("}", "motion", "linewiseEnd", {}, { context: "operatorPending" });
+  // G stays linewise for change and yank too: y1G takes whole lines, like Vim.
+  Vim.mapCommand(
+    "G",
+    "motion",
+    "linewiseEnd",
+    { toEnd: true, explicitRepeat: true, linewise: true },
+    { context: "operatorPending" },
+  );
 
   Vim.defineMotion("functionJump", (cm: CodeMirror, head, args) => {
     const at = functionStart(cm.cm6!.state, cm.indexFromPos(head), !!args.forward);

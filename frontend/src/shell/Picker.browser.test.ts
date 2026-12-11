@@ -63,6 +63,28 @@ test("an early Cmd+Enter keeps its modifier", async () => {
   await vi.waitFor(() => expect(pick).toHaveBeenCalledWith(expect.objectContaining({ label: "only" }), 0, true));
 });
 
+test("an option's accessible name keeps the shortcut", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(
+    createElement(Picker, {
+      source: {
+        title: "Commands",
+        query: async () => [{ label: "Switch project", binding: "␣ f p" }, { label: "Open folder" }],
+        pick: () => {},
+      },
+      onClose() {},
+    }),
+  );
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+  await vi.waitFor(() => expect(host.querySelectorAll('[role="option"]').length).toBe(2));
+  const labels = [...host.querySelectorAll('[role="option"]')].map((el) => el.getAttribute("aria-label"));
+  expect(labels).toEqual(["Switch project (␣ f p)", "Open folder"]);
+});
+
 test("picking an incomplete ex template fills the input instead of closing and running", async () => {
   const onPick = vi.fn();
   const onClose = vi.fn();

@@ -236,11 +236,31 @@ const escapeDelims = (p: string, delim: string) => p.replace(/\\[^]|[^\\]/g, (m)
 const unescapeDelim = (p: string, delim: string) =>
   delim === "/" ? p : p.replace(/\\[^]/g, (m) => (m[1] === delim ? delim : m));
 
+// The library reads a trailing "/flags" as its own case flags (parseQuery), not as part of the pattern. Take that
+// suffix off before translating, so the translation does not escape it. Only i has an effect there; a literal
+// slash such as "a/b" stays in the pattern.
+function searchFlags(src: string): { body: string; flags: string } {
+  let last = -1;
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === "\\") {
+      i++;
+    } else if (src[i] === "/") {
+      last = i;
+    }
+  }
+  if (last < 0) {
+    return { body: src, flags: "" };
+  }
+  const flags = src.slice(last + 1);
+  return /^[imsx]+$/.test(flags) && flags.includes("i") ? { body: src.slice(0, last), flags } : { body: src, flags: "" };
+}
+
 // A "/" or "?" query for the library, which searches with JavaScript patterns ("pcre" is on): the Vim pattern is
 // translated, \c becomes the library's own "/i" flag, and a "/" in the pattern gets a backslash so it does not
 // read as a flag. A query without a Vim construct comes back unchanged.
 export function vimSearchPattern(src: string): Result<string> {
-  const p = vimPattern(src);
+  const { body, flags: suffix } = searchFlags(src);
+  const p = vimPattern(body);
   if (isError(p)) {
     return p;
   }
@@ -248,10 +268,11 @@ export function vimSearchPattern(src: string): Result<string> {
   if (!p.pattern) {
     return "";
   }
-  if (p.pattern === src && !p.flags) {
+  if (p.pattern === body && !p.flags && !suffix) {
     return src;
   }
-  return escapeDelims(p.pattern, "/") + (p.flags ? `/${p.flags}` : "");
+  const flags = [...new Set(p.flags + suffix)].join("");
+  return escapeDelims(p.pattern, "/") + (flags ? `/${flags}` : "");
 }
 
 const LINE = /^((?:[\d.$%,;+\-*\s]|'.)*)(s|g!?|v)([^\w\s\\"|])/;

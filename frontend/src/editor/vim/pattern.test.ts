@@ -115,6 +115,10 @@ describe("vimSearchPattern", () => {
     ["a/b\\+", "a\\/b+"],
     // like :s, the delimiter gets a backslash even inside a collection
     ["[a/b]\\+", "[a\\/b]+"],
+    // A trailing "/i" is the library's flag suffix, not part of the pattern: translate and keep the flag.
+    ["\\<FOO\\>/i", "\\bFOO\\b/i"],
+    ["FOO/i", "FOO/i"],
+    ["\\cFOO/i", "FOO/i"],
   ])("%s", (src, out) => {
     expect(vimSearchPattern(src)).toBe(out);
   });
@@ -124,7 +128,7 @@ describe("vimSearchPattern", () => {
   });
 
   // The search history keeps the translated query, so a recalled one is translated a second time.
-  test.each(["\\(a\\)\\+", "\\cFOO", "\\Cfoo", "a\\{2\\}", "a/b"])("idempotent: %s", (src) => {
+  test.each(["\\(a\\)\\+", "\\cFOO", "\\Cfoo", "a\\{2\\}", "a/b", "\\<FOO\\>/i"])("idempotent: %s", (src) => {
     const once = vimSearchPattern(src);
     expect(isError(once)).toBe(false);
     expect(vimSearchPattern(once as string)).toBe(once);

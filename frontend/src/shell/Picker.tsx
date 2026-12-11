@@ -265,7 +265,8 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
                 id={`picker-${i}`}
                 role="option"
                 aria-selected={i === cur}
-                aria-label={it.label} // the label is split into spans for the dim part; the name stays one string
+                // the label is split into spans for the dim part; the name stays one string, with its shortcut for screen readers
+                aria-label={it.binding ? `${it.label} (${it.binding})` : it.label}
                 className={i === cur ? "picker-item cursor" : "picker-item"}
                 onMouseDown={(e) => {
                   e.preventDefault();

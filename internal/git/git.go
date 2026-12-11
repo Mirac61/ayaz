@@ -103,12 +103,24 @@ func Watch(ctx context.Context, root string, fn func()) {
 		}
 		return filepath.Join(dir, rel)
 	}
+	// A fetch in another worktree writes that worktree's FETCH_HEAD and may add a loose ref under refs/remotes/,
+	// so the upstream ref itself has to be watched as well: the push/pull counts come from it.
+	upstreamRef := func() string {
+		out, ok, _ := run(root, "rev-parse", "--symbolic-full-name", "@{u}")
+		if p := strings.TrimSpace(string(out)); ok && p != "" {
+			return p
+		}
+		return ""
+	}
 	var files []string
 	watched := func(dir string) {
 		if dir != "" {
 			files = []string{
 				filepath.Join(dir, "HEAD"), filepath.Join(dir, "index"), filepath.Join(dir, "logs", "HEAD"), stashLog(dir),
 				gitPath(dir, "FETCH_HEAD"), gitPath(dir, "packed-refs"),
+			}
+			if ref := upstreamRef(); ref != "" {
+				files = append(files, gitPath(dir, ref))
 			}
 		}
 	}

@@ -150,7 +150,7 @@ export function agentCommands(c: Ctx): Command[] {
         const n = c.agent.changed.length;
         const left = c.agent.undo();
         if (left.length) {
-          c.fail(`Changed since the agent wrote, left as is: ${left.join(", ")} (undo there block by block, or keep)`);
+          c.fail(`Could not restore, left as is: ${left.join(", ")} (undo there block by block, or keep)`);
         } else {
           c.say(n ? `Put ${n} file${n === 1 ? "" : "s"} back as before the agent` : "The agent has changed nothing");
         }

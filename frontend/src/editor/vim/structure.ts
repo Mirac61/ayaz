@@ -271,6 +271,8 @@ function textOf(state: EditorState): string {
 export function tagRange(state: EditorState, pos: number, inner: boolean, count = 1): Range | null {
   const text = textOf(state),
     open: { name: string; from: number; to: number }[] = [],
+    // Per tag name, the indices of its open tags; a close tag takes the last one without scanning the stack.
+    byName = new Map<string, number[]>(),
     pairs: { from: number; openTo: number; closeFrom: number; to: number; size: number }[] = [];
   for (let i = text.indexOf("<"); i >= 0; i = text.indexOf("<", i + 1)) {
     if (text.startsWith("<!--", i)) {
@@ -290,23 +292,25 @@ export function tagRange(state: EditorState, pos: number, inner: boolean, count 
     const name = m[2].toLowerCase();
     if (m[1]) {
       // A close tag closes the nearest open one of its name; a stray close tag is ignored.
-      for (let j = open.length - 1; j >= 0; j--) {
-        if (open[j].name !== name) {
-          continue;
-        }
-        const tag = open.splice(j, 1)[0];
+      const stack = byName.get(name),
+        j = stack?.pop();
+      if (j !== undefined) {
+        const tag = open[j];
         if (tag.from <= pos && pos <= end) {
           pairs.push({ from: tag.from, openTo: tag.to, closeFrom: i, to: end, size: end - tag.from });
         }
-        break;
       }
     } else if (!body.endsWith("/>") && !VOID.has(name)) {
+      const stack = byName.get(name) ?? [];
+      stack.push(open.length);
+      byName.set(name, stack);
       open.push({ name, from: i, to: end });
     }
     i = end - 1; // carry on after this tag
   }
   pairs.sort((a, b) => a.size - b.size);
-  const best = pairs[Math.max(count, 1) - 1] ?? pairs[0];
+  // A count past the outermost pair finds nothing, like Vim's 3it with only two pairs.
+  const best = pairs[Math.max(count, 1) - 1];
   if (!best) {
     return null;
   }

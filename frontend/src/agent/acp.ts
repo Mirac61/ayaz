@@ -188,7 +188,8 @@ export class AcpClient {
         sessionId,
         [configId === "model" ? "modelId" : "modeId"]: value,
       });
-      const next = old.map((o) => (o.id === configId ? { ...o, currentValue: value } : o));
+      // after the await: a mode notification that arrived while the model change was pending is in `old` too
+      const next = (this.legacy.get(sessionId) ?? old).map((o) => (o.id === configId ? { ...o, currentValue: value } : o));
       this.legacy.set(sessionId, next);
       return next;
     }

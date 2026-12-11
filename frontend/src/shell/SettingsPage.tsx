@@ -92,17 +92,24 @@ const GROUPS: readonly [title: string, prefixes: string[]][] = [
 const EX_GROUP = "Command line (:)";
 const groupOf = (id: string) => GROUPS.find(([, prefixes]) => prefixes.includes(id.split(".")[0]))?.[0] ?? "Other";
 
+// The commands a keymap.json may name, as the workbench publishes them. Without that list nothing is rejected.
+function knownCommands(): (id: string) => boolean {
+  const ids = new Set(publishedCommands().map((c) => c.id));
+  return (id) => ids.size === 0 || ids.has(id);
+}
+
 // Every command with its keys (the defaults plus keymap.json), then the ex lines; the filter matches all of it.
 function CommandList({ keymap }: { keymap: string }) {
   const [filter, setFilter] = useState("");
   const rows = useMemo(() => {
     let user: ReturnType<typeof parseUserKeymap> = [];
     try {
-      user = keymap ? parseUserKeymap(keymap, () => true) : [];
+      user = keymap ? parseUserKeymap(keymap, knownCommands()) : [];
     } catch {
-      /* a broken keymap.json: the defaults still hold, the Keymaps page says why */
+      /* a broken or unknown keymap.json: the defaults still hold, the Keymaps page says why */
     }
-    const keys = withLeader(mergeKeymap(defaultKeymap(), user), user);
+    const defaults = defaultKeymap();
+    const keys = withLeader(mergeKeymap(defaults, user), user);
     const commands = publishedCommands()
       .sort((a, b) => a.title.localeCompare(b.title))
       .map((c) => ({
@@ -113,12 +120,18 @@ function CommandList({ keymap }: { keymap: string }) {
           c.title,
           keys.filter((k) => k.command === c.id).map((k) => k.keys),
           isMac,
+          defaults.filter((b) => b.command === c.id).map((b) => b.keys),
         ),
       }));
     return [...commands, ...EX.map(([cmd, title]) => ({ id: `:${cmd}`, title, group: EX_GROUP, keys: [] }))];
   }, [keymap]);
-  const q = filter.trim().toLowerCase().replace(/space/g, "␣");
-  const found = rows.filter((r) => `${r.title} ${r.id} ${r.keys.join(" ")}`.toLowerCase().includes(q));
+  // The literal query matches titles and ids; only the key column reads "space" as ␣, so "lsp.workspaceSymbols" works.
+  const raw = filter.trim().toLowerCase();
+  const q = raw.replace(/space/g, "␣");
+  const found = rows.filter((r) => {
+    const name = `${r.title} ${r.id}`.toLowerCase();
+    return name.includes(raw) || `${name} ${r.keys.join(" ")}`.toLowerCase().includes(q);
+  });
   return (
     <div className="settings-commands">
       <div className="set-control">
@@ -438,6 +451,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
   dirtyRef.current = settingsDirty || keymap !== keymapText;
   const settingsDirtyRef = useRef(false);
   settingsDirtyRef.current = settingsDirty;
+  const keymapDirtyRef = useRef(false);
+  keymapDirtyRef.current = keymap !== keymapText;
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -501,9 +516,11 @@ export function SettingsPage({ ws }: { ws: Info }) {
       backend.onConfigChanged((file) => {
         if (file === FILE && !settingsDirtyRef.current) {
           void load();
+        } else if (file === KEYMAP && !keymapDirtyRef.current) {
+          void loadKeymap(); // a save in another window: Commands shows the new bindings, a draft here stays
         }
       }),
-    [load],
+    [load, loadKeymap],
   );
 
   const save = useCallback(async () => {
@@ -514,7 +531,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
     try {
       next = raw === KEYMAP ? keymap : raw === FILE ? json : writeSettings(text, edits);
       if (raw === KEYMAP) {
-        parseUserKeymap(next, () => true); // the app's keymap parser reads it after the save
+        parseUserKeymap(next, knownCommands()); // the app's keymap parser reads it after the save
       } else {
         parseSettings(next); // the form's ranges and the JSON page's syntax, before anything is written
       }

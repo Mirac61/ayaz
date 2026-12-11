@@ -52,10 +52,12 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag_name }}
           persist-credentials: false
 
+      # Same toolchain as the go-vuln job in ci.yml: govulncheck scans the stdlib of the Go that builds these
+      # binaries, so a scan on a newer version would miss advisories in what we ship.
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: "1.27.5"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

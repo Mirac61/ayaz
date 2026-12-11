@@ -54,10 +54,12 @@ export function retabLine(text: string, tabSize: number, tabs: boolean, bang = f
   let out = "",
     col = 0;
   for (let i = 0; i < text.length;) {
-    if (text[i] !== " " && text[i] !== "\t") {
-      out += text[i];
+    // One column per code point, the same unit as columns() and atColumn().
+    const ch = String.fromCodePoint(text.codePointAt(i)!);
+    if (ch !== " " && ch !== "\t") {
+      out += ch;
       col += 1;
-      i++;
+      i += ch.length;
       continue;
     }
     let j = i,
@@ -95,13 +97,15 @@ export function retabChanges(
 
 // The offset in `text` nearest to screen column `column`; a tab has one position, its start.
 function atColumn(text: string, column: number, tabSize: number): number {
-  let col = 0;
-  for (let i = 0; i < text.length; i++) {
-    const next = text[i] === "\t" ? col + tabSize - (col % tabSize) : col + 1;
+  let col = 0,
+    i = 0;
+  for (const ch of text) {
+    const next = ch === "\t" ? col + tabSize - (col % tabSize) : col + 1;
     if (next > column) {
       return i;
     }
     col = next;
+    i += ch.length;
   }
   return text.length;
 }
@@ -109,6 +113,9 @@ function atColumn(text: string, column: number, tabSize: number): number {
 // The whole lines [first, last] (0-based) with the line break that follows them, or the one before at the end of
 // the file, and the cursor on the line that takes their place.
 export function deleteLines(view: EditorView, [first, last]: [number, number]) {
+  if (view.state.readOnly) {
+    return;
+  }
   const doc = view.state.doc,
     from = last === doc.lines - 1 && first > 0 ? doc.line(first).to : doc.line(first + 1).from,
     to = last === doc.lines - 1 ? doc.length : doc.line(last + 2).from,
@@ -208,8 +215,12 @@ export function installEx() {
   // :retab rewrites the whitespace of its range, the whole file without one; :retab! takes space-only runs too.
   // The buffer changes and the saving is the user's.
   Vim.defineEx("retab", "ret", (cm: CodeMirror, p) => {
-    const view = cm.cm6!,
-      doc = view.state.doc,
+    const view = cm.cm6!;
+    // A read-only revision snapshot must not change through the direct dispatch either.
+    if (view.state.readOnly) {
+      return;
+    }
+    const doc = view.state.doc,
       tabSize = view.state.tabSize,
       tabs = view.state.facet(indentUnit).includes("\t"),
       bang = (p.argString ?? "").trim().startsWith("!");

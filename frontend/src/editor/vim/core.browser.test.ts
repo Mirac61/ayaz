@@ -143,6 +143,8 @@ const groups: Record<string, Case[]> = {
     ["d}", "|a\nb\n\nc", "|\nc"],
     ["2d}", "|a\nb\n\nc\nd\n\ne", "|\ne"],
     ["c}X<Esc>", "a\n|b\n\nc", "a\nX\n\nc"],
+    // c} is characterwise: the part of the first line before the cursor stays.
+    ["c}X<Esc>", "ab|c\ndef\n\nghi", "abX\n\nghi"],
     ["dG", "a\n|b\nc", "|a"],
     ["d3G", "a\n|b\nc\nd", "a\n|d"],
     ["3dd", "|a\nb\nc\nd", "|d"],
@@ -165,6 +167,8 @@ const groups: Record<string, Case[]> = {
     ['di"', 'x "ab"| y', 'x "ab"| y'],
     // A count takes the tag one level further out.
     ["2dit", "<a><b>x|y</b></a>", "<a>|</a>"],
+    // A count past the outermost pair changes nothing, like Vim.
+    ["3dit", "<a><b>x|y</b></a>", "<a><b>x|y</b></a>"],
     // A > inside an attribute value does not end the tag.
     ["dit", '<p class="a>b">x|y</p>', '<p class="a>b">|</p>'],
     // An unclosed or mismatched tag pair is no tag: nothing changes and nothing throws.
@@ -575,6 +579,49 @@ describe(":retab", () => {
     Vim.handleEx(getCM(v)! as never, "2,3retab!");
     expect(v.state.doc.toString()).toBe("    x\n\ty\n\tz");
   });
+});
+
+test("y} yanks to the paragraph end characterwise", async () => {
+  mount("ab|c\ndef\n\nghi");
+  await userEvent.keyboard("y}");
+  const register = Vim.getRegisterController().getRegister('"');
+  expect(register.toString()).toBe("c\ndef");
+  expect(register.linewise).toBe(false);
+});
+
+test("y1G yanks the lines up to the target upwards", async () => {
+  mount("a\nb\n|c\nd");
+  await userEvent.keyboard("y1G");
+  const register = Vim.getRegisterController().getRegister('"');
+  expect(register.toString()).toBe("a\nb\nc\n");
+  expect(register.linewise).toBe(true);
+});
+
+test("the search history keeps the query as typed", async () => {
+  mount("|x foo");
+  await userEvent.keyboard(toUserEvent("/\\<foo\\><CR>"));
+  const h = Vim.getVimGlobalState_().searchHistoryController;
+  expect(h.historyBuffer).toContain("\\<foo\\>");
+  expect(h.historyBuffer).not.toContain("\\bfoo\\b");
+});
+
+test(":retab keeps the cursor on an untouched line with an astral character", async () => {
+  const v = mount("😀x|\n\ty");
+  Vim.handleEx(getCM(v)! as never, "2retab");
+  expect(v.state.doc.toString()).toBe("😀x\n    y");
+  expect(v.state.selection.main.head).toBe(3);
+});
+
+test("dG leaves a read-only snapshot unchanged", async () => {
+  const v = mount("a\nb|c", [EditorState.readOnly.of(true)]);
+  await userEvent.keyboard("dG");
+  expect(v.state.doc.toString()).toBe("a\nbc");
+});
+
+test(":retab leaves a read-only snapshot unchanged", async () => {
+  const v = mount("\tx|\n\ty", [EditorState.readOnly.of(true)]);
+  Vim.handleEx(getCM(v)! as never, "retab");
+  expect(v.state.doc.toString()).toBe("\tx\n\ty");
 });
 
 // M55: text objects and motions from the syntax tree (the grammar is a mounted extension, so each case names one).

@@ -394,6 +394,33 @@ func TestWatchSeesAFetch(t *testing.T) {
 	}
 }
 
+// A fetch in another worktree updates the shared upstream ref but not this worktree's FETCH_HEAD or packed-refs.
+func TestWatchSeesUpstreamRefChangeInLinkedWorktree(t *testing.T) {
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	gitIn(t, t.TempDir(), "init", "-q", "--bare", origin)
+	seed := repo(t)
+	gitIn(t, seed, "remote", "add", "origin", origin)
+	gitIn(t, seed, "push", "-q", "-u", "origin", "main")
+	root := filepath.Join(t.TempDir(), "clone")
+	if out, err := exec.Command("git", "clone", "-q", origin, root).CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	gitIn(t, root, "worktree", "add", "-q", "--detach", linked)
+	seen := make(chan struct{}, 4)
+	go Watch(t.Context(), root, func() { seen <- struct{}{} })
+	time.Sleep(2 * Poll) // let Watch stamp the files before the fetch
+	write(t, filepath.Join(seed, "a.txt"), "moved\n")
+	gitIn(t, seed, "commit", "-q", "-am", "moved")
+	gitIn(t, seed, "push", "-q", "origin", "main")
+	gitIn(t, linked, "fetch", "-q", "origin")
+	select {
+	case <-seen:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a fetch in a linked worktree did not reach Watch")
+	}
+}
+
 func TestParseHeader(t *testing.T) {
 	for in, want := range map[string][3]any{
 		"main":                                 {"main", 0, 0},

@@ -140,6 +140,40 @@ describe("diff split in a pane pair", () => {
     await vi.waitFor(() => expect(before.state.doc.lineAt(topBlock(before).from).number).toBe(30));
   });
 
+  test("older revision tabs are released when the next commit opens", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "display:flex;width:700px;height:260px";
+    const els = [1, 2].map(() => {
+      const el = document.createElement("div");
+      el.className = "pane";
+      el.style.cssText = "position:relative;width:350px;height:260px";
+      host.append(el);
+      return el;
+    });
+    document.body.append(host);
+    const files = {
+      list: async () => [],
+      gitFileAt: async () => ({ tracked: true, text: FILE }),
+    } as unknown as Files;
+    const ed = new Editors(files, "/ws", "", () => {});
+    ed.attach(1, els[0]);
+    ed.attach(2, els[1]);
+    cleanup.push(() => {
+      ed.detach(1, true);
+      ed.detach(2, true);
+      host.remove();
+    });
+    await ed.open("rev://aaaa1111/a.txt", 1);
+    await ed.open("rev://aaaa1111^/a.txt", 2);
+    const next = ["rev://bbbb2222/a.txt", "rev://bbbb2222^/a.txt"];
+    ed.dropRevTabs(next);
+    await ed.open(next[0], 1);
+    await ed.open(next[1], 2);
+    expect(ed.tabPaths(1)).toEqual([next[0]]);
+    expect(ed.tabPaths(2)).toEqual([next[1]]);
+    expect(ed.buffers.get("rev://aaaa1111/a.txt")).toBeUndefined();
+  });
+
   test("two files of one commit are no diff pair, even side by side", async () => {
     const host = document.createElement("div");
     host.style.cssText = "display:flex;width:700px;height:260px";
@@ -300,6 +334,8 @@ describe("diff split in a pane pair", () => {
       host.remove();
     });
     expect(await ed.open("rev://abc1234/logo.svg", 1, true)).toBe(1);
+    // a tab click opens the path again without the source flag: it must stay a text side
+    expect(await ed.open("rev://abc1234/logo.svg", 1)).toBe(1);
     const view = EditorView.findFromDOM(el);
     expect(view).not.toBeNull();
     expect(view!.state.doc.toString()).toContain("<svg");

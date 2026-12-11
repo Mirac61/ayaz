@@ -411,6 +411,21 @@ export class Editors {
     }
   }
 
+  // A commit's diff sides are snapshots: only the pair on screen stays, older ones would keep one buffer per commit.
+  dropRevTabs(keep: string[]) {
+    for (const [id, list] of this.tabs) {
+      let removed = false;
+      for (const path of list.filter((p) => p.startsWith("rev://") && !keep.includes(p))) {
+        list.splice(list.indexOf(path), 1);
+        this.buffers.drop(path);
+        removed = true;
+      }
+      if (removed) {
+        this.renderTabs(id);
+      }
+    }
+  }
+
   // Opens the tab closed last; false if there is none.
   async reopen(): Promise<boolean> {
     const path = this.closed.pop();
@@ -1212,7 +1227,8 @@ export class Editors {
     const gen = (this.opens.get(id) ?? 0) + 1;
     this.opens.set(id, gen);
     const current = () => this.opens.get(id) === gen;
-    if (!source && viewerFor(path)) {
+    // A commit's side is a snapshot for the diff, never a rendered viewer: a tab click must not turn it into one.
+    if (!source && !path.startsWith("rev://") && viewerFor(path)) {
       if (path.startsWith(PREVIEW)) {
         const clean = path.slice(PREVIEW.length);
         if (!this.buffers.get(clean)) {
@@ -1759,7 +1775,7 @@ export class Editors {
 
   // What the agent wrote and nobody has accepted or rejected yet: the file's text from before, as the agent left it,
   // and the texts the user typed in between (a redo of one must not pass for the agent's own text).
-  private agentFiles = new Map<string, { before: Text; after: Text; userDocs: Set<string> }>();
+  private agentFiles = new Map<string, { before: Text; after: Text; userDocs: Text[]; pendingCreate: boolean }>();
 
   // The text of a loaded buffer, unsaved edits included; null when the file isn't open.
   bufferText(path: string) {
@@ -1780,6 +1796,8 @@ export class Editors {
       throw new Error(`${path} could not be opened`);
     }
     const buf = this.buffers.get(path);
+    // the creation state before this write: a rejected write must restore it, an earlier accepted empty file stays
+    const pendingCreate = !!buf?.pendingCreate;
     if (buf && !buf.mtime) {
       // the file is not on disk yet: an empty write waits for a save too, or :wa would skip it
       buf.pendingCreate = true;
@@ -1791,7 +1809,7 @@ export class Editors {
       closeDiff(view);
     }
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "agent.write" });
-    this.agentFiles.set(path, { before, after: view.state.doc, userDocs: new Set() });
+    this.agentFiles.set(path, { before, after: view.state.doc, userDocs: [], pendingCreate });
     agentDiff(view, before);
     this.uncover(view);
   }
@@ -1814,12 +1832,13 @@ export class Editors {
       if (!decision) {
         // the user's own edit: a redo that brings it back must not count as the agent's text
         if (tr.docChanged && !tr.isUserEvent("agent.write")) {
-          file.userDocs.add(tr.state.doc.toString());
+          // a Text snapshot shares its structure with the live document: one string per edit would keep every copy alive
+          file.userDocs.push(tr.state.doc);
         }
         continue;
       }
       // only a block decision that started at the text the agent left, and its undo or redo
-      if (!tr.startState.doc.eq(file.after) || !isDiffing(tr.state) || file.userDocs.has(tr.state.doc.toString())) {
+      if (!tr.startState.doc.eq(file.after) || !isDiffing(tr.state) || file.userDocs.some((d) => d.eq(tr.state.doc))) {
         continue;
       }
       file.after = tr.state.doc;
@@ -1860,7 +1879,7 @@ export class Editors {
   // diff and buttons, and is returned: putting it back would throw those edits away.
   agentReject() {
     const left: string[] = [];
-    for (const [path, { before, after }] of this.agentFiles) {
+    for (const [path, { before, after, pendingCreate }] of this.agentFiles) {
       const b = this.buffers.get(path);
       const view = b && this.viewsOf(b)[0];
       const doc = view ? view.state.doc : b?.state.doc;
@@ -1875,10 +1894,8 @@ export class Editors {
       } else {
         b.state = b.state.update(spec).state;
       }
-      if (!b.mtime) {
-        // the file never reached the disk: nothing waits for a save any more
-        b.pendingCreate = false;
-      }
+      // restore the creation state from before the write: an earlier accepted creation keeps waiting for a save
+      b.pendingCreate = pendingCreate;
       this.agentFiles.delete(path);
     }
     this.emit();

@@ -212,6 +212,23 @@ test("models and modes of an older agent become options", async () => {
   expect(a.got[a.got.length - 1]).toMatchObject({ method: "session/set_model", params: { sessionId: "s1", modelId: "default" } });
 });
 
+test("a mode notification during a pending model change survives the answer", async () => {
+  const a = fakeAgent({ legacy: true });
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  const { sessionId } = await c.openSession("/w");
+  const pending = c.setOption(sessionId, "model", "default");
+  // the agent switches to plan while the model change is still open
+  a.raw(
+    JSON.stringify({
+      method: "session/update",
+      params: { sessionId, update: { sessionUpdate: "current_mode_update", currentModeId: "plan" } },
+    }),
+  );
+  const after = await pending;
+  expect(after.find((o) => o.id === "mode")?.currentValue).toBe("plan");
+});
+
 test("parseOptions ignores what is not a select", () => {
   expect(parseOptions(undefined)).toEqual([]);
   expect(parseOptions([{ id: "x", type: "boolean" }, null, { id: "y", type: "select", options: "no" }])).toEqual([]);
