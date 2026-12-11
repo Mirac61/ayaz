@@ -46,7 +46,8 @@ export type UiColors = Record<keyof typeof UI_VARS, string>;
 
 // Surfaces that glass (settings.json "glass") makes translucent, with how much of the theme's own colour stays at
 // --glass 1. The strips (tab bar, sidebar header) only tint the panel under them, so both read the same colour on
-// the same line; the floating overlay stays nearly solid for legibility.
+// the same line. The floating overlay (menus, picker, dialogs) is not here: it stays opaque, because at a low
+// glassOpacity the code behind showed through its rows.
 export const GLASS_SURFACES: Partial<Record<keyof UiColors, number>> = {
   bg0: 0.82,
   bgSidebar: 0.78,
@@ -55,7 +56,6 @@ export const GLASS_SURFACES: Partial<Record<keyof UiColors, number>> = {
   tabActive: 0.9,
   bg1: 0.78,
   bg2: 0.84,
-  overlay: 0.95,
 };
 
 // The theme's colour at `share` of its opacity; --glass (settings.json "glassOpacity") scales it live.
