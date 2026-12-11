@@ -59,13 +59,19 @@ func writeSwap(root, path, text string) error {
 	return writeAtomic(file, b)
 }
 
-// writeAtomic goes through a temp file: a crash mid-write must not leave half a file in place of a whole one.
+// writeAtomic goes through a temp file in the target directory, fsync and rename: a crash mid-write must not leave
+// half a file in place of a whole one, even when the new file replaces one of the same name.
 func writeAtomic(file string, b []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(file), ".tmp-*")
 	if err != nil {
 		return err
 	}
 	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		os.Remove(tmp.Name())
 		return err
