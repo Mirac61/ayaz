@@ -319,8 +319,19 @@ export function parseSettings(json: string): Settings {
   const known = { ...packSpecs, ...specs };
   // A pack from <config>/themes, read before settings.json, may be the one "theme" names.
   resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, known); // an unknown theme or a circle fails here
-  resolveTheme((themeLight as string | undefined) ?? DEFAULTS.themeLight, known);
-  resolveTheme((themeDark as string | undefined) ?? DEFAULTS.themeDark, known);
+  // A follow-system slot whose pack went away falls back to its default instead of discarding the whole file;
+  // a valid "theme" and the other slot stay. (Type errors were already rejected above.)
+  const slotName = (name: string | undefined, fallback: string) => {
+    const wanted = name ?? fallback;
+    try {
+      resolveTheme(wanted, known);
+      return wanted;
+    } catch {
+      return fallback;
+    }
+  };
+  const lightName = slotName(themeLight as string | undefined, DEFAULTS.themeLight);
+  const darkName = slotName(themeDark as string | undefined, DEFAULTS.themeDark);
   for (const name of Object.keys(specs)) {
     resolveTheme(name, specs);
   }
@@ -451,8 +462,8 @@ export function parseSettings(json: string): Settings {
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),
     ...(theme !== undefined && { theme: theme as string }), // checked above
     ...(themeFollowsSystem !== undefined && { themeFollowsSystem: themeFollowsSystem as boolean }), // checked above
-    ...(themeLight !== undefined && { themeLight: themeLight as string }), // checked above
-    ...(themeDark !== undefined && { themeDark: themeDark as string }), // checked above
+    ...(themeLight !== undefined && { themeLight: lightName }), // a vanished pack fell back to the default
+    ...(themeDark !== undefined && { themeDark: darkName }), // a vanished pack fell back to the default
     themes: specs,
     ...(statusColors !== undefined && { statusColors: statusColors as Settings["statusColors"] }), // checked above
     ...(tasks !== undefined && { tasks: tasks as Settings["tasks"] }), // checked above
@@ -608,9 +619,17 @@ export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, s
   for (const [id, label] of Object.entries(labels)) {
     packLabels[id] = label;
   }
-  if (!availableThemes().includes(themeName())) {
+  const available = availableThemes();
+  if (override && !available.includes(override)) {
     override = "";
-    current = { ...current, theme: DEFAULT_THEME };
+  }
+  // A removed pack may sit in "theme" or in a follow-system slot: each falls back to its own default, so themeName()
+  // and paintTheme() never resolve a name that is gone (with System on, resetting only "theme" would leave the slots).
+  const theme = available.includes(current.theme) ? current.theme : DEFAULT_THEME;
+  const themeLight = available.includes(current.themeLight) ? current.themeLight : DEFAULTS.themeLight;
+  const themeDark = available.includes(current.themeDark) ? current.themeDark : DEFAULTS.themeDark;
+  if (theme !== current.theme || themeLight !== current.themeLight || themeDark !== current.themeDark) {
+    current = { ...current, theme, themeLight, themeDark };
   }
   if (typeof document !== "undefined") {
     paintTheme();

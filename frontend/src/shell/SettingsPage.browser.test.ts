@@ -239,6 +239,43 @@ test("removing the pack in use saves the fallback theme", async () => {
   await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(true));
 });
 
+test("removing a pack that fills a follow-system slot repaints and saves both fallbacks", async () => {
+  const pack = {
+    id: "pack",
+    name: "My Pack",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "pack", name: "My Pack", extends: "nord", ui: { bg0: "#123456" } }),
+  };
+  readText.mockImplementation(async (path: string) => ({
+    path,
+    content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "pack",\n  "themeDark": "pack"\n}\n`,
+    mtime: 1,
+  }));
+  themePacks.mockResolvedValueOnce([pack]).mockResolvedValue([]);
+  setThemePacks([pack]); // the app reads packs before settings.json, so the slots naming "pack" are valid here
+
+  const host = mount();
+  (await category(host, "Themes")).click();
+  const remove = await find<HTMLButtonElement>(host, ".tg-remove", "remove button");
+  remove.click();
+  const confirm = await find<HTMLElement>(host, ".tg-confirm", "remove confirmation");
+  [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+
+  // The removal must not throw on the dead slot: onRemoved runs and writes both fallbacks at once.
+  await vi.waitFor(() => expect(removeThemePack).toHaveBeenCalledWith("pack"));
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+  const [, content] = writeText.mock.calls[writeText.mock.calls.length - 1] as [string, string, number];
+  expect(content).toContain("// keep me");
+  expect(content).not.toContain("pack");
+  expect(content).toContain('"themeFollowsSystem": true');
+  // No error banner: paintTheme resolved a healthy slot, and the gallery keeps listing themes.
+  expect(host.querySelector(".settings-banner")).toBeNull();
+  await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(0));
+});
+
 test("a close request closes a clean window", async () => {
   const host = mount();
   await find(host, 'input[aria-label="Font size"]', "font size");
