@@ -283,6 +283,30 @@ test("redo puts back the step undo took, and a fresh step drops it", async () =>
   expect(color(10, 10)).toBe(turned);
 });
 
+test("the bracket keys turn through undo, like the rotate tools", async () => {
+  const h = mount(svg(800, 600));
+  await vi.waitFor(() => expect(h.status()).toBe("50% fit  800×600"));
+  btn("Rotate, flip and crop").click();
+  const box = el.querySelector<HTMLElement>(".image-viewer")!;
+  const key = (k: string) => box.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+
+  key("]");
+  expect(h.status()).toBe("38% fit  600×800  edit");
+  key("u");
+  expect(h.status()).toBe("50% fit  800×600  edit");
+  key("r");
+  expect(h.status()).toBe("38% fit  600×800  edit");
+  key("[");
+  expect(h.status()).toBe("50% fit  800×600  edit");
+
+  // A fresh turn after undo drops the redo path: r must not bring the older state back.
+  key("]");
+  key("u");
+  key("]");
+  key("r");
+  expect(h.status()).toBe("38% fit  600×800  edit");
+});
+
 test("the rotate tools show two different arrows, not the same glyph twice", async () => {
   const h = mount(svg(80, 80));
   await vi.waitFor(() => expect(h.status()).toBe("100% fit  80×80"));
@@ -501,8 +525,10 @@ test("a kept zoom comes back with the image", async () => {
 test("the bar keeps edit at the left and the zoom with save at the right", async () => {
   const h = mount(svg(800, 600), { saveNew: async () => "x.png" });
   await vi.waitFor(() => expect(h.status()).toBe("50% fit  800×600"));
+  const editBtn = btn("Rotate, flip and crop");
+  editBtn.click(); // save shows only in edit mode
   const bar = el.querySelector<HTMLElement>(".image-bar")!.getBoundingClientRect();
-  const edit = btn("Rotate, flip and crop").getBoundingClientRect();
+  const edit = editBtn.getBoundingClientRect();
   const zoom = btn("Zoom out").getBoundingClientRect();
   const save = btn("Save a PNG copy next to the file").getBoundingClientRect();
   // The bar is its own row: edit starts at its left, zoom and save close it at the right.
@@ -562,6 +588,31 @@ test("a narrow pane scrolls the tools and keeps save in view", async () => {
   expect(btn("Save a PNG copy next to the file").getBoundingClientRect().right).toBeLessThanOrEqual(tinyBar.right);
   const tinyPanel = el.querySelector<HTMLElement>(".image-adjust")!.getBoundingClientRect();
   expect(tinyPanel.right).toBeLessThanOrEqual(el.getBoundingClientRect().right - 7);
+});
+
+test("save waits for edit mode: no copy of the untouched picture", async () => {
+  const saved: string[] = [];
+  const h = mount(svg(80, 80), {
+    saveNew: async (name) => {
+      saved.push(name);
+      return name;
+    },
+  });
+  await vi.waitFor(() => expect(h.status()).toBe("100% fit  80×80"));
+  const save = btn("Save a PNG copy next to the file");
+  expect(save.hidden).toBe(true);
+  save.click(); // even a forced click writes nothing
+  expect(saved).toEqual([]);
+
+  btn("Rotate, flip and crop").click();
+  expect(save.hidden).toBe(false);
+  save.click();
+  await vi.waitFor(() => expect(saved).toEqual(["image-edited.png"]));
+
+  btn("Leave edit mode").click();
+  expect(save.hidden).toBe(true); // leaving drops the steps; saving again would write the original
+  save.click();
+  expect(saved).toEqual(["image-edited.png"]);
 });
 
 test("a crop keeps the marked part and a save writes a PNG", async () => {

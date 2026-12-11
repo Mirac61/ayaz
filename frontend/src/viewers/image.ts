@@ -244,6 +244,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     adjustBtn.classList.remove("on");
     img.hidden = on;
     cv.hidden = !on;
+    saveBtn.hidden = !on;
     bar.classList.toggle("editing", on);
     editBtn.dataset.glyph = on ? "\uf00d" : "\uf044"; // a close while editing: leaving drops the steps
     for (const a of ["title", "aria-label"]) {
@@ -271,8 +272,8 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
   };
   const save = async () => {
     const s = src();
-    if (!ctx.saveNew || !s.w) {
-      return;
+    if (!ctx.saveNew || !editing || !s.w) {
+      return; // outside edit mode there is nothing to save; a copy of the original would only clutter the folder
     }
     saveBtn.disabled = true;
     try {
@@ -561,6 +562,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
   );
   const saveBtn = tool("Save a PNG copy next to the file", "\uf0c7", () => void save());
   saveBtn.classList.add("image-save");
+  saveBtn.hidden = true; // the copy is of an edit, so the tool waits for edit mode like the PDF bar's
   const zoomGroup = document.createElement("div");
   zoomGroup.className = "image-zoom";
   zoomGroup.append(outBtn, pct, inBtn, fitBtn);
@@ -728,14 +730,12 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     e: () => setEdit(!editing),
     "[": () => {
       if (editing) {
-        ops.push({ k: "rot", d: -1 });
-        render();
+        edit({ k: "rot", d: -1 })(); // through the snapshot, so u takes the turn back like the tool's
       }
     },
     "]": () => {
       if (editing) {
-        ops.push({ k: "rot", d: 1 });
-        render();
+        edit({ k: "rot", d: 1 })();
       }
     },
     u: () => {
