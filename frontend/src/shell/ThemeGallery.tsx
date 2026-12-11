@@ -147,6 +147,12 @@ export function ThemeGallery({
     if (e.key === "Enter" && !t.problem) {
       use(t.id);
     }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setSel(applied); // Esc restores the applied theme, so the panel shows it again
+      const list = (e.currentTarget as HTMLElement).parentElement;
+      list?.querySelector<HTMLElement>(`[data-theme="${CSS.escape(applied)}"]`)?.focus();
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const el = e.currentTarget as HTMLElement;
@@ -190,6 +196,7 @@ export function ThemeGallery({
             {shown.map((t) => (
               <div
                 key={t.id}
+                data-theme={t.id}
                 role="option"
                 aria-selected={sel === t.id}
                 tabIndex={sel === t.id ? 0 : -1}
@@ -226,8 +233,7 @@ export function ThemeGallery({
           {pending && (
             <div className="tg-confirm" role="alertdialog" aria-label="Remove pack">
               <span className="tg-confirm-text">
-                Remove “{entries.find((e) => e.id === pending)?.label ?? pending}”? This deletes the pack folder for
-                good.
+                Remove “{entries.find((e) => e.id === pending)?.label ?? pending}”? This deletes the pack folder for good.
               </span>
               <button type="button" className="settings-btn save" onClick={() => void remove(pending)}>
                 Remove
@@ -247,7 +253,7 @@ export function ThemeGallery({
               {shown.length} of {entries.length}
             </span>
             <span className="tg-key-help">
-              <kbd>↑↓</kbd> preview <kbd>↵</kbd> apply
+              <kbd>↑↓</kbd> preview <kbd>↵</kbd> apply <kbd>esc</kbd> restore
             </span>
           </div>
         </aside>

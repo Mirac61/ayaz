@@ -10,6 +10,7 @@ import "./themeGallery.css";
 import "./settingsPage.css";
 import { backend } from "../core/backend";
 import { loadSettings, setThemePacks } from "../core/settings";
+import { BUILTIN_THEMES } from "../theme/themes";
 import { ThemeGallery } from "./ThemeGallery";
 
 afterEach(() => {
@@ -59,8 +60,16 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
       const panel = host.querySelector<HTMLElement>(".tg-preview")!;
       expect(panel.style.getPropertyValue("--bg-0")).toBe("#123456");
       expect(panel.style.getPropertyValue("--syn-keyword")).toBe("#ff00ff");
+      expect(panel.style.getPropertyValue("color-scheme")).toBe("dark");
     });
     expect(getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim()).toBe(windowBg);
+
+    // A light preview sets color-scheme: light on the panel.
+    const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
+    paper.focus();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("color-scheme")).toBe("light"),
+    );
 
     // The arrows move the selection from row to row.
     const rows = [...host.querySelectorAll<HTMLElement>(".tg-row")];
@@ -100,6 +109,31 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
       expect([...host.querySelectorAll(".tg-name")].every((n) => (n.textContent ?? "").trim() !== "Graphite")).toBe(true),
     );
     await vi.waitFor(() => expect(host.textContent).toContain("Paper"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("Esc restores the selection and the preview to the applied theme", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  loadSettings('{"theme": "nord"}');
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
+    row.focus();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#123456"),
+    );
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe(BUILTIN_THEMES.nord.ui.bg0),
+    );
+    const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+    expect(nord.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(nord);
   } finally {
     root.unmount();
   }
