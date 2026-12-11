@@ -14,7 +14,13 @@ beforeEach(() => {
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
 function setup(
-  over: { agent?: ReturnType<typeof fakeAgent>; read?: (p: string) => Promise<string>; buffers?: Record<string, string> } = {},
+  over: {
+    agent?: ReturnType<typeof fakeAgent>;
+    read?: (p: string) => Promise<string>;
+    buffers?: Record<string, string>;
+    // holds a permission question open until the test resolves it
+    choose?: () => Promise<void>;
+  } = {},
 ) {
   const a = over.agent ?? fakeAgent();
   const thread: string[] = [];
@@ -39,7 +45,11 @@ function setup(
       pending: () => (kept.length ? [] : writes.map(([p]) => p)),
       accept: () => void kept.push("keep"),
       reject: () => (kept.push("undo"), []),
-      choose: async (_t, answers) => (asked.push(answers), picks.length ? picks.shift() : 0),
+      choose: async (_t, answers) => {
+        asked.push(answers);
+        await over.choose?.();
+        return picks.length ? picks.shift() : 0;
+      },
     },
   );
   return { a, s, thread, status, said, writes, kept, picks, asked, connects: () => connects };
@@ -469,13 +479,19 @@ const update = (a: ReturnType<typeof fakeAgent>, u: object) =>
   a.raw(JSON.stringify({ method: "session/update", params: { sessionId: "s1", update: u } }));
 
 test("two permission questions are asked one after the other, both answered", async () => {
-  const { a, s, asked } = setup();
+  const open: (() => void)[] = [];
+  const { a, s, asked } = setup({ choose: () => new Promise<void>((r) => open.push(r)) });
   await s.prepare();
   const one = permission(a),
     two = permission(a);
   await tick();
+  // the second question waits until the first one is answered
+  expect(asked).toHaveLength(1);
+  open.shift()!();
   await tick();
   expect(asked).toHaveLength(2);
+  open.shift()!();
+  await tick();
   for (const id of [one, two]) {
     expect(a.replies.find((r) => r.id === id).result.outcome.outcome).toBe("selected");
   }
@@ -579,6 +595,44 @@ test("the agent leaving plan mode shows, and stays left in the next conversation
   await s.setMode("plan");
   update(a, { sessionUpdate: "current_mode_update", currentModeId: "default" });
   await tick();
+  expect(s.mode).toBe("ask");
+  await s.reset();
+  await tick();
+  expect(s.mode).toBe("ask");
+});
+
+test("the agent leaving plan mode in a config_option_update stays left in the next conversation", async () => {
+  const { a, s } = setup();
+  await s.prepare();
+  await s.setMode("plan");
+  update(a, {
+    sessionUpdate: "config_option_update",
+    configOptions: [
+      {
+        id: "mode",
+        name: "Mode",
+        category: "mode",
+        type: "select",
+        currentValue: "default",
+        options: [
+          { value: "default", name: "Ask" },
+          { value: "plan", name: "Plan" },
+        ],
+      },
+    ],
+  });
+  await tick();
+  expect(s.mode).toBe("ask");
+  await s.reset();
+  await tick();
+  expect(s.mode).toBe("ask");
+});
+
+test("picking the mode in the options list decides what the next conversation starts with", async () => {
+  const { s } = setup();
+  await s.prepare();
+  await s.setMode("plan");
+  await s.setOption("mode", "default");
   expect(s.mode).toBe("ask");
   await s.reset();
   await tick();

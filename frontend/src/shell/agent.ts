@@ -260,11 +260,11 @@ export class AgentSession {
           const id = (u as unknown as { currentModeId?: unknown }).currentModeId;
           if (typeof id === "string") {
             this.opts = this.opts.map((o) => (o.category === "mode" ? { ...o, currentValue: id } : o));
-            // or the next conversation would start in plan mode again
-            this.wantPlan = !!this.planOption()?.current;
+            this.followPlan();
           }
         } else if (u.sessionUpdate === "config_option_update") {
           this.opts = parseOptions((u as { configOptions: unknown }).configOptions);
+          this.followPlan();
         } else if (u.sessionUpdate === "usage_update") {
           const { used, size } = u as unknown as { used?: unknown; size?: unknown };
           this.used = typeof used === "number" && typeof size === "number" && size > 0 ? { used, size } : null;
@@ -441,6 +441,7 @@ export class AgentSession {
         ...this.opts.map((o) => next.find((n) => n.id === o.id) ?? (o.id === id ? { ...o, currentValue: value } : o)),
         ...next.filter((n) => !this.opts.some((o) => o.id === n.id)),
       ];
+      this.followPlan();
     } catch (e) {
       this.say(`Agent: ${(e as Error).message.replace(/^Internal error: /, "")}`, true);
     }
@@ -465,6 +466,11 @@ export class AgentSession {
     }
     const base = o.options.find((v) => /^(default|ask)$/i.test(v.value)) ?? o.options.find((v) => v !== plan);
     return { id: o.id, plan: plan.value, base: base?.value, current: o.currentValue === plan.value };
+  }
+
+  // The agent's reported mode wins over the remembered choice, or the next conversation starts in plan mode again.
+  private followPlan() {
+    this.wantPlan = !!this.planOption()?.current;
   }
 
   async setMode(m: "ask" | "auto" | "plan") {
