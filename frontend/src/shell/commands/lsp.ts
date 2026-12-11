@@ -147,18 +147,20 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
     {
       id: "lsp.codeAction",
       title: "Code actions",
-      async run() {
+      // arg narrows to a kind ("refactor.extract"), like the editor's refactor submenu.
+      async run(kind) {
         const v = ed.activeView();
-        const actions = v && (await codeActions(v, ws.id));
-        if (!actions) {
+        const all = v && (await codeActions(v, ws.id));
+        if (!all) {
           return fail(noServer(ws.id, ed.current()?.path));
         }
+        const actions = kind ? all.filter((a) => (a.kind ?? "").startsWith(kind)) : all;
         if (!actions.length) {
-          return say("No code actions here");
+          return say(kind ? "No refactorings here" : "No code actions here");
         }
         const byItem = new WeakMap<Item, CodeAction>();
         setPicker({
-          title: "Code actions",
+          title: kind ? "Refactorings" : "Code actions",
           async query(query) {
             const items = actions.map((a) => {
               const it = { label: a.title, hint: a.kind };

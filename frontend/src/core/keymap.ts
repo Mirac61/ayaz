@@ -58,6 +58,8 @@ export function defaultKeymap(mac = isMac): Binding[] {
     n("<Space>rd", "debug.test"),
     n("<Space>cr", "lsp.rename"),
     n("<Space>ca", "lsp.codeAction"),
+    n("<Space>ce", "lsp.codeAction", "refactor.extract"),
+    n("<Space>cf", "lsp.format"),
     n("<Space>ci", "lsp.incomingCalls"),
     n("<Space>co", "lsp.outgoingCalls"),
     n("]d", "lsp.nextDiagnostic"),

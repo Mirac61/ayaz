@@ -79,10 +79,25 @@
   font: var(--text-xs) var(--font-mono);
   color: var(--fg-4);
 }
+.ui-menu.sub {
+  z-index: 42;
+}
+.ui-menu-sep {
+  height: 1px;
+  margin: 4px 12px;
+  background: var(--edge);
+}
+.ui-menu-arrow {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg-4);
+  font: var(--text-xs) var(--font-ui);
+}
 .ui-menu-label {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 .ui-menu-label[data-glyph]::before {
   content: attr(data-glyph);

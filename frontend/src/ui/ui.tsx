@@ -81,67 +81,165 @@ export interface MenuItem {
   label: string;
   hint?: string; // the key that does the same
   glyph?: string; // Nerd Font glyph before the label
-  run(): void;
+  run?(): void; // not needed on a submenu's parent
+  submenu?: MenuItem[]; // a second level, opened to the side
+  separator?: boolean; // a line between groups
 }
 
 const MENU_ROW = 28; // px, --row in tokens.css
 const MENU_W = 240; // min-width 220 plus its border and a little room
+const MENU_GAP = 8; // room to the window edge
 
-// A menu at a point. Esc, a click outside or a pick closes it; the pick runs after it is gone.
+// The rows a keyboard can land on: separators are skipped.
+const selectable = (items: MenuItem[]) => items.flatMap((it, i) => (it.separator ? [] : [i]));
+const stepIn = (items: MenuItem[], from: number, d: number) => {
+  const rows = selectable(items);
+  const at = rows.indexOf(from);
+  return rows.length ? rows[(at + d + rows.length) % rows.length] : from;
+};
+const menuHeight = (items: MenuItem[]) => items.reduce((n, it) => n + (it.separator ? 9 : MENU_ROW), 0) + 8;
+
+// A menu at a point; a submenu opens to the side. Esc, a click outside or a pick closes it; the pick runs after it is gone.
 export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose(): void }) {
-  const [sel, setSel] = useState(0);
-  const selRef = useRef(0);
-  selRef.current = sel;
+  const [sel, setSel] = useState(() => selectable(items)[0] ?? 0);
+  const [sub, setSub] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [subSel, setSubSel] = useState(0);
+  const root = useRef<HTMLElement>(null);
+  const live = useRef({ sel, sub, subSel });
+  live.current = { sel, sub, subSel };
+
+  // Open item i's submenu at its row (or under the pointer); an item without one closes the open submenu.
+  const openSub = (i: number, row?: DOMRect) => {
+    const kids = items[i]?.submenu;
+    if (!kids?.length) {
+      setSub(null);
+      return;
+    }
+    const box = row ?? root.current?.querySelector<HTMLElement>(`button[data-index="${i}"]`)?.getBoundingClientRect();
+    setSub({ index: i, x: box ? box.right - 4 : at.x + MENU_W - 4, y: box ? box.top : at.y });
+    setSubSel(selectable(kids)[0] ?? 0);
+  };
+  const pick = (it: MenuItem) => {
+    if (it.submenu) {
+      return; // a click only opens it
+    }
+    onClose();
+    it.run?.();
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const step =
-        e.key === "ArrowDown" || (e.ctrlKey && e.key === "n") ? 1 : e.key === "ArrowUp" || (e.ctrlKey && e.key === "p") ? -1 : 0;
-      if (e.key !== "Escape" && e.key !== "Enter" && !step) {
+      const { sel: cur, sub: open, subSel: curSub } = live.current;
+      const list = open ? (items[open.index].submenu ?? []) : items;
+      const here = open ? curSub : cur;
+      const down = e.key === "ArrowDown" || (e.ctrlKey && e.key === "n");
+      const up = e.key === "ArrowUp" || (e.ctrlKey && e.key === "p");
+      if (down || up) {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = stepIn(list, here, down ? 1 : -1);
+        if (open) {
+          setSubSel(next);
+        } else {
+          setSel(next);
+        }
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        if (open || !items[cur]?.submenu) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        openSub(cur);
+        return;
+      }
+      if (e.key === "Escape" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (open) {
+          setSub(null);
+        } else {
+          onClose();
+        }
+        return;
+      }
+      if (e.key !== "Enter") {
         return;
       }
       e.preventDefault();
       e.stopPropagation();
-      if (step) {
-        setSel((i) => (i + step + items.length) % items.length);
-      } else if (e.key === "Enter") {
+      const it = list[here];
+      if (!it) {
+        return;
+      }
+      if (open) {
         onClose();
-        items[selRef.current].run();
+        it.run?.();
+      } else if (it.submenu) {
+        openSub(cur);
       } else {
-        onClose();
+        pick(it);
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-  const left = Math.max(0, Math.min(at.x, window.innerWidth - MENU_W));
-  const top = Math.max(0, Math.min(at.y, window.innerHeight - items.length * MENU_ROW - 12));
+
+  const left = Math.max(MENU_GAP, Math.min(at.x, window.innerWidth - MENU_W - MENU_GAP));
+  const top = Math.max(MENU_GAP, Math.min(at.y, window.innerHeight - menuHeight(items) - MENU_GAP));
+  const subItems = sub ? (items[sub.index].submenu ?? []) : [];
+  // Beside the parent, or on its left when the window ends there.
+  const subLeft = sub && sub.x + MENU_W + MENU_GAP > window.innerWidth ? Math.max(MENU_GAP, left - MENU_W + 4) : (sub?.x ?? 0);
+  const subTop = sub ? Math.max(MENU_GAP, Math.min(sub.y, window.innerHeight - menuHeight(subItems) - MENU_GAP)) : 0;
   const away = (e: SyntheticEvent) => {
     e.preventDefault();
     onClose();
   };
+  const row = (list: MenuItem[], active: number, hover: (i: number) => void, pickIt: (it: MenuItem) => void, key: string) =>
+    list.map((it, i) =>
+      it.separator ? (
+        <div key={`${key}-sep-${i}`} className="ui-menu-sep" role="separator" />
+      ) : (
+        <button
+          key={`${key}-${it.label}`}
+          type="button"
+          role="menuitem"
+          data-index={i}
+          className={i === active ? "sel" : undefined}
+          aria-haspopup={it.submenu ? "menu" : undefined}
+          aria-expanded={it.submenu && key === "root" ? sub?.index === i : undefined}
+          onMouseEnter={() => {
+            hover(i);
+            if (key === "root") {
+              openSub(i);
+            }
+          }}
+          onMouseDown={press(() => (it.submenu ? key === "root" && openSub(i) : pickIt(it)))}
+        >
+          <span className="ui-menu-label" data-glyph={it.glyph}>
+            {it.label}
+          </span>
+          {it.hint && <kbd>{it.hint}</kbd>}
+          {it.submenu && (
+            <span className="ui-menu-arrow" aria-hidden>
+              {"\u25b8"}
+            </span>
+          )}
+        </button>
+      ),
+    );
   return (
     <>
       <div className="ui-backdrop" onMouseDown={away} onContextMenu={away} />
-      <menu className="ui-menu" role="menu" style={{ left, top }}>
-        {items.map((it, i) => (
-          <button
-            key={it.label}
-            type="button"
-            role="menuitem"
-            className={i === sel ? "sel" : undefined}
-            onMouseEnter={() => setSel(i)}
-            onMouseDown={press(() => {
-              onClose();
-              it.run();
-            })}
-          >
-            <span className="ui-menu-label" data-glyph={it.glyph}>
-              {it.label}
-            </span>
-            {it.hint && <kbd>{it.hint}</kbd>}
-          </button>
-        ))}
+      <menu className="ui-menu" role="menu" ref={root} style={{ left, top }}>
+        {row(items, sel, setSel, pick, "root")}
       </menu>
+      {sub && (
+        <menu className="ui-menu sub" role="menu" style={{ left: subLeft, top: subTop }}>
+          {row(subItems, subSel, setSubSel, pick, "sub")}
+        </menu>
+      )}
     </>
   );
 }

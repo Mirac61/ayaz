@@ -25,7 +25,7 @@ import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
 import { docBuild, type DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
-import { setLspMessages, installHint } from "../editor/lsp";
+import { hasLsp, setLspMessages, installHint } from "../editor/lsp";
 import { firstMissing } from "./lspMissing";
 import { proseLanguage } from "../editor/prose";
 import { diagnosticsFor } from "../editor/diagnostics";
@@ -72,6 +72,7 @@ import { agentCommands, agentName } from "./commands/agent";
 import { Debugger, type DebugStatus } from "./debugger";
 import { gitCommands, commitAction } from "./commands/git";
 import { lspCommands } from "./commands/lsp";
+import { refactorMenu } from "./refactorMenu";
 import { quickfixTools } from "./commands/quickfix";
 import { restoreTabs, viewCommands } from "./commands/view";
 import { harpoonCommands } from "./commands/harpoon";
@@ -200,6 +201,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   }, [panelH, dock]);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null); // right click on a tab
+  const [editorMenu, setEditorMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null); // right click in an editor
   const [plus, setPlus] = useState<{ x: number; y: number; id: number } | null>(null); // the + menu under a tab bar's button
   const [max, setMax] = useState(false); // the panel fills the editor area
   const panesEl = useRef<HTMLDivElement>(null);
@@ -727,6 +729,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         return;
       }
       return panes(lay.current).length > 1 ? void closePane(true, id) : ed.replace(id);
+    };
+    ed.onEditorMenu = (at) => {
+      const v = ed.activeView();
+      setEditorMenu({ ...at, items: refactorMenu(!!v && hasLsp(v), (id, arg) => void run(id, arg)) });
     };
     ed.onTabMenu = (at, path, id) => {
       const items: MenuItem[] = [{ label: "Close", run: () => void ed.tabClose(path, id) }];
@@ -2862,6 +2868,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         />
       )}
       {tabMenu && <ContextMenu at={tabMenu} items={tabMenu.items} onClose={() => setTabMenu(null)} />}
+      {editorMenu && <ContextMenu at={editorMenu} items={editorMenu.items} onClose={() => setEditorMenu(null)} />}
       {hints && (
         <Hints keys={hints.keys} next={hints.next} title={(id) => commands.list().find((c) => c.id === id)?.title ?? id} />
       )}

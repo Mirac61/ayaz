@@ -190,6 +190,7 @@ func (s *LspService) Ensure(ws, lang string) (streamName string, err error) // s
 ![Sequence: connecting a language server](diagrams/sequence-lsp.svg)
 
 - Each editor attaches at most one `LSPPlugin` (`editor/lsp.ts`), and CodeMirror's `setDiagnostics` replaces the whole lint set. Prose checking with `harper-ls` (`editor/prose.ts`, `ProseClient`) therefore uses its own JSON-RPC client on a second `lsp` stream and draws wavy `.cm-prose` decorations, leaving `tinymist`, `marksman` and `<Space>fd` untouched.
+- A right click in an editor opens its menu (`shell/refactorMenu.ts`): a `Refactor` submenu with rename, extract, inline, rewrite and all code actions, then format. Every entry runs the same command as its key, so undo, `<Space>cr`/`ca`/`cf` and the palette stay one path (`lsp.rename`, `lsp.codeAction[<kind>]`, `lsp.format`). Without a server only format remains. Right click keeps a selection it lands in and otherwise moves the cursor there.
 
 ### External file change
 
@@ -229,6 +230,8 @@ Leader is `<Space>`. A selection of the defaults; the full list is in the comman
 | `<Space>gg` | lazygit in a terminal |
 | `gd` / `gr` | go to definition / references |
 | `<Space>ca` | code action |
+| `<Space>ce` | extract (code action of kind `refactor.extract`) |
+| `<Space>cf` | format document |
 | `<Space>cr` | rename |
 | `<Space>fs` / `<Space>fS` | document / workspace symbols |
 

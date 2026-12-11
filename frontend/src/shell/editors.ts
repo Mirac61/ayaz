@@ -213,6 +213,8 @@ export class Editors {
   onPanelTabs: (tabs: string[], current: string | undefined) => void = () => {};
   onPlus: (at: DOMRect, id: number) => void = () => {}; // the + in pane id's tab bar, at the button
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
+  // right click in an editor: the workbench shows its refactor menu there
+  onEditorMenu: (at: { x: number; y: number }, id: number) => void = () => {};
   // the x behind a split pane's name
   onPaneClose: (id: number) => void = () => {};
   // where the top line shows the files
@@ -345,6 +347,17 @@ export class Editors {
       this.active = id;
     }
     view.contentDOM.addEventListener("focus", () => this.setActive(id));
+    // Right click keeps a selection it lands in and otherwise puts the cursor where it landed, like IntelliJ, so the
+    // menu's commands act on what was clicked.
+    view.dom.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      this.setActive(id);
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+      if (pos !== null && !view.state.selection.ranges.some((r) => pos >= r.from && pos <= r.to)) {
+        view.dispatch({ selection: { anchor: pos } });
+      }
+      this.onEditorMenu({ x: e.clientX, y: e.clientY }, id);
+    });
     view.scrollDOM.addEventListener("scroll", () => id === this.active && this.syncScroll(id));
     const fromPane = from === undefined ? undefined : this.panes.get(from);
     if (fromPane?.buf) {

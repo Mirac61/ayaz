@@ -230,6 +230,8 @@ Ayaz provides complete Language Server Protocol (LSP) and Debug Adapter Protocol
 - **References (\`gr\`):** Populates quickfix list with all symbol references across the project.
 - **Rename (\`<Space>cr\`):** Project-wide symbol rename with live preview.
 - **Code Actions (\`<Space>ca\`):** Contextual code fixes and imports.
+- **Extract (\`<Space>ce\`), Format (\`<Space>cf\`):** Extract refactorings and document formatting.
+- **Right click:** The editor menu lists rename, extract, inline, rewrite, code actions and format.
 - **Format on Save:** Automatically formats Go and configured languages on save.
 
 ## Interactive Debugger (DAP)
