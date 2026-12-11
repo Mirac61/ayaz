@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { userEvent } from "vitest/browser";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Info } from "../core/backend";
-import { loadSettings, setThemePacks } from "../core/settings";
+import { loadSettings, settings, setThemePacks } from "../core/settings";
 import "../theme/tokens.css";
 import "./shell.css";
 import { SettingsPage } from "./SettingsPage";
@@ -200,6 +200,31 @@ test("applying a theme leaves a draft on another page unsaved", async () => {
   const wrap = await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch");
   expect(wrap.getAttribute("aria-checked")).toBe("true");
   expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(false);
+});
+
+test("two immediate theme writes in a row both land, the last one wins", async () => {
+  const host = mount();
+  (await category(host, "Themes")).click();
+  await find(host, ".tg-row", "theme rows");
+  const row = (name: string) => [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes(name))!;
+  const use = () => host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+  const pick = async (name: string) => {
+    row(name).click();
+    await vi.waitFor(() => expect(row(name).getAttribute("aria-selected")).toBe("true"));
+    use();
+  };
+
+  // Fire a second pick before the first write finishes: the chain must keep it, not drop it.
+  await pick("Nord");
+  await pick("Kanagawa");
+
+  // The second click is never lost: the file ends on kanagawa, and the form agrees (nothing left to Save).
+  await vi.waitFor(() => {
+    const last = writeText.mock.calls[writeText.mock.calls.length - 1]?.[1] as string | undefined;
+    expect(last).toContain('"theme": "kanagawa"');
+  });
+  await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(true));
+  expect(settings().theme).toBe("kanagawa");
 });
 
 test("an immediate theme write keeps an unsaved JSON-page draft", async () => {
