@@ -265,3 +265,9 @@ test("the terminal keeps <C-w> and <C-s>, and hides the Alt+K leader", () => {
   const mac = keysFor(withLeader(defaultKeymap(true), [], true), "terminal");
   expect(mac.some((b) => b.keys === "<D-k>gp")).toBe(true);
 });
+
+test("the terminal keeps the user's own Alt+K binding where Alt+K is no leader", () => {
+  const user: Binding[] = [{ keys: "<A-k>x", command: "find.files", context: "global" }];
+  const mac = keysFor(withLeader(mergeKeymap(defaultKeymap(true), user), user, true), "terminal");
+  expect(mac.some((b) => b.keys === "<A-k>x")).toBe(true);
+});

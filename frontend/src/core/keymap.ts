@@ -226,13 +226,14 @@ export function keysFor(all: Binding[], where: "editor" | "terminal" | "other", 
     return all.filter((b) => b.context === "global" && !(vim && b.keys === "<C-w>"));
   }
   if (where === "terminal") {
-    // <C-w> and <C-s> are the shell's own.
+    // <C-w> and <C-s> are the shell's own, and Alt+K is the shell's delete word: only the leader mirrors go, not a
+    // binding the user wrote with that key (on macOS the leader is ⌘K, so Alt+K is free).
     return all.filter(
       (b) =>
         (b.context === "global" || b.context === "terminal") &&
         b.keys !== "<C-w>" &&
         b.keys !== "<C-s>" &&
-        !b.keys.startsWith("<A-k>"),
+        !(b.alias && parseKeys(b.keys)[0] === "<A-k>"),
     );
   }
   return all.filter((b) => b.context === "global" || b.context === "normal");
