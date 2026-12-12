@@ -2686,7 +2686,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 : ""
             }
             input={agentInput}
-            onAsk={(t) => run("agent.ask", t)}
+            onAsk={(t, imgs) => {
+              agent.attachImages(imgs);
+              return run("agent.ask", t || "See the image");
+            }}
+            canImage={agent.takesImages}
             onStop={() => agent.cancel()}
             onNew={() => void agent.reset()}
             onSelect={() => run("agent.select")}

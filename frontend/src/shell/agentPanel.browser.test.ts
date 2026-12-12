@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import "../theme/tokens.css";
 import "./shell.css";
 import { Blocks } from "./AgentPanel";
+import { AgentPanel } from "./AgentPanel";
 import { backend } from "../core/backend";
 
 // Links leave through the system browser, which a browser test does not have.
@@ -170,6 +171,80 @@ test("an answer's table draws its header and cells, right-aligned where the dash
     expect(getComputedStyle(table).display).toBe("block");
     // break-word, not "anywhere": a column keeps its words whole and the table scrolls instead of squeezing
     expect(getComputedStyle(cells[0]).overflowWrap).toBe("break-word");
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+// A pasted image is caught before it lands in the field: the field is text, the agent gets the picture.
+test("an image paste becomes a thumbnail chip with a drop button; a text paste falls through", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  let sent: readonly { mimeType: string; data: string }[] = [];
+  root.render(
+    createElement(AgentPanel, {
+      entries: [],
+      status: "idle",
+      agent: "Claude",
+      options: [],
+      onSet: () => {},
+      onOption: () => {},
+      looking: "",
+      input: { current: null },
+      onAsk: (_t: string, imgs: readonly { mimeType: string; data: string }[]) => {
+        sent = imgs;
+      },
+      canImage: true,
+      onStop: () => {},
+      onNew: () => {},
+      onSelect: () => {},
+      onHistory: () => {},
+      onClose: () => {},
+      onBack: () => {},
+      find: async () => [],
+      commands: [],
+      selected: "",
+      onClearSelection: () => {},
+      changed: [],
+      heading: "",
+      mode: "ask",
+      modes: ["ask"],
+      onMode: () => {},
+      onKeep: () => {},
+      onUndo: () => {},
+    }),
+  );
+
+  try {
+    const field = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLTextAreaElement>(".agent-box textarea");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const blob = new Blob(["png"], { type: "image/png" });
+    const paste = (items: { kind: string; type: string; getAsFile(): File | null }[]) => {
+      const e = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+      e.clipboardData = { items };
+      field.dispatchEvent(e);
+      return e;
+    };
+    const text = paste([{ kind: "string", type: "text/plain", getAsFile: () => null }]);
+    expect(text.defaultPrevented).toBe(false);
+    expect(host.querySelector(".agent-image-chip")).toBeNull();
+
+    const image = paste([{ kind: "file", type: "image/png", getAsFile: () => new File([blob], "a.png", { type: "image/png" }) }]);
+    expect(image.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(host.querySelector(".agent-image-chip img")).not.toBeNull());
+    const chip = host.querySelector<HTMLImageElement>(".agent-image-chip img")!;
+    expect(chip.src.startsWith("data:image/png;base64,")).toBe(true);
+    // the drop button takes it away again
+    host.querySelector<HTMLButtonElement>(".agent-image-chip button")!.click();
+    await vi.waitFor(() => expect(host.querySelector(".agent-image-chip")).toBeNull());
+    expect(sent).toEqual([]);
   } finally {
     root.unmount();
     host.remove();

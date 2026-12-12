@@ -289,6 +289,18 @@ export class AgentSession {
     return this.connecting;
   }
 
+  // Images pasted into the question field: the command registry carries strings only, so they wait here for the next ask.
+  private images: { mimeType: string; data: string }[] = [];
+
+  attachImages(imgs: readonly { mimeType: string; data: string }[]) {
+    this.images.push(...imgs);
+  }
+
+  // Whether the agent takes images in a prompt; before it has said, assume no.
+  get takesImages(): boolean {
+    return this.client?.canImage === true;
+  }
+
   // Sends text (with what the user is looking at) and shows the answer as it streams in.
   async ask(text: string, ctx?: AskContext) {
     if (this.state === "working") {
@@ -301,7 +313,8 @@ export class AgentSession {
     this.set("working"); // before the first await: a second ask in the same tick is refused
     this.stopAsked = false;
     const gen = this.gen;
-    this.thread.user(text);
+    const images = this.images.splice(0);
+    this.thread.user(text, images);
     try {
       this.show();
       await this.ensure();
@@ -311,7 +324,10 @@ export class AgentSession {
       if (this.stopAsked) {
         return this.set("idle"); // stopped while the agent was still starting
       }
-      const blocks: ContentBlock[] = [{ type: "text", text }, ...(await this.mentioned(text))];
+      const blocks: ContentBlock[] = [{ type: "text", text: text.trim() || "(see the image)" }, ...(await this.mentioned(text))];
+      for (const im of images) {
+        blocks.push({ type: "image", mimeType: im.mimeType, data: im.data });
+      }
       if (gen !== this.gen) {
         return;
       }

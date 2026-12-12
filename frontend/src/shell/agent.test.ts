@@ -651,3 +651,42 @@ test("a conversation asks for its title once, also when none comes back", async 
   expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(2);
   expect(s.title).toBe("");
 });
+
+test("pasted images ride with the next question as ACP image blocks, and only when the agent takes them", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ image: true }) });
+  await s.prepare();
+  expect(s.takesImages).toBe(true);
+  s.attachImages([{ mimeType: "image/png", data: "iVBORw0KGgo=" }]);
+  const p = s.ask("what is wrong here?");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.find((m) => m.method === "session/prompt")!.params.prompt;
+  expect(prompt[0]).toEqual({ type: "text", text: "what is wrong here?" });
+  expect(prompt[1]).toEqual({ type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" });
+  // the image belongs to that question only
+  const second = s.ask("and now?");
+  await tick();
+  a.end();
+  await second;
+  const asks = a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1");
+  expect(asks[1].params.prompt).toEqual([{ type: "text", text: "and now?" }]);
+});
+
+test("an image with no text still asks, with a placeholder the agent can read", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ image: true }) });
+  s.attachImages([{ mimeType: "image/jpeg", data: "AAAA" }]);
+  const p = s.ask("");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.find((m) => m.method === "session/prompt")!.params.prompt;
+  expect(prompt[0].type).toBe("text");
+  expect(prompt[1].type).toBe("image");
+});
+
+test("an agent that did not advertise the image capability says so", async () => {
+  const { s } = setup({ agent: fakeAgent() });
+  await s.prepare();
+  expect(s.takesImages).toBe(false);
+});

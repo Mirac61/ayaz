@@ -1,7 +1,7 @@
 import type { SessionUpdate, ToolCall, ToolStatus } from "./acp";
 
 export type Entry =
-  | { kind: "user"; text: string }
+  | { kind: "user"; text: string; images?: { mimeType: string; data: string }[] }
   | { kind: "agent"; text: string }
   | { kind: "thought"; text: string }
   | { kind: "tool"; call: ToolCall }
@@ -10,8 +10,8 @@ export type Entry =
 export class Thread {
   entries: Entry[] = [];
 
-  user(text: string) {
-    this.entries.push({ kind: "user", text });
+  user(text: string, images?: readonly { mimeType: string; data: string }[]) {
+    this.entries.push(images?.length ? { kind: "user", text, images: [...images] } : { kind: "user", text });
   }
 
   // Chunks of one kind in a row grow one entry; anything else in between starts a new one.

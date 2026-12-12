@@ -671,6 +671,21 @@ export function Code({ lang, body }: { lang: string; body: string }) {
   );
 }
 
+// The image of a paste, if it carries one; text pastes fall through to the field.
+export function pastedImage(items: DataTransferItemList | undefined | null): Blob | null {
+  const item = [...(items ?? [])].find((i) => i.kind === "file" && i.type.startsWith("image/"));
+  return item?.getAsFile() ?? null;
+}
+
+const base64 = async (blob: Blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+};
+
 const KIND: Record<string, ReactNode> = {
   read: <FileText />,
   edit: <Pencil />,
@@ -712,6 +727,9 @@ function Row({ e, done }: { e: Entry; done: boolean }) {
       // code the user pasted between ``` fences is drawn like code in an answer
       return (
         <div className="agent-user">
+          {e.images?.map((im, n) => (
+            <img key={n} className="agent-sent-image" src={`data:${im.mimeType};base64,${im.data}`} alt="pasted" />
+          ))}
           {segments(e.text).map((s, n) =>
             s.code ? <Code key={n} lang={s.lang} body={s.body} /> : <span key={n}>{s.body.trim()}</span>,
           )}
@@ -771,7 +789,9 @@ export function AgentPanel(props: {
   // the file and line the answer will be about, "" when there is none
   looking: string;
   input: RefObject<HTMLTextAreaElement | null>;
-  onAsk(text: string): void;
+  onAsk(text: string, images: readonly { mimeType: string; data: string }[]): void;
+  // the agent takes images in a prompt (its initialize answer said so)
+  canImage: boolean;
   onStop(): void;
   onNew(): void;
   onSelect(): void;
@@ -796,6 +816,8 @@ export function AgentPanel(props: {
   onUndo(): void;
 }) {
   const [text, setText] = useState("");
+  // images pasted into the field, sent with the question
+  const [images, setImages] = useState<{ mimeType: string; data: string }[]>([]);
   const list = useRef<HTMLDivElement>(null);
   // @name at the end of the question: a short list of matching files above the field, like fzf
   const mention = /(?:^|\s)@(\S*)$/.exec(text)?.[1];
@@ -897,10 +919,11 @@ export function AgentPanel(props: {
   }, [text, props.input]);
   const send = () => {
     const t = text.trim();
-    if (t && !working) {
+    if ((t || images.length) && !working) {
       stick.current = true;
-      props.onAsk(t);
+      props.onAsk(t, images);
       setText("");
+      setImages([]);
     }
   };
   return (
@@ -1060,12 +1083,39 @@ export function AgentPanel(props: {
           </ul>
         )}
         <div className="agent-box">
+          {images.length > 0 && (
+            <div className="agent-images">
+              {images.map((im, n) => (
+                <span key={n} className="agent-image-chip">
+                  <img src={`data:${im.mimeType};base64,${im.data}`} alt="pasted" />
+                  <button
+                    type="button"
+                    title="Drop the image"
+                    aria-label="Drop the image"
+                    tabIndex={-1}
+                    onClick={() => setImages((l) => l.filter((_, i) => i !== n))}
+                  >
+                    <X />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <textarea
             ref={props.input}
             rows={2}
             value={text}
             placeholder={working ? "Answering…" : "Ask about your code, Enter sends"}
             spellCheck={false}
+            onPaste={(e) => {
+              // a pasted image goes to the agent, not into the text; text pastes fall through
+              const blob = pastedImage(e.clipboardData?.items);
+              if (!blob || !props.canImage) {
+                return;
+              }
+              e.preventDefault();
+              void base64(blob).then((data) => setImages((l) => [...l, { mimeType: blob.type, data }]));
+            }}
             onChange={(e) => {
               setText(e.target.value);
               setHidden(false);
