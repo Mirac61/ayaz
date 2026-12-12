@@ -365,25 +365,24 @@ test("a drag over the panel rings the question field in the accent colour", asyn
       expect(el).not.toBeNull();
       return el!;
     });
-    const box = panel.querySelector<HTMLElement>(".agent-box")!;
-    expect(getComputedStyle(box).animationName).toBe("none");
+    const composer = panel.querySelector<HTMLElement>(".agent-composer")!;
+    expect(getComputedStyle(composer).animationName).toBe("none");
 
     // Wails puts this class on the drop target for a native Finder drag
     panel.classList.add("file-drop-target-active");
-    const style = getComputedStyle(box);
+    const style = getComputedStyle(composer);
     expect(style.animationName).toBe("agent-drop");
     expect(style.animationIterationCount).toBe("infinite");
     expect(style.animationDuration).toBe("1.3s");
     // the ring is the theme's accent, not a hard-coded colour
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     expect(accent).not.toBe("");
-    // only the bottom part answers: the composer is tinted, and nothing frames the whole panel
-    const composer = panel.querySelector<HTMLElement>(".agent-composer")!;
-    expect(getComputedStyle(composer).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    // only the bottom band answers: the field itself keeps still and nothing frames the whole panel
+    expect(getComputedStyle(panel.querySelector<HTMLElement>(".agent-box")!).animationName).toBe("none");
     expect(getComputedStyle(panel, "::after").content === "none" || getComputedStyle(panel, "::after").content === "").toBe(true);
 
     panel.classList.remove("file-drop-target-active");
-    expect(getComputedStyle(box).animationName).toBe("none");
+    expect(getComputedStyle(composer).animationName).toBe("none");
   } finally {
     root.unmount();
     host.remove();

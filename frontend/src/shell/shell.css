@@ -3752,35 +3752,30 @@ body.dragging {
   color: var(--error);
   font-size: var(--text-sm);
 }
-/* a file dragged over the panel: only the question area at the bottom answers, not the whole panel */
+/* a file dragged over the panel: only the question band at the bottom answers, edge to edge */
 .agent-panel.dropping .agent-composer,
 .agent-panel.file-drop-target-active .agent-composer {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-}
-/* while the file hovers, the question field says "drop it here": an accent ring that breathes */
-.agent-panel.dropping .agent-box,
-.agent-panel.file-drop-target-active .agent-box {
-  border-radius: var(--radius-sm);
   animation: agent-drop 1.3s ease-in-out infinite;
 }
 @keyframes agent-drop {
   0%,
   100% {
-    box-shadow:
-      0 0 0 1.5px var(--accent),
-      0 0 10px color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
   }
   50% {
     box-shadow:
-      0 0 0 1.5px var(--accent),
-      0 0 24px color-mix(in srgb, var(--accent) 42%, transparent);
+      inset 0 0 0 1.5px var(--accent),
+      inset 0 0 22px color-mix(in srgb, var(--accent) 22%, transparent);
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent-panel.dropping .agent-box,
-  .agent-panel.file-drop-target-active .agent-box {
+  .agent-panel.dropping .agent-composer,
+  .agent-panel.file-drop-target-active .agent-composer {
     animation: none;
-    box-shadow: 0 0 0 1.5px var(--accent);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
   }
 }
 /* an image the user sent: a thumbnail at the start of the question, a click opens it large */
