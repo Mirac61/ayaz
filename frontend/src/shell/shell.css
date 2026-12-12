@@ -3538,6 +3538,22 @@ body.dragging {
   color: var(--fg-1);
   overflow-x: auto;
 }
+/* ```mermaid and ```plantuml fences: the drawing sits on white, the themes' dark pages would hide its black lines */
+.agent-code .agent-diagram {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 2px 10px 10px;
+  background: white;
+  border-radius: var(--radius-sm);
+}
+.agent-code .agent-diagram-error {
+  margin: 0;
+  padding: 0 10px 10px;
+  color: var(--error);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
 /* tool calls: one quiet line each, what it touches and how it went */
 .agent-tool {
   display: flex;

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { colorLines, type Span } from "./preview";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { cachedSvg, fenceKind, renderSvg, svgSize, svgUrl, type DiagramKind } from "../core/diagram";
 import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
 import { backend } from "../core/backend";
@@ -502,11 +503,52 @@ const EXT: Record<string, string> = {
   ruby: "rb",
 };
 
-function Code({ lang, body }: { lang: string; body: string }) {
+// A ```mermaid or ```plantuml fence becomes the picture the reading view draws; the source stays until it is there,
+// and on a failure it stays with the message under it. The draw waits for a pause: an answer arrives in chunks and a
+// half-written diagram does not draw.
+function Diagram({ kind, body }: { kind: DiagramKind; body: string }) {
+  const [done, setDone] = useState<{ body: string; svg?: string; error?: string }>({ body: "" });
+  useEffect(() => {
+    let live = true;
+    const ready = cachedSvg(kind, body);
+    if (ready !== undefined) {
+      setDone({ body, svg: ready });
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      renderSvg(kind, body).then(
+        (svg) => live && setDone({ body, svg }),
+        (e) => live && setDone({ body, error: String(e?.message ?? e) }),
+      );
+    }, 200);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [kind, body]);
+  // a newer fence is drawing: its source shows, not the picture of the older text
+  const fresh = done.body === body;
+  const svg = fresh ? done.svg : undefined;
+  if (svg !== undefined) {
+    return <img className="agent-diagram" src={svgUrl(svg)} alt={`${kind} diagram`} {...svgSize(svg)} />;
+  }
+  return (
+    <>
+      <pre>{body}</pre>
+      {fresh && done.error && <p className="agent-diagram-error">{done.error}</p>}
+    </>
+  );
+}
+
+export function Code({ lang, body }: { lang: string; body: string }) {
   const [copied, setCopied] = useState(false);
   const [spans, setSpans] = useState<Span[][] | null>(null);
+  const diagram = fenceKind(lang);
   // the editor's own colors; plain text until they are there, and for a language it doesn't know
   useEffect(() => {
+    if (diagram) {
+      return;
+    }
     let live = true;
     const ext = EXT[lang.toLowerCase()] ?? lang.toLowerCase();
     if (ext && /^[a-z0-9+#-]+$/.test(ext)) {
@@ -515,7 +557,7 @@ function Code({ lang, body }: { lang: string; body: string }) {
     return () => {
       live = false;
     };
-  }, [lang, body]);
+  }, [lang, body, diagram]);
   return (
     <figure className="agent-code">
       <figcaption>
@@ -534,20 +576,24 @@ function Code({ lang, body }: { lang: string; body: string }) {
           {copied ? <Check /> : <Copy />}
         </button>
       </figcaption>
-      <pre>
-        {spans
-          ? spans.map((l, i) => (
-              <div key={i}>
-                {l.map(([text, cls], j) => (
-                  <span key={j} className={cls || undefined}>
-                    {text}
-                  </span>
-                ))}
-                {!l.length && " "}
-              </div>
-            ))
-          : body}
-      </pre>
+      {diagram ? (
+        <Diagram kind={diagram} body={body} />
+      ) : (
+        <pre>
+          {spans
+            ? spans.map((l, i) => (
+                <div key={i}>
+                  {l.map(([text, cls], j) => (
+                    <span key={j} className={cls || undefined}>
+                      {text}
+                    </span>
+                  ))}
+                  {!l.length && " "}
+                </div>
+              ))
+            : body}
+        </pre>
+      )}
     </figure>
   );
 }
