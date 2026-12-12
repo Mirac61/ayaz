@@ -8,6 +8,7 @@ import {
   parseKeys,
   parseUserKeymap,
   resetOnFocus,
+  revealLabel,
   Sequencer,
   viewerOwnsKey,
   type Binding,
@@ -22,6 +23,12 @@ const ev = (key: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" 
   shiftKey: false,
   metaKey: false,
   ...mods,
+});
+
+test("revealLabel names the platform's file manager", () => {
+  expect(revealLabel("Win32")).toBe("Reveal in Explorer");
+  expect(revealLabel("MacIntel")).toBe("Reveal in Finder");
+  expect(revealLabel("Linux x86_64")).toBe("Reveal in file manager");
 });
 
 test("parseKeys normalizes Vim notation", () => {

@@ -68,6 +68,7 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
     return {
       title: o.title ?? `Search in files${regex ? " (regex)" : ""} · <C-q> to quickfix`,
       initial: o.initial,
+      selectInitial: "all",
       resumable: true,
       query(query, update) {
         g?.cancel();

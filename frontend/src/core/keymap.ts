@@ -18,6 +18,11 @@ export interface Binding {
 
 export const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 
+// What the platform calls showing a file in its file manager. Windows has Explorer, macOS Finder; the other
+// desktop (Linux) has no single name, so the label stays generic.
+export const revealLabel = (platform = typeof navigator !== "undefined" ? navigator.platform : "") =>
+  /Win/i.test(platform) ? "Reveal in Explorer" : /Mac/i.test(platform) ? "Reveal in Finder" : "Reveal in file manager";
+
 // Defaults from ~/.config/nvim (02-architecture), plus Cmd+… on macOS and Ctrl+Shift+… on Linux (Q22).
 export function defaultKeymap(mac = isMac): Binding[] {
   const n = (keys: string, command: string, arg?: string): Binding => ({ keys, command, context: "normal", arg });
