@@ -74,6 +74,9 @@ test("a theme without extends sits on the default; chains and same-name override
 test("mistakes in themes are named", () => {
   expect(() => resolveTheme("nope")).toThrow('unknown theme "nope", one of frostnacht, graphite');
   expect(() => resolveTheme("a", parseThemeSpecs({ a: { extends: "b" }, b: { extends: "a" } }))).toThrow("in a circle");
+  // Prototype keys are not themes: "constructor" and "__proto__" must fail like any other unknown name.
+  expect(() => parseThemeSpecs({ a: { constructor: {} } })).toThrow('unknown part "constructor"');
+  expect(() => resolveTheme("a", parseThemeSpecs({ a: { extends: "constructor" } }))).toThrow('unknown theme "constructor"');
   expect(() => parseThemeSpecs([])).toThrow('"themes" must be an object');
   expect(() => parseThemeSpecs({ a: { colors: {} } })).toThrow('unknown part "colors"');
   expect(() => parseThemeSpecs({ a: { ui: { bg9: "#000" } } })).toThrow('unknown color "bg9"');
@@ -186,6 +189,16 @@ test("installedThemes: every skip says why, and a name from built-ins or another
   expect(problems.badkey).toContain("unknown color");
   expect(problems.badcolor).toContain("#7e9cd8");
   expect(problems.Bad_ID).toContain("folder name");
+});
+
+test("installedThemes: prototype names are not themes", () => {
+  const { specs, problems } = installedThemes([
+    { id: "constructor", json: JSON.stringify({ extends: "nord" }) },
+    { id: "proto", json: JSON.stringify({ extends: "__proto__" }) },
+  ]);
+  expect(Object.keys(specs)).toEqual(["constructor"]); // an own key, not Object.prototype.constructor
+  expect(problems.proto).toContain("extends");
+  expect(resolveTheme("constructor", specs).ui.bg0).toBe(BUILTIN_THEMES.nord.ui.bg0);
 });
 
 test("installedThemes: an unknown top-level key is rejected, not silently dropped", () => {

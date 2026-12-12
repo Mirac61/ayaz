@@ -3,9 +3,9 @@ import { extOf, setUserServers, type UserServer } from "../lang/registry";
 import { adapters } from "./tests";
 import {
   applyTheme,
-  BUILTIN_THEMES,
   DEFAULT_THEME,
   installedThemes,
+  isBuiltinTheme,
   parseThemeSpecs,
   resolveTheme,
   themeNames,
@@ -297,9 +297,11 @@ export function parseSettings(json: string): Settings {
   }
   const specs = themes === undefined ? {} : parseThemeSpecs(themes);
   // A pack from <config>/themes, read before settings.json, may be the one "theme" names.
-  resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, { ...packSpecs, ...specs }); // an unknown theme or a circle fails here
+  const known = { ...packSpecs, ...specs };
+  resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, known); // an unknown theme or a circle fails here
+  // The same map for every settings theme: mine may extend an installed pack, not only a built-in.
   for (const name of Object.keys(specs)) {
-    resolveTheme(name, specs);
+    resolveTheme(name, known);
   }
   if (statusColors !== undefined) {
     if (!statusColors || typeof statusColors !== "object" || Array.isArray(statusColors)) {
@@ -472,6 +474,7 @@ export interface ThemeEntry {
   label: string;
   pack: boolean;
   problem?: string;
+  note?: string; // a usable row's warning, e.g. a pack folder that was skipped under this built-in name
 }
 
 const prettyName = (id: string) =>
@@ -490,16 +493,27 @@ export function themeList(): ThemeEntry[] {
     }
   }
   return ids.map((id) => {
-    // A pack folder may not take a built-in's name; its problem and label never touch the built-in row, so the
-    // built-in stays selectable even when a folder shadows it.
-    if (BUILTIN_THEMES[id]) {
-      return { id, label: prettyName(id), pack: false };
+    const fromSettings = Object.prototype.hasOwnProperty.call(current.themes, id);
+    // A pack folder may not take a built-in's name; its problem never makes the built-in unusable, but its reason
+    // stays next to the row instead of disappearing with the folder.
+    if (isBuiltinTheme(id)) {
+      const why = packProblems[id];
+      return {
+        id,
+        label: prettyName(id),
+        pack: false,
+        ...(why ? { note: `Skipped pack folder: ${why}` } : {}),
+      };
     }
+    // A settings.json theme wins over a pack with the same id: that theme stays usable, and the skipped folder's
+    // reason is a note, not a blocking problem.
+    const why = packProblems[id];
     return {
       id,
-      label: packLabels[id] ?? prettyName(id),
-      pack: id in packSpecs || id in packProblems,
-      ...(packProblems[id] ? { problem: packProblems[id] } : {}),
+      label: fromSettings ? prettyName(id) : (packLabels[id] ?? prettyName(id)),
+      pack: !fromSettings && (id in packSpecs || id in packProblems),
+      ...(why && !fromSettings ? { problem: why } : {}),
+      ...(why && fromSettings ? { note: `Skipped pack folder: ${why}` } : {}),
     };
   });
 }
@@ -570,9 +584,13 @@ export function toggleProse(): boolean {
 // used is remembered with its problem; when the active theme was one of them, the default takes over.
 export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, string> {
   const { specs, labels, problems } = installedThemes(packs);
-  packSpecs = specs;
-  packProblems = problems;
-  packLabels = Object.fromEntries(packs.map((p) => [p.id, p.name?.trim() || prettyName(p.id)]));
+  // Null prototypes: a pack id such as "constructor" must not read Object.prototype through a map lookup.
+  packSpecs = Object.assign(Object.create(null), specs);
+  packProblems = Object.assign(Object.create(null), problems);
+  packLabels = Object.assign(
+    Object.create(null),
+    Object.fromEntries(packs.map((p) => [p.id, p.name?.trim() || prettyName(p.id)])),
+  );
   for (const [id, label] of Object.entries(labels)) {
     packLabels[id] = label;
   }

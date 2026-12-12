@@ -371,6 +371,17 @@ export function keyName(e: KeyEv): string {
   return `<${MODS.filter((x) => mods.includes(x)).join("-")}-${key}>`;
 }
 
+// A focus change ends a pending leader or chord: a click into another element must not let the old prefix eat a key.
+export function resetOnFocus(seqs: readonly { reset(): void }[], target: EventTarget): () => void {
+  const reset = () => {
+    for (const s of seqs) {
+      s.reset();
+    }
+  };
+  target.addEventListener("focusin", reset);
+  return () => target.removeEventListener("focusin", reset);
+}
+
 // Turns key presses into bindings, with multi-key sequences and Vim's timeout:
 // "<Space>t" fires after `timeout` ms unless "<Space>tc" continues it. A prefix that is no binding itself ("<Space>")
 // waits without timeout, like which-key, so its hints can be read. onPending gets the keys so far and what may follow.

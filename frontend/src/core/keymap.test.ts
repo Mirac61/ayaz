@@ -7,6 +7,7 @@ import {
   mergeKeymap,
   parseKeys,
   parseUserKeymap,
+  resetOnFocus,
   Sequencer,
   type Binding,
   withLeader,
@@ -270,4 +271,17 @@ test("the terminal keeps the user's own Alt+K binding where Alt+K is no leader",
   const user: Binding[] = [{ keys: "<A-k>x", command: "find.files", context: "global" }];
   const mac = keysFor(withLeader(mergeKeymap(defaultKeymap(true), user), user, true), "terminal");
   expect(mac.some((b) => b.keys === "<A-k>x")).toBe(true);
+});
+
+test("a focus change resets pending key sequences", () => {
+  const a = { reset: vi.fn() },
+    b = { reset: vi.fn() },
+    target = new EventTarget();
+  const stop = resetOnFocus([a, b], target);
+  target.dispatchEvent(new Event("focusin"));
+  expect(a.reset).toHaveBeenCalledTimes(1);
+  expect(b.reset).toHaveBeenCalledTimes(1);
+  stop();
+  target.dispatchEvent(new Event("focusin"));
+  expect(a.reset).toHaveBeenCalledTimes(1);
 });

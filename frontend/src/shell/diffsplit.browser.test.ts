@@ -166,12 +166,51 @@ describe("diff split in a pane pair", () => {
     await ed.open("rev://aaaa1111/a.txt", 1);
     await ed.open("rev://aaaa1111^/a.txt", 2);
     const next = ["rev://bbbb2222/a.txt", "rev://bbbb2222^/a.txt"];
-    ed.dropRevTabs(next);
     await ed.open(next[0], 1);
     await ed.open(next[1], 2);
+    ed.dropRevTabs(next);
     expect(ed.tabPaths(1)).toEqual([next[0]]);
     expect(ed.tabPaths(2)).toEqual([next[1]]);
     expect(ed.buffers.get("rev://aaaa1111/a.txt")).toBeUndefined();
+  });
+
+  test("a revision shown in a split pane keeps its tab when the next commit opens", async () => {
+    const host = document.createElement("div");
+    host.style.cssText = "display:flex;width:1050px;height:260px";
+    const els = [1, 2, 3].map(() => {
+      const el = document.createElement("div");
+      el.className = "pane";
+      el.style.cssText = "position:relative;width:350px;height:260px";
+      host.append(el);
+      return el;
+    });
+    document.body.append(host);
+    const files = {
+      list: async () => [],
+      gitFileAt: async () => ({ tracked: true, text: FILE }),
+    } as unknown as Files;
+    const ed = new Editors(files, "/ws", "", () => {});
+    ed.attach(1, els[0]);
+    ed.attach(2, els[1]);
+    ed.attach(3, els[2]);
+    cleanup.push(() => {
+      ed.detach(1, true);
+      ed.detach(2, true);
+      ed.detach(3, true);
+      host.remove();
+    });
+    await ed.open("rev://aaaa1111/a.txt", 1);
+    await ed.open("rev://aaaa1111^/a.txt", 2);
+    await ed.open("rev://aaaa1111/a.txt", 3);
+    const next = ["rev://bbbb2222/a.txt", "rev://bbbb2222^/a.txt"];
+    await ed.open(next[0], 1);
+    await ed.open(next[1], 2);
+    ed.dropRevTabs(next);
+    // The extra pane still shows the old side, so its tab and buffer stay usable.
+    expect(ed.tabPaths(1)).toEqual([next[0]]);
+    expect(ed.tabPaths(2)).toEqual([next[1]]);
+    expect(ed.tabPaths(3)).toEqual(["rev://aaaa1111/a.txt"]);
+    expect(ed.buffers.get("rev://aaaa1111/a.txt")).not.toBeUndefined();
   });
 
   test("two files of one commit are no diff pair, even side by side", async () => {

@@ -605,6 +605,22 @@ test("the search history keeps the query as typed", async () => {
   expect(h.historyBuffer).not.toContain("\\bfoo\\b");
 });
 
+test("a search that fails to translate drops the pending operator", async () => {
+  const v = mount("|one two");
+  await userEvent.keyboard(toUserEvent("d/\\zs<CR>w"));
+  // the failed search leaves normal mode; w moves the cursor instead of deleting through the stale d
+  expect(v.state.doc.toString()).toBe("one two");
+});
+
+test("a recalled search history previews the translated pattern", async () => {
+  const v = mount("|foo bar");
+  await userEvent.keyboard(toUserEvent("/\\<foo\\><CR>"));
+  await userEvent.keyboard(toUserEvent("/zzz<CR>")); // a miss replaces the highlight of the first search
+  await vi.waitFor(() => expect(v.dom.querySelectorAll(".cm-searchMatch").length).toBe(0));
+  await userEvent.keyboard("/{ArrowUp}{ArrowUp}");
+  await vi.waitFor(() => expect(v.dom.querySelectorAll(".cm-searchMatch").length).toBeGreaterThan(0));
+});
+
 test(":retab keeps the cursor on an untouched line with an astral character", async () => {
   const v = mount("😀x|\n\ty");
   Vim.handleEx(getCM(v)! as never, "2retab");

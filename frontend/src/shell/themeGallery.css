@@ -214,6 +214,9 @@
 .tg-problem {
   color: var(--status-error);
 }
+.tg-note {
+  color: var(--status-warning);
+}
 .tg-check {
   flex: none;
   width: 14px;
