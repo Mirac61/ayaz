@@ -1,6 +1,11 @@
 // Nerd Font glyphs and colors as nvim-web-devicons has them, so the tree looks like the nvim one.
 // The glyphs come from an installed Nerd Font, else from the bundled symbols font (theme/tokens.css).
-type Icon = [glyph: string, color: string];
+// An icon pack in use comes first: it names the files, folders and symbols it draws itself.
+import { activeIconPack, SYMBOL_KINDS, type Icon } from "./iconPacks";
+
+// A map of glyphs: only what it really holds, so a name like "constructor" cannot read Object.prototype.
+const own = (map: object, key: string | number): Icon | undefined =>
+  Object.prototype.hasOwnProperty.call(map, key) ? (map as Record<string, Icon>)[String(key)] : undefined;
 
 const byExt: Record<string, Icon> = {
   go: ["\ue65e", "#519aba"],
@@ -90,12 +95,26 @@ const folderByName: Record<string, Icon> = {
   ".github": ["\uf09b", "#85858b"],
   ".git": ["\ue702", "#e46876"],
 };
-export const folderIcon = (open: boolean, name = ""): Icon => folderByName[name] ?? [open ? "\ue5fe" : "\ue5ff", "#85858b"];
+export const folderIcon = (open: boolean, name = ""): Icon => {
+  const pack = activeIconPack();
+  const packed = pack ? own(pack.folder, name) : undefined;
+  if (packed) {
+    return packed;
+  }
+  return own(folderByName, name) ?? [open ? "\ue5fe" : "\ue5ff", "#85858b"];
+};
 
 export function fileIcon(name: string): Icon {
   const lower = name.toLowerCase();
   const dot = lower.lastIndexOf(".");
-  return byName[lower] ?? (dot >= 0 ? byExt[lower.slice(dot + 1)] : undefined) ?? file;
+  const pack = activeIconPack();
+  if (pack) {
+    const hit = own(pack.file, lower) ?? (dot >= 0 ? own(pack.file, lower.slice(dot + 1)) : undefined);
+    if (hit) {
+      return hit;
+    }
+  }
+  return own(byName, lower) ?? (dot >= 0 ? own(byExt, lower.slice(dot + 1)) : undefined) ?? file;
 }
 
 // LSP SymbolKind (1–26) → codicon glyph from the Nerd Font, colored like the Kanagawa groups for the same things.
@@ -127,7 +146,15 @@ const SYM: Record<number, Icon> = {
   25: ["\ueb64", "#c0a36e"],
   26: ["\uea92", "#7aa89f"],
 };
-export const symbolIcon = (kind: number): Icon => SYM[kind] ?? ["\ueb63", "#727169"];
+export const symbolIcon = (kind: number): Icon => {
+  const pack = activeIconPack();
+  const name = SYMBOL_KINDS[kind - 1];
+  const packed = pack && name ? own(pack.symbol, name) : undefined;
+  if (packed) {
+    return packed;
+  }
+  return own(SYM, kind) ?? ["\ueb63", "#727169"];
+};
 
 // Command palette and Spotlight icons (Nerd Font glyphs, Kanagawa palette colors).
 const CMD: Record<string, Icon> = {

@@ -1,6 +1,7 @@
 // The only place that imports generated bindings or the Wails runtime (02-architecture, principle 2).
 import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
+import type { PackIconFile } from "../theme/iconPacks";
 import type { PackThemeFile } from "../theme/themes";
 import type { HeadFile, Info, Match, OpenEvent, Swap, UpdateInfo, Version } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type {
@@ -93,6 +94,8 @@ export interface Backend {
   snippets(): Promise<string>; // the user's snippets.json, "" if none
   themePacks(): Promise<PackThemeFile[]>; // the theme folders under <config>/themes
   removeThemePack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
+  iconPacks(): Promise<PackIconFile[]>; // the icon folders under <config>/icons
+  removeIconPack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
@@ -247,6 +250,8 @@ export const backend: Backend = {
   snippets: () => ConfigService.Snippets(),
   themePacks: async () => (await ConfigService.ThemePacks()) ?? [],
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
+  iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
+  removeIconPack: (id) => ConfigService.RemoveIconPack(id),
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),

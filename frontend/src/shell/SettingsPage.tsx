@@ -677,6 +677,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const followSystem = (on: boolean) => applyFields({ themeFollowsSystem: on }, ["themeFollowsSystem"]);
   const setSlot = (slot: "light" | "dark", id: string) =>
     applyFields(slot === "light" ? { themeLight: id } : { themeDark: id }, [slot === "light" ? "themeLight" : "themeDark"]);
+  const pickIconPack = (id: string) => applyFields({ iconPack: id }, ["iconPack"]);
 
   // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
   // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
@@ -960,6 +961,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 onFollow={followSystem}
                 onLight={(id) => setSlot("light", id)}
                 onDark={(id) => setSlot("dark", id)}
+                iconPack={form.iconPack}
+                onPickIconPack={pickIconPack}
                 onRemoved={(id) => {
                   // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
                   // of it (theme and both system slots) to that field's fallback and write it at once. A draft the

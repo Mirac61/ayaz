@@ -74,6 +74,13 @@ export function Folder(): $CancellablePromise<string> {
 }
 
 /**
+ * IconPacks lists <config>/icons/<id>/icons.json; the same listing as the theme packs, for the icon packs.
+ */
+export function IconPacks(): $CancellablePromise<$models.IconPack[] | null> {
+    return $Call.ByID(2289360649);
+}
+
+/**
  * Keymap returns keymap.json as text, "" if there is none. The frontend parses and checks it.
  */
 export function Keymap(): $CancellablePromise<string> {
@@ -92,6 +99,13 @@ export function OpenSettings(): $CancellablePromise<void> {
  */
 export function RemoveBackground(): $CancellablePromise<void> {
     return $Call.ByID(1503608112);
+}
+
+/**
+ * RemoveIconPack deletes one pack folder. The id must be a folder name; a missing folder is not an error.
+ */
+export function RemoveIconPack(id: string): $CancellablePromise<void> {
+    return $Call.ByID(806776816, id);
 }
 
 /**

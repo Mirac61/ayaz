@@ -217,6 +217,26 @@ test("installedThemes: an unknown top-level key is rejected, not silently droppe
   expect(problems.frost).toContain('unknown key "sintax"');
 });
 
+test("installedThemes: a pack with the licence and the source of its palette is used", () => {
+  // The packs in the catalogue name the licence and the source of the palette; the editor only needs to not
+  // reject them.
+  const json = JSON.stringify({
+    id: "dracula",
+    name: "Dracula",
+    version: "1.0.0",
+    author: "Mirac61",
+    description: "The classic purple dark",
+    license: "MIT",
+    source: "https://github.com/dracula/dracula-theme",
+    extends: "graphite",
+    ui: { bg0: "#282a36" },
+  });
+  const { specs, problems } = installedThemes([{ id: "dracula", json }]);
+  expect(problems).toEqual({});
+  expect(specs.dracula.extends).toBe("graphite");
+  expect(specs.dracula.ui).toEqual({ bg0: "#282a36" });
+});
+
 test("installedThemes: an empty colour map is a problem, an absent one is fine", () => {
   const { specs, problems } = installedThemes([
     { id: "empty", json: JSON.stringify({ extends: "nord", ui: {} }) },

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { serverFor } from "../lang/registry";
+import { activeIconPack } from "../theme/iconPacks";
 import {
   availableThemes,
   DEFAULTS,
@@ -7,6 +8,7 @@ import {
   loadSettings,
   parseSettings,
   restoreThemeOverride,
+  setIconPacks,
   setThemeOverride,
   setThemePacks,
   settings,
@@ -471,6 +473,50 @@ test("loadSettings: a vanished slot theme on restart keeps the file and defaults
     expect(settings().fontSize).toBe(21);
     expect(settings().theme).toBe("nord");
     expect(settings().themeLight).toBe(DEFAULTS.themeLight);
+  } finally {
+    loadSettings("");
+  }
+});
+
+test("iconPack: the editor's own glyphs by default, a string in settings.json", () => {
+  try {
+    expect(DEFAULTS.iconPack).toBe("");
+    expect(parseSettings("{}").iconPack).toBe("");
+    loadSettings('{"iconPack": "nord"}');
+    expect(settings().iconPack).toBe("nord");
+    expect(() => parseSettings('{"iconPack": 5}')).toThrow('settings.json: "iconPack" must be a string');
+  } finally {
+    loadSettings("");
+  }
+});
+
+test("setIconPacks: the pack the settings name is in use", () => {
+  // The glyph is an escape: a private-use character that no editor shows as itself.
+  const nord = {
+    id: "nord",
+    name: "Nord Icons",
+    json: JSON.stringify({ id: "nord", name: "Nord Icons", file: { ts: ["\ue628", "#81a1c1"] } }),
+  };
+  try {
+    expect(setIconPacks([nord])).toEqual({});
+    loadSettings('{"iconPack": "nord"}');
+    expect(settingsError()).toBe("");
+    expect(settings().iconPack).toBe("nord");
+    expect(activeIconPack()?.id).toBe("nord");
+  } finally {
+    setIconPacks([]);
+    loadSettings("");
+  }
+});
+
+test("iconPack: a pack that is not installed leaves the editor's own glyphs in use", () => {
+  try {
+    setIconPacks([]);
+    loadSettings('{"iconPack": "gone"}');
+    // The pack may have been removed: the file stays valid and only the glyphs fall back.
+    expect(settingsError()).toBe("");
+    expect(settings().iconPack).toBe("gone");
+    expect(activeIconPack()).toBeUndefined();
   } finally {
     loadSettings("");
   }
