@@ -139,6 +139,35 @@ test("Esc restores the selection and the preview to the applied theme", async ()
   }
 });
 
+test("Esc reveals the applied row even when a tone filter hid it", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  loadSettings('{"theme": "nord"}');
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const light = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Light")!;
+    light.click();
+    await vi.waitFor(() =>
+      expect([...host.querySelectorAll(".tg-row")].some((r) => r.textContent?.includes("Nord"))).toBe(false),
+    );
+    const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
+    paper.focus();
+    await userEvent.keyboard("{Escape}");
+
+    await vi.waitFor(() => {
+      const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+      expect(nord.getAttribute("aria-selected")).toBe("true");
+      expect(document.activeElement).toBe(nord);
+    });
+    // The tone filter is back to All, so the revealed row is the one that stays.
+    const all = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "All")!;
+    expect(all.getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    root.unmount();
+  }
+});
+
 test("removing a pack calls the backend, drops the row and tells the page", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValueOnce([pack]).mockResolvedValue([]);
   const remove = vi.spyOn(backend, "removeThemePack").mockResolvedValue();
@@ -324,6 +353,32 @@ test("the preview keeps the workbench geometry", async () => {
     await vi.waitFor(() => expect(imageTab.getAttribute("aria-selected")).toBe("true"));
     // the wheel stops at the list's end instead of scrolling the settings pane
     expect(getComputedStyle(host.querySelector(".tg-list")!).overscrollBehaviorY).toBe("contain");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a narrow gallery stacks the list above the preview and keeps the tabs reachable", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = mount();
+  host.style.width = "500px";
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const side = host.querySelector<HTMLElement>(".tg-side")!;
+    const main = host.querySelector<HTMLElement>(".tg-main")!;
+    await vi.waitFor(() => {
+      const s = side.getBoundingClientRect();
+      const m = main.getBoundingClientRect();
+      expect(m.top).toBeGreaterThanOrEqual(s.bottom - 1);
+    });
+    const tabs = host.querySelector<HTMLElement>(".tg-tabs")!;
+    expect(getComputedStyle(tabs).overflowX).toBe("auto");
+
+    // A tab that does not fit is still a real click target, not clipped away.
+    const readme = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
+    await userEvent.click(readme);
+    expect(readme.getAttribute("aria-selected")).toBe("true");
   } finally {
     root.unmount();
   }

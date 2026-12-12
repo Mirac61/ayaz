@@ -1206,9 +1206,48 @@ const seeThrough = (color: string) => {
 };
 
 // Whether a #rrggbb page color is light (perceived brightness over half); any other notation counts as dark.
-export const isLight = (hex: string) => {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
-  return !!m && (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255 > 0.5;
+// The luma of a CSS colour the themes accept: hex (3/4/6/8 digits), rgb()/rgba() and hsl()/hsla(). Alpha is ignored;
+// "transparent" and anything unparsable count as dark, like the previous hex-only check.
+const colorChannels = (color: string): [number, number, number] | null => {
+  const c = color.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3,8})$/i.exec(c);
+  if (hex) {
+    const h = hex[1].length <= 4 ? [...hex[1]].map((x) => x + x).join("") : hex[1];
+    if (h.length !== 6 && h.length !== 8) {
+      return null;
+    }
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  const rgb = /^rgba?\(([^)]+)\)$/i.exec(c);
+  if (rgb) {
+    const parts = rgb[1].split(/[\s,/]+/).filter(Boolean);
+    const num = (s: string) => (s.endsWith("%") ? (parseFloat(s) * 255) / 100 : parseFloat(s));
+    const [r, g, b] = parts.slice(0, 3).map(num);
+    if ([r, g, b].every(Number.isFinite)) {
+      return [Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, b))];
+    }
+    return null;
+  }
+  const hsl = /^hsla?\(([^)]+)\)$/i.exec(c);
+  if (hsl) {
+    const parts = hsl[1].split(/[\s,/]+/).filter(Boolean);
+    const h = Number.parseFloat(parts[0]);
+    const s = Number.parseFloat(parts[1]) / 100;
+    const l = Number.parseFloat(parts[2]) / 100;
+    if ([h, s, l].every(Number.isFinite)) {
+      const k = (n: number) => (n + h / 30) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+    }
+    return null;
+  }
+  return null;
+};
+
+export const isLight = (color: string) => {
+  const rgb = colorChannels(color);
+  return !!rgb && (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.5;
 };
 
 // Puts a theme on the page: chrome and syntax colors as variables on :root, the terminal's colors for new and open

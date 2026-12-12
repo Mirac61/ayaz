@@ -5,6 +5,7 @@ import {
   BUILTIN_THEMES,
   DEFAULT_THEME,
   installedThemes,
+  isLight,
   resolveTheme,
   SYNTAX_KEYS,
   TERMINAL_KEYS,
@@ -237,4 +238,17 @@ test("themeVars: a preview panel gets the colours, the terminal is not touched",
   expect(props.get("--syn-keyword")).toBe(BUILTIN_THEMES.kanagawa.syntax.keyword);
   expect(props.get("--term-bg")).toBe(BUILTIN_THEMES.kanagawa.terminal.background);
   expect(terminalTheme().background).toBe(before);
+});
+
+test("isLight classifies every colour form the theme validator accepts", () => {
+  expect(isLight("#fff")).toBe(true);
+  expect(isLight("#ffffff")).toBe(true);
+  expect(isLight("#ffffffff")).toBe(true);
+  expect(isLight("#000")).toBe(false);
+  expect(isLight("#000000")).toBe(false);
+  expect(isLight("rgb(255 255 255)")).toBe(true);
+  expect(isLight("rgba(0, 0, 0, 0.5)")).toBe(false);
+  expect(isLight("hsl(0 0% 100%)")).toBe(true);
+  expect(isLight("hsl(0 0% 0%)")).toBe(false);
+  expect(isLight("transparent")).toBe(false);
 });

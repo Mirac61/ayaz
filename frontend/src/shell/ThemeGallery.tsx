@@ -182,8 +182,12 @@ export function ThemeGallery({
     if (e.key === "Escape") {
       e.preventDefault();
       setSel(applied); // Esc restores the applied theme, so the panel shows it again
+      setQuery(""); // reveal it first: the search or tone filter may have hidden the applied row
+      setTone("all");
       const list = (e.currentTarget as HTMLElement).parentElement;
-      list?.querySelector<HTMLElement>(`[data-theme="${CSS.escape(applied)}"]`)?.focus();
+      requestAnimationFrame(() => {
+        list?.querySelector<HTMLElement>(`[data-theme="${CSS.escape(applied)}"]`)?.focus();
+      });
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
