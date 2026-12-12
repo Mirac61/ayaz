@@ -22,7 +22,7 @@ What no automated test reaches: the native window, system dialogs, the real clip
 | Trash puts files in `~/.Trash`; zoom with xterm and PDF open; fS latency in a big project; wrap in Markdown | M15–M31 |
 | The picker preview (`<Space>ff`, `<Space>fw`) in the real window: scrolling the list with `<C-n>` held stays smooth; colors follow the theme | M65 |
 | Right click on a tree row and on a tab, middle click on a tab, dragging the sidebar edge in the native window (WebKit in the app, not only headless) | M65 |
-| Settings > Themes: `Dracula` (a pack in `~/Library/Application Support/ayaz/themes/dracula/`) appears next to the built-ins. Enter and *Use theme* mark it, Save applies it, restart keeps it. The wheel over the list stops at its end instead of scrolling the page. Remove asks before it deletes the pack, and the active theme falls back to the default. | M79 |
+| Settings > Themes: `Dracula` (a pack in `~/Library/Application Support/ayaz/themes/dracula/`) appears next to the built-ins; the `All`/`Dark`/`Light` filter below Search narrows the list, choosing a row changes only the right panel while the settings window keeps its theme, Esc restores the applied theme. Enter and *Use theme* mark it, Save applies it, restart keeps it. The wheel over the list stops at its end instead of scrolling the page. Remove asks before it deletes the pack, and the active theme falls back to the default. | M79 |
 | Diagnostic text after the line (`<Space>ud`) while typing in a Go file with errors: no stutter; hex color swatches in `themes.ts` | M65 |
 | lazygit commit from the terminal split; btop and tables render | M5, M6 |
 | Hot exit: kill the app while typing, start again, restore offered per file | M49 |

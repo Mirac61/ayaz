@@ -5,11 +5,13 @@ import {
   BUILTIN_THEMES,
   DEFAULT_THEME,
   installedThemes,
+  isLight,
   resolveTheme,
   SYNTAX_KEYS,
   TERMINAL_KEYS,
   terminalTheme,
   terminalTransparent,
+  themeVars,
   themeNames,
   UI_VARS,
   parseThemeSpecs,
@@ -222,4 +224,37 @@ test("installedThemes: an empty colour map is a problem, an absent one is fine",
   ]);
   expect(problems.empty).toContain('"ui" must not be empty');
   expect(Object.keys(specs)).toEqual(["absent"]);
+});
+
+test("themeVars: a preview panel gets the colours, the terminal is not touched", () => {
+  const props = new Map<string, string>();
+  const style = { setProperty: (k: string, v: string) => void props.set(k, v) } as unknown as CSSStyleDeclaration;
+  const root = { setProperty: (k: string, v: string) => void props.set(k, v) } as unknown as CSSStyleDeclaration;
+  applyTheme(BUILTIN_THEMES.nord, false, root);
+  const before = terminalTheme().background;
+
+  themeVars(BUILTIN_THEMES.kanagawa, false, style);
+  expect(props.get("--bg-0")).toBe(BUILTIN_THEMES.kanagawa.ui.bg0);
+  expect(props.get("--syn-keyword")).toBe(BUILTIN_THEMES.kanagawa.syntax.keyword);
+  expect(props.get("--term-bg")).toBe(BUILTIN_THEMES.kanagawa.terminal.background);
+  expect(terminalTheme().background).toBe(before);
+});
+
+test("isLight classifies every colour form the theme validator accepts", () => {
+  expect(isLight("#fff")).toBe(true);
+  expect(isLight("#ffffff")).toBe(true);
+  expect(isLight("#ffffffff")).toBe(true);
+  expect(isLight("#000")).toBe(false);
+  expect(isLight("#000000")).toBe(false);
+  expect(isLight("rgb(255 255 255)")).toBe(true);
+  expect(isLight("rgba(0, 0, 0, 0.5)")).toBe(false);
+  expect(isLight("hsl(0 0% 100%)")).toBe(true);
+  expect(isLight("hsl(0 0% 0%)")).toBe(false);
+  // The hue may carry CSS angle units; equivalent angles classify the same.
+  expect(isLight("hsl(0.5turn 100% 50%)")).toBe(true);
+  expect(isLight("hsl(180deg 100% 50%)")).toBe(true);
+  expect(isLight("hsl(3.14159rad 100% 50%)")).toBe(true);
+  expect(isLight("hsl(200grad 100% 50%)")).toBe(true);
+  expect(isLight("hsl(none 0% 100%)")).toBe(true); // CSS: missing components are zero
+  expect(isLight("transparent")).toBe(false);
 });

@@ -1,10 +1,12 @@
-/* The Themes page: every installed theme in one list, with the action above it. The window preview has its own file. */
+/* The Themes page uses the settings controls outside the preview and the workbench's own proportions inside it.
+   themeVars writes the selected theme onto .tg-preview, so choosing a colour never repaints the settings window. */
 .tg {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  container-type: inline-size; /* a narrow settings window stacks the list above the preview */
 }
 .tg,
 .tg * {
@@ -16,21 +18,84 @@
   min-height: 32px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
 }
 .tg-count {
+  margin-left: auto;
   color: var(--fg-4);
   font: var(--text-sm) var(--font-ui);
+  white-space: nowrap;
 }
 
-.tg-side {
+/* Flat, divided cells like the workbench's page tabs, not a second family of pill buttons. */
+.tg-filter {
+  flex: none;
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  height: var(--row);
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+.tg-filter button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--edge);
+  border-radius: 0;
+  background: none;
+  color: var(--fg-3);
+  font: var(--text-sm) var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.tg-filter button:last-child {
+  border-right: 0;
+}
+.tg-filter button:hover {
+  background: var(--hover);
+  color: var(--fg-1);
+}
+.tg-filter button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--accent);
+  font-weight: 500;
+}
+.tg-filter button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.tg-body {
   flex: 1;
   min-height: 400px;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 20px;
+}
+/* At 800px the settings window leaves about 500px here; two columns would clip the preview's tabs. */
+@container (max-width: 760px) {
+  .tg-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tg-side {
+    max-height: 320px;
+  }
+}
+.tg-side {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(560px, 100%);
+  min-width: 0;
+  min-height: 0;
 }
 .tg-search {
   flex: none;
@@ -43,7 +108,9 @@
   border-radius: var(--radius-sm);
   background: var(--bg-2);
   color: var(--fg-4);
-  transition: border-color var(--t-fast) var(--ease);
+  transition:
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
 .tg-search:focus-within {
   border-color: var(--accent);
@@ -68,7 +135,9 @@
 .tg-search input::placeholder {
   color: var(--fg-4);
 }
-
+.tg-search input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
 .tg-list {
   flex: 1;
   min-height: 0;
@@ -95,8 +164,14 @@
   color: var(--fg-2);
   cursor: pointer;
   outline: none;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
-.tg-row:hover,
+.tg-row:hover {
+  background: var(--hover);
+  color: var(--fg-1);
+}
 .tg-row[aria-selected="true"] {
   background: var(--hover);
   color: var(--fg-1);
@@ -171,6 +246,10 @@
   color: var(--fg-4);
   cursor: pointer;
   opacity: 0;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease);
 }
 .tg-row:hover .tg-remove,
 .tg-row:focus-within .tg-remove {
@@ -214,4 +293,257 @@
   flex: 1 1 100%;
   color: var(--fg-2);
   overflow-wrap: anywhere;
+}
+.tg-list-foot {
+  flex: none;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--fg-4);
+  font: var(--text-xs) var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.tg-key-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.tg-key-help kbd {
+  padding: 0 4px;
+  background: none;
+  color: var(--fg-3);
+}
+
+/* The selection and its one primary action have a header of their own. */
+.tg-main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tg-preview-head {
+  flex: none;
+  min-height: 48px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 0 12px;
+}
+.tg-preview-copy {
+  min-width: 0;
+}
+.tg-preview-copy h2,
+.tg-preview-copy p {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tg-preview-copy h2 {
+  margin: 0;
+  color: var(--fg-1);
+  font: 500 var(--text-lg) / 20px var(--font-ui);
+}
+.tg-preview-copy p {
+  margin: 4px 0 0;
+  color: var(--fg-3);
+  font: var(--text-sm) / 16px var(--font-ui);
+}
+
+/* The preview mirrors shell.css: 40px titlebar, rectangular tabs, icon-only sidebar tabs, 28px tree and status rows. */
+.tg-preview {
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+  overflow: hidden;
+  background: var(--bg-0);
+  color: var(--fg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+.tg-app {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.tg-titlebar {
+  flex: none;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  padding: 0;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--edge);
+  white-space: nowrap;
+}
+.tg-project {
+  flex: 0 1 248px;
+  min-width: 96px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  overflow: hidden;
+  color: var(--fg-3);
+  font: var(--text-sm) var(--font-ui);
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--edge);
+}
+.tg-tabs {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+}
+.tg-tab {
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 14px 0 18px;
+  border: 0;
+  border-right: 1px solid var(--edge);
+  border-radius: 0;
+  background: none;
+  color: var(--fg-4);
+  font: var(--text-md) var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--t-fast) var(--ease);
+}
+.tg-tab:hover {
+  color: var(--fg-2);
+}
+.tg-tab[aria-selected="true"] {
+  flex-shrink: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+.tg-tab:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.tg-tools {
+  flex: none;
+  margin-left: auto;
+  padding: 0 12px;
+}
+.tg-tools kbd {
+  background: none;
+  color: var(--fg-4);
+  border-color: var(--edge);
+}
+.tg-appbody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.tg-sidebar {
+  flex: none;
+  width: 248px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--edge);
+}
+.tg-sidetabs {
+  flex: none;
+  height: var(--head);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--edge);
+}
+.tg-sidetab {
+  width: var(--row-sm);
+  height: var(--row-sm);
+  display: inline-grid;
+  place-items: center;
+  color: var(--fg-3);
+}
+.tg-sidetab svg {
+  width: 15px;
+  height: 15px;
+}
+.tg-sidetab.files.active {
+  color: var(--warning);
+}
+.tg-tree {
+  padding: 4px 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font: var(--text-md) var(--font-ui);
+}
+.tg-entry {
+  height: var(--row);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+.tg-entry.active {
+  background: color-mix(in srgb, var(--accent) 8%, var(--hover));
+  color: var(--fg-1);
+}
+.tg-editor {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tg-file {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.tg-statusbar {
+  flex: none;
+  height: var(--row);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 16px;
+  background: var(--bg-1);
+  color: var(--fg-3);
+  font: var(--text-sm) / 16px var(--font-mono);
+  white-space: nowrap;
+}
+.tg-mode {
+  color: var(--status-normal);
+}
+.tg-status-right {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tg-branch {
+  color: var(--fg-4);
+}
+.tg-glyph {
+  flex: none;
+  width: 14px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1;
+  text-align: center;
 }
