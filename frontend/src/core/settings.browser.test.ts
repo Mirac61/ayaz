@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { backend } from "./backend";
 import { isVim, loadSettings, setVim } from "./settings";
 
 test('the vim toggle holds across settings saves until settings.json changes "vim"', () => {
@@ -21,4 +22,25 @@ test('"ligatures" sets --editor-ligatures', () => {
   expect(ligatures()).toBe("normal");
   loadSettings("");
   expect(ligatures()).toBe("normal");
+});
+
+// The window appearance boundary: Follow system must leave it cleared so WebKit tracks the desktop, an explicit
+// theme pins Aqua or DarkAqua, and the paint decides which from the theme it just applied.
+test("the window appearance: null while following the system, the theme's tone otherwise", () => {
+  const calls: (boolean | null)[] = [];
+  const spy = vi.spyOn(backend, "setAppearance").mockImplementation(async (light) => {
+    calls.push(light);
+  });
+  try {
+    loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "frostnacht"}');
+    expect(calls[calls.length - 1]).toBeNull();
+
+    loadSettings('{"themeFollowsSystem": false, "theme": "paper"}'); // a light theme pins the light appearance
+    expect(calls[calls.length - 1]).toBe(true);
+
+    loadSettings('{"themeFollowsSystem": false, "theme": "frostnacht"}'); // a dark theme pins the dark one
+    expect(calls[calls.length - 1]).toBe(false);
+  } finally {
+    spy.mockRestore();
+  }
 });

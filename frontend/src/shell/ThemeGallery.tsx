@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Files, GitBranch, Search, Trash2 } from "lucide-react";
 import { backend } from "../core/backend";
-import { availableThemes, setThemePacks, settings, themeList, themeName, themeSpecs, type ThemeEntry } from "../core/settings";
+import {
+  availableThemes,
+  setThemePacks,
+  settings,
+  systemIsDark,
+  themeList,
+  themeName,
+  themeSpecs,
+  type ThemeEntry,
+} from "../core/settings";
 import { DEFAULT_THEME, installedThemes, isBuiltinTheme, isLight, resolveTheme, themeVars } from "../theme/themes";
 import { highlightStyle } from "../theme/cm-theme";
 import { fileIcon, folderIcon } from "../theme/icons";
@@ -86,11 +95,23 @@ function MdSample() {
 
 export function ThemeGallery({
   value,
+  followsSystem,
+  light,
+  dark,
   onPick,
+  onFollow,
+  onLight,
+  onDark,
   onRemoved,
 }: {
-  value: string; // the theme settings.json names
+  value: string; // the theme settings.json would write (with System on: the one for the current appearance)
+  followsSystem: boolean;
+  light: string; // the theme while the system is light
+  dark: string; // the theme while the system is dark
   onPick(id: string): void;
+  onFollow(on: boolean): void;
+  onLight(id: string): void;
+  onDark(id: string): void;
   onRemoved(id: string): void; // the pack folder is gone; the caller fixes the draft if it named it
 }) {
   const [kind, setKind] = useState<"themes" | "icons">("themes");
@@ -101,6 +122,8 @@ export function ThemeGallery({
   const [sample, setSample] = useState<Sample>("ts");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
+  // With System on, one slot is being edited at a time: the list offers only themes of that tone.
+  const [slot, setSlot] = useState<"light" | "dark">(systemIsDark() ? "dark" : "light");
   const panel = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
@@ -141,6 +164,23 @@ export function ThemeGallery({
   useEffect(() => {
     setSel(value);
   }, [value]);
+  // Turning System on edits the slot of the current desktop, and a desktop switch moves with it; switching slots
+  // previews the theme that fills the new one.
+  useEffect(() => {
+    if (!followsSystem || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystem = () => setSlot(media.matches ? "dark" : "light");
+    onSystem();
+    media.addEventListener("change", onSystem);
+    return () => media.removeEventListener("change", onSystem);
+  }, [followsSystem]);
+  useEffect(() => {
+    if (followsSystem) {
+      setSel(slot === "light" ? light : dark);
+    }
+  }, [slot, followsSystem, light, dark]);
   useEffect(() => {
     if (!entries.some((e) => e.id === sel)) {
       setSel(value);
@@ -242,24 +282,45 @@ export function ThemeGallery({
     }
   };
 
-  const use = (id: string) => onPick(id);
+  // With System on, the button fills the slot being edited; "Use" always writes the setting too.
+  const use = (id: string) => {
+    if (followsSystem) {
+      (slot === "light" ? onLight : onDark)(id);
+    } else {
+      onPick(id);
+    }
+  };
 
   const toneOf = (id: string) => (lightTheme(id) ? "light" : "dark");
+  const slotTheme = slot === "light" ? light : dark;
   const shown = entries.filter((e) => {
     if (!`${e.label} ${e.id}`.toLowerCase().includes(query.trim().toLowerCase())) {
       return false;
     }
-    // A broken pack has no tone; it stays so its Remove button is always reachable.
-    return e.problem || tone === "all" || toneOf(e.id) === tone;
+    // A broken pack has no tone, and the slot's own theme may not fit it either: both stay, so Remove and the
+    // keyboard entry into the list never disappear.
+    if (e.problem || (followsSystem && e.id === slotTheme)) {
+      return true;
+    }
+    return followsSystem ? toneOf(e.id) === slot : tone === "all" || toneOf(e.id) === tone;
   });
+  // A slot keeps its current theme in the list even when the tone does not fit, so the choice never shows blank.
+  const optionsFor = (slotTone: "light" | "dark", current: string) => {
+    const list = entries.filter((e) => !e.problem && toneOf(e.id) === slotTone);
+    const own = entries.find((e) => e.id === current);
+    return own && !list.includes(own) ? [own, ...list] : list;
+  };
   // Only a row the filters still show can be used; a filtered-out selection must not leave *Use theme* armed.
   const chosen = shown.find((e) => e.id === sel);
   const sampleName = SAMPLES.find(([id]) => id === sample)![1];
   const canUse = !!chosen && !chosen.problem;
-  const useLabel = "Use theme";
+  const useLabel = followsSystem ? `Use for ${slot}` : "Use theme";
   // When the selection is filtered out, the first visible row keeps the list in the tab order.
   const tabStop = chosen ? sel : shown[0]?.id;
   const applied = themeName(); // the check marks the theme in use, not the draft the form is holding
+  // With System on both slots carry a check; say which appearance each one serves, so the two are distinguishable.
+  const checkLabel = (id: string) =>
+    id === applied ? "In use" : followsSystem && id === light ? "In use when light" : "In use when dark";
 
   const onRowKey = (e: React.KeyboardEvent, t: ThemeEntry) => {
     if (e.target !== e.currentTarget) {
@@ -273,6 +334,10 @@ export function ThemeGallery({
       setSel(applied); // Esc restores the applied theme, so the panel shows it again
       setQuery(""); // reveal it first: the search or tone filter may have hidden the applied row
       setTone("all");
+      if (followsSystem) {
+        // The desktop's slot, not the applied theme's tone: a light theme may sit in the dark slot.
+        setSlot(systemIsDark() ? "dark" : "light");
+      }
       setFocusTarget(applied);
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -338,6 +403,55 @@ export function ThemeGallery({
         {kind === "themes" && <span className="tg-count">{entries.length} themes installed</span>}
       </div>
 
+      {kind === "themes" && (
+        <div className="tg-options settings-group" aria-label="Appearance">
+          <div className="set-row">
+            <div className="set-copy">
+              <div className="set-label">Follow system</div>
+              <div className="set-hint">Switch between two themes with the desktop appearance.</div>
+            </div>
+            <div className="set-control tg-appearance-control">
+              {followsSystem && (
+                <div className="tg-slots">
+                  <label className="tg-slot">
+                    <span className="tg-slot-label">Light</span>
+                    <select aria-label="Theme for a light desktop" value={light} onChange={(e) => onLight(e.target.value)}>
+                      {optionsFor("light", light).map((t) => (
+                        <option key={t.id} value={t.id} disabled={!!t.problem}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="tg-slot">
+                    <span className="tg-slot-label">Dark</span>
+                    <select aria-label="Theme for a dark desktop" value={dark} onChange={(e) => onDark(e.target.value)}>
+                      {optionsFor("dark", dark).map((t) => (
+                        <option key={t.id} value={t.id} disabled={!!t.problem}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+              <span className="tg-switch">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={followsSystem}
+                  aria-label="Follow the system appearance"
+                  className="set-switch"
+                  onClick={() => onFollow(!followsSystem)}
+                >
+                  <span />
+                </button>
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="tg-empty" role="tabpanel" id="tg-panel-icons" aria-labelledby="tg-tab-icons" hidden={kind !== "icons"}>
         <p>Icon packs are not here yet.</p>
         <p>The page, the preview and the pack folder are ready for them; the next step adds the glyph sets.</p>
@@ -354,18 +468,31 @@ export function ThemeGallery({
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <div className="tg-filter" role="group" aria-label="Filter by appearance">
-            {(
-              [
-                ["all", "All"],
-                ["dark", "Dark"],
-                ["light", "Light"],
-              ] as const
-            ).map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={tone === id} onClick={() => setTone(id)}>
-                {label}
-              </button>
-            ))}
+          {/* With System on these choose the slot, so a light slot never lists dark themes and the reverse. */}
+          <div className="tg-filter" role="group" aria-label={followsSystem ? "Slot to edit" : "Filter by appearance"}>
+            {followsSystem ? (
+              <>
+                {(["light", "dark"] as const).map((id) => (
+                  <button key={id} type="button" aria-pressed={slot === id} onClick={() => setSlot(id)}>
+                    {id === "light" ? "Light" : "Dark"}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                {(
+                  [
+                    ["all", "All"],
+                    ["dark", "Dark"],
+                    ["light", "Light"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={tone === id} onClick={() => setTone(id)}>
+                    {label}
+                  </button>
+                ))}
+              </>
+            )}
           </div>
           <div className="tg-list" role="listbox" aria-label="Themes" ref={listRef}>
             {shown.map((t) => (
@@ -388,7 +515,9 @@ export function ThemeGallery({
                     {t.problem ?? t.note ?? meta(t)}
                   </span>
                 </span>
-                {t.id === applied && <Check className="tg-check" aria-label="In use" />}
+                {(t.id === applied || (followsSystem && (t.id === light || t.id === dark))) && (
+                  <Check className="tg-check" aria-label={checkLabel(t.id)} />
+                )}
                 {t.pack && (
                   <button
                     type="button"
