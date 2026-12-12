@@ -614,11 +614,10 @@ export function SettingsPage({ ws }: { ws: Info }) {
   // a fast second click is carried out against the file the first one left, never dropped or written from stale text.
   const fileText = useRef(text);
   fileText.current = text;
+  const fileJson = useRef(json);
+  fileJson.current = json;
   const fileMtime = useRef(mtime);
   fileMtime.current = mtime;
-  // An immediate write must not clobber an unsaved JSON-page draft: only refresh that page when it has none.
-  const jsonCleanRef = useRef(true);
-  jsonCleanRef.current = json === text;
   const savedRef = useRef(savedForm);
   savedRef.current = savedForm;
   const draftRef = useRef(form); // the form including clicks that are still queued
@@ -627,6 +626,12 @@ export function SettingsPage({ ws }: { ws: Info }) {
 
   const applyFields = useCallback(
     (patch: Partial<FormValues>, only: readonly string[]) => {
+      // A raw JSON draft is not in `form`: writing the file from `text` would throw the typed text away. The click
+      // changes nothing, so a choice shown as applied can never be lost when that draft is saved later.
+      if (fileJson.current !== fileText.current) {
+        setProblem("The JSON file has unsaved edits. Save or revert them, then pick a theme.");
+        return;
+      }
       draftRef.current = { ...draftRef.current, ...patch };
       setForm(draftRef.current);
       writeChain.current = writeChain.current
@@ -655,9 +660,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
             fileMtime.current = stamp;
             savedRef.current = baseline;
             setText(next);
-            if (jsonCleanRef.current) {
-              setJson(next); // no unsaved JSON-page draft to keep in step
-            }
+            setJson(next); // the blocking guard above means there is no raw JSON draft to clobber
             setMtime(stamp);
             setSavedForm(baseline);
             loadSettings(next);
@@ -677,6 +680,22 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const followSystem = (on: boolean) => applyFields({ themeFollowsSystem: on }, ["themeFollowsSystem"]);
   const setSlot = (slot: "light" | "dark", id: string) =>
     applyFields(slot === "light" ? { themeLight: id } : { themeDark: id }, [slot === "light" ? "themeLight" : "themeDark"]);
+  const setGlass = (on: boolean) => applyFields({ glass: on }, ["glass"]);
+
+  // Remove may not delete a pack while the raw page holds an unsaved draft: the fallback could not be written.
+  const removePack = async (id: string) => {
+    if (json !== text) {
+      setProblem("The JSON file has unsaved edits. Save or revert them before removing a pack.");
+      return false;
+    }
+    try {
+      await backend.removeThemePack(id);
+      return true;
+    } catch (e) {
+      setProblem(errText(e));
+      return false;
+    }
+  };
 
   // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
   // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
@@ -953,13 +972,16 @@ export function SettingsPage({ ws }: { ws: Info }) {
             {panel === "themes" && (
               <ThemeGallery
                 value={form.themeFollowsSystem ? (systemDark ? form.themeDark : form.themeLight) : form.theme}
+                glass={form.glass}
                 followsSystem={form.themeFollowsSystem}
                 light={form.themeLight}
                 dark={form.themeDark}
                 onPick={pickTheme}
+                onGlass={setGlass}
                 onFollow={followSystem}
                 onLight={(id) => setSlot("light", id)}
                 onDark={(id) => setSlot("dark", id)}
+                onRemove={removePack}
                 onRemoved={(id) => {
                   // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
                   // of it (theme and both system slots) to that field's fallback and write it at once. A draft the

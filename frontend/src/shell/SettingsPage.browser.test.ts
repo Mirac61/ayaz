@@ -38,6 +38,9 @@ vi.mock("../core/backend", () => ({
     setTitle: async () => {},
     themePacks,
     removeThemePack,
+    themeBackground: async () => "",
+    chooseThemeBackground: async () => false,
+    removeThemeBackground: async () => {},
     agentKeyHas: async () => false,
     agentKeyPlace: async () => "keychain",
     agentKeySet: async () => {},
@@ -227,11 +230,10 @@ test("two immediate theme writes in a row both land, the last one wins", async (
   expect(settings().theme).toBe("kanagawa");
 });
 
-test("an immediate theme write keeps an unsaved JSON-page draft", async () => {
+test("a raw JSON draft blocks the instant theme write instead of being thrown away", async () => {
   const host = mount();
   (await category(host, "JSON file")).click();
-  await find(host, ".settings-editor .cm-content", "json editor");
-  await type(host, " "); // an unsaved draft on the JSON page
+  await type(host, " "); // a valid edit, but one only the JSON page holds
 
   (await category(host, "Themes")).click();
   await find(host, ".tg-row", "theme rows");
@@ -240,15 +242,9 @@ test("an immediate theme write keeps an unsaved JSON-page draft", async () => {
   await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
   host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
 
-  // The theme reaches disk at once...
-  await vi.waitFor(() => expect(writeText.mock.calls[writeText.mock.calls.length - 1][1]).toContain('"theme": "nord"'));
-
-  // ...but the typed JSON draft survived the write, so the window still asks before closing (it would close at
-  // once if the write had refreshed the JSON page over the draft).
-  closeHook.ask();
   const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
-  expect(banner.textContent).toContain("Close again");
-  expect(closeWindow).not.toHaveBeenCalled();
+  expect(banner.textContent).toContain("JSON file has unsaved edits");
+  expect(writeText).not.toHaveBeenCalled();
 });
 
 test("removing the pack in use saves the fallback theme", async () => {
@@ -330,6 +326,34 @@ test("removing a pack that fills a follow-system slot repaints and saves both fa
     expect(s.value).not.toBe("pack");
   }
   expect(selects[0].value).toBe("paper"); // the light slot fell back to its default
+});
+
+test("removing a pack is refused while the JSON file has an unsaved draft", async () => {
+  themePacks.mockResolvedValue([
+    {
+      id: "pack",
+      name: "My Pack",
+      version: "1.0.0",
+      author: "Tester",
+      description: "",
+      problem: "",
+      json: JSON.stringify({ id: "pack", name: "My Pack", extends: "nord" }),
+    },
+  ]);
+  const host = mount();
+  (await category(host, "JSON file")).click();
+  await type(host, " ");
+
+  (await category(host, "Themes")).click();
+  const remove = await find<HTMLButtonElement>(host, ".tg-remove", "remove button");
+  remove.click();
+  const confirm = await find<HTMLElement>(host, ".tg-confirm", "remove confirmation");
+  [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  expect(banner.textContent).toContain("Save or revert them before removing a pack");
+  expect(removeThemePack).not.toHaveBeenCalled();
+  expect(remove.isConnected).toBe(true); // the row stayed
 });
 
 test("a close request closes a clean window", async () => {

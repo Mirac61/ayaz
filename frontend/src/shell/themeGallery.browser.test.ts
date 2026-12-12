@@ -36,30 +36,40 @@ const pack = {
   }),
 };
 
-function render(onPick = vi.fn(), onRemoved = vi.fn(), extra: { followsSystem?: boolean; light?: string; dark?: string } = {}) {
+function render(
+  onPick = vi.fn(),
+  onRemoved = vi.fn(),
+  onGlass = vi.fn(),
+  glass = false,
+  extra: { followsSystem?: boolean; light?: string; dark?: string } = {},
+) {
   const onFollow = vi.fn();
+  const onRemove = vi.fn(async () => true);
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   root.render(
     createElement(ThemeGallery, {
       value: "nord",
+      glass,
       followsSystem: false,
       light: "paper",
       dark: "graphite",
       onPick,
+      onGlass,
       onFollow,
       onLight: vi.fn(),
       onDark: vi.fn(),
+      onRemove,
       onRemoved,
       ...extra,
     }),
   );
-  return { host, root, onPick, onRemoved, onFollow };
+  return { host, root, onPick, onRemoved, onGlass, onFollow, onRemove };
 }
 
 test("the gallery previews only its panel, moves with the arrows, and applies with Enter and Use theme", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
-  const { host, root, onPick, onFollow } = render();
+  const { host, root, onPick, onGlass, onFollow } = render();
 
   try {
     const row = await vi.waitFor(() => {
@@ -144,8 +154,11 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     );
     await vi.waitFor(() => expect(host.textContent).toContain("Paper"));
 
-    host.querySelector<HTMLButtonElement>(".tg-switch .set-switch")!.click();
+    const switches = host.querySelectorAll<HTMLButtonElement>(".tg-switch .set-switch");
+    switches[0].click();
     expect(onFollow).toHaveBeenCalledWith(true);
+    switches[1].click(); // the transparency switch hands glass to the form
+    expect(onGlass).toHaveBeenCalledWith(true);
 
     // the editor's highlight rules are mounted so the sample is coloured in this window too
     expect(document.head.querySelector('style[data-ayaz="theme-preview-syntax"]')).not.toBeNull();
@@ -216,7 +229,7 @@ test("Esc in system mode selects the desktop's slot, not the applied theme's ton
   } as unknown as MediaQueryList);
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   loadSettings('{"themeFollowsSystem": true, "themeLight": "nord", "themeDark": "paper"}');
-  const { host, root } = render(vi.fn(), vi.fn(), { followsSystem: true, light: "nord", dark: "paper" });
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, { followsSystem: true, light: "nord", dark: "paper" });
 
   try {
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
@@ -245,10 +258,28 @@ test("Esc in system mode selects the desktop's slot, not the applied theme's ton
   }
 });
 
-test("removing a pack calls the backend, drops the row and tells the page", async () => {
+test("removing a pack asks the page, then drops the row and tells it", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValueOnce([pack]).mockResolvedValue([]);
-  const remove = vi.spyOn(backend, "removeThemePack").mockResolvedValue();
-  const { host, root, onRemoved } = render();
+  const onRemove = vi.fn(async () => true);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const onRemoved = vi.fn();
+  root.render(
+    createElement(ThemeGallery, {
+      value: "nord",
+      glass: false,
+      followsSystem: false,
+      light: "paper",
+      dark: "graphite",
+      onPick: vi.fn(),
+      onGlass: vi.fn(),
+      onFollow: vi.fn(),
+      onLight: vi.fn(),
+      onDark: vi.fn(),
+      onRemove,
+      onRemoved,
+    }),
+  );
 
   const confirmBar = () =>
     vi.waitFor(() => {
@@ -265,12 +296,12 @@ test("removing a pack calls the backend, drops the row and tells the page", asyn
     // Deleting a hand-built pack is permanent, so a confirmation comes first and nothing is deleted yet.
     clickConfirm(await confirmBar(), "Cancel");
     await vi.waitFor(() => expect(host.querySelector(".tg-confirm")).toBeNull());
-    expect(remove).not.toHaveBeenCalled();
+    expect(onRemove).not.toHaveBeenCalled();
 
-    // Ask again and confirm: now the pack goes.
+    // Ask again and confirm: now the page is asked and the pack goes.
     host.querySelector<HTMLButtonElement>(".tg-remove")!.click();
     clickConfirm(await confirmBar(), "Remove");
-    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("pack"));
+    await vi.waitFor(() => expect(onRemove).toHaveBeenCalledWith("pack"));
     await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledWith("pack"));
     await vi.waitFor(() => expect(host.textContent).not.toContain("My Pack"));
   } finally {
@@ -312,8 +343,7 @@ test("removing a pack is refused while a saved settings theme extends it", async
   setThemePacks([pack]);
   loadSettings('{"themes": {"mine": {"extends": "pack"}}}');
   vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
-  const remove = vi.spyOn(backend, "removeThemePack").mockResolvedValue();
-  const { host, root } = render();
+  const { host, root, onRemove } = render();
 
   try {
     await vi.waitFor(() => expect(host.querySelector(".tg-remove")).not.toBeNull());
@@ -325,7 +355,7 @@ test("removing a pack is refused while a saved settings theme extends it", async
     });
     [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
     await vi.waitFor(() => expect(host.querySelector(".tg-confirm")).toBeNull());
-    expect(remove).not.toHaveBeenCalled();
+    expect(onRemove).not.toHaveBeenCalled();
     expect(host.textContent).toContain("still extends");
   } finally {
     root.unmount();
@@ -334,8 +364,7 @@ test("removing a pack is refused while a saved settings theme extends it", async
 
 test("a removal completes even when the refreshed pack list fails", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValueOnce([pack]).mockRejectedValueOnce(new Error("listing failed"));
-  const remove = vi.spyOn(backend, "removeThemePack").mockResolvedValue();
-  const { host, root, onRemoved } = render();
+  const { host, root, onRemoved, onRemove } = render();
 
   try {
     await vi.waitFor(() => expect(host.querySelector(".tg-remove")).not.toBeNull());
@@ -346,7 +375,7 @@ test("a removal completes even when the refreshed pack list fails", async () => 
       return el!;
     });
     [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
-    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("pack"));
+    await vi.waitFor(() => expect(onRemove).toHaveBeenCalledWith("pack"));
     await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledWith("pack"));
     await vi.waitFor(() => expect(host.textContent).not.toContain("My Pack"));
   } finally {
@@ -380,6 +409,7 @@ test("a settings theme added while the gallery is open appears without a remount
     root.render(
       createElement(ThemeGallery, {
         value: "nord",
+        glass: false,
         followsSystem: false,
         light: "paper",
         dark: "graphite",
@@ -388,6 +418,8 @@ test("a settings theme added while the gallery is open appears without a remount
         onLight: () => {},
         onDark: () => {},
         onRemoved: () => {},
+        onGlass: vi.fn(),
+        onRemove: vi.fn(async () => true),
       }),
     );
     await vi.waitFor(() => expect([...host.querySelectorAll(".tg-name")].map((e) => e.textContent)).toContain("Fresh"));
@@ -415,29 +447,127 @@ test("a broken pack is listed with its reason and cannot be applied", async () =
   }
 });
 
+test("transparent shows the theme's own wallpaper", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), true);
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-wallpaper")).not.toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+// A real 1×1 PNG, so the preview's <img> decodes and stays (a broken one falls back to the horizon).
+const PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+test("light and dark slots are choices, and a theme's picture fills the transparent preview", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "themeBackground").mockResolvedValue(PNG);
+  const onLight = vi.fn();
+  const onDark = vi.fn();
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(
+    createElement(ThemeGallery, {
+      value: "nord",
+      glass: true,
+      followsSystem: true,
+      light: "paper",
+      dark: "graphite",
+      onPick: vi.fn(),
+      onGlass: vi.fn(),
+      onFollow: vi.fn(),
+      onLight,
+      onDark,
+      onRemove: vi.fn(async () => true),
+      onRemoved: vi.fn(),
+    }),
+  );
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-slot select").length).toBe(2));
+    const [lightSlot, darkSlot] = host.querySelectorAll<HTMLSelectElement>(".tg-slot select");
+    lightSlot.value = "paper";
+    lightSlot.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onLight).toHaveBeenCalledWith("paper");
+    darkSlot.value = "nord";
+    darkSlot.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onDark).toHaveBeenCalledWith("nord");
+
+    await vi.waitFor(() => expect(host.querySelector("img.tg-wallpaper")?.getAttribute("src")).toBe(PNG));
+
+    const lightNames = [...lightSlot.options].map((o) => o.textContent);
+    expect(lightNames).toContain("Paper");
+    expect(lightNames).not.toContain("Nord");
+
+    const choose = vi.spyOn(backend, "chooseThemeBackground").mockResolvedValue(false);
+    const picture = [...host.querySelectorAll<HTMLButtonElement>(".settings-btn")].find((b) =>
+      b.textContent?.includes("Picture"),
+    )!;
+    picture.click();
+    await vi.waitFor(() => expect(choose).toHaveBeenCalledWith("paper"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the picture is read only when shown, and a broken one falls back to the horizon", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const bgSpy = vi.spyOn(backend, "themeBackground").mockResolvedValue("data:image/png;base64,AAAA");
+
+  // Transparency off and the code tab showing: moving through the list reads no picture.
+  const first = render();
+  try {
+    await vi.waitFor(() => expect(first.host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const rows = [...first.host.querySelectorAll<HTMLElement>(".tg-row")];
+    rows[0].focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await vi.waitFor(() => expect(rows[1].getAttribute("aria-selected")).toBe("true"));
+    expect(bgSpy).not.toHaveBeenCalled();
+  } finally {
+    first.root.unmount();
+  }
+
+  // Transparency on: the picture is read, and a non-decodable one falls back to the drawn horizon.
+  const second = render(vi.fn(), vi.fn(), vi.fn(), true);
+  try {
+    await vi.waitFor(() => expect(bgSpy).toHaveBeenCalled());
+    await vi.waitFor(() => {
+      expect(second.host.querySelector("img.tg-wallpaper")).toBeNull(); // the broken picture did not stay
+      expect(second.host.querySelector("svg.tg-wallpaper")).not.toBeNull(); // the horizon took over
+    });
+  } finally {
+    second.root.unmount();
+  }
+});
 test("appearance controls use settings rows and the preview keeps workbench geometry", async () => {
   await page.viewport(1280, 900);
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "themeBackground").mockResolvedValue("");
   const host = document.body.appendChild(document.createElement("div"));
   host.style.cssText = "width:1080px;height:720px;display:flex";
   const root = createRoot(host);
   root.render(
     createElement(ThemeGallery, {
       value: "nord",
+      glass: true,
       followsSystem: true,
       light: "paper",
       dark: "graphite",
       onPick: vi.fn(),
+      onGlass: vi.fn(),
       onFollow: vi.fn(),
       onLight: vi.fn(),
       onDark: vi.fn(),
+      onRemove: vi.fn(async () => true),
       onRemoved: vi.fn(),
     }),
   );
 
   try {
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(0));
-    expect(host.querySelectorAll(".tg-options .set-row")).toHaveLength(1);
+    expect(host.querySelectorAll(".tg-options .set-row")).toHaveLength(2);
     expect(host.querySelector(".tg-side .tg-filter")).not.toBeNull();
     // the desktop is light here, so the light slot is the one being edited
     expect(host.querySelector(".tg-preview-head h2")!.textContent).toBe("Paper");
@@ -458,7 +588,10 @@ test("appearance controls use settings rows and the preview keeps workbench geom
       b.textContent?.includes("preview.png"),
     )!;
     imageTab.click();
-    await vi.waitFor(() => expect(host.querySelector(".tg-photo")).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector(".tg-photo svg.tg-wallpaper")).not.toBeNull());
+    const gradients = [...host.querySelectorAll("linearGradient")].map((g) => g.id);
+    expect(gradients).toHaveLength(2);
+    expect(new Set(gradients).size).toBe(2);
   } finally {
     root.unmount();
   }
@@ -474,6 +607,7 @@ test("system controls keep their gallery styling in a narrow pane with productio
   root.render(
     createElement(ThemeGallery, {
       value: "nord",
+      glass: false,
       followsSystem: true,
       light: "paper",
       dark: "graphite",
@@ -482,6 +616,8 @@ test("system controls keep their gallery styling in a narrow pane with productio
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved: vi.fn(),
+      onGlass: vi.fn(),
+      onRemove: vi.fn(async () => true),
     }),
   );
 
@@ -512,6 +648,7 @@ test("with System on, a slot lists only its own tone and Use fills that slot", a
   root.render(
     createElement(ThemeGallery, {
       value: "paper",
+      glass: false,
       followsSystem: true,
       light: "paper",
       dark: "nord",
@@ -520,6 +657,8 @@ test("with System on, a slot lists only its own tone and Use fills that slot", a
       onLight,
       onDark,
       onRemoved: vi.fn(),
+      onGlass: vi.fn(),
+      onRemove: vi.fn(async () => true),
     }),
   );
 
@@ -559,6 +698,7 @@ test("a slot keeps its own theme, a broken pack stays reachable, and the list ke
   root.render(
     createElement(ThemeGallery, {
       value: "nord",
+      glass: false,
       followsSystem: true,
       light: "nord", // a legacy mismatched slot: a dark theme in the light slot
       dark: "graphite",
@@ -567,6 +707,8 @@ test("a slot keeps its own theme, a broken pack stays reachable, and the list ke
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved: vi.fn(),
+      onGlass: vi.fn(),
+      onRemove: vi.fn(async () => true),
     }),
   );
 
@@ -599,6 +741,7 @@ test("with System on, the slot checks say which appearance they serve", async ()
   root.render(
     createElement(ThemeGallery, {
       value: "paper",
+      glass: false,
       followsSystem: true,
       light: "paper",
       dark: "nord",
@@ -607,6 +750,8 @@ test("with System on, the slot checks say which appearance they serve", async ()
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved: vi.fn(),
+      onGlass: vi.fn(),
+      onRemove: vi.fn(async () => true),
     }),
   );
   const checkOf = (name: string) =>
@@ -638,6 +783,7 @@ test("Esc restores the applied theme even with System on", async () => {
   root.render(
     createElement(ThemeGallery, {
       value: "paper",
+      glass: false,
       followsSystem: true,
       light: "paper",
       dark: "nord",
@@ -646,6 +792,8 @@ test("Esc restores the applied theme even with System on", async () => {
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved: vi.fn(),
+      onGlass: vi.fn(),
+      onRemove: vi.fn(async () => true),
     }),
   );
   try {
