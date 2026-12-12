@@ -297,9 +297,11 @@ export function parseSettings(json: string): Settings {
   }
   const specs = themes === undefined ? {} : parseThemeSpecs(themes);
   // A pack from <config>/themes, read before settings.json, may be the one "theme" names.
-  resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, { ...packSpecs, ...specs }); // an unknown theme or a circle fails here
+  const known = { ...packSpecs, ...specs };
+  resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, known); // an unknown theme or a circle fails here
+  // The same map for every settings theme: mine may extend an installed pack, not only a built-in.
   for (const name of Object.keys(specs)) {
-    resolveTheme(name, specs);
+    resolveTheme(name, known);
   }
   if (statusColors !== undefined) {
     if (!statusColors || typeof statusColors !== "object" || Array.isArray(statusColors)) {
