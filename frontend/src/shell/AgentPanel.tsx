@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { colorLines, type Span } from "./preview";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry } from "../agent/thread";
 import { backend } from "../core/backend";
@@ -92,62 +92,215 @@ export function turns(entries: readonly Entry[]): { e: Entry; n: number }[][] {
 }
 
 // `code`, **bold** (also across a line break), *italic* and [text](url) in a line of text.
+export type Token =
+  | { kind: "text"; text: string }
+  | { kind: "code"; text: string }
+  | { kind: "strong"; text: string }
+  | { kind: "em"; text: string }
+  | { kind: "link"; text: string; url: string };
+
 // Only http(s) and mailto links become anchors and open in the system browser; anything else stays as written.
-const INLINE = /(`[^`\n]+`|\*\*[^*]+\*\*|\*[^*\s](?:[^*\n]*[^*\s])?\*|\[[^\]\n]+\]\([^()\s]+\))/;
-const LINK = /^\[([^\]\n]+)\]\(([^()\s]+)\)$/;
+const SAFE_LINK = /^(?:https?:|mailto:)/i;
+
+// the end of the inline code that opens at `open`, or -1 when the line has none
+function codeEnd(text: string, open: number): number {
+  for (let k = open + 1; k < text.length; k++) {
+    if (text[k] === "\n") {
+      return -1;
+    }
+    if (text[k] === "`") {
+      return k > open + 1 ? k : -1;
+    }
+  }
+  return -1;
+}
+
+// the end of the **bold** that opens at `open`: the text holds no star, may cross a line break
+function strongEnd(text: string, open: number): number {
+  let k = open + 2;
+  while (k < text.length && text[k] !== "*") {
+    k++;
+  }
+  return k > open + 2 && text[k] === "*" && text[k + 1] === "*" ? k : -1;
+}
+
+// the end of the *italic* that opens at `open`: no line break and no star inside, no space at either edge
+function emEnd(text: string, open: number): number {
+  const first = text[open + 1];
+  if (first === undefined || first === "*" || /\s/.test(first)) {
+    return -1;
+  }
+  let k = open + 2;
+  while (k < text.length && text[k] !== "*" && text[k] !== "\n") {
+    k++;
+  }
+  return text[k] === "*" && !/\s/.test(text[k - 1]) ? k : -1;
+}
+
+// the closing ")" of the destination that opens at `open`, or -1; parentheses inside it may nest,
+// so a link to .../Function_(mathematics) is a link, while a space or a line break ends it
+function linkEnd(text: string, open: number): number {
+  if (text[open] !== "(") {
+    return -1;
+  }
+  let depth = 0;
+  for (let k = open; k < text.length; k++) {
+    if (text[k] === ")") {
+      if (depth === 1) {
+        return k > open + 1 ? k : -1;
+      }
+      depth--;
+    } else if (text[k] === "(") {
+      depth++;
+    } else if (/\s/.test(text[k])) {
+      return -1;
+    }
+  }
+  return -1;
+}
+
+// The tokenizer walks the text once and remembers where it already found no closing bracket, so a line of
+// repeated "[" is linear; a regex split rescanned the rest of the line at every "[".
+export function inline(text: string): Token[] {
+  const out: Token[] = [];
+  let run = 0; // where the text that stays as written begins
+  let noLink = 0; // before this index every "[" closes at the "]" whose link already failed
+  let i = 0;
+  const keep = (end: number) => {
+    if (end > run) {
+      out.push({ kind: "text", text: text.slice(run, end) });
+    }
+  };
+  while (i < text.length) {
+    const c = text[i];
+    if (c === "`") {
+      const end = codeEnd(text, i);
+      if (end > 0) {
+        keep(i);
+        out.push({ kind: "code", text: text.slice(i + 1, end) });
+        i = end + 1;
+        run = i;
+        continue;
+      }
+    } else if (c === "*") {
+      const strong = strongEnd(text, i);
+      if (strong > 0) {
+        keep(i);
+        out.push({ kind: "strong", text: text.slice(i + 2, strong) });
+        i = strong + 2;
+        run = i;
+        continue;
+      }
+      const em = emEnd(text, i);
+      if (em > 0) {
+        keep(i);
+        out.push({ kind: "em", text: text.slice(i + 1, em) });
+        i = em + 1;
+        run = i;
+        continue;
+      }
+    } else if (c === "[" && i >= noLink) {
+      let close = i + 1;
+      while (close < text.length && text[close] !== "]" && text[close] !== "\n") {
+        close++;
+      }
+      if (text[close] !== "]") {
+        // the line has no "]" left, so no "[" before its end can close either
+        noLink = close;
+        i++;
+        continue;
+      }
+      const end = linkEnd(text, close + 1);
+      const url = end > 0 ? text.slice(close + 2, end) : "";
+      if (end > 0) {
+        keep(i);
+        // a destination the panel does not open stays as written, as it did before
+        out.push(
+          SAFE_LINK.test(url)
+            ? { kind: "link", text: text.slice(i + 1, close), url }
+            : { kind: "text", text: text.slice(i, end + 1) },
+        );
+        i = end + 1;
+        run = i;
+        continue;
+      }
+      noLink = close; // every "[" up to here closes at the same "]" and fails the same way
+    }
+    i++;
+  }
+  keep(text.length);
+  return out;
+}
 
 function Inline({ text }: { text: string }) {
   return (
     <>
-      {text
-        .split(INLINE)
-        .filter(Boolean)
-        .map((p, i) => {
-          if (/^`[^`\n]+`$/.test(p)) {
-            return <code key={i}>{p.slice(1, -1)}</code>;
-          }
-          if (/^\*\*[^*]+\*\*$/.test(p)) {
-            return <strong key={i}>{p.slice(2, -2)}</strong>;
-          }
-          if (/^\*[^*\s](?:[^*\n]*[^*\s])?\*$/.test(p)) {
-            return <em key={i}>{p.slice(1, -1)}</em>;
-          }
-          const link = LINK.exec(p);
-          if (link && /^(?:https?:|mailto:)/i.test(link[2])) {
-            const url = link[2];
+      {inline(text).map((t, i) => {
+        switch (t.kind) {
+          case "code":
+            return <code key={i}>{t.text}</code>;
+          case "strong":
+            // the inside is Markdown again: **`foo`** draws foo as code; a code span's own text stays literal
+            return (
+              <strong key={i}>
+                <Inline text={t.text} />
+              </strong>
+            );
+          case "em":
+            return (
+              <em key={i}>
+                <Inline text={t.text} />
+              </em>
+            );
+          case "link":
             return (
               <a
                 key={i}
-                href={url}
+                href={t.url}
                 onClick={(e) => {
                   e.preventDefault();
-                  void backend.openURL(url);
+                  void backend.openURL(t.url);
                 }}
               >
-                {link[1]}
+                {t.text}
               </a>
             );
-          }
-          return p;
-        })}
+          default:
+            return t.text;
+        }
+      })}
     </>
   );
 }
 
+export type ListItem = { text: string; depth: number; ordered?: boolean };
+
 export type Block =
   | { kind: "p"; text: string }
   | { kind: "h"; level: number; text: string }
-  | { kind: "list"; ordered: boolean; items: { text: string; depth: number }[] }
+  // start is the first number of an ordered list, kept when it is not 1
+  | { kind: "list"; ordered: boolean; start?: number; items: ListItem[] }
   | { kind: "quote"; text: string }
   | { kind: "rule" };
+
+// indentation in columns: a tab advances to the next tab stop, a space one column
+const TAB = 4;
+function indentCols(ws: string): number {
+  let cols = 0;
+  for (const c of ws) {
+    cols += c === "\t" ? TAB - (cols % TAB) : 1;
+  }
+  return cols;
+}
 
 // The agent writes Markdown; the text between its code fences becomes headings, lists, quotes, rules and paragraphs.
 // A single newline inside a paragraph stays a line break (the panel draws text as it is, not as a page).
 export function blocks(text: string): Block[] {
   const out: Block[] = [];
   let para: string[] = [];
-  let items: { text: string; depth: number }[] = [];
+  let items: ListItem[] = [];
   let ordered = false;
+  let start: number | undefined;
   let quote: string[] = [];
 
   const flushPara = () => {
@@ -158,8 +311,9 @@ export function blocks(text: string): Block[] {
   };
   const flushList = () => {
     if (items.length) {
-      out.push({ kind: "list", ordered, items });
+      out.push(start === undefined ? { kind: "list", ordered, items } : { kind: "list", ordered, start, items });
       items = [];
+      start = undefined;
     }
   };
   const flushQuote = () => {
@@ -193,17 +347,25 @@ export function blocks(text: string): Block[] {
       out.push({ kind: "rule" });
       continue;
     }
-    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
-    const numbered = bullet ? null : /^\s*\d+[.)]\s+(.*)$/.exec(line);
+    const bullet = /^([ \t]*)[-*+][ \t]+(.*)$/.exec(line);
+    const numbered = bullet ? null : /^([ \t]*)(\d{1,9})[.)][ \t]+(.*)$/.exec(line);
     if (bullet || numbered) {
       flushPara();
       flushQuote();
       const isOrdered = !bullet;
-      if (items.length && ordered !== isOrdered) {
+      const depth = Math.floor(indentCols((bullet ?? numbered)![1]) / 2);
+      // A deeper item nests in the open list; a changed marker at the top level starts a new one.
+      if (items.length && depth === 0 && ordered !== isOrdered) {
         flushList();
       }
-      ordered = isOrdered;
-      items.push({ text: (bullet ?? numbered)![1], depth: Math.floor((raw.length - raw.trimStart().length) / 2) });
+      if (!items.length) {
+        ordered = isOrdered;
+        // a list that goes on after a code block starts at its own number, not at 1
+        const first = numbered ? Number(numbered[2]) : 1;
+        start = first === 1 ? undefined : first;
+      }
+      const text = bullet ? bullet[2] : numbered![3];
+      items.push(isOrdered === ordered ? { text, depth } : { text, depth, ordered: isOrdered });
       continue;
     }
     const quoted = /^\s*>\s?(.*)$/.exec(line);
@@ -219,6 +381,65 @@ export function blocks(text: string): Block[] {
   }
   flushAll();
   return out;
+}
+
+// A list element holds items with one marker; a marker change among siblings starts another element.
+interface ListGroup {
+  ordered: boolean;
+  items: { text: string; children: ListGroup[] }[];
+}
+
+interface ListNode {
+  text: string;
+  ordered: boolean;
+  children: ListNode[];
+}
+
+function groupSiblings(nodes: readonly ListNode[]): ListGroup[] {
+  const out: ListGroup[] = [];
+  for (const n of nodes) {
+    const item = { text: n.text, children: groupSiblings(n.children) };
+    const last = out[out.length - 1];
+    if (last && last.ordered === n.ordered) {
+      last.items.push(item);
+    } else {
+      out.push({ ordered: n.ordered, items: [item] });
+    }
+  }
+  return out;
+}
+
+// Flat items with a depth become a tree of real lists, so an item draws its children inside itself instead of at a margin.
+function listTree(items: readonly ListItem[], base: boolean): ListGroup[] {
+  const roots: ListNode[] = [];
+  const open: { depth: number; node: ListNode }[] = [];
+  for (const it of items) {
+    const node: ListNode = { text: it.text, ordered: it.ordered ?? base, children: [] };
+    while (open.length && open[open.length - 1].depth >= it.depth) {
+      open.pop();
+    }
+    (open.length ? open[open.length - 1].node.children : roots).push(node);
+    open.push({ depth: it.depth, node });
+  }
+  return groupSiblings(roots);
+}
+
+function ListBlock({ group, start }: { group: ListGroup; start?: number }) {
+  const rows = group.items.map((it, n) => (
+    <li key={n}>
+      <Inline text={it.text} />
+      {it.children.map((c, m) => (
+        <ListBlock key={m} group={c} />
+      ))}
+    </li>
+  ));
+  return group.ordered ? (
+    <ol className="agent-list-block" start={start}>
+      {rows}
+    </ol>
+  ) : (
+    <ul className="agent-list-block">{rows}</ul>
+  );
 }
 
 // A piece of the agent's answer between two code blocks: its Markdown, drawn as the few blocks the panel knows.
@@ -237,19 +458,12 @@ export function Blocks({ text }: { text: string }) {
             );
           }
           case "list": {
-            const rows = b.items.map((it, n) => (
-              <li key={n} style={{ marginLeft: `calc(var(--agent-indent) * ${it.depth})` }}>
-                <Inline text={it.text} />
-              </li>
-            ));
-            return b.ordered ? (
-              <ol key={i} className="agent-list-block">
-                {rows}
-              </ol>
-            ) : (
-              <ul key={i} className="agent-list-block">
-                {rows}
-              </ul>
+            return (
+              <Fragment key={i}>
+                {listTree(b.items, b.ordered).map((g, n) => (
+                  <ListBlock key={n} group={g} start={n === 0 ? b.start : undefined} />
+                ))}
+              </Fragment>
             );
           }
           case "quote":

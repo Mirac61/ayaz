@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { blocks, Blocks, segments } from "./AgentPanel";
+import { blocks, Blocks, inline, segments } from "./AgentPanel";
 import { agentName } from "./commands/agent";
 
 test("segments: text and code blocks, also a block that is still streaming", () => {
@@ -125,6 +125,76 @@ test("Blocks: headings are semantic h2 to h4; nesting indents past the third lev
       ],
     },
   ]);
+});
+
+test("blocks: an ordered list keeps the number it starts with", () => {
+  // the agent often answers with the second half of a list: 3. and 4. are 3. and 4., not 1. and 2.
+  expect(blocks("3. Resume\n4. Finish")).toEqual([
+    {
+      kind: "list",
+      ordered: true,
+      start: 3,
+      items: [
+        { text: "Resume", depth: 0 },
+        { text: "Finish", depth: 0 },
+      ],
+    },
+  ]);
+  // a list that goes on after a code block continues where it stopped
+  const after = segments("1. One\n2. Two\n\n```sh\necho hi\n```\n\n3. Three");
+  expect(blocks(after[2].body.trim())).toEqual([{ kind: "list", ordered: true, start: 3, items: [{ text: "Three", depth: 0 }] }]);
+  expect(renderToStaticMarkup(createElement(Blocks, { text: "3. Resume\n4. Finish" }))).toContain(
+    '<ol class="agent-list-block" start="3">',
+  );
+});
+
+test("blocks: a tab is an indentation step, so a tab-indented item is a child", () => {
+  expect(blocks("- parent\n\t- child")).toEqual([
+    {
+      kind: "list",
+      ordered: false,
+      items: [
+        { text: "parent", depth: 0 },
+        { text: "child", depth: 2 },
+      ],
+    },
+  ]);
+});
+
+test("blocks: a nested item stays in its list; only a top-level marker change starts a new one", () => {
+  expect(blocks("1. Parent\n  - child\n2. Next")).toEqual([
+    {
+      kind: "list",
+      ordered: true,
+      items: [
+        { text: "Parent", depth: 0 },
+        { text: "child", depth: 1, ordered: false },
+        { text: "Next", depth: 0 },
+      ],
+    },
+  ]);
+});
+
+test("Blocks: emphasis parses its inside, a code span keeps its text literal", () => {
+  expect(renderToStaticMarkup(createElement(Blocks, { text: "**`foo`**" }))).toContain("<strong><code>foo</code></strong>");
+  expect(renderToStaticMarkup(createElement(Blocks, { text: "`**bar**`" }))).toContain("<code>**bar**</code>");
+});
+
+test("Blocks: a link destination may hold balanced parentheses, a space still ends it", () => {
+  const html = renderToStaticMarkup(
+    createElement(Blocks, { text: "[entry](https://en.wikipedia.org/wiki/Function_(mathematics))" }),
+  );
+  expect(html).toContain('<a href="https://en.wikipedia.org/wiki/Function_(mathematics)">entry</a>');
+  // an unbalanced or broken destination is no link
+  expect(renderToStaticMarkup(createElement(Blocks, { text: "[a](https://x/(y)" }))).toContain("[a](https://x/(y)");
+});
+
+test("inline: a line of repeated brackets stays linear", () => {
+  const text = "[".repeat(100_000);
+  const at = performance.now();
+  const tokens = inline(text);
+  expect(performance.now() - at).toBeLessThan(1000);
+  expect(tokens).toEqual([{ kind: "text", text }]);
 });
 
 test("agentName: a preset by its name, else the command's first word", () => {

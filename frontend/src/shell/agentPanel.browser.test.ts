@@ -38,10 +38,12 @@ test("an answer's Markdown reads as structure: heading above the text, indented 
 
     const list = body.querySelector<HTMLElement>("ul.agent-list-block")!;
     const points = list.querySelectorAll<HTMLElement>("li");
+    expect(points.length).toBe(3);
     expect(getComputedStyle(list).paddingLeft).toBe("18px");
-    // one indent step per level, past the old cap of three
-    expect(getComputedStyle(points[1]).marginLeft).toBe("14px");
-    expect(getComputedStyle(points[2]).marginLeft).toBe("56px");
+    // each level is a list inside the parent's item, not a margin on a sibling
+    expect(points[0].querySelector("ul > li")).toBe(points[1]);
+    expect(points[1].querySelector("ul > li")).toBe(points[2]);
+    expect(getComputedStyle(points[1].parentElement!).paddingLeft).toBe("18px");
 
     const quote = body.querySelector<HTMLElement>("blockquote.agent-quote")!;
     expect(getComputedStyle(quote).borderLeftWidth).toBe("2px");
@@ -78,6 +80,34 @@ test("a blank line between list items keeps one list: ordered items keep countin
     const bullets = body.querySelectorAll("ul.agent-list-block");
     expect(bullets.length).toBe(1);
     expect(bullets[0].querySelectorAll("li").length).toBe(2);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+test("nested items are lists inside their item, and an ordered list keeps its start", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(createElement(Blocks, { text: "3. Resume\n4. Finish\n\nDone.\n\n1. Parent\n   - child\n2. Next" }));
+
+  try {
+    await vi.waitFor(() => expect(body.querySelector("ol")).not.toBeNull());
+    const [first, second] = [...body.querySelectorAll<HTMLOListElement>("ol.agent-list-block")];
+    // a list that starts at 3 says so, and its items follow
+    expect(first.getAttribute("start")).toBe("3");
+    expect([...first.children].map((li) => li.textContent)).toEqual(["Resume", "Finish"]);
+
+    // Parent and Next are the list's own items: Next is 2., although the bullet sits between them
+    const tops = [...second.children].map((li) => li.firstChild?.textContent);
+    expect(tops).toEqual(["Parent", "Next"]);
+    const nested = second.querySelector<HTMLElement>("li > ul")!;
+    expect(nested.textContent).toBe("child");
+    // the child sits inside its parent's item, one indent step in, and does not close the list
+    expect(getComputedStyle(nested).paddingLeft).toBe("18px");
   } finally {
     root.unmount();
     host.remove();

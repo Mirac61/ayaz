@@ -3436,7 +3436,6 @@ body.dragging {
   color: var(--fg-2);
 }
 .agent-list-block {
-  --agent-indent: 14px;
   margin: 0 0 8px;
   padding-left: 18px;
   white-space: pre-wrap;
