@@ -7,15 +7,14 @@ import { LIMIT } from "./context";
 import { previewSkin, revealHeading, SKINS, setSkin, skin, type Skin } from "../../editor/mdrender";
 import { isMarkdown, mdOutline } from "../../editor/mdlive";
 import { numbers } from "../../editor/editor";
-import { BROWSER, PREVIEW } from "../../core/viewers";
-import { localUrl } from "../../viewers/browser";
+import { BROWSER, lastBrowse, PREVIEW, rememberBrowse } from "../../core/viewers";
+import { localUrl, tabAddress } from "../../viewers/browser";
 import { toggleDiagText } from "../diagText";
 import { setZoom, zoomLevel, ZOOM_STEP } from "../zoom";
 import { matchBuffer } from "./find";
 import type { Ctx } from "./context";
 
 const TABS_KEY = "ayaz.tabs";
-let lastBrowse = "localhost:3000";
 const SKIN_HINTS: Record<Skin, string> = {
   github: "like on GitHub",
   kairo: "calm, narrow column",
@@ -141,7 +140,7 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
         if (text) {
           const url = localUrl(text);
           if (url) {
-            lastBrowse = url.slice(url.indexOf("//") + 2);
+            rememberBrowse(tabAddress(url)); // https keeps its scheme, so :browse and the tab do not fall back to http
             return ed.open(`${BROWSER}${lastBrowse}`).catch((e) => fail(e instanceof Error ? e.message : String(e)));
           }
           if (!text.includes("://") && !text.startsWith("/") && /\.(html|htm)$/i.test(text)) {
@@ -162,7 +161,7 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
         if (!url) {
           return fail("Only local addresses (localhost:3000) or .html files");
         }
-        lastBrowse = url.slice(url.indexOf("//") + 2);
+        rememberBrowse(tabAddress(url));
         await ed.open(`${BROWSER}${lastBrowse}`).catch((e) => fail(e instanceof Error ? e.message : String(e)));
       },
     },
