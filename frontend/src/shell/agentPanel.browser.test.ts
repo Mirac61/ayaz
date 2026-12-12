@@ -319,9 +319,12 @@ test("a dropped PDF becomes a file chip, and removing it leaves nothing behind",
     expect(drop.defaultPrevented).toBe(true);
     expect(host.querySelector(".agent-file-chip")!.textContent).toContain("board.pdf");
     expect(backend.attachment).toHaveBeenCalledWith("board.pdf", expect.any(String));
+    // An attachment alone is a question: the visible Send button must be armed, like Enter is.
+    expect(host.querySelector<HTMLButtonElement>(".agent-send")!.disabled).toBe(false);
 
     host.querySelector<HTMLButtonElement>(".agent-file-chip button")!.click();
     await vi.waitFor(() => expect(host.querySelector(".agent-file-chip")).toBeNull());
+    expect(host.querySelector<HTMLButtonElement>(".agent-send")!.disabled).toBe(true);
   } finally {
     root.unmount();
     host.remove();

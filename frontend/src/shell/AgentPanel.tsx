@@ -63,17 +63,19 @@ function useAgentWidth(): [number, (w: number) => void] {
 // The agent's words with their code blocks: ```lang … ``` becomes a block, the rest stays text.
 export function segments(text: string): { code: boolean; lang: string; body: string }[] {
   const out: { code: boolean; lang: string; body: string }[] = [];
-  const re = /```([\w+-]*)\n([\s\S]*?)(```|$)/g;
+  // The info string may carry more than the language (```js title="a.js"), and a closing fence may end the text.
+  const src = text.replace(/\r\n/g, "\n");
+  const re = /```([^\n]*)\n([\s\S]*?)(```|$)/g;
   let at = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
+  for (let m = re.exec(src); m; m = re.exec(src)) {
     if (m.index > at) {
-      out.push({ code: false, lang: "", body: text.slice(at, m.index) });
+      out.push({ code: false, lang: "", body: src.slice(at, m.index) });
     }
-    out.push({ code: true, lang: m[1], body: m[2].replace(/\n$/, "") });
+    out.push({ code: true, lang: m[1].trim().split(/\s+/)[0] ?? "", body: m[2].replace(/\n$/, "") });
     at = m.index + m[0].length;
   }
-  if (at < text.length) {
-    out.push({ code: false, lang: "", body: text.slice(at) });
+  if (at < src.length) {
+    out.push({ code: false, lang: "", body: src.slice(at) });
   }
   return out;
 }
@@ -424,6 +426,12 @@ export function blocks(text: string): Block[] {
       quote.push(quoted[1]);
       continue;
     }
+    // A wrapped list item: its continuation line belongs to the item instead of ending the list.
+    if (items.length && /^[ \t]{2,}\S/.test(lines[i])) {
+      const last = items[items.length - 1];
+      last.text = `${last.text} ${line.trim()}`;
+      continue;
+    }
     flushList();
     flushQuote();
     para.push(line);
@@ -641,9 +649,17 @@ export function Code({ lang, body }: { lang: string; body: string }) {
           aria-label="Copy"
           tabIndex={-1}
           onClick={() => {
-            void navigator.clipboard.writeText(body);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1200);
+            const write = navigator.clipboard?.writeText(body);
+            if (!write) {
+              return; // no clipboard here (not a secure context): no false check mark
+            }
+            void write.then(
+              () => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1200);
+              },
+              () => {},
+            );
           }}
         >
           {copied ? <Check /> : <Copy />}
@@ -777,9 +793,17 @@ function CopyText({ text }: { text: string }) {
         aria-label="Copy the answer"
         tabIndex={-1}
         onClick={() => {
-          void navigator.clipboard.writeText(text);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1200);
+          const write = navigator.clipboard?.writeText(text);
+          if (!write) {
+            return; // no clipboard here (not a secure context): no false check mark
+          }
+          void write.then(
+            () => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1200);
+            },
+            () => {},
+          );
         }}
       >
         {copied ? <Check /> : <Copy />}
@@ -904,14 +928,6 @@ export function AgentPanel(props: {
   const [hits, setHits] = useState<Item[]>([]);
   const [cur, setCur] = useState(0);
   const [hidden, setHidden] = useState(false);
-  // the field grows with its text, up to a limit; it never scrolls sideways
-  useLayoutEffect(() => {
-    const t = props.input.current;
-    if (t) {
-      t.style.height = "auto";
-      t.style.height = `${Math.min(t.scrollHeight, 200)}px`;
-    }
-  }, [text, props.input]);
   // a small list of choices above the foot (mode, model, effort), closed by a pick, Esc or a click elsewhere
   const [menu, setMenu] = useState<{ items: MenuItem[]; pick(value: string): void } | null>(null);
   const openMenu = (items: MenuItem[], pick: (value: string) => void) => setMenu(menu ? null : { items, pick });
@@ -964,6 +980,10 @@ export function AgentPanel(props: {
           });
   const shown = slash !== undefined ? cmdHits : mention !== undefined ? hits : [];
   const listing = !hidden && shown.length > 0;
+  // A narrowed list starts at its first row; keeping the old cursor would point past it with nothing highlighted.
+  useEffect(() => {
+    setCur(0);
+  }, [slash]);
   const accept = (path: string) => {
     setText((t) => (slash !== undefined ? `${path} ` : t.replace(/@\S*$/, `@${path} `)));
     setHidden(false);
@@ -1306,6 +1326,9 @@ export function AgentPanel(props: {
                 const down = e.key === "ArrowDown" || e.key === "n";
                 setCur((c) => (c + (down ? 1 : shown.length - 1)) % shown.length);
               } else if (listing && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
+                if (e.nativeEvent.isComposing) {
+                  return; // the IME is still composing; Enter belongs to it
+                }
                 e.preventDefault();
                 accept(shown[Math.min(cur, shown.length - 1)].label);
               } else if (listing && e.key === "Escape") {
@@ -1400,7 +1423,7 @@ export function AgentPanel(props: {
                 title="Send (Enter)"
                 aria-label="Send"
                 tabIndex={-1}
-                disabled={!text.trim()}
+                disabled={!text.trim() && !images.length && !files.length}
                 onClick={send}
               >
                 <ArrowUp />

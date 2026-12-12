@@ -15,6 +15,15 @@ test("segments: text and code blocks, also a block that is still streaming", () 
   expect(segments("plain")).toEqual([{ code: false, lang: "", body: "plain" }]);
 });
 
+test("segments: a trailing space, an info string and CRLF still make a code block", () => {
+  // Agents like to add a title to the fence; the language is the first word of the info string.
+  expect(segments('```js title="a.js"\nconst a = 1\n```')).toEqual([{ code: true, lang: "js", body: "const a = 1" }]);
+  expect(segments("```go \nfunc a() {}\n```")).toEqual([{ code: true, lang: "go", body: "func a() {}" }]);
+  expect(segments("```mermaid\r\nflowchart LR\r\nA-->B\r\n```")).toEqual([
+    { code: true, lang: "mermaid", body: "flowchart LR\nA-->B" },
+  ]);
+});
+
 test("blocks: headings, lists (nested and mixed), quotes, rules and paragraphs that keep their line breaks", () => {
   expect(blocks("## Plan\n\n- one\n  - two\n- three\n\n1. first\n2. second")).toEqual([
     { kind: "h", level: 2, text: "Plan" },
@@ -79,6 +88,17 @@ test("blocks: a blank line between list items keeps one list, the next non-list 
   expect(blocks("- a\n\n1. b")).toEqual([
     { kind: "list", ordered: false, items: [{ text: "a", depth: 0 }] },
     { kind: "list", ordered: true, items: [{ text: "b", depth: 0 }] },
+  ]);
+  // A hard-wrapped item stays one item; the continuation line is not a paragraph that ends the list.
+  expect(blocks("- one thing\n  that wraps\n- next")).toEqual([
+    {
+      kind: "list",
+      ordered: false,
+      items: [
+        { text: "one thing that wraps", depth: 0 },
+        { text: "next", depth: 0 },
+      ],
+    },
   ]);
 });
 
