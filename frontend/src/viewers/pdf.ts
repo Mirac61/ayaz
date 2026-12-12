@@ -133,8 +133,12 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   // Editing the current page: the picture pdf.js rendered, the steps on it and the stroke under the pointer.
+  // editBytes is the document at entry, so a reload cannot move the edit onto another version of the file.
   let editing = false,
     editPage = 1,
+    editBytes: Uint8Array | null = null,
+    editName = "", // the copy's name, from the URL at entry; a moved source must not rename it
+    editSeq = 0, // invalidates an entry or a save whose page or session is gone
     pageScale = 2, // points to pixels of this edit; editScale caps it by the page's area
     note = "", // the last save or its error, in the status line
     base: HTMLCanvasElement | null = null, // the page as pdf.js rendered it
@@ -316,11 +320,14 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
 
   // The page under the pen becomes a canvas in the pane; the viewer waits underneath until it is done.
   async function setEdit(on: boolean) {
+    const seq = ++editSeq;
     if (on === editing) {
       return;
     }
     if (!on) {
       editing = false;
+      editBytes = null;
+      editName = "";
       setInk(null);
       stroke = null;
       base = flat = null;
@@ -344,9 +351,11 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
     if (disposed || !viewer || !shown) {
       return;
     }
+    const load = shown;
+    const pageNumber = viewer.currentPageNumber;
     try {
-      const doc = await shown.promise;
-      const page = await doc.getPage(viewer.currentPageNumber);
+      const doc = await load.promise;
+      const page = await doc.getPage(pageNumber);
       const one = page.getViewport({ scale: 1 });
       pageScale = editScale(one.width, one.height);
       const vp = page.getViewport({ scale: pageScale });
@@ -354,16 +363,25 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
       // Floor, so the capped area stays under the budget even with a fractional scale.
       c.width = Math.max(1, Math.floor(vp.width));
       c.height = Math.max(1, Math.floor(vp.height));
-      await page.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp }).promise;
-      if (disposed) {
+      // The bytes come from the document on screen, not from a later fetch: a reload must not move the edit.
+      const [bytes] = await Promise.all([
+        doc.getData(),
+        page.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp }).promise,
+      ]);
+      // The viewer may have moved on while this page rendered; entering now would put another page under the pen.
+      if (disposed || seq !== editSeq || shown !== load || viewer.currentPageNumber !== pageNumber) {
         return;
       }
       base = c;
       baseSize = { w: c.width, h: c.height };
       pageSize = { w: vp.width / pageScale, h: vp.height / pageScale };
-      editPage = viewer.currentPageNumber;
+      editPage = pageNumber;
+      editBytes = bytes;
+      editName = stem();
     } catch (e) {
-      fail(e);
+      if (seq === editSeq && !disposed) {
+        fail(e);
+      }
       return;
     }
     editing = true;
@@ -388,20 +406,29 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
 
   // The edited page is saved as a copy: pdf-lib replaces just that page with the picture, every other page stays.
   async function savePdf() {
-    if (!ctx.saveNew || !base || !editing) {
+    if (!ctx.saveNew || !base || !editing || !editBytes) {
       return;
     }
+    const seq = editSeq;
+    // Everything below is taken before the first await: leaving and re-entering must not move this save.
+    const page = editPage;
+    const source = editBytes;
+    const name = editName;
     saveBtn.disabled = true;
     try {
       const c = draw(base, baseSize, ops, NEUTRAL);
       const png = fromBase64(c.toDataURL("image/png").split(",")[1]);
       const turns = ops.filter((op) => op.k === "rot" && op.d !== 2).length % 2;
       const size = turns ? { w: pageSize.h, h: pageSize.w } : pageSize;
-      const bytes = await (await fetch(ctx.url)).arrayBuffer();
-      const out = await replacePage(bytes, editPage - 1, png, size);
-      note = `saved ${await ctx.saveNew(`${stem()}-edited.pdf`, toBase64(out))}`;
+      const out = await replacePage(source, page - 1, png, size);
+      const saved = await ctx.saveNew(`${name}-edited.pdf`, toBase64(out));
+      if (seq === editSeq) {
+        note = `saved ${saved}`;
+      }
     } catch (e) {
-      note = `can't save: ${e instanceof Error ? e.message : e}`;
+      if (seq === editSeq) {
+        note = `can't save: ${e instanceof Error ? e.message : e}`;
+      }
     }
     saveBtn.disabled = false;
     ctx.onStatus();

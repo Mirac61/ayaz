@@ -13,6 +13,7 @@ let el: HTMLElement;
 let handle: ViewHandle | undefined;
 let urls: string[] = [];
 afterEach(() => {
+  vi.unstubAllGlobals();
   handle?.dispose();
   handle = undefined;
   el?.remove();
@@ -41,6 +42,16 @@ function mount(url: string, extra: Partial<ViewContext> = {}, w = 500, h = 400) 
   document.body.append(el);
   handle = mountPdf(el, { url, onStatus: () => {}, ...extra });
   return handle;
+}
+
+// Same mount, but keeps the context: a test can move ctx.url after the page was edited.
+function mountCtx(url: string, extra: Partial<ViewContext> = {}, w = 500, h = 400) {
+  el = document.createElement("div");
+  el.style.cssText = `position:relative;width:${w}px;height:${h}px`;
+  document.body.append(el);
+  const ctx: ViewContext = { url, onStatus: () => {}, ...extra };
+  handle = mountPdf(el, ctx);
+  return { h: handle, ctx };
 }
 
 const btn = (title: string) => el.querySelector<HTMLButtonElement>(`button[aria-label="${title}"]`)!;
@@ -237,6 +248,128 @@ test("savePdf writes a copy: the edited page as a picture, the other untouched",
   expect(back.getPage(1).getSize()).toEqual({ width: 400, height: 500 }); // copied untouched
   expect(back.getPage(0).node.Resources()?.lookup(PDFName.of("XObject"))).toBeInstanceOf(PDFDict); // the picture
   expect(h.status()).toContain("saved");
+});
+
+test("a save keeps the document it was edited from when the source moves", async () => {
+  const saved: { name: string; base64: string }[] = [];
+  const { h, ctx } = mountCtx(await pdfUrl([[612, 792]]), {
+    saveNew: async (name, base64) => {
+      saved.push({ name, base64 });
+      return `/ws/${name}`;
+    },
+  });
+  await vi.waitFor(() => expect(h.status()).toContain("page 1/1"), { timeout: 10000 });
+  await enterEdit(h);
+  ctx.url = "http://127.0.0.1:1/moved.pdf"; // the file was replaced while the page sat under the pen
+
+  btn("Save a PDF copy next to the file").click();
+  await vi.waitFor(() => expect(saved.length).toBe(1), { timeout: 10000 });
+  expect(saved[0].name.endsWith("-edited.pdf")).toBe(true);
+  expect(saved[0].name).not.toContain("moved"); // the name comes from the document that was edited
+
+  const back = await PDFDocument.load(fromBase64(saved[0].base64));
+  expect(back.getPageCount()).toBe(1);
+  expect(back.getPage(0).node.Resources()?.lookup(PDFName.of("XObject"))).toBeInstanceOf(PDFDict);
+  expect(h.status()).toContain("saved");
+});
+
+test("a save stays on its page when another page is opened while it runs", async () => {
+  const url = await pdfUrl([
+    [612, 792],
+    [400, 500],
+  ]);
+  const realFetch = globalThis.fetch.bind(globalThis);
+  let fetchStarted = false;
+  let releaseFetch: () => void = () => {};
+  const fetchGate = new Promise<void>((r) => (releaseFetch = r));
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    // The old save path fetched the source here; pdf.js' own page loads pass an init and stay fast.
+    if (typeof input === "string" && input === url && init === undefined) {
+      fetchStarted = true;
+      return fetchGate.then(() => realFetch(input, init));
+    }
+    return realFetch(input, init);
+  });
+  let releaseSave: () => void = () => {};
+  const saveGate = new Promise<void>((r) => (releaseSave = r));
+  const saved: { name: string; base64: string }[] = [];
+  const h = mount(url, {
+    saveNew: async (name, base64) => {
+      saved.push({ name, base64 });
+      await saveGate;
+      return `/ws/${name}`;
+    },
+  });
+  await vi.waitFor(() => expect(h.status()).toContain("page 1/2"), { timeout: 10000 });
+  await enterEdit(h);
+  btn("Pen").click();
+  stroke(0.9);
+  btn("Save a PDF copy next to the file").click();
+  // The old flow waits for its source here; the new one is already at saveNew with its page captured.
+  await vi.waitFor(() => expect(fetchStarted || saved.length > 0).toBe(true), { timeout: 10000 });
+  vi.unstubAllGlobals(); // page 2's own load must not wait on the save's gate
+
+  btn("Leave edit mode").click();
+  const box = el.querySelector<HTMLElement>(".pdf-viewer")!;
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "J", bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(h.status()).toContain("page 2/2"), { timeout: 10000 });
+  await enterEdit(h);
+  expect(h.status()).toContain("page 2/2");
+
+  releaseFetch();
+  releaseSave();
+  await vi.waitFor(() => expect(saved.length).toBe(1), { timeout: 10000 });
+  const back = await PDFDocument.load(fromBase64(saved[0].base64));
+  expect(back.getPage(0).node.Resources()?.lookup(PDFName.of("XObject"))).toBeInstanceOf(PDFDict); // the page edited first
+  expect(back.getPage(1).node.Resources()?.lookup(PDFName.of("XObject"))).toBeUndefined(); // the page opened later
+});
+
+test("a page change while entering edit drops the entry instead of editing the wrong page", async () => {
+  const pdfjs = await import("pdfjs-dist");
+  const { default: workerSrc } = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+  const url = await pdfUrl([
+    [612, 792],
+    [400, 500],
+  ]);
+  const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  const probe = pdfjs.getDocument({ data: bytes });
+  const doc = await probe.promise;
+  const proto = Object.getPrototypeOf(doc) as { getPage: (n: number) => Promise<unknown> };
+  const realGetPage = proto.getPage;
+  let gate = false,
+    started = false;
+  let release: () => void = () => {};
+  const wait = new Promise<void>((r) => (release = r));
+  proto.getPage = async function (this: unknown, n: number) {
+    if (gate) {
+      gate = false; // the edit entry only; page 2's own load must pass
+      started = true;
+      await wait;
+    }
+    return realGetPage.call(this, n);
+  };
+  try {
+    const h = mount(url);
+    await vi.waitFor(() => expect(h.status()).toContain("page 1/2"), { timeout: 10000 });
+    await vi.waitFor(() => expect(performance.getEntriesByName("pdf:worker-render").length).toBeGreaterThan(0), {
+      timeout: 10000,
+    });
+    gate = true;
+    btn("Edit this page").click();
+    await vi.waitFor(() => expect(started).toBe(true), { timeout: 10000 });
+    const box = el.querySelector<HTMLElement>(".pdf-viewer")!;
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "J", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(h.status()).toContain("page 2/2"), { timeout: 10000 });
+    release();
+    // The render finishes after the viewer moved on; the entry must be dropped, not edit page 1 as page 2.
+    await new Promise((r) => setTimeout(r, 500));
+    expect(h.status()).not.toContain("editing");
+    expect(el.querySelector<HTMLElement>(".pdf-edit")!.hidden).toBe(true);
+  } finally {
+    proto.getPage = realGetPage;
+    await probe.destroy();
+  }
 });
 
 test("a big page edits within the normal viewer's canvas budget", async () => {
