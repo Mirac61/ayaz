@@ -663,14 +663,14 @@
 .tg-empty p:first-child {
   color: var(--fg-1);
 }
+.tg-body[hidden],
+.tg-empty[hidden] {
+  display: none;
+}
 
 @media (max-width: 900px) {
   .tg-count {
     display: none;
-  }
-  .tg-body {
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 12px;
   }
   .tg-project,
   .tg-sidebar {

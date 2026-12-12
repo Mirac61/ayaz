@@ -381,6 +381,7 @@ test("the preview keeps the workbench geometry", async () => {
 
 test("a narrow gallery stacks the list above the preview and keeps the tabs reachable", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  await page.viewport(800, 900); // the settings window width where both responsive rules used to apply
   const { host, root } = mount();
   host.style.width = "500px";
 
@@ -400,6 +401,30 @@ test("a narrow gallery stacks the list above the preview and keeps the tabs reac
     const readme = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
     await userEvent.click(readme);
     expect(readme.getAttribute("aria-selected")).toBe("true");
+  } finally {
+    await page.viewport(1280, 900);
+    root.unmount();
+  }
+});
+
+test("the pack tabs move with the arrow keys and announce their panel", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector("#tg-tab-themes")).not.toBeNull());
+    const themes = host.querySelector<HTMLButtonElement>("#tg-tab-themes")!;
+    themes.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    const icons = host.querySelector<HTMLButtonElement>("#tg-tab-icons")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(icons));
+    expect(icons.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector<HTMLElement>("#tg-panel-icons")!.hidden).toBe(false);
+    expect(host.querySelector<HTMLElement>("#tg-panel-themes")!.hidden).toBe(true);
+
+    await userEvent.keyboard("{ArrowLeft}");
+    await vi.waitFor(() => expect(document.activeElement).toBe(themes));
+    expect(host.querySelector<HTMLElement>("#tg-panel-themes")!.hidden).toBe(false);
   } finally {
     root.unmount();
   }
