@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.24.1](https://github.com/Mirac61/ayaz/compare/v0.24.0...v0.24.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **shell:** empty-tree context menu, Windows labels and readable glass ([fc19ee6](https://github.com/Mirac61/ayaz/commit/fc19ee6c88b43ba6bc91f6a5a36f460756e8666c))
+* **shell:** keep the command line's colon when typing ([eb1a0d6](https://github.com/Mirac61/ayaz/commit/eb1a0d60496e117a195fe366597eecadcd103e2b))
+* **shell:** open the empty tree menu, Windows labels and readable glass ([348f1a5](https://github.com/Mirac61/ayaz/commit/348f1a52ff203c714086afcafc7ea899e45c8576))
+* **themes:** keep Linux glass readable without a native blur ([e0e9135](https://github.com/Mirac61/ayaz/commit/e0e913545f2427759251985c73e82ce3187a46b6))
+
 ## [0.24.0](https://github.com/Mirac61/ayaz/compare/v0.23.0...v0.24.0) (2026-12-12)
 
 
