@@ -56,7 +56,7 @@ if docker info >/dev/null 2>&1 && docker image inspect wails-cross >/dev/null 2>
   (
     stage=$(mktemp -d)
     trap 'rm -rf "$stage"' EXIT
-    cp bin/ayaz build/linux/ayaz.desktop build/linux/install.sh "$stage/"
+    cp bin/ayaz build/linux/ayaz.desktop build/linux/install.sh LICENSE "$stage/"
     cp build/appicon.png "$stage/ayaz.png"
     bash build/linux/make-run.sh "$stage" dist/ayaz-linux-amd64.run
   )

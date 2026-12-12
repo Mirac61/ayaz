@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# A merge to main and the release PR it opens land minutes apart; two runs must not race the same tag.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release-please:
     name: Release Please
@@ -121,7 +126,7 @@ jobs:
           cp bin/ayaz.rpm "${{ matrix.installer }}.rpm"
           # One file for a user-scope install without root; deb/rpm stay for system-wide installs.
           stage=$(mktemp -d)
-          cp bin/ayaz build/linux/ayaz.desktop build/linux/install.sh "$stage/"
+          cp bin/ayaz build/linux/ayaz.desktop build/linux/install.sh LICENSE "$stage/"
           cp build/appicon.png "$stage/ayaz.png"
           bash build/linux/make-run.sh "$stage" "${{ matrix.installer }}.run"
           rm -rf "$stage"

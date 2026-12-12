@@ -11,10 +11,11 @@ Installs Ayaz for the current user:
   $AYAZ_PREFIX/bin/ayaz
   $AYAZ_PREFIX/share/applications/ayaz.desktop
   $AYAZ_PREFIX/share/icons/hicolor/1024x1024/apps/ayaz.png
+  $AYAZ_PREFIX/share/licenses/ayaz/LICENSE
 
 $AYAZ_PREFIX defaults to ~/.local.
 
-  --uninstall   Remove those three files; the settings in the config folder stay.
+  --uninstall   Remove those files; the settings in the config folder stay.
   --help        Show this text.
 EOF
 }
@@ -44,9 +45,11 @@ prefix=${AYAZ_PREFIX:-"$HOME/.local"}
 bin="$prefix/bin"
 apps="$prefix/share/applications"
 icons="$prefix/share/icons/hicolor/1024x1024/apps"
+docs="$prefix/share/licenses/ayaz"
 
 if [ "$uninstall" = 1 ]; then
-  rm -f "$bin/ayaz" "$apps/ayaz.desktop" "$icons/ayaz.png"
+  rm -f "$bin/ayaz" "$apps/ayaz.desktop" "$icons/ayaz.png" "$docs/LICENSE"
+  rmdir "$docs" 2>/dev/null || true
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$apps" >/dev/null 2>&1 || true
   fi
@@ -54,14 +57,14 @@ if [ "$uninstall" = 1 ]; then
   exit 0
 fi
 
-for f in ayaz ayaz.desktop ayaz.png; do
+for f in ayaz ayaz.desktop ayaz.png LICENSE; do
   if [ ! -f "$src/$f" ]; then
     echo "Missing $f next to this script; use the complete .run installer." >&2
     exit 1
   fi
 done
 
-mkdir -p "$bin" "$apps" "$icons"
+mkdir -p "$bin" "$apps" "$icons" "$docs"
 # Write next to the target and rename, so an interrupted copy never leaves a half binary in place.
 cp "$src/ayaz" "$bin/.ayaz.new"
 chmod 755 "$bin/.ayaz.new"
@@ -70,6 +73,7 @@ mv "$bin/.ayaz.new" "$bin/ayaz"
 awk -v path="$bin/ayaz" '/^Exec=/ { print "Exec=\"" path "\" %f"; next } { print }' \
   "$src/ayaz.desktop" > "$apps/ayaz.desktop"
 cp "$src/ayaz.png" "$icons/ayaz.png"
+cp "$src/LICENSE" "$docs/LICENSE"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$apps" >/dev/null 2>&1 || true

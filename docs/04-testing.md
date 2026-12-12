@@ -163,12 +163,12 @@ Seven jobs in `ci.yml` run side by side on Ubuntu for every pull request, whatev
 4. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`
 5. **Frontend Tests:** `bun install --frozen-lockfile`, Node tests
 6. **Frontend Browser Tests:** `bun install --frozen-lockfile`, Playwright WebKit, `bun run test:browser`
-7. **Linux installer:** `bash build/linux/install-test.sh`, the user-scope install and the self-extracting `.run`
+7. **Linux installer:** `bash build/linux/install-test.sh`, the user-scope install and the self-extracting `.run`, plus `scripts/review-gate-test.sh` for the merge gate
 8. **Process tests (Windows):** `go test ./internal/proc ./internal/acp` and the PTY environment test (`go test -run StartEnvWindows ./internal/pty`)
 
 A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`; the frontend jobs cache nothing, because restoring Bun's package cache cost ~5 s while `bun install` needs 1 s. The browser job caches Playwright's WebKit download under `~/.cache/ms-playwright`, keyed on `frontend/bun.lock`. The GTK/WebKit packages are installed in all three Go jobs because the Wails cgo build needs the headers; the downloaded `.deb` files are cached too (`APT_ARCHIVES`, see `scripts/ci-apt.sh`), so only the first run pays for them. The installs run in parallel, so they do not add wall-clock time.
 
-`release.yml` builds the macOS, Windows and Linux archives on `v*` tags, plus the platform installers (`.dmg`, NSIS `.exe`, `.deb` and `.rpm`). The in-app updater only takes the archives; `MatchAsset` skips every other asset.
+`release.yml` builds the macOS, Windows and Linux archives when release-please publishes a release on `main`, plus the platform installers (`.dmg`, NSIS `.exe`, `.deb` and `.rpm`). The in-app updater only takes the archives; `MatchAsset` skips every other asset.
 
 ## When is a change "tested"?
 

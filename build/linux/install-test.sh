@@ -17,6 +17,7 @@ printf '#!/bin/sh\necho ayaz\n' > "$stage/ayaz"
 chmod +x "$stage/ayaz"
 cp "$root/build/linux/ayaz.desktop" "$stage/"
 cp "$root/build/appicon.png" "$stage/ayaz.png"
+cp "$root/LICENSE" "$stage/"
 
 check_installed() {
   prefix=$1
@@ -24,6 +25,7 @@ check_installed() {
   test -f "$prefix/share/applications/ayaz.desktop"
   grep -Fq "Exec=\"$prefix/bin/ayaz\" %f" "$prefix/share/applications/ayaz.desktop"
   test -f "$prefix/share/icons/hicolor/1024x1024/apps/ayaz.png"
+  test -f "$prefix/share/licenses/ayaz/LICENSE"
 }
 
 check_removed() {
@@ -31,6 +33,7 @@ check_removed() {
   test ! -e "$prefix/bin/ayaz"
   test ! -e "$prefix/share/applications/ayaz.desktop"
   test ! -e "$prefix/share/icons/hicolor/1024x1024/apps/ayaz.png"
+  test ! -e "$prefix/share/licenses/ayaz/LICENSE"
 }
 
 sh "$stage/install.sh"

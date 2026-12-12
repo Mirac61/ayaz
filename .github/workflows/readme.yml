@@ -20,6 +20,6 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version-file: go.mod
 
-      - uses: Mirac61/readmecheck@main
+      - uses: Mirac61/readmecheck@3bcc99643b6224731a761185fd3a904895cb756d

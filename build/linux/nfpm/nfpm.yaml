@@ -24,6 +24,9 @@ contents:
     dst: "/usr/share/icons/hicolor/128x128/apps/ayaz.png"
   - src: "./build/linux/ayaz.desktop"
     dst: "/usr/share/applications/ayaz.desktop"
+  # PolyForm Shield asks for the license to travel with every copy; the metadata alone is not enough.
+  - src: "./LICENSE"
+    dst: "/usr/share/doc/ayaz/copyright"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:
