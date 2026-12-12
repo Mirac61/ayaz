@@ -10,7 +10,7 @@ import "./themeGallery.css";
 import "./settingsPage.css";
 import { backend } from "../core/backend";
 import { loadSettings, setThemePacks } from "../core/settings";
-import { applyIconPack, installIconPacks } from "../theme/iconPacks";
+import { applyIconPack, activeIconPack, installIconPacks } from "../theme/iconPacks";
 import { BUILTIN_THEMES } from "../theme/themes";
 import { ThemeGallery } from "./ThemeGallery";
 
@@ -1469,6 +1469,113 @@ test("removing an icon pack calls the backend, drops the row and lists the rest 
     await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("glyphs"));
     await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-icons .tg-row")).toHaveLength(1));
     expect(host.textContent).not.toContain("Glyph Pack");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a pack the frontend rejects is listed with its problem and cannot be used", async () => {
+  const invalid = {
+    id: "bad",
+    name: "Bad Pack",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "", // Go only checks the JSON, so its verdict is healthy
+    json: JSON.stringify({ id: "bad", file: { ts: ["x", "not-a-color"] } }),
+  };
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([invalid]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root, onPickIconPack } = render();
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("Bad Pack"),
+      );
+      expect(el, "bad pack row").toBeDefined();
+      return el!;
+    });
+    expect(row.textContent).toContain("the color must be a color");
+    expect(row.querySelector(".tg-problem")).not.toBeNull();
+
+    row.click();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>("#tg-panel-icons .settings-btn.save")!.disabled).toBe(true),
+    );
+    await userEvent.keyboard("{Enter}");
+    expect(onPickIconPack).not.toHaveBeenCalled();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the configured pack is selected once the icon list arrives", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, { iconPack: "glyphs" });
+
+  const row = (name: string) =>
+    [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) => r.textContent?.includes(name));
+  try {
+    await openTab(host, "#tg-tab-icons");
+    await vi.waitFor(() => expect(row("Glyph Pack")).toBeDefined());
+    expect(row("Glyph Pack")!.getAttribute("aria-selected")).toBe("true");
+    expect(row("Default (built-in)")!.getAttribute("aria-selected")).toBe("false");
+    expect(host.querySelector<HTMLButtonElement>("#tg-panel-icons .settings-btn.save")!.disabled).toBe(false);
+  } finally {
+    root.unmount();
+  }
+});
+
+test("leaving the gallery puts the configured pack back in use", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile, otherIconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, { iconPack: "glyphs" });
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    const other = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("Other Pack"),
+      );
+      expect(el, "other row").toBeDefined();
+      return el!;
+    });
+    other.click();
+    await vi.waitFor(() => expect(activeIconPack()?.id).toBe("other"));
+
+    root.unmount();
+    expect(activeIconPack()?.id, "the previewed pack must not outlive the page").toBe("glyphs");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("Escape focuses the built-in row when the editor's own glyphs are in use", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root, onPickIconPack } = render();
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    const glyphs = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("Glyph Pack"),
+      );
+      expect(el, "glyph row").toBeDefined();
+      return el!;
+    });
+    glyphs.focus();
+    await userEvent.keyboard("{Escape}");
+
+    const builtin = host.querySelector<HTMLElement>('#tg-panel-icons .tg-row[data-icon=""]')!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(builtin));
+    expect(builtin.getAttribute("aria-selected")).toBe("true");
+    await userEvent.keyboard("{Enter}");
+    expect(onPickIconPack).toHaveBeenCalledWith("");
+    expect(onPickIconPack).not.toHaveBeenCalledWith("glyphs");
   } finally {
     root.unmount();
   }

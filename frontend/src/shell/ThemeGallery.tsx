@@ -366,6 +366,8 @@ export function ThemeGallery({
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
   // The icon packs: what the backend lists, what the list has selected, and what a Remove click is asking about.
   const [ipacks, setIpack] = useState<PackIconFile[]>([]);
+  const [iproblems, setIproblems] = useState<Record<string, string>>({}); // the frontend's own verdicts, by pack id
+  const [iloaded, setIloaded] = useState(false); // the listing is in, so a missing selection really is missing
   const [isel, setIsel] = useState(iconPack);
   const [ipending, setIpending] = useState<string | null>(null);
   const [ierror, setIerror] = useState("");
@@ -398,7 +400,8 @@ export function ThemeGallery({
     });
   };
 
-  // The Icon packs list: the editor's own glyphs first, then the installed packs in the backend's order.
+  // The Icon packs list: the editor's own glyphs first, then the installed packs in the backend's order. A pack the
+  // frontend rejects is shown with that problem: Go only reads the file, so its verdict alone would look healthy.
   const iconRows: IconRow[] = [
     { id: "", label: "Default (built-in)", meta: "The editor's own glyphs" },
     ...ipacks.map((p) => ({
@@ -407,7 +410,7 @@ export function ThemeGallery({
       meta:
         p.description ||
         (p.author ? p.author + (p.version ? ` · v${p.version}` : "") : p.version ? `v${p.version}` : "Icon pack"),
-      problem: p.problem || undefined,
+      problem: p.problem || iproblems[p.id] || undefined,
     })),
   ];
 
@@ -449,8 +452,9 @@ export function ThemeGallery({
     void backend.iconPacks().then(
       (p) => {
         if (live) {
-          installIconPacks(p);
+          setIproblems(installIconPacks(p).problems);
           setIpack(p);
+          setIloaded(true);
         }
       },
       () => {},
@@ -466,16 +470,27 @@ export function ThemeGallery({
     applyIconPack(kind === "icons" ? isel : iconPack);
   }, [kind, isel, iconPack, ipacks, iconPackInUse]);
 
-  // A selection whose pack is gone falls back to the applied one, or to the editor's own glyphs without it.
+  // Leaving the page must not leave a previewed pack in use: settings.json still names another one, and the rest of
+  // the window draws with the pack in use.
+  const configuredIconPack = useRef(iconPack);
+  configuredIconPack.current = iconPack;
+  useEffect(() => () => applyIconPack(configuredIconPack.current), []);
+
+  // A selection whose pack is gone falls back to the applied one, or to the editor's own glyphs without it. Before
+  // the listing arrives every selection counts as missing, so this waits for it.
   useEffect(() => {
-    if (isel && !iconRows.some((r) => r.id === isel)) {
+    if (!iloaded) {
+      return;
+    }
+    if (!iconRows.some((r) => r.id === isel)) {
       setIsel(iconRows.some((r) => r.id === iconPack) ? iconPack : "");
     }
-  }, [iconRows, isel, iconPack]);
+  }, [iloaded, iconRows, isel, iconPack]);
 
-  // Esc restores the applied pack and then focuses its row; the effect runs after that render.
+  // Esc restores the applied pack and then focuses its row; the effect runs after that render. "" is the built-in
+  // row, so only null means that no focus is pending.
   useEffect(() => {
-    if (!iconFocus) {
+    if (iconFocus === null) {
       return;
     }
     iconList.current?.querySelector<HTMLElement>(`[data-icon="${CSS.escape(iconFocus)}"]`)?.focus();
@@ -675,11 +690,11 @@ export function ThemeGallery({
       await backend.removeIconPack(id);
       const remaining = ipacks.filter((p) => p.id !== id);
       // The folder is gone: complete the local removal and hand the rest to the glyph tables before any refresh fails.
-      installIconPacks(remaining);
+      setIproblems(installIconPacks(remaining).problems);
       setIpack(remaining);
       try {
         const next = await backend.iconPacks();
-        installIconPacks(next);
+        setIproblems(installIconPacks(next).problems);
         setIpack(next);
       } catch {
         /* the folder is gone; the next start lists it anew */

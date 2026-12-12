@@ -8,13 +8,13 @@ Checked on 2026-11-16 against `frontend/package.json` and `go.mod` (direct depen
 
 | Component | License | Notice |
 |---|---|---|
-| Symbols Nerd Font Mono v3.4.0, Nerd Fonts "Symbols Only" (`frontend/src/theme/fonts/SymbolsNerdFontMono.woff2`, SHA-256 `8efa6ba89f0a1f3eefde028f36aa64a13e36282e15ea0ca6929c664501037467`) | SIL OFL 1.1, Copyright (c) 2014 Ryan L McIntyre | full OFL text in [SymbolsNerdFont-LICENSE](frontend/src/theme/fonts/SymbolsNerdFont-LICENSE) |
+| Symbols Nerd Font Mono v3.4.0, Nerd Fonts "Symbols Only" (`frontend/src/theme/fonts/SymbolsNerdFontMono.woff2`, SHA-256 `8efa6ba89f0a1f3eefde028f36aa64a13e36282e15ea0ca6929c664501037467`) | MIT, Copyright (c) 2014 Ryan L McIntyre | full MIT text in [SymbolsNerdFont-LICENSE](frontend/src/theme/fonts/SymbolsNerdFont-LICENSE) |
 
 The bundled file is the Nerd Fonts symbols-only font, version 3.4.0, Mono, converted to WOFF2
 (local family `Symbols Nerd Font Mono`, style Regular). Source:
 https://github.com/ryanoasis/nerd-fonts. Nerd Fonts embeds glyphs from the sets below; they keep
-their own licenses, and the OFL on the patched font does not replace or override those upstream
-licenses. The full OFL text is in the linked licence file next to the font.
+their own licenses, and the MIT license of the patched font does not replace or override those
+upstream licenses. The full license text is in the linked licence file next to the font.
 
 | Set embedded in the font | License | Source |
 |---|---|---|

@@ -109,7 +109,8 @@ export function fileIcon(name: string): Icon {
   const dot = lower.lastIndexOf(".");
   const pack = activeIconPack();
   if (pack) {
-    const hit = own(pack.file, lower) ?? (dot >= 0 ? own(pack.file, lower.slice(dot + 1)) : undefined);
+    // The exact file name first, as a pack may write "Makefile"; the lowercase and extension forms stay as fallbacks.
+    const hit = own(pack.file, name) ?? own(pack.file, lower) ?? (dot >= 0 ? own(pack.file, lower.slice(dot + 1)) : undefined);
     if (hit) {
       return hit;
     }

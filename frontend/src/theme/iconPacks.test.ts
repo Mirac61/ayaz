@@ -95,6 +95,18 @@ test("the pack in use draws the files, the folders and the symbols it names", ()
   expect(symbolIcon(5)).toEqual([CLASS, "#8fbcbb"]); // class
 });
 
+test("a pack names a file by its exact spelling, with the lowercase and extension forms as fallbacks", () => {
+  const exact = pack("exact", {
+    id: "exact",
+    file: { Makefile: [TS, "#81a1c1"], ".gitignore": [GITIGNORE, "#bf616a"], ts: [CLASS, "#8fbcbb"] },
+  });
+  installIconPacks([exact]);
+  applyIconPack("exact");
+  expect(fileIcon("Makefile")).toEqual([TS, "#81a1c1"]);
+  expect(fileIcon(".gitignore")).toEqual([GITIGNORE, "#bf616a"]);
+  expect(fileIcon("main.ts")).toEqual([CLASS, "#8fbcbb"]);
+});
+
 test("what the pack does not name stays as the editor draws it", () => {
   installIconPacks([nord]);
   applyIconPack("nord");
