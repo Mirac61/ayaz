@@ -168,6 +168,8 @@ test("an answer's table draws its header and cells, right-aligned where the dash
     // wide tables scroll inside the panel instead of stretching it
     expect(getComputedStyle(table).overflowX).toBe("auto");
     expect(getComputedStyle(table).display).toBe("block");
+    // break-word, not "anywhere": a column keeps its words whole and the table scrolls instead of squeezing
+    expect(getComputedStyle(cells[0]).overflowWrap).toBe("break-word");
   } finally {
     root.unmount();
     host.remove();

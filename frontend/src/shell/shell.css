@@ -3482,7 +3482,8 @@ body.dragging {
   padding: 4px 12px;
   border-bottom: 1px solid var(--edge);
   text-align: left;
-  overflow-wrap: anywhere;
+  /* break-word, not "anywhere": anywhere shrinks a column's minimum to one letter and the table squeezes instead of scrolling */
+  overflow-wrap: break-word;
 }
 .agent-table th {
   font-weight: 600;
