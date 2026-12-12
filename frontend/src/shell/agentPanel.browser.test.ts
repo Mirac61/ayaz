@@ -8,13 +8,19 @@ import { AgentPanel } from "./AgentPanel";
 import { backend } from "../core/backend";
 
 // Links leave through the system browser, which a browser test does not have.
+const native = vi.hoisted(() => ({ drop: null as null | ((paths: string[]) => void) }));
 vi.mock("../core/backend", () => ({
   backend: {
     openURL: vi.fn(async () => {}),
     // a dropped file lands under the config folder; the path comes back absolute
     attachment: vi.fn(async (name: string) => `/cfg/attachments/20261212-181500-${name}`),
-    // the native drop event: nothing arrives from a test
-    onAgentDropped: vi.fn(() => () => {}),
+    // an image comes back the way the Go side reads it
+    readBase64: vi.fn(async () => "iVBORw0KGgo="),
+    // the native drop event: the test calls the handler Go would trigger
+    onAgentDropped: vi.fn((fn: (paths: string[]) => void) => {
+      native.drop = fn;
+      return () => {};
+    }),
   },
 }));
 
@@ -386,5 +392,64 @@ test("a drag over the panel rings the question field in the accent colour", asyn
   } finally {
     root.unmount();
     host.remove();
+  }
+});
+
+// A Finder drop of an image comes through Go: it must land as an image (thumbnail, opens large), not as a bare chip.
+test("an image dropped through the native event becomes a thumbnail, a PDF a chip", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  // a handler of an earlier test's panel is still here: this test wants its own
+  native.drop = null;
+  root.render(
+    createElement(AgentPanel, {
+      entries: [],
+      status: "idle",
+      agent: "Claude",
+      options: [],
+      onSet: () => {},
+      onOption: () => {},
+      looking: "",
+      input: { current: null },
+      onAsk: () => {},
+      canImage: true,
+      onStop: () => {},
+      onNew: () => {},
+      onSelect: () => {},
+      onHistory: () => {},
+      onClose: () => {},
+      onBack: () => {},
+      find: async () => [],
+      commands: [],
+      selected: "",
+      onClearSelection: () => {},
+      changed: [],
+      heading: "",
+      mode: "ask",
+      modes: ["ask"],
+      onMode: () => {},
+      onKeep: () => {},
+      onUndo: () => {},
+    }),
+  );
+
+  try {
+    await vi.waitFor(() => expect(native.drop).not.toBeNull());
+    native.drop!(["/Users/me/Bildschirmfoto 2026-12-12.png", "/Users/me/board_setup.pdf"]);
+
+    await vi.waitFor(() => expect(host.querySelector(".agent-image-chip img")).not.toBeNull());
+    const thumb = host.querySelector<HTMLImageElement>(".agent-image-chip img")!;
+    expect(thumb.src.startsWith("data:image/png;base64,")).toBe(true);
+    // the non-image stays a link chip with its path
+    const chip = host.querySelector<HTMLElement>(".agent-file-chip")!;
+    expect(chip.textContent).toContain("board_setup.pdf");
+    expect(chip.getAttribute("title")).toBe("file:///Users/me/board_setup.pdf");
+  } finally {
+    root.unmount();
+    host.remove();
+    native.drop = null;
   }
 });

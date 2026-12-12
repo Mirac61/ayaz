@@ -706,6 +706,13 @@ export function linkedFile(path: string): SentFile {
   return { uri: fileUri("", path), name, ...(mimeType ? { mimeType } : {}) };
 }
 
+// The MIME type of a path when it is an image: those go to the agent as image blocks (with a thumbnail), not as links.
+const imageMime = (path: string): string | undefined => {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const mime = MIME[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
+  return mime?.startsWith("image/") ? mime : undefined;
+};
+
 const KIND: Record<string, ReactNode> = {
   read: <FileText />,
   edit: <Pencil />,
@@ -1001,7 +1008,32 @@ export function AgentPanel(props: {
   };
   // A dropped or pasted file: an image goes as itself, anything else is kept under <config>/attachments and linked.
   // A Finder drop never reaches the DOM: Wails hands it to Go, which sends the paths (the file tree works the same).
-  useEffect(() => backend.onAgentDropped((paths) => setFiles((l) => [...l, ...paths.map(linkedFile)])), []);
+  // An image becomes an image block like a paste (so it shows and opens); anything else rides as a link.
+  useEffect(
+    () =>
+      backend.onAgentDropped((paths) => {
+        void (async () => {
+          for (const p of paths) {
+            const mime = imageMime(p);
+            if (!mime) {
+              setFiles((l) => [...l, linkedFile(p)]);
+              continue;
+            }
+            if (!props.canImage) {
+              setAttachError(`${props.agent} takes no images in a question`);
+              continue;
+            }
+            try {
+              const data = await backend.readBase64(p);
+              setImages((l) => [...l, { mimeType: mime, data }]);
+            } catch (e) {
+              setAttachError(`Not attached: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          }
+        })();
+      }),
+    [props.canImage, props.agent],
+  );
   const addFiles = async (list: readonly File[]) => {
     for (const f of list) {
       try {

@@ -97,6 +97,14 @@ export function OpenSettings(): $CancellablePromise<void> {
 }
 
 /**
+ * ReadBase64 reads a file the user dropped on the agent panel, so an image can be shown and sent as an image block.
+ * Only regular files, and no more than 20 MB.
+ */
+export function ReadBase64(path: string): $CancellablePromise<string> {
+    return $Call.ByID(2741657183, path);
+}
+
+/**
  * RemoveBackground goes back to the plain night sky.
  */
 export function RemoveBackground(): $CancellablePromise<void> {

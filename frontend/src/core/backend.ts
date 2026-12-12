@@ -97,7 +97,9 @@ export interface Backend {
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
   // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
-  attachment(name: string, base64: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
+  attachment(name: string, base64: string): Promise<string>;
+  // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
+  readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
   background(): Promise<string>; // the start page's own picture as a data URL, "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
@@ -256,6 +258,8 @@ export const backend: Backend = {
   docsFolder: (files) => ConfigService.DocsFolder(files),
   // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
   attachment: (name, data) => ConfigService.Attachment(name, data),
+  // a dropped image, read as base64 so the panel can show it and send it as an image block
+  readBase64: (path) => ConfigService.ReadBase64(path),
   openSettings: () => ConfigService.OpenSettings(),
   background: () => ConfigService.Background(),
   chooseBackground: () => ConfigService.ChooseBackground(),

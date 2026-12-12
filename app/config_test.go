@@ -174,3 +174,21 @@ func TestSaveSettingsWaitsForOtherWrites(t *testing.T) {
 		t.Error("the other write was overwritten")
 	}
 }
+
+func TestReadBase64ReadsAFileAndRefusesAFolder(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.png")
+	if err := os.WriteFile(file, []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ConfigService{}.ReadBase64(file)
+	if err != nil || got != "cG5n" {
+		t.Fatalf("ReadBase64() = %q, %v", got, err)
+	}
+	if _, err := (ConfigService{}).ReadBase64(dir); err == nil {
+		t.Fatal("ReadBase64 accepted a folder")
+	}
+	if _, err := (ConfigService{}).ReadBase64(filepath.Join(dir, "missing")); err == nil {
+		t.Fatal("ReadBase64 accepted a missing file")
+	}
+}

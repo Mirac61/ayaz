@@ -181,6 +181,26 @@ func (ConfigService) Attachment(name string, base64Data string) (string, error) 
 	return path, nil
 }
 
+// ReadBase64 reads a file the user dropped on the agent panel, so an image can be shown and sent as an image block.
+// Only regular files, and no more than 20 MB.
+func (ConfigService) ReadBase64(path string) (string, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !st.Mode().IsRegular() {
+		return "", errors.New("not a file")
+	}
+	if st.Size() > 20<<20 {
+		return "", errors.New("file is larger than 20 MB")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(b), nil
+}
+
 // OpenSettings opens a window on the config folder with settings.json (Cmd+,), or brings the open one to the front.
 func (ConfigService) OpenSettings() {
 	a := application.Get()
