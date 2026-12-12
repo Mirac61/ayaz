@@ -474,6 +474,7 @@ export interface ThemeEntry {
   label: string;
   pack: boolean;
   problem?: string;
+  note?: string; // a usable row's warning, e.g. a pack folder that was skipped under this built-in name
 }
 
 const prettyName = (id: string) =>
@@ -492,10 +493,11 @@ export function themeList(): ThemeEntry[] {
     }
   }
   return ids.map((id) => {
-    // A pack folder may not take a built-in's name; its problem and label never touch the built-in row, so the
-    // built-in stays selectable even when a folder shadows it.
+    // A pack folder may not take a built-in's name; its problem never makes the built-in unusable, but its reason
+    // stays next to the row instead of disappearing with the folder.
     if (BUILTIN_THEMES[id]) {
-      return { id, label: prettyName(id), pack: false };
+      const note = packProblems[id];
+      return { id, label: prettyName(id), pack: false, ...(note ? { note } : {}) };
     }
     return {
       id,

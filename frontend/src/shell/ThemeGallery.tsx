@@ -143,7 +143,9 @@ export function ThemeGallery({
               <span className="tg-swatch" style={strip(t.id)} aria-hidden />
               <span className="tg-text">
                 <span className="tg-name">{t.label}</span>
-                <span className={t.problem ? "tg-problem" : "tg-meta"}>{t.problem ?? meta(t)}</span>
+                <span className={t.problem ? "tg-problem" : t.note ? "tg-note" : "tg-meta"}>
+                  {t.problem ?? t.note ?? meta(t)}
+                </span>
               </span>
               {t.id === applied && <Check className="tg-check" aria-label="In use" />}
               {t.pack && (

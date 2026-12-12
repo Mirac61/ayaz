@@ -337,7 +337,7 @@ test("themeList: a pack folder named like a built-in never blocks the built-in",
     // A folder "nord" is rejected as a pack (built-in name), but the built-in Nord must stay a clean, usable row.
     setThemePacks([{ id: "nord", name: "Impostor", json: JSON.stringify({ id: "nord", extends: "paper" }) }]);
     const nord = themeList().find((t) => t.id === "nord");
-    expect(nord).toEqual({ id: "nord", label: "Nord", pack: false });
+    expect(nord).toEqual({ id: "nord", label: "Nord", pack: false, note: '"nord" is a built-in theme' });
     expect(availableThemes()).toContain("nord");
     expect(themeSpecs().nord).toBeUndefined(); // the impostor never became a spec
   } finally {

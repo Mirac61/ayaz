@@ -119,6 +119,39 @@ test("removing a pack drops the row, and a broken pack says why it cannot be use
   }
 });
 
+test("a pack folder named like a built-in keeps the built-in usable and says why the folder was skipped", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([
+    {
+      id: "nord",
+      name: "Impostor",
+      version: "",
+      author: "",
+      description: "",
+      problem: "",
+      json: JSON.stringify({ id: "nord", extends: "paper" }),
+    },
+  ]);
+  const { host, root, onPick } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find(
+      (r) => r.querySelector(".tg-name")?.textContent === "Nord",
+    )!;
+    expect(nord.className).not.toContain("broken");
+    expect(nord.textContent).toContain("built-in theme");
+    expect(nord.querySelector(".tg-note")).not.toBeNull();
+
+    // The built-in stays usable; only the rejected folder is skipped.
+    nord.focus();
+    await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledWith("nord");
+  } finally {
+    root.unmount();
+  }
+});
+
 test("rows stay 44 high and the wheel stops at the list's end", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   const { host, root } = mount();
