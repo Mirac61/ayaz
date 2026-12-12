@@ -53,6 +53,13 @@ if docker info >/dev/null 2>&1 && docker image inspect wails-cross >/dev/null 2>
   GOARCH=amd64 wails3 task linux:generate:dotdesktop linux:generate:deb linux:generate:rpm VERSION="$VERSION"
   cp bin/ayaz.deb dist/ayaz-linux-amd64.deb
   cp bin/ayaz.rpm dist/ayaz-linux-amd64.rpm
+  (
+    stage=$(mktemp -d)
+    trap 'rm -rf "$stage"' EXIT
+    cp bin/ayaz build/linux/ayaz.desktop build/linux/install.sh "$stage/"
+    cp build/appicon.png "$stage/ayaz.png"
+    bash build/linux/make-run.sh "$stage" dist/ayaz-linux-amd64.run
+  )
   tar -czf dist/ayaz-linux-amd64.tar.gz -C bin ayaz
 else
   echo "==> Skipping Linux .deb/.rpm/tar.gz: Docker with the wails-cross image is required (task setup:docker)."

@@ -119,6 +119,12 @@ jobs:
           task linux:generate:deb linux:generate:rpm VERSION=${{ steps.version.outputs.version }}
           cp bin/ayaz.deb "${{ matrix.installer }}.deb"
           cp bin/ayaz.rpm "${{ matrix.installer }}.rpm"
+          # One file for a user-scope install without root; deb/rpm stay for system-wide installs.
+          stage=$(mktemp -d)
+          cp bin/ayaz build/linux/ayaz.desktop build/linux/install.sh "$stage/"
+          cp build/appicon.png "$stage/ayaz.png"
+          bash build/linux/make-run.sh "$stage" "${{ matrix.installer }}.run"
+          rm -rf "$stage"
 
       - name: Archive (macOS)
         if: runner.os == 'macOS'
