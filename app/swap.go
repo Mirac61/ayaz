@@ -66,6 +66,7 @@ func writeAtomic(file string, b []byte) error {
 	if err != nil {
 		return err
 	}
+	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(b); err != nil {
 		tmp.Close()
 		os.Remove(tmp.Name())

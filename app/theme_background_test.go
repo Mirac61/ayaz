@@ -56,15 +56,33 @@ func TestThemeBackgroundStore(t *testing.T) {
 		t.Fatalf("ThemeBackground after remove = %.30q; want empty", data)
 	}
 
-	// No separators, no dots: a theme name cannot leave its folder.
-	for _, bad := range []string{"../nord", "a/b", ".", ""} {
-		if _, err := (ConfigService{}).ThemeBackground(bad); err == nil {
-			t.Fatalf("ThemeBackground(%q) = nil; want an error", bad)
+	// Settings-defined names are arbitrary, but separators and dots are never used as path components.
+	for _, name := range []string{"my_theme", "../nord", "a/b", "."} {
+		if err := setThemeBackground(name, src); err != nil {
+			t.Fatalf("setThemeBackground(%q): %v", name, err)
 		}
-		if err := setThemeBackground(bad, src); err != nil {
-			continue // the dialog path checks the id; the helper is only called with a checked one
+		key, err := themeBackgroundKey(name)
+		if err != nil {
+			t.Fatal(err)
 		}
-		t.Fatalf("setThemeBackground(%q) wrote a picture", bad)
+		root := filepath.Join(dir, "theme-backgrounds")
+		path := filepath.Join(root, key+".png")
+		rel, err := filepath.Rel(root, path)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			t.Fatalf("theme name %q escaped its storage directory through key %q", name, key)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("picture for %q not stored at confined path %q: %v", name, path, err)
+		}
+		if data, err := (ConfigService{}).ThemeBackground(name); err != nil || data == "" {
+			t.Fatalf("ThemeBackground(%q) = %q, %v; want stored picture", name, data, err)
+		}
+		if err := (ConfigService{}).RemoveThemeBackground(name); err != nil {
+			t.Fatalf("RemoveThemeBackground(%q): %v", name, err)
+		}
+	}
+	if _, err := (ConfigService{}).ThemeBackground(""); err == nil {
+		t.Fatal("ThemeBackground(\"\") = nil; want an error")
 	}
 }
 

@@ -438,6 +438,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [note, setNote] = useState(""); // "Saved", briefly
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const [removingPack, setRemovingPack] = useState(false);
+  const removingPackRef = useRef(false);
   const [loaded, setLoaded] = useState(false);
   // Follow system is decided outside React (settings.ts also watches it for the paint); subscribe here for the form's
   // own displays, so the Window selector and the gallery show the new slot after a desktop switch.
@@ -616,6 +618,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   fileText.current = text;
   const fileJson = useRef(json);
   fileJson.current = json;
+  const jsonRevision = useRef(0);
   const fileMtime = useRef(mtime);
   fileMtime.current = mtime;
   const savedRef = useRef(savedForm);
@@ -623,6 +626,11 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const draftRef = useRef(form); // the form including clicks that are still queued
   draftRef.current = form;
   const writeChain = useRef<Promise<void>>(Promise.resolve());
+  const editJson = (value: string) => {
+    jsonRevision.current += 1;
+    fileJson.current = value;
+    setJson(value);
+  };
 
   const applyFields = useCallback(
     (patch: Partial<FormValues>, only: readonly string[]) => {
@@ -636,6 +644,10 @@ export function SettingsPage({ ws }: { ws: Info }) {
       setForm(draftRef.current);
       writeChain.current = writeChain.current
         .then(async () => {
+          if (fileJson.current !== fileText.current) {
+            setProblem("The JSON file has unsaved edits. Save or revert them, then pick a theme.");
+            return;
+          }
           // The latest draft, not the click's snapshot: a queued slot change must not be undone by a later remove.
           const moved = changedValues(toChanges(draftRef.current), toChanges(savedRef.current));
           const changes = Object.fromEntries(Object.entries(moved).filter(([key]) => only.includes(key)));
@@ -654,13 +666,18 @@ export function SettingsPage({ ws }: { ws: Info }) {
           }
           setBusy(true);
           setProblem("");
+          const jsonAtWrite = fileJson.current;
+          const revisionAtWrite = jsonRevision.current;
           try {
             const stamp = await files.writeText(FILE, next, fileMtime.current);
             fileText.current = next;
             fileMtime.current = stamp;
             savedRef.current = baseline;
             setText(next);
-            setJson(next); // the blocking guard above means there is no raw JSON draft to clobber
+            if (jsonRevision.current === revisionAtWrite && fileJson.current === jsonAtWrite) {
+              fileJson.current = next;
+              setJson(next);
+            }
             setMtime(stamp);
             setSavedForm(baseline);
             loadSettings(next);
@@ -684,15 +701,22 @@ export function SettingsPage({ ws }: { ws: Info }) {
 
   // Remove may not delete a pack while the raw page holds an unsaved draft: the fallback could not be written.
   const removePack = async (id: string) => {
-    if (json !== text) {
+    if (fileJson.current !== fileText.current) {
       setProblem("The JSON file has unsaved edits. Save or revert them before removing a pack.");
       return false;
     }
+    if (removingPackRef.current) {
+      return false;
+    }
+    removingPackRef.current = true;
+    setRemovingPack(true);
     try {
       await backend.removeThemePack(id);
       return true;
     } catch (e) {
       setProblem(errText(e));
+      removingPackRef.current = false;
+      setRemovingPack(false);
       return false;
     }
   };
@@ -759,7 +783,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
 
   const select = (next: Panel) => {
-    if (next === panel) {
+    if (removingPackRef.current || next === panel) {
       return;
     }
     if (next === "json") {
@@ -827,6 +851,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
               aria-selected={panel === s.id}
               aria-controls="settings-panel"
               tabIndex={panel === s.id ? 0 : -1}
+              disabled={removingPack}
               onClick={() => select(s.id)}
             >
               {s.title}
@@ -982,35 +1007,41 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 onLight={(id) => setSlot("light", id)}
                 onDark={(id) => setSlot("dark", id)}
                 onRemove={removePack}
-                onRemoved={(id) => {
-                  // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
-                  // of it (theme and both system slots) to that field's fallback and write it at once. A draft the
-                  // user picked elsewhere is written instead, so closing without Save never leaves a dead theme.
-                  const stillThere = availableThemes().includes(id);
-                  if (!stillThere) {
-                    const now = draftRef.current;
-                    const patch: Partial<FormValues> = {};
-                    if (now.theme === id) {
-                      patch.theme = DEFAULTS.theme;
-                    } else if (savedForm.theme === id) {
-                      patch.theme = now.theme;
+                onRemoved={async (id) => {
+                  try {
+                    // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
+                    // of it (theme and both system slots) to that field's fallback and write it at once. A draft the
+                    // user picked elsewhere is written instead, so closing without Save never leaves a dead theme.
+                    const stillThere = availableThemes().includes(id);
+                    if (!stillThere) {
+                      const now = draftRef.current;
+                      const patch: Partial<FormValues> = {};
+                      if (now.theme === id) {
+                        patch.theme = DEFAULTS.theme;
+                      } else if (savedForm.theme === id) {
+                        patch.theme = now.theme;
+                      }
+                      if (now.themeLight === id) {
+                        patch.themeLight = DEFAULTS.themeLight;
+                      } else if (savedForm.themeLight === id) {
+                        patch.themeLight = now.themeLight;
+                      }
+                      if (now.themeDark === id) {
+                        patch.themeDark = DEFAULTS.themeDark;
+                      } else if (savedForm.themeDark === id) {
+                        patch.themeDark = now.themeDark;
+                      }
+                      const keys = Object.keys(patch);
+                      if (keys.length) {
+                        applyFields(patch, keys);
+                        await writeChain.current;
+                      }
                     }
-                    if (now.themeLight === id) {
-                      patch.themeLight = DEFAULTS.themeLight;
-                    } else if (savedForm.themeLight === id) {
-                      patch.themeLight = now.themeLight;
-                    }
-                    if (now.themeDark === id) {
-                      patch.themeDark = DEFAULTS.themeDark;
-                    } else if (savedForm.themeDark === id) {
-                      patch.themeDark = now.themeDark;
-                    }
-                    const keys = Object.keys(patch);
-                    if (keys.length) {
-                      applyFields(patch, keys);
-                    }
+                    setNote("Pack removed.");
+                  } finally {
+                    removingPackRef.current = false;
+                    setRemovingPack(false);
                   }
-                  setNote("Pack removed.");
                 }}
               />
             )}
@@ -1114,7 +1145,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
             )}
 
             {panel === "commands" && <CommandList keymap={keymapText} />}
-            {panel === "json" && <CodeEditor file={FILE} value={json} onChange={setJson} />}
+            {panel === "json" && <CodeEditor file={FILE} value={json} onChange={editJson} />}
             {panel === "keymaps" && <CodeEditor file={KEYMAP} value={keymap} onChange={setKeymap} />}
           </div>
         </section>

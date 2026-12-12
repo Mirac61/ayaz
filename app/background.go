@@ -1,7 +1,9 @@
 package app
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"os"
@@ -122,9 +124,8 @@ func setBackground(file string) error {
 	return nil
 }
 
-// A theme can carry its own picture for the transparent preview: <config>/theme-backgrounds/<theme>.<ext>. It is kept
-// apart from the start page's background, which stays one for the whole app. The preview reads it; the window itself
-// does not yet draw it.
+// A theme can carry its own picture for the transparent preview under <config>/theme-backgrounds. Pack IDs keep their
+// original filenames; settings-defined names use a hash. The preview reads it; the window itself does not yet draw it.
 func themeBackgroundDir() (string, error) {
 	dir, err := configDir()
 	if err != nil {
@@ -133,17 +134,31 @@ func themeBackgroundDir() (string, error) {
 	return filepath.Join(dir, "theme-backgrounds"), nil
 }
 
+// Pack names keep their original filenames for compatibility. Settings-defined names are arbitrary strings, so hash
+// them before using them as path components.
+func themeBackgroundKey(id string) (string, error) {
+	if id == "" {
+		return "", errors.New("not a theme name")
+	}
+	if packID.MatchString(id) {
+		return id, nil
+	}
+	sum := sha256.Sum256([]byte(id))
+	return "settings-" + hex.EncodeToString(sum[:]), nil
+}
+
 // ThemeBackground returns the picture of one theme as a data URL, "" if it has none.
 func (ConfigService) ThemeBackground(id string) (string, error) {
-	if !packID.MatchString(id) {
-		return "", errors.New("not a theme name")
+	key, err := themeBackgroundKey(id)
+	if err != nil {
+		return "", err
 	}
 	root, err := themeBackgroundDir()
 	if err != nil {
 		return "", err
 	}
 	for _, ext := range backgroundExts {
-		data, err := readBackground(filepath.Join(root, id+ext), backgroundTypes[ext])
+		data, err := readBackground(filepath.Join(root, key+ext), backgroundTypes[ext])
 		if err != nil || data != "" {
 			return data, err
 		}
@@ -153,7 +168,7 @@ func (ConfigService) ThemeBackground(id string) (string, error) {
 
 // ChooseThemeBackground asks for a picture for one theme's preview. false: the dialog was cancelled.
 func (ConfigService) ChooseThemeBackground(id string) (bool, error) {
-	if !packID.MatchString(id) {
+	if _, err := themeBackgroundKey(id); err != nil {
 		return false, errors.New("not a theme name")
 	}
 	a := application.Get()
@@ -170,15 +185,16 @@ func (ConfigService) ChooseThemeBackground(id string) (bool, error) {
 
 // RemoveThemeBackground drops the picture of one theme; the generated horizon takes over again.
 func (ConfigService) RemoveThemeBackground(id string) error {
-	if !packID.MatchString(id) {
-		return errors.New("not a theme name")
+	key, err := themeBackgroundKey(id)
+	if err != nil {
+		return err
 	}
 	root, err := themeBackgroundDir()
 	if err != nil {
 		return err
 	}
 	for _, ext := range backgroundExts {
-		if err := os.Remove(filepath.Join(root, id+ext)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(filepath.Join(root, key+ext)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
@@ -187,8 +203,9 @@ func (ConfigService) RemoveThemeBackground(id string) error {
 
 // setThemeBackground reads and checks the picture before the old one goes.
 func setThemeBackground(id, file string) error {
-	if !packID.MatchString(id) {
-		return errors.New("not a theme name")
+	key, err := themeBackgroundKey(id)
+	if err != nil {
+		return err
 	}
 	ext := strings.ToLower(filepath.Ext(file))
 	if backgroundTypes[ext] == "" {
@@ -213,14 +230,14 @@ func setThemeBackground(id, file string) error {
 		return err
 	}
 	// Atomically, so a failed write leaves the old picture in place even with the same extension.
-	if err := writeAtomic(filepath.Join(root, id+ext), b); err != nil {
+	if err := writeAtomic(filepath.Join(root, key+ext), b); err != nil {
 		return err
 	}
 	for _, other := range backgroundExts {
 		if other == ext {
 			continue
 		}
-		if err := os.Remove(filepath.Join(root, id+other)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(filepath.Join(root, key+other)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}

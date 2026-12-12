@@ -230,6 +230,32 @@ test("two immediate theme writes in a row both land, the last one wins", async (
   expect(settings().theme).toBe("kanagawa");
 });
 
+test("a JSON edit made while a theme write is pending survives the write", async () => {
+  let release!: () => void;
+  writeText.mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => (release = resolve));
+    return 2;
+  });
+  const host = mount();
+  (await category(host, "Themes")).click();
+  await find(host, ".tg-row", "theme rows");
+  const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+  nord.click();
+  await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
+  host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+
+  (await category(host, "JSON file")).click();
+  await type(host, "// preserved draft{Enter}");
+  const editor = await find<HTMLElement>(host, ".settings-editor .cm-content", "JSON editor");
+  expect(editor.textContent).toContain("// preserved draft");
+
+  release();
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(editor.textContent).toContain("// preserved draft"));
+  await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(false));
+});
+
 test("a raw JSON draft blocks the instant theme write instead of being thrown away", async () => {
   const host = mount();
   (await category(host, "JSON file")).click();
@@ -354,6 +380,57 @@ test("removing a pack is refused while the JSON file has an unsaved draft", asyn
   expect(banner.textContent).toContain("Save or revert them before removing a pack");
   expect(removeThemePack).not.toHaveBeenCalled();
   expect(remove.isConnected).toBe(true); // the row stayed
+});
+
+test("the JSON page stays locked until pack removal and fallback repair finish", async () => {
+  const pack = {
+    id: "pack",
+    name: "My Pack",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "pack", name: "My Pack", extends: "nord", ui: { bg0: "#123456" } }),
+  };
+  readText.mockImplementation(async (path: string) => ({
+    path,
+    content: `// keep me\n{\n  "theme": "pack"\n}\n`,
+    mtime: 1,
+  }));
+  themePacks.mockResolvedValueOnce([pack]).mockResolvedValue([]);
+  setThemePacks([pack]);
+
+  let finishRemoval!: () => void;
+  removeThemePack.mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => (finishRemoval = resolve));
+  });
+  let finishRepair!: () => void;
+  writeText.mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => (finishRepair = resolve));
+    return 2;
+  });
+
+  const host = mount();
+  (await category(host, "Themes")).click();
+  await find(host, ".tg-remove", "remove button");
+  host.querySelector<HTMLButtonElement>(".tg-remove")!.click();
+  const confirm = await find<HTMLElement>(host, ".tg-confirm", "remove confirmation");
+  [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+  await vi.waitFor(() => expect(finishRemoval).toBeTypeOf("function"));
+
+  const jsonTab = await category(host, "JSON file");
+  expect(jsonTab.disabled).toBe(true);
+  jsonTab.click();
+  expect(host.querySelector(".settings-editor")).toBeNull();
+
+  finishRemoval();
+  await vi.waitFor(() => expect(finishRepair).toBeTypeOf("function"));
+  expect(jsonTab.disabled).toBe(true);
+  const [, repaired] = writeText.mock.calls[0] as [string, string, number];
+  expect(repaired).not.toContain('"theme": "pack"');
+
+  finishRepair();
+  await vi.waitFor(() => expect(jsonTab.disabled).toBe(false));
 });
 
 test("a close request closes a clean window", async () => {

@@ -110,9 +110,12 @@ func (ConfigService) RemoveThemePack(id string) error {
 	if err != nil {
 		return err
 	}
+	// If picture cleanup fails, leave the pack in place so the gallery can keep listing it and retry removal.
+	if err := (ConfigService{}).RemoveThemeBackground(id); err != nil {
+		return err
+	}
 	if err := os.RemoveAll(filepath.Join(real, id)); err != nil {
 		return err
 	}
-	// Its picture has no meaning without the pack.
-	return ConfigService{}.RemoveThemeBackground(id)
+	return nil
 }

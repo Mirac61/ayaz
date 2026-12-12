@@ -515,6 +515,7 @@ test("light and dark slots are choices, and a theme's picture fills the transpar
 test("the picture is read only when shown, and a broken one falls back to the horizon", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   const bgSpy = vi.spyOn(backend, "themeBackground").mockResolvedValue("data:image/png;base64,AAAA");
+  const removeBg = vi.spyOn(backend, "removeThemeBackground").mockResolvedValue();
 
   // Transparency off and the code tab showing: moving through the list reads no picture.
   const first = render();
@@ -537,6 +538,19 @@ test("the picture is read only when shown, and a broken one falls back to the ho
       expect(second.host.querySelector("img.tg-wallpaper")).toBeNull(); // the broken picture did not stay
       expect(second.host.querySelector("svg.tg-wallpaper")).not.toBeNull(); // the horizon took over
     });
+    expect(second.host.querySelector('button[aria-label="Remove the picture"]')).not.toBeNull();
+
+    // The preview.png sample uses the same stored image and must retain the remove action after decode failure too.
+    const previewTab = [...second.host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((tab) =>
+      tab.textContent?.includes("preview.png"),
+    )!;
+    previewTab.click();
+    await vi.waitFor(() => expect(second.host.querySelector(".tg-photo svg.tg-wallpaper")).not.toBeNull());
+    const remove = second.host.querySelector<HTMLButtonElement>('button[aria-label="Remove the picture"]');
+    expect(remove).not.toBeNull();
+    remove!.click();
+    await vi.waitFor(() => expect(removeBg).toHaveBeenCalledWith("nord"));
+    await vi.waitFor(() => expect(second.host.querySelector('button[aria-label="Remove the picture"]')).toBeNull());
   } finally {
     second.root.unmount();
   }

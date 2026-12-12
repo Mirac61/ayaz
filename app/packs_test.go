@@ -114,6 +114,37 @@ func TestRemoveThemePack(t *testing.T) {
 	}
 }
 
+func TestRemoveThemePackKeepsPackWhenBackgroundCleanupFails(t *testing.T) {
+	dir := packDir(t)
+	writePack(t, dir, "frost", `{"id":"frost"}`)
+	background := filepath.Join(dir, "theme-backgrounds", "frost.png")
+	if err := os.MkdirAll(filepath.Join(background, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(background, "child", "image"), []byte("blocked"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := (ConfigService{}).RemoveThemePack("frost"); err == nil {
+		t.Fatal("RemoveThemePack with an unremovable background = nil; want an error")
+	}
+	packFolder := filepath.Join(dir, "themes", "frost")
+	if _, err := os.Stat(packFolder); err != nil {
+		t.Fatalf("pack was deleted despite background cleanup failure: %v", err)
+	}
+
+	// Once the cleanup failure is resolved, the same removal can be retried.
+	if err := os.RemoveAll(background); err != nil {
+		t.Fatal(err)
+	}
+	if err := (ConfigService{}).RemoveThemePack("frost"); err != nil {
+		t.Fatalf("retry RemoveThemePack: %v", err)
+	}
+	if _, err := os.Stat(packFolder); !os.IsNotExist(err) {
+		t.Fatalf("pack folder remains after retry: %v", err)
+	}
+}
+
 // A symlinked themes folder still only loses the pack, not what the link points at.
 func TestRemoveThemePackThroughLinkedFolder(t *testing.T) {
 	dir := packDir(t)

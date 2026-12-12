@@ -151,7 +151,7 @@ export function ThemeGallery({
   onLight(id: string): void;
   onDark(id: string): void;
   onRemove(id: string): Promise<boolean>; // false: the page refused (an unsaved raw file); nothing was deleted
-  onRemoved(id: string): void; // the pack folder is gone; the caller fixes the draft if it named it
+  onRemoved(id: string): void | Promise<void>; // the pack folder is gone; the caller fixes the draft if it named it
 }) {
   const [kind, setKind] = useState<"themes" | "icons">("themes");
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
@@ -162,6 +162,7 @@ export function ThemeGallery({
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
   const [bg, setBg] = useState(""); // the selected theme's own picture, a data URL
+  const [hasStoredBg, setHasStoredBg] = useState(false);
   // With System on, one slot is being edited at a time: the list offers only themes of that tone.
   const [slot, setSlot] = useState<"light" | "dark">(systemIsDark() ? "dark" : "light");
   const panel = useRef<HTMLDivElement>(null);
@@ -206,12 +207,25 @@ export function ThemeGallery({
     // key while neither is visible would be a pile of needless reads.
     if (!glass && sample !== "img") {
       setBg("");
+      setHasStoredBg(false);
       return;
     }
+    setBg("");
+    setHasStoredBg(false);
     let live = true;
     void backend.themeBackground(sel).then(
-      (u) => live && setBg(u),
-      () => live && setBg(""),
+      (u) => {
+        if (live) {
+          setBg(u);
+          setHasStoredBg(u !== "");
+        }
+      },
+      () => {
+        if (live) {
+          setBg("");
+          setHasStoredBg(false);
+        }
+      },
     );
     return () => {
       live = false;
@@ -327,7 +341,7 @@ export function ThemeGallery({
       if (!still.includes(sel)) {
         setSel(still.includes(value) ? value : DEFAULT_THEME);
       }
-      onRemoved(id);
+      await onRemoved(id);
       try {
         const next = await backend.themePacks();
         setThemePacks(next);
@@ -343,7 +357,9 @@ export function ThemeGallery({
   const pickBackground = async () => {
     try {
       if (await backend.chooseThemeBackground(sel)) {
-        setBg(await backend.themeBackground(sel));
+        const image = await backend.themeBackground(sel);
+        setBg(image);
+        setHasStoredBg(image !== "");
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -353,6 +369,7 @@ export function ThemeGallery({
     try {
       await backend.removeThemeBackground(sel);
       setBg("");
+      setHasStoredBg(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -542,7 +559,7 @@ export function ThemeGallery({
                     <ImageIcon aria-hidden />
                     Picture…
                   </button>
-                  {bg && (
+                  {hasStoredBg && (
                     <button
                       type="button"
                       className="tg-icon-btn"
