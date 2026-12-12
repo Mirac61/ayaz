@@ -58,6 +58,23 @@ export const GLASS_SURFACES: Partial<Record<keyof UiColors, number>> = {
   overlay: 0.95,
 };
 
+// macOS draws a real vibrancy backdrop behind the window; Windows 11's Acrylic is subtler, so the same shares read
+// as a far more transparent window there. Keep more of the theme's colour; the opacity slider still scales it down.
+export const GLASS_SURFACES_WINDOWS: Partial<Record<keyof UiColors, number>> = {
+  bg0: 0.92,
+  bgSidebar: 0.9,
+  bgTabs: 0.55,
+  tab: 0.72,
+  tabActive: 0.96,
+  bg1: 0.9,
+  bg2: 0.93,
+  overlay: 0.97,
+};
+
+const macPlatform = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+
+export const glassSurfaces = (mac = macPlatform) => (mac ? GLASS_SURFACES : GLASS_SURFACES_WINDOWS);
+
 // The theme's colour at `share` of its opacity; --glass (settings.json "glassOpacity") scales it live.
 const glassed = (color: string, share: number) =>
   color === "transparent" ? color : `color-mix(in srgb, ${color} calc(${share * 100}% * var(--glass, 1)), transparent)`;
@@ -1269,9 +1286,10 @@ export const isLight = (color: string) => {
 // Puts a theme on the page: chrome and syntax colors as variables on :root, the terminal's colors for new and open
 // terminals (they ask terminalTheme again). With glass on, the surfaces are the theme's own colours, translucent.
 // The theme as CSS variables in any style object: the document's (see applyTheme) or a preview panel's.
-export function themeVars(theme: Theme, glass: boolean, root: CSSStyleDeclaration) {
+export function themeVars(theme: Theme, glass: boolean, root: CSSStyleDeclaration, mac = macPlatform) {
+  const surfaces = glass ? glassSurfaces(mac) : undefined;
   for (const [k, v] of Object.entries(UI_VARS) as [keyof UiColors, string][]) {
-    const share = glass ? GLASS_SURFACES[k] : undefined;
+    const share = surfaces?.[k];
     root.setProperty(v, share === undefined ? theme.ui[k] : glassed(theme.ui[k], share));
   }
   root.setProperty("--night", theme.ui.bg0); // opaque even with glass: the start page's ground
@@ -1289,8 +1307,8 @@ export function themeVars(theme: Theme, glass: boolean, root: CSSStyleDeclaratio
   root.setProperty("--term-solid", background);
 }
 
-export function applyTheme(theme: Theme, glass = false, root = document.documentElement.style) {
-  themeVars(theme, glass, root);
+export function applyTheme(theme: Theme, glass = false, root = document.documentElement.style, mac = macPlatform) {
+  themeVars(theme, glass, root, mac);
   const background = theme.terminal.background ?? theme.ui.bg1;
   // Only the real paint changes the terminal: a preview panel sets the same variables without touching xterm.
   terminal = { ...theme.terminal, background: glass ? seeThrough(background) : background };

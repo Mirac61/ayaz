@@ -320,7 +320,10 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
 		// A hidden macOS titlebar with native traffic lights. No InvisibleTitleBarHeight: it drags the window on every
 		// press in that band, also on the file names of the top line. shell.css marks the empty parts as draggable.
-		Mac:            application.MacWindow{TitleBar: application.MacTitleBarHidden, Backdrop: application.MacBackdropTranslucent},
+		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden, Backdrop: application.MacBackdropTranslucent},
+		// Acrylic gives the transparent client area a blurred material. The default Auto left it a raw transparent
+		// hole on Windows 11; Windows 10 falls back to Wails' blur-behind for the same effect.
+		Windows:        application.WindowsWindow{BackdropType: application.Acrylic},
 		URL:            url,
 		EnableFileDrop: true,
 	}

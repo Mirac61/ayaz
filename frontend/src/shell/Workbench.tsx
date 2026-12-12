@@ -15,6 +15,7 @@ import {
   mergeKeymap,
   parseUserKeymap,
   resetOnFocus,
+  revealLabel,
   Sequencer,
   viewerOwnsKey,
   withLeader,
@@ -738,7 +739,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             },
           },
           { label: "Copy relative path", run: () => void backend.copy(path).then(() => say(`Copied "${path}"`)) },
-          { label: "Reveal in Finder", run: () => void files.reveal(path).catch((e) => fail(errText(e))) },
+          { label: revealLabel(), run: () => void files.reveal(path).catch((e) => fail(errText(e))) },
         );
       }
       setTabMenu({ ...at, items });

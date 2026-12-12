@@ -2,6 +2,7 @@ import { startDrag } from "./dnd";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Entry, Files } from "../core/backend";
+import { revealLabel } from "../core/keymap";
 import { PREVIEW } from "../core/viewers";
 import { useIconPack } from "../theme/iconPacks";
 import { fileIcon, folderIcon } from "../theme/icons";
@@ -379,17 +380,18 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
     e.preventDefault();
   };
 
+  const cmd = (label: string, id: string, hint?: string, arg?: string): MenuItem => ({
+    label,
+    hint,
+    run: () => onCommand(id, arg),
+  });
+
   // Right click: the row under the pointer becomes the cursor, the menu lists what the keys a, r, d, y, Y and s do to it.
   const openMenu = (e: React.MouseEvent, i: number) => {
     e.preventDefault();
     const r = rows[i];
     setCursor(i);
     el.current?.focus(); // the file commands act on the tree's cursor row while the tree has the focus
-    const cmd = (label: string, id: string, hint?: string, arg?: string): MenuItem => ({
-      label,
-      hint,
-      run: () => onCommand(id, arg),
-    });
     const isHtml = !r.dir && isHtmlPath(r.path);
     setMenu({
       x: e.clientX,
@@ -403,8 +405,29 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
         ...(r.dir ? [] : [cmd("Duplicate…", "file.duplicate", "c")]),
         cmd("Copy relative path", "file.copyPath", "y"),
         cmd("Copy absolute path", "file.copyAbsPath", "Y"),
-        cmd("Reveal in Finder", "file.reveal", "s"),
+        cmd(revealLabel(), "file.reveal", "s"),
         cmd("Move to trash…", "file.trash", "d"),
+      ],
+    });
+  };
+
+  // Right click on the free space under the rows: the folder commands. A row, the rows' wrapper and the scrollbar
+  // keep their own behaviour, like the left click above.
+  const openBackgroundMenu = (e: React.MouseEvent) => {
+    const box = e.currentTarget as HTMLElement;
+    if (e.target !== box || e.clientX - box.getBoundingClientRect().left >= box.clientWidth) {
+      return;
+    }
+    e.preventDefault();
+    onShow(); // out of the peek drawer, like the header's + button
+    el.current?.focus(); // the commands act on the tree's cursor row while the tree has the focus
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        cmd("New file…", "file.new", "a"),
+        cmd("New folder…", "file.new", undefined, "dir"),
+        { label: "Collapse all folders", run: () => setExpanded(new Set()) },
       ],
     });
   };
@@ -459,6 +482,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
         data-file-drop-target=""
         data-drop-dir=""
         onKeyDown={onKeyDown}
+        onContextMenu={openBackgroundMenu}
         onClick={(e) => {
           // The free space under the rows is the box itself (the rows live in .tree-rows); a click there asks for a new
           // file, the same prompt as the header's + button. A click on the scrollbar is the box as well: skip it by its

@@ -41,6 +41,31 @@ test("Enter picks the cursor row of a streamed list", async () => {
   await vi.waitFor(() => expect(pick).toHaveBeenCalledWith(expect.objectContaining({ label: "b.go:2: TODO" }), 1, false));
 });
 
+// A rename prompt opens on the old path: the folder stays, the name is selected, so typing replaces it.
+test("an initial path selects the basename", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const source: PickerSource = {
+    title: "Rename",
+    initial: "src/old.ts",
+    query: () => Promise.resolve([]),
+    pick() {},
+  };
+  const root = createRoot(host);
+  root.render(createElement(Picker, { source, onClose() {} }));
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+  await vi.waitFor(() => expect(host.querySelector(".picker-input")).not.toBeNull());
+  const input = host.querySelector<HTMLInputElement>(".picker-input")!;
+  await vi.waitFor(() => expect(input.value).toBe("src/old.ts"));
+  await vi.waitFor(() => expect(document.activeElement).toBe(input));
+  await vi.waitFor(() => {
+    expect(input.selectionStart).toBe(4);
+    expect(input.selectionEnd).toBe(10);
+  });
+});
+
 // Cmd/Ctrl+Enter before the first answer arrived must still reach pick as "side".
 test("an early Cmd+Enter keeps its modifier", async () => {
   const host = document.body.appendChild(document.createElement("div"));

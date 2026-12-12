@@ -281,3 +281,45 @@ test("a click on the free space under the rows asks for a new file, a click on a
   root.unmount();
   host.remove();
 });
+
+test("right-click on the free space under the rows opens the folder menu", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const listed: Record<string, { name: string; dir: boolean }[]> = {
+    "": [
+      { name: "a.go", dir: false },
+      { name: "b.go", dir: false },
+    ],
+  };
+  const files = { list: async (dir: string) => listed[dir] ?? [] } as unknown as Files;
+  const commands: [string, string | undefined][] = [];
+  const root = createRoot(host);
+  root.render(
+    createElement(Tree, {
+      files,
+      onOpen() {},
+      onLeave() {},
+      onCommand: (id, arg) => commands.push([id, arg]),
+      git: () => undefined,
+      onShow() {},
+      onCursor() {},
+    }),
+  );
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(2));
+  const tree = host.querySelector<HTMLElement>(".tree")!;
+
+  // The box itself, not a row and not the rows' wrapper: the empty stretch under the last row.
+  tree.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 200 }));
+  await vi.waitFor(() => expect(document.querySelector(".ui-menu")).not.toBeNull());
+  const labels = [...document.querySelectorAll(".ui-menu button")].map((b) => b.textContent ?? "");
+  expect(labels.some((l) => l.includes("New file"))).toBe(true);
+  expect(labels.some((l) => l.includes("New folder"))).toBe(true);
+
+  const folder = [...document.querySelectorAll<HTMLButtonElement>(".ui-menu button")].find((b) =>
+    b.textContent?.includes("New folder"),
+  )!;
+  folder.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  expect(commands).toEqual([["file.new", "dir"]]);
+
+  root.unmount();
+  host.remove();
+});

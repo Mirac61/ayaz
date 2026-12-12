@@ -72,6 +72,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
   const early = useRef<false | { side: boolean }>(false); // Enter came before the answer to q: pick once it's there (side: with Cmd/Ctrl)
   const seq = useRef(0);
   const list = useRef<HTMLUListElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState<Preview | null>(null);
   const code = useRef<HTMLDivElement>(null); // the preview's scroll box
 
@@ -110,6 +111,17 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
     );
   }, [q, filter, refresh, source]);
   useEffect(() => () => source.close?.(), [source]);
+
+  // A prompt opens with an initial value (the old path when renaming): select the name after the last slash, so
+  // typing replaces it and the folder stays. A trailing slash (a folder prompt) leaves the caret at the end.
+  useEffect(() => {
+    const el = input.current;
+    if (!el || !source.initial) {
+      return;
+    }
+    const at = source.initial.lastIndexOf("/") + 1;
+    el.setSelectionRange(at, source.initial.length);
+  }, [source]);
 
   // void: newer engines return a Promise from scrollIntoView, and an effect's return value is its cleanup.
   useEffect(() => void list.current?.children[cur]?.scrollIntoView({ block: "nearest" }), [cur]);
@@ -212,6 +224,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
         <div className="picker-head">
           <span className="picker-title label">{source.title}</span>
           <input
+            ref={input}
             autoFocus
             className="picker-input"
             aria-label="Search"
