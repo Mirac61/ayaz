@@ -282,7 +282,9 @@ export type Block =
   // start is the first number of an ordered list, kept when it is not 1
   | { kind: "list"; ordered: boolean; start?: number; items: ListItem[] }
   | { kind: "quote"; text: string }
-  | { kind: "rule" };
+  | { kind: "rule" }
+  // align is the header's cells' alignment (":---:"), one entry per column
+  | { kind: "table"; head: string[]; align: ("left" | "center" | "right" | undefined)[]; rows: string[][] };
 
 // indentation in columns: a tab advances to the next tab stop, a space one column
 const TAB = 4;
@@ -294,8 +296,34 @@ function indentCols(ws: string): number {
   return cols;
 }
 
-// The agent writes Markdown; the text between its code fences becomes headings, lists, quotes, rules and paragraphs.
-// A single newline inside a paragraph stays a line break (the panel draws text as it is, not as a page).
+// one row's cells: the outer pipes are not cells, an escaped pipe is text in its cell
+const cells = (row: string): string[] =>
+  row
+    .trim()
+    .replace(/\\\|/g, "\u0000")
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim().replace(/\u0000/g, "|"));
+
+// the dashes under a table's header: every cell is "---", ":---" or ":---:"
+const isDelimiter = (row: string): boolean => {
+  const c = cells(row);
+  return c.length > 0 && c.every((x) => /^:?-+:?$/.test(x));
+};
+
+// where one header cell's column sits: ":---" left, "---:" right, ":---:" in the middle, "---" the default
+const alignment = (cell: string): "left" | "center" | "right" | undefined =>
+  cell.startsWith(":") && cell.endsWith(":")
+    ? "center"
+    : cell.endsWith(":")
+      ? "right"
+      : cell.startsWith(":")
+        ? "left"
+        : undefined;
+
+// The agent writes Markdown; the text between its code fences becomes headings, lists, quotes, rules, tables and
+// paragraphs. A single newline inside a paragraph stays a line break (the panel draws text as it is, not as a page).
 export function blocks(text: string): Block[] {
   const out: Block[] = [];
   let para: string[] = [];
@@ -329,8 +357,9 @@ export function blocks(text: string): Block[] {
     flushQuote();
   };
 
-  for (const raw of text.replace(/\r\n/g, "\n").split("\n")) {
-    const line = raw.trimEnd();
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
     if (!line.trim()) {
       // A blank line loosens a list but does not end it; the next non-list line does.
       flushPara();
@@ -347,6 +376,25 @@ export function blocks(text: string): Block[] {
       flushAll();
       out.push({ kind: "rule" });
       continue;
+    }
+    // a table: a row of cells over a row of dashes with the same count, its rows until one has no pipe
+    const under = i + 1 < lines.length ? lines[i + 1].trimEnd() : "";
+    if (line.includes("|") && under.includes("|") && isDelimiter(under)) {
+      const head = cells(line);
+      const dels = cells(under);
+      if (head.length === dels.length) {
+        flushAll();
+        const rows: string[][] = [];
+        let j = i + 2;
+        for (; j < lines.length && lines[j].includes("|"); j++) {
+          const row = cells(lines[j].trimEnd());
+          // the reading view pads short rows and drops the extra cells, so every row has the header's width
+          rows.push([...row.slice(0, head.length), ...Array(Math.max(0, head.length - row.length)).fill("")]);
+        }
+        i = j - 1; // the loop's i++ takes the first line after the table
+        out.push({ kind: "table", head, align: dels.map(alignment), rows });
+        continue;
+      }
     }
     const bullet = /^([ \t]*)[-*+][ \t]+(.*)$/.exec(line);
     const numbered = bullet ? null : /^([ \t]*)(\d{1,9})[.)][ \t]+(.*)$/.exec(line);
@@ -475,6 +523,31 @@ export function Blocks({ text }: { text: string }) {
             );
           case "rule":
             return <hr key={i} className="agent-rule" />;
+          case "table":
+            return (
+              <table key={i} className="agent-table">
+                <thead>
+                  <tr>
+                    {b.head.map((c, n) => (
+                      <th key={n} style={b.align[n] ? { textAlign: b.align[n] } : undefined}>
+                        <Inline text={c} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {b.rows.map((r, m) => (
+                    <tr key={m}>
+                      {r.map((c, n) => (
+                        <td key={n} style={b.align[n] ? { textAlign: b.align[n] } : undefined}>
+                          <Inline text={c} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            );
           default:
             return (
               <p key={i}>

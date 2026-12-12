@@ -3469,6 +3469,34 @@ body.dragging {
   border: 0;
   border-top: 1px solid var(--edge);
 }
+/* a table in an answer: the reading view's proportions, scrollable when the panel is narrow */
+.agent-table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+}
+.agent-table :is(th, td) {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--edge);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.agent-table th {
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.agent-table td {
+  color: var(--fg-1);
+}
+.agent-table tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.agent-table:last-child {
+  margin-bottom: 0;
+}
 .agent-text strong {
   font-weight: 600;
   color: var(--fg-1);

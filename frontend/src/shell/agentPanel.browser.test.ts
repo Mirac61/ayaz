@@ -140,3 +140,36 @@ test("italic and links render; a link click opens the system browser instead of 
     host.remove();
   }
 });
+
+// The table of an answer reads as a table: header over cells, aligned columns, and it fits the narrow panel.
+test("an answer's table draws its header and cells, right-aligned where the dashes say", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(createElement(Blocks, { text: "| File | Count |\n| --- | ---: |\n| a.md | **3** |\n| b.md | 1 |" }));
+
+  try {
+    await vi.waitFor(() => expect(body.querySelector("table.agent-table")).not.toBeNull());
+    const table = body.querySelector<HTMLElement>("table.agent-table")!;
+    const heads = table.querySelectorAll("th");
+    const cells = table.querySelectorAll("tbody td");
+    expect([...heads].map((h) => h.textContent)).toEqual(["File", "Count"]);
+    expect(cells.length).toBe(4);
+    expect(cells[1].querySelector("strong")!.textContent).toBe("3");
+    // the dashes set the column's alignment; the panel's own left is the default
+    expect(getComputedStyle(heads[1]).textAlign).toBe("right");
+    expect(getComputedStyle(heads[0]).textAlign).toBe("left");
+    expect(getComputedStyle(cells[0]).textAlign).toBe("left");
+    // borders like the reading view's, and no pipes left in the text
+    expect(getComputedStyle(cells[0]).borderBottomWidth).toBe("1px");
+    expect(body.textContent).not.toContain("| File |");
+    // wide tables scroll inside the panel instead of stretching it
+    expect(getComputedStyle(table).overflowX).toBe("auto");
+    expect(getComputedStyle(table).display).toBe("block");
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

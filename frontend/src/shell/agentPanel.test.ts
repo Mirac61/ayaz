@@ -189,6 +189,42 @@ test("Blocks: a link destination may hold balanced parentheses, a space still en
   expect(renderToStaticMarkup(createElement(Blocks, { text: "[a](https://x/(y)" }))).toContain("[a](https://x/(y)");
 });
 
+test("blocks: a row over dashes becomes a table; the alignment comes from the dashes", () => {
+  expect(blocks("| Datei | Tool |\n| --- | ---: |\n| a.mmd | Mermaid |\n| b.puml | PlantUML |")).toEqual([
+    {
+      kind: "table",
+      head: ["Datei", "Tool"],
+      align: [undefined, "right"],
+      rows: [
+        ["a.mmd", "Mermaid"],
+        ["b.puml", "PlantUML"],
+      ],
+    },
+  ]);
+  expect(blocks("| a | b | c |\n| :--- | :---: | --- |\n| 1 | 2 |")).toEqual([
+    { kind: "table", head: ["a", "b", "c"], align: ["left", "center", undefined], rows: [["1", "2", ""]] },
+  ]);
+  // the count has to match, and a lone dashes line is a rule, not a table
+  expect(blocks("| a | b |\n| --- |\n| 1 | 2 |")).toEqual([{ kind: "p", text: "| a | b |\n| --- |\n| 1 | 2 |" }]);
+  expect(blocks("text\n---")).toEqual([{ kind: "p", text: "text" }, { kind: "rule" }]);
+  // the table ends at the line without a pipe; an escaped pipe stays in its cell
+  expect(blocks("| a | b |\n| --- | --- |\n| x \\| y | 2 |\nafter")).toEqual([
+    { kind: "table", head: ["a", "b"], align: [undefined, undefined], rows: [["x | y", "2"]] },
+    { kind: "p", text: "after" },
+  ]);
+});
+
+test("Blocks: a table draws its header, cells and alignment; pipes alone stay a paragraph", () => {
+  const html = renderToStaticMarkup(createElement(Blocks, { text: "| File | Count |\n| --- | ---: |\n| a.md | **3** |" }));
+  expect(html).toContain('<table class="agent-table">');
+  expect(html).toContain("<th>File</th>");
+  expect(html).toContain("text-align:right");
+  expect(html).toContain("<td>a.md</td>");
+  expect(html).toContain("><strong>3</strong></td>");
+  expect(html).not.toContain("| File |");
+  expect(renderToStaticMarkup(createElement(Blocks, { text: "a | b\nnot a table" }))).toContain("a | b");
+});
+
 test("inline: a line of repeated brackets stays linear", () => {
   const text = "[".repeat(100_000);
   const at = performance.now();
