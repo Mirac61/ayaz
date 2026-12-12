@@ -113,14 +113,18 @@ func Watch(ctx context.Context, root string, fn func()) {
 		return ""
 	}
 	var files []string
+	upstream := ""
 	watched := func(dir string) {
 		if dir != "" {
 			files = []string{
 				filepath.Join(dir, "HEAD"), filepath.Join(dir, "index"), filepath.Join(dir, "logs", "HEAD"), stashLog(dir),
 				gitPath(dir, "FETCH_HEAD"), gitPath(dir, "packed-refs"),
+				// A branch switch and a push -u change the upstream configuration.
+				gitPath(dir, "config"),
 			}
-			if ref := upstreamRef(); ref != "" {
-				files = append(files, gitPath(dir, ref))
+			upstream = upstreamRef()
+			if upstream != "" {
+				files = append(files, gitPath(dir, upstream))
 			}
 		}
 	}
@@ -156,7 +160,13 @@ func Watch(ctx context.Context, root string, fn func()) {
 				last = stamp()
 				fn()
 			} else if s := stamp(); s != last {
-				last = s
+				// A branch switch or push -u points @{u} at another ref: watch that one from now on.
+				if ref := upstreamRef(); ref != upstream {
+					watched(dir)
+					last = stamp()
+				} else {
+					last = s
+				}
 				fn()
 			}
 		}

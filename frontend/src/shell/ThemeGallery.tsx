@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Files, GitBranch, Search, Trash2 } from "lucide-react";
 import { backend } from "../core/backend";
-import { setThemePacks, themeList, themeName, themeSpecs, type ThemeEntry } from "../core/settings";
-import { BUILTIN_THEMES, DEFAULT_THEME, isLight, resolveTheme, themeVars } from "../theme/themes";
+import { availableThemes, setThemePacks, settings, themeList, themeName, themeSpecs, type ThemeEntry } from "../core/settings";
+import { DEFAULT_THEME, installedThemes, isBuiltinTheme, isLight, resolveTheme, themeVars } from "../theme/themes";
 import { highlightStyle } from "../theme/cm-theme";
 import { fileIcon, folderIcon } from "../theme/icons";
 import { colorLines, type Span } from "./preview";
@@ -102,6 +102,8 @@ export function ThemeGallery({
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
   const panel = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
 
   // The editor's highlight style reaches the page only once an EditorView exists. The settings window may never show
   // one (the JSON page can stay closed), so the code sample mounts its rules itself.
@@ -134,7 +136,8 @@ export function ThemeGallery({
     };
   }, []);
 
-  const entries = useMemo(() => themeList(), [packs]);
+  // Derived on every render: a settings.json theme added while the page is open must reach the list without a remount.
+  const entries = themeList();
   useEffect(() => {
     setSel(value);
   }, [value]);
@@ -160,7 +163,16 @@ export function ThemeGallery({
     } catch {
       /* a name without a theme keeps the last colours */
     }
-  }, [sel, packs]); // packs too: a pack named before it loads must still paint
+  }, [sel, packs, entries]); // packs and settings themes: a name that arrives later must still paint
+
+  // Esc reveals the applied row (clearing the filters) and then focuses it; the effect runs after that render.
+  useEffect(() => {
+    if (!focusTarget) {
+      return;
+    }
+    listRef.current?.querySelector<HTMLElement>(`[data-theme="${CSS.escape(focusTarget)}"]`)?.focus();
+    setFocusTarget(null);
+  }, [focusTarget, entries]);
 
   const strip = (id: string) => {
     try {
@@ -178,7 +190,7 @@ export function ThemeGallery({
       return p?.author ? `${p.author} · v${p.version ?? "?"}` : "Pack";
     }
     // A theme from settings.json's "themes" is not a built-in, even though it is not a pack either.
-    return BUILTIN_THEMES[t.id] ? "Built-in" : "settings.json";
+    return isBuiltinTheme(t.id) ? "Built-in" : "settings.json";
   };
   const lightTheme = (id: string) => {
     try {
@@ -188,17 +200,43 @@ export function ThemeGallery({
     }
   };
 
+  // A saved settings theme may extend the pack; deleting the folder would break that theme (and the settings file
+  // on the next start), so refuse before anything is removed.
+  const canRemove = (id: string) => {
+    const { specs } = installedThemes(packs.filter((p) => p.id !== id));
+    const known = { ...specs, ...settings().themes };
+    for (const name of Object.keys(settings().themes)) {
+      resolveTheme(name, known);
+    }
+  };
+
   const remove = async (id: string) => {
     setPending(null);
+    setError("");
+    try {
+      canRemove(id);
+    } catch {
+      setError(`Can't remove "${id}": a theme in settings.json still extends it.`);
+      return;
+    }
     try {
       await backend.removeThemePack(id);
-      const next = await backend.themePacks();
-      setThemePacks(next);
-      setPacks(next);
-      if (sel === id) {
-        setSel(value === id ? DEFAULT_THEME : value);
+      const remaining = packs.filter((p) => p.id !== id);
+      // The folder is gone: complete the local removal and tell Settings before any refresh can fail.
+      setThemePacks(remaining);
+      setPacks(remaining);
+      const still = availableThemes();
+      if (!still.includes(sel)) {
+        setSel(still.includes(value) ? value : DEFAULT_THEME);
       }
       onRemoved(id);
+      try {
+        const next = await backend.themePacks();
+        setThemePacks(next);
+        setPacks(next);
+      } catch {
+        /* the folder is gone; the next start lists it anew */
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -219,17 +257,23 @@ export function ThemeGallery({
   const sampleName = SAMPLES.find(([id]) => id === sample)![1];
   const canUse = !!chosen && !chosen.problem;
   const useLabel = "Use theme";
+  // When the selection is filtered out, the first visible row keeps the list in the tab order.
+  const tabStop = chosen ? sel : shown[0]?.id;
   const applied = themeName(); // the check marks the theme in use, not the draft the form is holding
 
   const onRowKey = (e: React.KeyboardEvent, t: ThemeEntry) => {
+    if (e.target !== e.currentTarget) {
+      return; // the Remove button keeps its own keys
+    }
     if (e.key === "Enter" && !t.problem) {
       use(t.id);
     }
     if (e.key === "Escape") {
       e.preventDefault();
       setSel(applied); // Esc restores the applied theme, so the panel shows it again
-      const list = (e.currentTarget as HTMLElement).parentElement;
-      list?.querySelector<HTMLElement>(`[data-theme="${CSS.escape(applied)}"]`)?.focus();
+      setQuery(""); // reveal it first: the search or tone filter may have hidden the applied row
+      setTone("all");
+      setFocusTarget(applied);
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -284,14 +328,14 @@ export function ThemeGallery({
                 </button>
               ))}
             </div>
-            <div className="tg-list" role="listbox" aria-label="Themes">
+            <div className="tg-list" role="listbox" aria-label="Themes" ref={listRef}>
               {shown.map((t) => (
                 <div
                   key={t.id}
                   data-theme={t.id}
                   role="option"
                   aria-selected={sel === t.id}
-                  tabIndex={sel === t.id ? 0 : -1}
+                  tabIndex={t.id === tabStop ? 0 : -1}
                   className={t.problem ? "tg-row broken" : "tg-row"}
                   onFocus={() => setSel(t.id)}
                   onClick={() => setSel(t.id)}
@@ -301,7 +345,9 @@ export function ThemeGallery({
                   <span className="tg-swatch" style={strip(t.id)} aria-hidden />
                   <span className="tg-text">
                     <span className="tg-name">{t.label}</span>
-                    <span className={t.problem ? "tg-problem" : "tg-meta"}>{t.problem ?? meta(t)}</span>
+                    <span className={t.problem ? "tg-problem" : t.note ? "tg-note" : "tg-meta"}>
+                      {t.problem ?? t.note ?? meta(t)}
+                    </span>
                   </span>
                   {t.id === applied && <Check className="tg-check" aria-label="In use" />}
                   {t.pack && (

@@ -5,6 +5,7 @@ import {
   BUILTIN_THEMES,
   DEFAULT_THEME,
   installedThemes,
+  isLight,
   resolveTheme,
   SYNTAX_KEYS,
   TERMINAL_KEYS,
@@ -74,6 +75,9 @@ test("a theme without extends sits on the default; chains and same-name override
 test("mistakes in themes are named", () => {
   expect(() => resolveTheme("nope")).toThrow('unknown theme "nope", one of frostnacht, graphite');
   expect(() => resolveTheme("a", parseThemeSpecs({ a: { extends: "b" }, b: { extends: "a" } }))).toThrow("in a circle");
+  // Prototype keys are not themes: "constructor" and "__proto__" must fail like any other unknown name.
+  expect(() => parseThemeSpecs({ a: { constructor: {} } })).toThrow('unknown part "constructor"');
+  expect(() => resolveTheme("a", parseThemeSpecs({ a: { extends: "constructor" } }))).toThrow('unknown theme "constructor"');
   expect(() => parseThemeSpecs([])).toThrow('"themes" must be an object');
   expect(() => parseThemeSpecs({ a: { colors: {} } })).toThrow('unknown part "colors"');
   expect(() => parseThemeSpecs({ a: { ui: { bg9: "#000" } } })).toThrow('unknown color "bg9"');
@@ -188,6 +192,16 @@ test("installedThemes: every skip says why, and a name from built-ins or another
   expect(problems.Bad_ID).toContain("folder name");
 });
 
+test("installedThemes: prototype names are not themes", () => {
+  const { specs, problems } = installedThemes([
+    { id: "constructor", json: JSON.stringify({ extends: "nord" }) },
+    { id: "proto", json: JSON.stringify({ extends: "__proto__" }) },
+  ]);
+  expect(Object.keys(specs)).toEqual(["constructor"]); // an own key, not Object.prototype.constructor
+  expect(problems.proto).toContain("extends");
+  expect(resolveTheme("constructor", specs).ui.bg0).toBe(BUILTIN_THEMES.nord.ui.bg0);
+});
+
 test("installedThemes: an unknown top-level key is rejected, not silently dropped", () => {
   const json = JSON.stringify({
     id: "frost",
@@ -224,4 +238,23 @@ test("themeVars: a preview panel gets the colours, the terminal is not touched",
   expect(props.get("--syn-keyword")).toBe(BUILTIN_THEMES.kanagawa.syntax.keyword);
   expect(props.get("--term-bg")).toBe(BUILTIN_THEMES.kanagawa.terminal.background);
   expect(terminalTheme().background).toBe(before);
+});
+
+test("isLight classifies every colour form the theme validator accepts", () => {
+  expect(isLight("#fff")).toBe(true);
+  expect(isLight("#ffffff")).toBe(true);
+  expect(isLight("#ffffffff")).toBe(true);
+  expect(isLight("#000")).toBe(false);
+  expect(isLight("#000000")).toBe(false);
+  expect(isLight("rgb(255 255 255)")).toBe(true);
+  expect(isLight("rgba(0, 0, 0, 0.5)")).toBe(false);
+  expect(isLight("hsl(0 0% 100%)")).toBe(true);
+  expect(isLight("hsl(0 0% 0%)")).toBe(false);
+  // The hue may carry CSS angle units; equivalent angles classify the same.
+  expect(isLight("hsl(0.5turn 100% 50%)")).toBe(true);
+  expect(isLight("hsl(180deg 100% 50%)")).toBe(true);
+  expect(isLight("hsl(3.14159rad 100% 50%)")).toBe(true);
+  expect(isLight("hsl(200grad 100% 50%)")).toBe(true);
+  expect(isLight("hsl(none 0% 100%)")).toBe(true); // CSS: missing components are zero
+  expect(isLight("transparent")).toBe(false);
 });
