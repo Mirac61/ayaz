@@ -3753,7 +3753,8 @@ body.dragging {
   font-size: var(--text-sm);
 }
 /* a file dragged over the panel: the whole panel is the target */
-.agent-panel.dropping::after {
+.agent-panel.dropping::after,
+.agent-panel.file-drop-target-active::after {
   content: "";
   position: absolute;
   inset: 6px;
@@ -3762,6 +3763,32 @@ body.dragging {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 7%, transparent);
   pointer-events: none;
+}
+/* while the file hovers, the question field says "drop it here": an accent ring that breathes */
+.agent-panel.dropping .agent-box,
+.agent-panel.file-drop-target-active .agent-box {
+  border-radius: var(--radius-sm);
+  animation: agent-drop 1.3s ease-in-out infinite;
+}
+@keyframes agent-drop {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1.5px var(--accent),
+      0 0 10px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1.5px var(--accent),
+      0 0 24px color-mix(in srgb, var(--accent) 42%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-panel.dropping .agent-box,
+  .agent-panel.file-drop-target-active .agent-box {
+    animation: none;
+    box-shadow: 0 0 0 1.5px var(--accent);
+  }
 }
 /* an image the user sent: a thumbnail at the start of the question, a click opens it large */
 .agent-sent-image {

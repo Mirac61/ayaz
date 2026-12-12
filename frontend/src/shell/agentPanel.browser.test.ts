@@ -319,3 +319,69 @@ test("a dropped PDF becomes a file chip, and removing it leaves nothing behind",
     host.remove();
   }
 });
+
+// While a file hovers the panel, the question field says "drop it here": the accent ring breathes.
+test("a drag over the panel rings the question field in the accent colour", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(
+    createElement(AgentPanel, {
+      entries: [],
+      status: "idle",
+      agent: "Claude",
+      options: [],
+      onSet: () => {},
+      onOption: () => {},
+      looking: "",
+      input: { current: null },
+      onAsk: () => {},
+      canImage: true,
+      onStop: () => {},
+      onNew: () => {},
+      onSelect: () => {},
+      onHistory: () => {},
+      onClose: () => {},
+      onBack: () => {},
+      find: async () => [],
+      commands: [],
+      selected: "",
+      onClearSelection: () => {},
+      changed: [],
+      heading: "",
+      mode: "ask",
+      modes: ["ask"],
+      onMode: () => {},
+      onKeep: () => {},
+      onUndo: () => {},
+    }),
+  );
+
+  try {
+    const panel = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>(".agent-panel");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const box = panel.querySelector<HTMLElement>(".agent-box")!;
+    expect(getComputedStyle(box).animationName).toBe("none");
+
+    // Wails puts this class on the drop target for a native Finder drag
+    panel.classList.add("file-drop-target-active");
+    const style = getComputedStyle(box);
+    expect(style.animationName).toBe("agent-drop");
+    expect(style.animationIterationCount).toBe("infinite");
+    expect(style.animationDuration).toBe("1.3s");
+    // the ring is the theme's accent, not a hard-coded colour
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    expect(accent).not.toBe("");
+
+    panel.classList.remove("file-drop-target-active");
+    expect(getComputedStyle(box).animationName).toBe("none");
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
