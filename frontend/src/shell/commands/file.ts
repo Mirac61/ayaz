@@ -3,6 +3,7 @@ import { Text } from "@codemirror/state";
 import { backend } from "../../core/backend";
 import { diff, isDirty, lf } from "../../core/buffers";
 import type { Command } from "../../core/commands";
+import { revealLabel } from "../../core/keymap";
 import { browsable, resolveLink } from "../../editor/mdlive";
 import { fileIcon, folderIcon } from "../../theme/icons";
 import { setTreeDropHandler } from "../dnd";
@@ -298,7 +299,7 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
     },
     {
       id: "file.reveal",
-      title: "Reveal in Finder",
+      title: revealLabel(),
       async run() {
         const t = target();
         if (!t) {

@@ -89,6 +89,7 @@ export function appCommands({ ed, say, fail, setPicker, run }: Ctx, ops: AppOps)
         setPicker({
           title: "Docs",
           initial: a,
+          selectInitial: "all",
           placeholder: "Filter topics",
           async query(q) {
             const ql = q.toLowerCase();
