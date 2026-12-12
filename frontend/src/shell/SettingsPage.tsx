@@ -678,6 +678,15 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const setSlot = (slot: "light" | "dark", id: string) =>
     applyFields(slot === "light" ? { themeLight: id } : { themeDark: id }, [slot === "light" ? "themeLight" : "themeDark"]);
   const pickIconPack = (id: string) => applyFields({ iconPack: id }, ["iconPack"]);
+  const pickThemeAndIcons = (id: string, slot?: "light" | "dark") => {
+    if (slot === "light") {
+      applyFields({ themeLight: id, iconPack: id }, ["themeLight", "iconPack"]);
+    } else if (slot === "dark") {
+      applyFields({ themeDark: id, iconPack: id }, ["themeDark", "iconPack"]);
+    } else {
+      applyFields({ theme: id, iconPack: id }, ["theme", "iconPack"]);
+    }
+  };
 
   // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
   // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
@@ -963,6 +972,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 onDark={(id) => setSlot("dark", id)}
                 iconPack={form.iconPack}
                 onPickIconPack={pickIconPack}
+                onPickThemeAndIcons={pickThemeAndIcons}
                 onRemoved={(id) => {
                   // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
                   // of it (theme and both system slots) to that field's fallback and write it at once. A draft the

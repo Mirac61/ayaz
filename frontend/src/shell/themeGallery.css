@@ -414,6 +414,7 @@
   flex: none;
   min-height: 48px;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
@@ -437,6 +438,16 @@
   margin: 4px 0 0;
   color: var(--fg-3);
   font: var(--text-sm) / 16px var(--font-ui);
+}
+.tg-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+.tg-preview-actions .settings-btn {
+  white-space: nowrap;
 }
 
 /* The preview mirrors shell.css: 40px titlebar, rectangular tabs, icon-only sidebar tabs, 28px tree and status rows. */
@@ -554,7 +565,6 @@
   align-items: center;
   gap: 2px;
   padding: 0 8px;
-  border-bottom: 1px solid var(--edge);
 }
 .tg-sidetab {
   width: var(--row-sm);
@@ -567,12 +577,28 @@
   width: 15px;
   height: 15px;
 }
+.tg-sidetools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--fg-3);
+}
+.tg-sidetools svg {
+  box-sizing: content-box;
+  width: 15px;
+  height: 15px;
+  padding: 4px;
+}
 .tg-sidetab.files.active {
   color: var(--warning);
 }
 .tg-tree {
-  padding: 4px 0;
-  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  padding: 0 0 8px;
+  overflow: auto;
+  scrollbar-width: thin;
   color: var(--fg-2);
   font: var(--text-md) var(--font-ui);
 }
@@ -580,12 +606,18 @@
   height: var(--row);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-right: 8px;
+  gap: 6px;
+  padding-right: 12px;
   white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+.tg-entry:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 .tg-entry.active {
-  background: color-mix(in srgb, var(--accent) 8%, var(--hover));
+  background-color: color-mix(in srgb, var(--accent) 8%, var(--hover));
   color: var(--fg-1);
 }
 .tg-editor {
@@ -625,15 +657,6 @@
 .tg-branch {
   color: var(--fg-4);
 }
-.tg-glyph {
-  flex: none;
-  width: 14px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1;
-  text-align: center;
-}
-
 .tg-code {
   margin: 0;
   font: var(--text-md) / 1.7 var(--font-mono);

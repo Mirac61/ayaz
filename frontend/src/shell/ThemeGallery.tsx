@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Files, GitBranch, Search, Trash2 } from "lucide-react";
+import { Check, FilePlus, FolderOpen, FolderPlus, GitBranch, ListChevronsDownUp, Search, Trash2 } from "lucide-react";
 import { backend } from "../core/backend";
 import {
   availableThemes,
@@ -14,7 +14,13 @@ import {
 import { DEFAULT_THEME, installedThemes, isBuiltinTheme, isLight, resolveTheme, themeVars } from "../theme/themes";
 import { highlightStyle } from "../theme/cm-theme";
 import { fileIcon, folderIcon } from "../theme/icons";
-import { applyIconPack, installIconPacks, useIconPack, type PackIconFile } from "../theme/iconPacks";
+import {
+  applyIconPack,
+  iconPacks as installedIconPacks,
+  installIconPacks,
+  useIconPack,
+  type PackIconFile,
+} from "../theme/iconPacks";
 import { colorLines, type Span } from "./preview";
 import "./themeGallery.css";
 
@@ -32,26 +38,51 @@ export function contrast(palette: Palette): number {
 
 const themes = ["dracula", "nord", "latte"];`;
 
-// The mini app's tree: folders and files, so a pack's folder colours show next to its file colours.
-const TREE: [name: string, dir: boolean][] = [
-  ["src", true],
-  ["app", true],
-  ["docs", true],
-  ["main.ts", false],
-  ["README.md", false],
-  ["preview.png", false],
+// A deliberately mixed, open project tree. Its rows mirror Tree.tsx, including the fixed row height and depth guides.
+const TREE_ROW = 28;
+type PreviewRow = { path: string; name: string; dir: boolean; depth: number };
+const TREE: PreviewRow[] = [
+  { path: "src", name: "src", dir: true, depth: 0 },
+  { path: "src/main.ts", name: "main.ts", dir: false, depth: 1 },
+  { path: "src/components", name: "components", dir: true, depth: 1 },
+  { path: "src/components/App.tsx", name: "App.tsx", dir: false, depth: 2 },
+  { path: "src/components/styles.css", name: "styles.css", dir: false, depth: 2 },
+  { path: "src/handler", name: "handler", dir: true, depth: 1 },
+  { path: "src/handler/handler.go", name: "handler.go", dir: false, depth: 2 },
+  { path: "src/models", name: "models", dir: true, depth: 1 },
+  { path: "src/models/native.c", name: "native.c", dir: false, depth: 2 },
+  { path: "src/repository", name: "repository", dir: true, depth: 1 },
+  { path: "src/repository/repository.rs", name: "repository.rs", dir: false, depth: 2 },
+  { path: "src/routes", name: "routes", dir: true, depth: 1 },
+  { path: "src/routes/router.js", name: "router.js", dir: false, depth: 2 },
+  { path: "src/service", name: "service", dir: true, depth: 1 },
+  { path: "src/service/service.py", name: "service.py", dir: false, depth: 2 },
+  { path: "tests", name: "tests", dir: true, depth: 0 },
+  { path: "tests/example.cpp", name: "example.cpp", dir: false, depth: 1 },
+  { path: "scripts", name: "scripts", dir: true, depth: 0 },
+  { path: "scripts/build.sh", name: "build.sh", dir: false, depth: 1 },
+  { path: "docs", name: "docs", dir: true, depth: 0 },
+  { path: "docs/guide.md", name: "guide.md", dir: false, depth: 1 },
+  { path: "README.md", name: "README.md", dir: false, depth: 0 },
+  { path: "preview.png", name: "preview.png", dir: false, depth: 0 },
+  { path: "package.json", name: "package.json", dir: false, depth: 0 },
 ];
 
 type Sample = "ts" | "md" | "img";
 
-const SAMPLES: [Sample, string][] = [
-  ["ts", "main.ts"],
-  ["md", "README.md"],
-  ["img", "preview.png"],
-];
+const INITIAL_OPEN_FILES = ["src/main.ts", "README.md", "preview.png"];
+const sampleKind = (path: string): Sample => {
+  if (path.endsWith(".md")) {
+    return "md";
+  }
+  if (path.endsWith(".png")) {
+    return "img";
+  }
+  return "ts";
+};
 
 const Glyph = ({ icon: [glyph, color] }: { icon: [string, string] }) => (
-  <span className="tg-glyph" style={{ color }} aria-hidden>
+  <span className="glyph tg-glyph" style={{ color }} aria-hidden>
     {glyph}
   </span>
 );
@@ -103,26 +134,58 @@ function MdSample() {
 }
 
 // The mini app both tabs preview: its tabs, tree and status line draw the glyphs of the pack in use.
-function AppPreview({ sample, onSample }: { sample: Sample; onSample(s: Sample): void }) {
-  const sampleName = SAMPLES.find(([id]) => id === sample)![1];
+function AppPreview({
+  activeFile,
+  openFiles,
+  collapsedFolders,
+  onOpenFile,
+  onToggleFolder,
+}: {
+  activeFile: string;
+  openFiles: string[];
+  collapsedFolders: ReadonlySet<string>;
+  onOpenFile(path: string): void;
+  onToggleFolder(path: string): void;
+}) {
+  const sampleName = TREE.find((row) => row.path === activeFile)?.name ?? activeFile;
+  const sample = sampleKind(activeFile);
+  const visibleRows = TREE.filter(({ path }) => {
+    for (const folder of collapsedFolders) {
+      if (path.startsWith(`${folder}/`)) {
+        return false;
+      }
+    }
+    return true;
+  });
+  const activate = (row: PreviewRow) => {
+    if (row.dir) {
+      onToggleFolder(row.path);
+    } else {
+      onOpenFile(row.path);
+    }
+  };
   return (
     <div className="tg-app">
       <div className="tg-titlebar">
         <span className="tg-project">~/code/ayaz</span>
         <div className="tg-tabs" role="tablist" aria-label="Preview files">
-          {SAMPLES.map(([id, name]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={sample === id}
-              className="tg-tab"
-              onClick={() => onSample(id)}
-            >
-              <Glyph icon={fileIcon(name)} />
-              {name}
-            </button>
-          ))}
+          {openFiles.map((path) => {
+            const name = TREE.find((row) => row.path === path)?.name ?? path;
+            return (
+              <button
+                key={path}
+                ref={activeFile === path ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
+                type="button"
+                role="tab"
+                aria-selected={activeFile === path}
+                className="tg-tab"
+                onClick={() => onOpenFile(path)}
+              >
+                <Glyph icon={fileIcon(name)} />
+                {name}
+              </button>
+            );
+          })}
         </div>
         <span className="tg-tools">
           <kbd>⌘K</kbd>
@@ -131,25 +194,51 @@ function AppPreview({ sample, onSample }: { sample: Sample; onSample(s: Sample):
 
       <div className="tg-appbody">
         <aside className="tg-sidebar">
-          <div className="tg-sidetabs">
+          <div className="tg-sidetabs" aria-hidden>
             <span className="tg-sidetab files active" title="Files">
-              <Files aria-hidden />
+              <FolderOpen />
             </span>
             <span className="tg-sidetab git" title="Git">
-              <GitBranch aria-hidden />
+              <GitBranch />
+            </span>
+            <span className="tg-sidetools">
+              <FilePlus />
+              <FolderPlus />
+              <ListChevronsDownUp />
             </span>
           </div>
-          <div className="tg-tree" aria-hidden>
-            {TREE.map(([name, dir], i) => (
-              <div
-                key={name}
-                className={name === sampleName ? "tg-entry active" : "tg-entry"}
-                style={{ paddingLeft: 8 + (i > 0 ? 16 : 0) }}
-              >
-                <Glyph icon={dir ? folderIcon(i === 0, name) : fileIcon(name)} />
-                {name}
-              </div>
-            ))}
+          <div className="tg-tree tree" role="tree" aria-label="File tree preview">
+            <div className="tree-rows" style={{ height: visibleRows.length * TREE_ROW, position: "relative" }}>
+              {visibleRows.map((row, i) => {
+                const { path, name, dir, depth } = row;
+                const active = !dir && activeFile === path;
+                const open = dir && !collapsedFolders.has(path);
+                return (
+                  <div
+                    key={path}
+                    role="treeitem"
+                    aria-selected={active}
+                    aria-expanded={dir ? open : undefined}
+                    tabIndex={0}
+                    className={active ? "tree-row cursor tg-entry active" : "tree-row tg-entry"}
+                    style={{ top: i * TREE_ROW, height: TREE_ROW, paddingLeft: 8 + depth * 16, ...{ "--depth": depth } }}
+                    onClick={() => activate(row)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        activate(row);
+                      }
+                    }}
+                  >
+                    <span className="tree-chevron" aria-hidden>
+                      {dir ? (open ? "\uf47c" : "\uf460") : ""}
+                    </span>
+                    <Glyph icon={dir ? folderIcon(open, name) : fileIcon(name)} />
+                    <span className={dir ? "tree-name dir" : "tree-name"}>{name}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </aside>
 
@@ -192,6 +281,7 @@ export function ThemeGallery({
   onRemoved,
   iconPack,
   onPickIconPack,
+  onPickThemeAndIcons,
 }: {
   value: string; // the theme settings.json would write (with System on: the one for the current appearance)
   followsSystem: boolean;
@@ -204,13 +294,16 @@ export function ThemeGallery({
   onRemoved(id: string): void; // the pack folder is gone; the caller fixes the draft if it named it
   iconPack: string; // the icon pack settings.json names; "" is the editor's own glyphs
   onPickIconPack(id: string): void;
+  onPickThemeAndIcons(id: string, slot?: "light" | "dark"): void; // one atomic write; slot is the current System appearance
 }) {
   const [kind, setKind] = useState<"themes" | "icons">("themes");
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
   const [sel, setSel] = useState(value);
   const [query, setQuery] = useState("");
   const [tone, setTone] = useState<"all" | "dark" | "light">("all");
-  const [sample, setSample] = useState<Sample>("ts");
+  const [activeFile, setActiveFile] = useState(INITIAL_OPEN_FILES[0]);
+  const [openFiles, setOpenFiles] = useState<string[]>(INITIAL_OPEN_FILES);
+  const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
   // The icon packs: what the backend lists, what the list has selected, and what a Remove click is asking about.
@@ -227,6 +320,23 @@ export function ThemeGallery({
   const [iconFocus, setIconFocus] = useState<string | null>(null);
   // The previews draw with fileIcon/folderIcon, which read the pack in use: drawing again on a change is the point.
   const iconPackInUse = useIconPack();
+
+  // Preview files are local to this gallery: opening one never touches the workspace or its settings.
+  const openPreviewFile = (path: string) => {
+    setOpenFiles((files) => (files.includes(path) ? files : [...files, path]));
+    setActiveFile(path);
+  };
+  const togglePreviewFolder = (path: string) => {
+    setCollapsedFolders((folders) => {
+      const next = new Set(folders);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
+  };
 
   // The Icon packs list: the editor's own glyphs first, then the installed packs in the backend's order.
   const iconRows: IconRow[] = [
@@ -488,10 +598,28 @@ export function ThemeGallery({
   // Only a row the filters still show can be used; a filtered-out selection must not leave *Use theme* armed.
   const chosen = shown.find((e) => e.id === sel);
   const canUse = !!chosen && !chosen.problem;
+  // Built-ins and installed theme packs pair with a healthy icon pack only by their exact shared id. In System mode
+  // the explicit action fills only the current slot; the icons remain global. Never pair settings-only themes.
+  const matchingIcon =
+    chosen && !chosen.problem && (isBuiltinTheme(chosen.id) || chosen.pack) && iconPack !== chosen.id
+      ? ipacks.find((p) => p.id === chosen.id && !p.problem && installedIconPacks()[p.id])
+      : undefined;
+  const matchingIconName = matchingIcon?.name?.trim() || matchingIcon?.id;
   // The same for the icon packs: a broken pack can be selected and removed, not used.
   const chosenIcon = iconRows.find((r) => r.id === isel);
   const canUseIcon = !!chosenIcon && !chosenIcon.problem;
   const useLabel = followsSystem ? `Use for ${slot}` : "Use theme";
+  const useWithIcons = () => {
+    if (!matchingIcon) {
+      return;
+    }
+    setIsel(matchingIcon.id);
+    if (followsSystem) {
+      onPickThemeAndIcons(matchingIcon.id, slot);
+    } else {
+      onPickThemeAndIcons(matchingIcon.id);
+    }
+  };
   // When the selection is filtered out, the first visible row keeps the list in the tab order.
   const tabStop = chosen ? sel : shown[0]?.id;
   const applied = themeName(); // the check marks the theme in use, not the draft the form is holding
@@ -728,7 +856,13 @@ export function ThemeGallery({
                 </button>
               </header>
               <div className="tg-preview" aria-label="Icon pack preview">
-                <AppPreview sample={sample} onSample={setSample} />
+                <AppPreview
+                  activeFile={activeFile}
+                  openFiles={openFiles}
+                  collapsedFolders={collapsedFolders}
+                  onOpenFile={openPreviewFile}
+                  onToggleFolder={togglePreviewFolder}
+                />
               </div>
             </section>
           </>
@@ -847,13 +981,41 @@ export function ThemeGallery({
             <div className="tg-preview-copy">
               <h2>{chosen?.label ?? "Theme preview"}</h2>
               <p>{chosen ? `${meta(chosen)} · ${lightTheme(chosen.id) ? "Light" : "Dark"}` : "Select a theme"}</p>
+              {matchingIcon && (
+                <p className="tg-icon-match">
+                  Matching icon pack: {matchingIconName}
+                  {followsSystem ? " · used in light and dark mode" : ""}
+                </p>
+              )}
             </div>
-            <button type="button" className="settings-btn save" disabled={!canUse} onClick={() => use(sel)}>
-              {useLabel}
-            </button>
+            <div className="tg-preview-actions">
+              {matchingIcon && (
+                <button
+                  type="button"
+                  className="settings-btn tg-use-pair"
+                  aria-label={
+                    followsSystem
+                      ? `Use ${chosen?.label ?? "theme"} for ${slot} and ${matchingIconName} everywhere`
+                      : `Use ${chosen?.label ?? "theme"} and ${matchingIconName} everywhere`
+                  }
+                  onClick={useWithIcons}
+                >
+                  {followsSystem ? `Use for ${slot} + icons everywhere` : "Use theme + icons everywhere"}
+                </button>
+              )}
+              <button type="button" className="settings-btn save" disabled={!canUse} onClick={() => use(sel)}>
+                {useLabel}
+              </button>
+            </div>
           </header>
           <div className="tg-preview" ref={panel} aria-label="Theme preview">
-            <AppPreview sample={sample} onSample={setSample} />
+            <AppPreview
+              activeFile={activeFile}
+              openFiles={openFiles}
+              collapsedFolders={collapsedFolders}
+              onOpenFile={openPreviewFile}
+              onToggleFolder={togglePreviewFolder}
+            />
           </div>
         </section>
       </div>
