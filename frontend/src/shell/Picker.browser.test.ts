@@ -47,6 +47,7 @@ test("an initial path selects the basename", async () => {
   const source: PickerSource = {
     title: "Rename",
     initial: "src/old.ts",
+    selectInitial: "basename",
     query: () => Promise.resolve([]),
     pick() {},
   };
@@ -108,6 +109,36 @@ test("an option's accessible name keeps the shortcut", async () => {
   await vi.waitFor(() => expect(host.querySelectorAll('[role="option"]').length).toBe(2));
   const labels = [...host.querySelectorAll('[role="option"]')].map((el) => el.getAttribute("aria-label"));
   expect(labels).toEqual(["Switch project (␣ f p)", "Open folder"]);
+});
+
+// The command line opens on ":": selecting it would make the first typed "%" replace the colon, leaving ex mode.
+test("typing % after the command line's : keeps the prefix and its completion", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(
+    createElement(Picker, {
+      source: {
+        title: "Commands",
+        initial: ":",
+        query: async (q) => exItems(q),
+        pick() {},
+      },
+      onClose() {},
+    }),
+  );
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+
+  await vi.waitFor(() => expect(host.querySelector(".picker-input")).not.toBeNull());
+  const input = host.querySelector<HTMLInputElement>(".picker-input")!;
+  await vi.waitFor(() => expect(document.activeElement).toBe(input));
+  expect(input.value).toBe(":");
+  await userEvent.keyboard("%");
+  await vi.waitFor(() => expect(input.value).toBe(":%"));
+  const labels = [...host.querySelectorAll('[role="option"]')].map((el) => el.getAttribute("aria-label"));
+  expect(labels).toContain(":%s/");
 });
 
 test("picking an incomplete ex template fills the input instead of closing and running", async () => {

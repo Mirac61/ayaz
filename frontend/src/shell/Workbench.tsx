@@ -950,6 +950,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       setPicker({
         title,
         initial,
+        selectInitial: "basename",
         query: async (q) => (q.trim() ? [{ label: q.trim() }] : []),
         pick: (it) =>
           void act(it.label).then(

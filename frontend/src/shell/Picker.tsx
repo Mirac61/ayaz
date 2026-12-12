@@ -27,6 +27,9 @@ export interface PickerSource {
   close?(): void; // the picker went away: stop work
   start?: number; // cursor at open, e.g. the current quickfix entry
   initial?: string; // the input's text at open, e.g. the old name when renaming
+  // What to select in initial: the name after the last slash of a path, all of it, or nothing (the caret stays at the end,
+  // so a command prefix such as ":" survives the first keystroke).
+  selectInitial?: "all" | "basename";
   filters?: readonly { id: string; label: string }[]; // optional scope tabs (e.g. All / Local / Open / Merged)
   resumable?: boolean; // <Space>f. can reopen it with its text (searches, not prompts or confirmations)
   placeholder?: string; // what the empty input says
@@ -114,12 +117,13 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
 
   // A prompt opens with an initial value (the old path when renaming): select the name after the last slash, so
   // typing replaces it and the folder stays. A trailing slash (a folder prompt) leaves the caret at the end.
+  // Sources that open on a command prefix (":") ask for no selection, so typing "%" gives ":%".
   useEffect(() => {
     const el = input.current;
-    if (!el || !source.initial) {
+    if (!el || !source.initial || !source.selectInitial) {
       return;
     }
-    const at = source.initial.lastIndexOf("/") + 1;
+    const at = source.selectInitial === "basename" ? source.initial.lastIndexOf("/") + 1 : 0;
     el.setSelectionRange(at, source.initial.length);
   }, [source]);
 
