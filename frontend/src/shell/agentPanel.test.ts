@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { blocks, Blocks, inline, segments } from "./AgentPanel";
+import { blocks, Blocks, inline, linkedFile, segments } from "./AgentPanel";
 import { agentName } from "./commands/agent";
 
 test("segments: text and code blocks, also a block that is still streaming", () => {
@@ -189,6 +189,42 @@ test("Blocks: a link destination may hold balanced parentheses, a space still en
   expect(renderToStaticMarkup(createElement(Blocks, { text: "[a](https://x/(y)" }))).toContain("[a](https://x/(y)");
 });
 
+test("blocks: a row over dashes becomes a table; the alignment comes from the dashes", () => {
+  expect(blocks("| Datei | Tool |\n| --- | ---: |\n| a.mmd | Mermaid |\n| b.puml | PlantUML |")).toEqual([
+    {
+      kind: "table",
+      head: ["Datei", "Tool"],
+      align: [undefined, "right"],
+      rows: [
+        ["a.mmd", "Mermaid"],
+        ["b.puml", "PlantUML"],
+      ],
+    },
+  ]);
+  expect(blocks("| a | b | c |\n| :--- | :---: | --- |\n| 1 | 2 |")).toEqual([
+    { kind: "table", head: ["a", "b", "c"], align: ["left", "center", undefined], rows: [["1", "2", ""]] },
+  ]);
+  // the count has to match, and a lone dashes line is a rule, not a table
+  expect(blocks("| a | b |\n| --- |\n| 1 | 2 |")).toEqual([{ kind: "p", text: "| a | b |\n| --- |\n| 1 | 2 |" }]);
+  expect(blocks("text\n---")).toEqual([{ kind: "p", text: "text" }, { kind: "rule" }]);
+  // the table ends at the line without a pipe; an escaped pipe stays in its cell
+  expect(blocks("| a | b |\n| --- | --- |\n| x \\| y | 2 |\nafter")).toEqual([
+    { kind: "table", head: ["a", "b"], align: [undefined, undefined], rows: [["x | y", "2"]] },
+    { kind: "p", text: "after" },
+  ]);
+});
+
+test("Blocks: a table draws its header, cells and alignment; pipes alone stay a paragraph", () => {
+  const html = renderToStaticMarkup(createElement(Blocks, { text: "| File | Count |\n| --- | ---: |\n| a.md | **3** |" }));
+  expect(html).toContain('<table class="agent-table">');
+  expect(html).toContain("<th>File</th>");
+  expect(html).toContain("text-align:right");
+  expect(html).toContain("<td>a.md</td>");
+  expect(html).toContain("><strong>3</strong></td>");
+  expect(html).not.toContain("| File |");
+  expect(renderToStaticMarkup(createElement(Blocks, { text: "a | b\nnot a table" }))).toContain("a | b");
+});
+
 test("inline: a line of repeated brackets stays linear", () => {
   const text = "[".repeat(100_000);
   const at = performance.now();
@@ -211,4 +247,20 @@ test("turns: one per question, tool calls before the text, indexes kept", async 
     { kind: "user", text: "b" },
   ]);
   expect(t.map((x) => x.map((i) => i.n))).toEqual([[0, 2, 1], [3]]);
+});
+
+test("linkedFile: a dropped path becomes the agent's link, typed by its extension", () => {
+  expect(linkedFile("/Users/me/Documents/board_setup.pdf")).toEqual({
+    uri: "file:///Users/me/Documents/board_setup.pdf",
+    name: "board_setup.pdf",
+    mimeType: "application/pdf",
+  });
+  // spaces and umlauts survive the file:// address
+  expect(linkedFile("/Users/me/Meine Übung.md")).toEqual({
+    uri: "file:///Users/me/Meine%20%C3%9Cbung.md",
+    name: "Meine Übung.md",
+    mimeType: "text/markdown",
+  });
+  // an unknown type is no claim
+  expect(linkedFile("/tmp/x.weird")).toEqual({ uri: "file:///tmp/x.weird", name: "x.weird" });
 });

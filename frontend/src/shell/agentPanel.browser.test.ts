@@ -4,11 +4,24 @@ import { expect, test, vi } from "vitest";
 import "../theme/tokens.css";
 import "./shell.css";
 import { Blocks } from "./AgentPanel";
+import { AgentPanel } from "./AgentPanel";
 import { backend } from "../core/backend";
 
 // Links leave through the system browser, which a browser test does not have.
+const native = vi.hoisted(() => ({ drop: null as null | ((paths: string[]) => void) }));
 vi.mock("../core/backend", () => ({
-  backend: { openURL: vi.fn(async () => {}) },
+  backend: {
+    openURL: vi.fn(async () => {}),
+    // a dropped file lands under the config folder; the path comes back absolute
+    attachment: vi.fn(async (name: string) => `/cfg/attachments/20261212-181500-${name}`),
+    // an image comes back the way the Go side reads it
+    readBase64: vi.fn(async () => "iVBORw0KGgo="),
+    // the native drop event: the test calls the handler Go would trigger for this panel's workspace
+    onAgentDropped: vi.fn((_ws: string, fn: (paths: string[]) => void) => {
+      native.drop = fn;
+      return () => {};
+    }),
+  },
 }));
 
 // The panel sets the body text; the answer's Markdown has to stand above it, not drown in it.
@@ -138,5 +151,313 @@ test("italic and links render; a link click opens the system browser instead of 
   } finally {
     root.unmount();
     host.remove();
+  }
+});
+
+// The table of an answer reads as a table: header over cells, aligned columns, and it fits the narrow panel.
+test("an answer's table draws its header and cells, right-aligned where the dashes say", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(createElement(Blocks, { text: "| File | Count |\n| --- | ---: |\n| a.md | **3** |\n| b.md | 1 |" }));
+
+  try {
+    await vi.waitFor(() => expect(body.querySelector("table.agent-table")).not.toBeNull());
+    const table = body.querySelector<HTMLElement>("table.agent-table")!;
+    const heads = table.querySelectorAll("th");
+    const cells = table.querySelectorAll("tbody td");
+    expect([...heads].map((h) => h.textContent)).toEqual(["File", "Count"]);
+    expect(cells.length).toBe(4);
+    expect(cells[1].querySelector("strong")!.textContent).toBe("3");
+    // the dashes set the column's alignment; the panel's own left is the default
+    expect(getComputedStyle(heads[1]).textAlign).toBe("right");
+    expect(getComputedStyle(heads[0]).textAlign).toBe("left");
+    expect(getComputedStyle(cells[0]).textAlign).toBe("left");
+    // borders like the reading view's, and no pipes left in the text
+    expect(getComputedStyle(cells[0]).borderBottomWidth).toBe("1px");
+    expect(body.textContent).not.toContain("| File |");
+    // wide tables scroll inside the panel instead of stretching it
+    expect(getComputedStyle(table).overflowX).toBe("auto");
+    expect(getComputedStyle(table).display).toBe("block");
+    // break-word, not "anywhere": a column keeps its words whole and the table scrolls instead of squeezing
+    expect(getComputedStyle(cells[0]).overflowWrap).toBe("break-word");
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+// A pasted image is caught before it lands in the field: the field is text, the agent gets the picture.
+test("an image paste becomes a thumbnail chip with a drop button; a text paste falls through", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  let sent: readonly { mimeType: string; data: string }[] = [];
+  root.render(
+    createElement(AgentPanel, {
+      entries: [],
+      status: "idle",
+      agent: "Claude",
+      ws: "/ws",
+      options: [],
+      onSet: () => {},
+      onOption: () => {},
+      looking: "",
+      input: { current: null },
+      onAsk: (_t: string, imgs: readonly { mimeType: string; data: string }[]) => {
+        sent = imgs;
+      },
+      canImage: true,
+      onStop: () => {},
+      onNew: () => {},
+      onSelect: () => {},
+      onHistory: () => {},
+      onClose: () => {},
+      onBack: () => {},
+      find: async () => [],
+      commands: [],
+      selected: "",
+      onClearSelection: () => {},
+      changed: [],
+      heading: "",
+      mode: "ask",
+      modes: ["ask"],
+      onMode: () => {},
+      onKeep: () => {},
+      onUndo: () => {},
+    }),
+  );
+
+  try {
+    const field = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLTextAreaElement>(".agent-box textarea");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const blob = new Blob(["png"], { type: "image/png" });
+    const paste = (items: { kind: string; type: string; getAsFile(): File | null }[]) => {
+      const e = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+      e.clipboardData = { items };
+      field.dispatchEvent(e);
+      return e;
+    };
+    const text = paste([{ kind: "string", type: "text/plain", getAsFile: () => null }]);
+    expect(text.defaultPrevented).toBe(false);
+    expect(host.querySelector(".agent-image-chip")).toBeNull();
+
+    const image = paste([{ kind: "file", type: "image/png", getAsFile: () => new File([blob], "a.png", { type: "image/png" }) }]);
+    expect(image.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(host.querySelector(".agent-image-chip img")).not.toBeNull());
+    const chip = host.querySelector<HTMLImageElement>(".agent-image-chip img")!;
+    expect(chip.src.startsWith("data:image/png;base64,")).toBe(true);
+    // the drop button takes it away again
+    host.querySelector<HTMLButtonElement>(".agent-image-chip button")!.click();
+    await vi.waitFor(() => expect(host.querySelector(".agent-image-chip")).toBeNull());
+    expect(sent).toEqual([]);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+// A PDF dropped on the question field becomes a chip; it goes to the agent as a link, not as text.
+test("a dropped PDF becomes a file chip, and removing it leaves nothing behind", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(
+    createElement(AgentPanel, {
+      entries: [],
+      status: "idle",
+      agent: "Claude",
+      ws: "/ws",
+      options: [],
+      onSet: () => {},
+      onOption: () => {},
+      looking: "",
+      input: { current: null },
+      onAsk: () => {},
+      canImage: true,
+      onStop: () => {},
+      onNew: () => {},
+      onSelect: () => {},
+      onHistory: () => {},
+      onClose: () => {},
+      onBack: () => {},
+      find: async () => [],
+      commands: [],
+      selected: "",
+      onClearSelection: () => {},
+      changed: [],
+      heading: "",
+      mode: "ask",
+      modes: ["ask"],
+      onMode: () => {},
+      onKeep: () => {},
+      onUndo: () => {},
+    }),
+  );
+
+  try {
+    const box = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>(".agent-panel");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const pdf = new File([new Uint8Array([37, 80, 68, 70])], "board.pdf", { type: "application/pdf" });
+    const drop = new Event("drop", { bubbles: true, cancelable: true }) as Event & { dataTransfer: unknown };
+    drop.dataTransfer = { files: [pdf], types: ["Files"] };
+    box.dispatchEvent(drop);
+
+    await vi.waitFor(() => expect(host.querySelector(".agent-file-chip")).not.toBeNull());
+    expect(drop.defaultPrevented).toBe(true);
+    expect(host.querySelector(".agent-file-chip")!.textContent).toContain("board.pdf");
+    expect(backend.attachment).toHaveBeenCalledWith("board.pdf", expect.any(String));
+
+    host.querySelector<HTMLButtonElement>(".agent-file-chip button")!.click();
+    await vi.waitFor(() => expect(host.querySelector(".agent-file-chip")).toBeNull());
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+// While a file hovers the panel, the question field says "drop it here": the accent ring breathes.
+test("a drag over the panel rings the question field in the accent colour", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(
+    createElement(AgentPanel, {
+      entries: [],
+      status: "idle",
+      agent: "Claude",
+      ws: "/ws",
+      options: [],
+      onSet: () => {},
+      onOption: () => {},
+      looking: "",
+      input: { current: null },
+      onAsk: () => {},
+      canImage: true,
+      onStop: () => {},
+      onNew: () => {},
+      onSelect: () => {},
+      onHistory: () => {},
+      onClose: () => {},
+      onBack: () => {},
+      find: async () => [],
+      commands: [],
+      selected: "",
+      onClearSelection: () => {},
+      changed: [],
+      heading: "",
+      mode: "ask",
+      modes: ["ask"],
+      onMode: () => {},
+      onKeep: () => {},
+      onUndo: () => {},
+    }),
+  );
+
+  try {
+    const panel = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>(".agent-panel");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const composer = panel.querySelector<HTMLElement>(".agent-composer")!;
+    expect(getComputedStyle(composer).animationName).toBe("none");
+
+    // Wails puts this class on the drop target for a native Finder drag
+    panel.classList.add("file-drop-target-active");
+    const style = getComputedStyle(composer);
+    expect(style.animationName).toBe("agent-drop");
+    expect(style.animationIterationCount).toBe("infinite");
+    expect(style.animationDuration).toBe("1.3s");
+    // the ring is the theme's accent, not a hard-coded colour
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    expect(accent).not.toBe("");
+    // only the bottom band answers: the field itself keeps still and nothing frames the whole panel
+    expect(getComputedStyle(panel.querySelector<HTMLElement>(".agent-box")!).animationName).toBe("none");
+    expect(getComputedStyle(panel, "::after").content === "none" || getComputedStyle(panel, "::after").content === "").toBe(true);
+
+    panel.classList.remove("file-drop-target-active");
+    expect(getComputedStyle(composer).animationName).toBe("none");
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+// A Finder drop of an image comes through Go: it must land as an image (thumbnail, opens large), not as a bare chip.
+test("an image dropped through the native event becomes a thumbnail, a PDF a chip", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  // a handler of an earlier test's panel is still here: this test wants its own
+  native.drop = null;
+  root.render(
+    createElement(AgentPanel, {
+      entries: [],
+      status: "idle",
+      agent: "Claude",
+      ws: "/ws",
+      options: [],
+      onSet: () => {},
+      onOption: () => {},
+      looking: "",
+      input: { current: null },
+      onAsk: () => {},
+      canImage: true,
+      onStop: () => {},
+      onNew: () => {},
+      onSelect: () => {},
+      onHistory: () => {},
+      onClose: () => {},
+      onBack: () => {},
+      find: async () => [],
+      commands: [],
+      selected: "",
+      onClearSelection: () => {},
+      changed: [],
+      heading: "",
+      mode: "ask",
+      modes: ["ask"],
+      onMode: () => {},
+      onKeep: () => {},
+      onUndo: () => {},
+    }),
+  );
+
+  try {
+    await vi.waitFor(() => expect(native.drop).not.toBeNull());
+    // Go reads the workspace off the drop target: a drop only lands in the panel of that window
+    const panel = host.querySelector<HTMLElement>(".agent-panel")!;
+    expect(panel.getAttribute("data-drop-agent")).toBe("/ws");
+    expect(backend.onAgentDropped).toHaveBeenCalledWith("/ws", expect.any(Function));
+    native.drop!(["/Users/me/Bildschirmfoto 2026-12-12.png", "/Users/me/board_setup.pdf"]);
+
+    await vi.waitFor(() => expect(host.querySelector(".agent-image-chip img")).not.toBeNull());
+    const thumb = host.querySelector<HTMLImageElement>(".agent-image-chip img")!;
+    expect(thumb.src.startsWith("data:image/png;base64,")).toBe(true);
+    // the non-image stays a link chip with its path
+    const chip = host.querySelector<HTMLElement>(".agent-file-chip")!;
+    expect(chip.textContent).toContain("board_setup.pdf");
+    expect(chip.getAttribute("title")).toBe("file:///Users/me/board_setup.pdf");
+  } finally {
+    root.unmount();
+    host.remove();
+    native.drop = null;
   }
 });

@@ -45,6 +45,15 @@ export function AgentKeySet(key: string): $CancellablePromise<void> {
 }
 
 /**
+ * Attachment saves a file the user dropped into the agent's question to <config>/attachments and returns its absolute
+ * path, so it can be sent to the agent as a resource_link (ACP carries no binary file block). The name is cleaned; the
+ * stamp keeps two drops of the same name apart.
+ */
+export function Attachment(name: string, base64Data: string): $CancellablePromise<string> {
+    return $Call.ByID(3205692625, name, base64Data);
+}
+
+/**
  * Background returns the picture as a data URL, "" if there is none.
  */
 export function Background(): $CancellablePromise<string> {
@@ -92,6 +101,14 @@ export function Keymap(): $CancellablePromise<string> {
  */
 export function OpenSettings(): $CancellablePromise<void> {
     return $Call.ByID(4252645001);
+}
+
+/**
+ * ReadBase64 reads a file the user dropped on the agent panel, so an image can be shown and sent as an image block.
+ * Only regular files, and no more than 20 MB.
+ */
+export function ReadBase64(path: string): $CancellablePromise<string> {
+    return $Call.ByID(2741657183, path);
 }
 
 /**

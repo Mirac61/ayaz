@@ -2163,6 +2163,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             entries={agent.entries}
             status={agentStatus}
             agent={agentName(settings().agent.command)}
+            ws={ws.root}
             options={agent.options}
             usage={agent.usage}
             onSet={(id, v) => void agent.setOption(id, v)}
@@ -2173,7 +2174,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 : ""
             }
             input={agentInput}
-            onAsk={(t) => run("agent.ask", t)}
+            onAsk={(t, imgs, list) => {
+              agent.attachImages(imgs);
+              agent.attachFiles(list);
+              return run("agent.ask", t || (imgs.length ? "See the image" : (list[0]?.name ?? "See the attached file")));
+            }}
+            canImage={agent.takesImages}
             onStop={() => agent.cancel()}
             onNew={() => void agent.reset()}
             onSelect={() => run("agent.select")}

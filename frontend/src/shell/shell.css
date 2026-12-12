@@ -3469,6 +3469,35 @@ body.dragging {
   border: 0;
   border-top: 1px solid var(--edge);
 }
+/* a table in an answer: the reading view's proportions, scrollable when the panel is narrow */
+.agent-table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+}
+.agent-table :is(th, td) {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--edge);
+  text-align: left;
+  /* break-word, not "anywhere": anywhere shrinks a column's minimum to one letter and the table squeezes instead of scrolling */
+  overflow-wrap: break-word;
+}
+.agent-table th {
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.agent-table td {
+  color: var(--fg-1);
+}
+.agent-table tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.agent-table:last-child {
+  margin-bottom: 0;
+}
 .agent-text strong {
   font-weight: 600;
   color: var(--fg-1);
@@ -3537,6 +3566,22 @@ body.dragging {
   font: var(--editor-font-size) / 1.5 var(--font-mono);
   color: var(--fg-1);
   overflow-x: auto;
+}
+/* ```mermaid and ```plantuml fences: the drawing sits on white, the themes' dark pages would hide its black lines */
+.agent-code .agent-diagram {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 2px 10px 10px;
+  background: white;
+  border-radius: var(--radius-sm);
+}
+.agent-code .agent-diagram-error {
+  margin: 0;
+  padding: 0 10px 10px;
+  color: var(--error);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
 }
 /* tool calls: one quiet line each, what it touches and how it went */
 .agent-tool {
@@ -3621,6 +3666,152 @@ body.dragging {
 }
 .agent-box {
   min-width: 0;
+}
+/* images pasted into the field: a thumbnail each, above the text */
+.agent-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.agent-image-chip {
+  position: relative;
+  display: block;
+}
+.agent-image-chip img {
+  display: block;
+  max-width: 96px;
+  max-height: 72px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--edge);
+}
+.agent-image-chip button {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg-2);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.agent-image-chip button:hover {
+  color: var(--fg-1);
+}
+.agent-image-chip svg {
+  width: 10px;
+  height: 10px;
+}
+/* a file the user dropped (a PDF, a log): a chip with its name, the path in the tooltip */
+.agent-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 6px 3px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.agent-file-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-file-chip svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--fg-4);
+}
+.agent-file-chip button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--fg-4);
+  cursor: pointer;
+}
+.agent-file-chip button:hover {
+  color: var(--fg-1);
+}
+.agent-attach-error {
+  margin: 0 0 6px;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
+/* a file dragged over the panel: only the question band at the bottom answers, edge to edge */
+.agent-panel.dropping .agent-composer,
+.agent-panel.file-drop-target-active .agent-composer {
+  animation: agent-drop 1.3s ease-in-out infinite;
+}
+
+@keyframes agent-drop {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1.5px var(--accent),
+      inset 0 0 22px color-mix(in srgb, var(--accent) 22%, transparent);
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-panel.dropping .agent-composer,
+  .agent-panel.file-drop-target-active .agent-composer {
+    animation: none;
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+}
+/* an image the user sent: a thumbnail at the start of the question, a click opens it large */
+.agent-sent-image {
+  display: block;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.agent-sent-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--edge);
+}
+/* the picture again, large: Esc or a click closes it */
+.agent-image-view {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 72%);
+  cursor: zoom-out;
+}
+.agent-image-view img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: var(--radius-sm);
 }
 /* @name: a few matching files above the field, drawn like the pickers */
 .agent-mentions {

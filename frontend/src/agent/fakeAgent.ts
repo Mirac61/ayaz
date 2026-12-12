@@ -11,6 +11,8 @@ interface FakeOptions {
   title?: string;
   // set_config_option answers with the options other than the mode only
   partial?: boolean;
+  // the initialize answer advertises the image prompt capability
+  image?: boolean;
 }
 
 // A scripted ACP agent: answers initialize, session/new and session/prompt (chunks, a tool call, a permission request,
@@ -81,7 +83,13 @@ export function fakeAgent(opts: FakeOptions = {}) {
       }
       got.push({ method: m.method, params: m.params, id: m.id });
       if (m.method === "initialize") {
-        out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } });
+        out({
+          id: m.id,
+          result: {
+            protocolVersion: 1,
+            agentCapabilities: { promptCapabilities: { image: opts.image === true } },
+          },
+        });
       } else if (m.method === "session/new") {
         const sid = sessions++ === 0 ? "s1" : `t${sessions}`;
         Object.assign(current, { model: "sonnet", effort: "high", mode: "default" });
