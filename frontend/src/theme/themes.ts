@@ -1024,6 +1024,7 @@ const isColorObject = (v: unknown): v is Record<string, unknown> => !!v && typeo
 
 // Own keys only: BUILTIN_THEMES is a plain object, so "constructor" and "__proto__" would otherwise look like themes.
 const owns = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+export const isBuiltinTheme = (id: string) => owns(BUILTIN_THEMES, id);
 
 // One theme spec ("extends" plus ui, syntax, terminal) checked against the names and colours this app knows.
 // where names the file and the entry in its error messages, so settings.json and a pack read the same way.
@@ -1116,7 +1117,7 @@ export function installedThemes(packs: readonly PackThemeFile[]): InstalledTheme
       problems[id] = 'the folder name must be 1-32 lowercase letters, digits or "-"';
       continue;
     }
-    if (owns(BUILTIN_THEMES, id)) {
+    if (isBuiltinTheme(id)) {
       problems[id] = `"${id}" is a built-in theme`;
       continue;
     }
@@ -1137,7 +1138,7 @@ export function installedThemes(packs: readonly PackThemeFile[]): InstalledTheme
       problems[id] = `themes/${id}/theme.json: unknown key "${unknown}", one of ${PACK_KEYS.join(", ")}`;
       continue;
     }
-    if (typeof o.extends !== "string" || !owns(BUILTIN_THEMES, o.extends)) {
+    if (typeof o.extends !== "string" || !isBuiltinTheme(o.extends)) {
       problems[id] = '"extends" must name a built-in theme';
       continue;
     }
@@ -1171,15 +1172,15 @@ export function resolveTheme(name: string, specs: Record<string, ThemeSpec> = {}
   }
   const spec = owns(specs, name) ? specs[name] : undefined;
   if (!spec) {
-    const t = owns(BUILTIN_THEMES, name) ? BUILTIN_THEMES[name] : undefined;
+    const t = isBuiltinTheme(name) ? BUILTIN_THEMES[name] : undefined;
     if (!t) {
       throw new Error(`settings.json: unknown theme "${name}", one of ${themeNames(specs).join(", ")}`);
     }
     return t;
   }
-  const base = spec.extends ?? (owns(BUILTIN_THEMES, name) ? name : DEFAULT_THEME);
+  const base = spec.extends ?? (isBuiltinTheme(name) ? name : DEFAULT_THEME);
   const parent =
-    base === name && owns(BUILTIN_THEMES, base) ? resolveTheme(base, {}, seen) : resolveTheme(base, specs, [...seen, name]);
+    base === name && isBuiltinTheme(base) ? resolveTheme(base, {}, seen) : resolveTheme(base, specs, [...seen, name]);
   return {
     ui: { ...parent.ui, ...spec.ui },
     syntax: { ...parent.syntax, ...spec.syntax },

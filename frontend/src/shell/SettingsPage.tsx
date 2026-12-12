@@ -21,7 +21,7 @@ import {
   WHICH_KEY_LAYOUTS,
   type FormValues,
 } from "../core/settingsForm";
-import { writeSettings } from "../core/settingsJsonc";
+import { keepNewerDraft, writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
 import { AyazLogo } from "./AyazLogo";
 import { errText } from "./commands/context";
@@ -850,9 +850,11 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 value={form.theme}
                 onPick={(id) => set("theme", id)}
                 onRemoved={(id) => {
-                  // The pack folder is gone. If settings.json on disk still names it, write the fallback at once, so
-                  // closing the window without Save never leaves a dead theme in the file. Other drafts stay put.
-                  if (savedForm.theme === id) {
+                  // The pack folder is gone. If settings.json on disk still names it and no settings theme took its
+                  // place, write the fallback at once, so closing the window without Save never leaves a dead theme.
+                  // Other drafts and a valid settings theme with the same id stay put.
+                  const stillThere = availableThemes().includes(id);
+                  if (!stillThere && savedForm.theme === id) {
                     void (async () => {
                       try {
                         const next = writeSettings(text, { theme: DEFAULTS.theme });
@@ -860,9 +862,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
                         const stamp = await files.writeText(FILE, next, mtime);
                         setText(next);
                         setMtime(stamp);
-                        if (json === text) {
-                          setJson(next); // no JSON-page draft to keep in step
-                        }
+                        // A JSON draft typed while the write was in flight is newer than this text: keep it.
+                        setJson((draft) => keepNewerDraft(draft, text, next));
                         setSavedForm((f) => ({ ...f, theme: DEFAULTS.theme }));
                         loadSettings(next);
                       } catch (e) {
@@ -870,7 +871,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
                       }
                     })();
                   }
-                  if (form.theme === id) {
+                  if (!stillThere && form.theme === id) {
                     set("theme", DEFAULTS.theme);
                   }
                   setNote("Pack removed.");

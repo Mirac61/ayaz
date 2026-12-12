@@ -332,12 +332,45 @@ test("themeList: built-ins by their names, packs with the name they give themsel
   }
 });
 
+test("themeList: a settings theme wins over a skipped pack with the same id", () => {
+  try {
+    setThemePacks([{ id: "mine", json: "{" }]);
+    loadSettings('{"themes": {"mine": {"extends": "nord"}}}');
+    const mine = themeList().find((t) => t.id === "mine");
+    expect(mine).toMatchObject({ label: "Mine", pack: false });
+    expect(mine?.problem).toBeUndefined();
+    expect(mine?.note).toContain("Skipped pack folder");
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("themeList: a pack id from Object.prototype is a pack, not a built-in", () => {
+  try {
+    setThemePacks([
+      { id: "constructor", name: "Ctor", json: JSON.stringify({ id: "constructor", name: "Ctor", extends: "nord" }) },
+    ]);
+    const ctor = themeList().find((t) => t.id === "constructor");
+    expect(ctor).toMatchObject({ label: "Ctor", pack: true });
+    expect(ctor?.problem).toBeUndefined();
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
 test("themeList: a pack folder named like a built-in never blocks the built-in", () => {
   try {
     // A folder "nord" is rejected as a pack (built-in name), but the built-in Nord must stay a clean, usable row.
     setThemePacks([{ id: "nord", name: "Impostor", json: JSON.stringify({ id: "nord", extends: "paper" }) }]);
     const nord = themeList().find((t) => t.id === "nord");
-    expect(nord).toEqual({ id: "nord", label: "Nord", pack: false, note: '"nord" is a built-in theme' });
+    expect(nord).toEqual({
+      id: "nord",
+      label: "Nord",
+      pack: false,
+      note: 'Skipped pack folder: "nord" is a built-in theme',
+    });
     expect(availableThemes()).toContain("nord");
     expect(themeSpecs().nord).toBeUndefined(); // the impostor never became a spec
   } finally {
