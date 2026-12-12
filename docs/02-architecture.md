@@ -87,7 +87,7 @@ ayaz/
 | `lang` | table extension/filename → language package (lazy) + LSP server ID |
 | `theme` | built-in themes and their specs (`ui`, `syntax`, `terminal`, `extends`); `installedThemes` merges the packs from `<config>/themes` into the same specs, `app/packs.go` reads and removes them |
 | `terminal` | xterm.js provider, renderer choice, terminal normal mode. `terminal.ts` is in the start chunk and must not import xterm at run time; everything that does goes in `xterm.ts`, loaded with the first terminal |
-| `viewers/*` | PDF, image, HTML, browser, diagram (Mermaid, PlantUML) |
+| `viewers/*` | PDF (view, and edit one page with rotate and pen/highlighter; `pdfEdit.ts` writes that page back as a picture with pdf-lib — its text and links are lost, every other page stays untouched), image (zoom and pan by wheel or keys; `imageEdit.ts` rotates, flips and crops, and saves a PNG copy), HTML, browser, diagram (Mermaid, PlantUML; no save tool) |
 | `debug` | DAP client, per-language adapters (Go, Python, lldb) and `launch.json` (`launchConfig.ts`, the last choice in `launchStore.ts`) |
 
 ## Provider interface

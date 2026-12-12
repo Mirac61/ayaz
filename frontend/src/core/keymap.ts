@@ -239,6 +239,11 @@ export function keysFor(all: Binding[], where: "editor" | "terminal" | "other", 
   return all.filter((b) => b.context === "global" || b.context === "normal");
 }
 
+// The image editor and the PDF page editor turn with [ and ]. Those are sequence prefixes elsewhere ([d, ]q, …),
+// so the capture handler must let the bare brackets through to the viewer instead of swallowing them.
+export const viewerOwnsKey = (target: Element | null, key: string): boolean =>
+  (key === "[" || key === "]") && !!target?.closest?.(".image-viewer, .pdf-edit");
+
 // A user binding replaces the default with the same context and keys; command "" just removes it.
 export function mergeKeymap(defaults: Binding[], user: Binding[]): Binding[] {
   const id = (b: Binding) => `${b.context} ${parseKeys(b.keys).join("")}`;

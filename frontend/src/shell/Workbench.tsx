@@ -16,6 +16,7 @@ import {
   parseUserKeymap,
   resetOnFocus,
   Sequencer,
+  viewerOwnsKey,
   withLeader,
   type Binding,
 } from "../core/keymap";
@@ -1964,7 +1965,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (!k) {
         return;
       }
-      if (nativeActivation(t, k)) {
+      if (nativeActivation(t, k) || viewerOwnsKey(t, k)) {
         s.reset();
         shadow.reset();
         return;
