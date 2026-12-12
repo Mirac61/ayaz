@@ -4,6 +4,7 @@ import {
   applyTheme,
   BUILTIN_THEMES,
   DEFAULT_THEME,
+  GLASS_SURFACES_LINUX,
   GLASS_SURFACES_WINDOWS,
   glassSurfaces,
   installedThemes,
@@ -115,7 +116,7 @@ test("applyTheme sets the variables; with glass the surfaces are the theme's own
   expect(terminalTheme().background).toBe(t.ui.bg1); // no terminal background: the pane's
   expect(set.get("--term-bg")).toBe(t.ui.bg1);
   expect(terminalTransparent()).toBe(false);
-  applyTheme(BUILTIN_THEMES.kanagawa, true, root, true);
+  applyTheme(BUILTIN_THEMES.kanagawa, true, root, "mac");
   expect(set.get("--bg-0")).toBe(
     `color-mix(in srgb, ${BUILTIN_THEMES.kanagawa.ui.bg0} calc(82% * var(--glass, 1)), transparent)`,
   );
@@ -144,11 +145,25 @@ test("on Windows the glass surfaces keep more of the theme colour", () => {
     removeProperty: (k: string) => void set.delete(k),
   } as unknown as CSSStyleDeclaration;
   const t = BUILTIN_THEMES.kanagawa;
-  applyTheme(t, true, root, false);
+  applyTheme(t, true, root, "windows");
   expect(set.get("--bg-0")).toBe(`color-mix(in srgb, ${t.ui.bg0} calc(92% * var(--glass, 1)), transparent)`);
   expect(set.get("--bg-sidebar")).toBe(`color-mix(in srgb, ${t.ui.bgSidebar} calc(90% * var(--glass, 1)), transparent)`);
   expect(set.get("--overlay")).toBe(`color-mix(in srgb, ${t.ui.overlay} calc(97% * var(--glass, 1)), transparent)`);
-  expect(glassSurfaces(false)).toBe(GLASS_SURFACES_WINDOWS);
+  expect(glassSurfaces("windows")).toBe(GLASS_SURFACES_WINDOWS);
+});
+
+test("on Linux the glass keeps almost all of the theme colour: no native blur to hide the desktop", () => {
+  const set = new Map<string, string>();
+  const root = {
+    setProperty: (k: string, v: string) => void set.set(k, v),
+    removeProperty: (k: string) => void set.delete(k),
+  } as unknown as CSSStyleDeclaration;
+  const t = BUILTIN_THEMES.kanagawa;
+  applyTheme(t, true, root, "linux");
+  expect(set.get("--bg-0")).toBe(`color-mix(in srgb, ${t.ui.bg0} calc(97% * var(--glass, 1)), transparent)`);
+  expect(set.get("--bg-sidebar")).toBe(`color-mix(in srgb, ${t.ui.bgSidebar} calc(96% * var(--glass, 1)), transparent)`);
+  expect(set.get("--overlay")).toBe(`color-mix(in srgb, ${t.ui.overlay} calc(99% * var(--glass, 1)), transparent)`);
+  expect(glassSurfaces("linux")).toBe(GLASS_SURFACES_LINUX);
 });
 
 test("installedThemes: a pack extends a built-in theme and carries its own ui, syntax and terminal", () => {
