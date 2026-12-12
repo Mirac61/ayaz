@@ -194,7 +194,11 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/bun.lock') }}
 
       - name: Install WebKit
-        run: bunx playwright install --with-deps webkit
+        run: |
+          # Playwright's --with-deps runs apt-get update itself; the runner's
+          # Microsoft repo can answer 403 and abort it, so drop it first.
+          ../scripts/ci-apt.sh
+          bunx playwright install --with-deps webkit
 
       - name: Browser Tests
         run: bun run test:browser
