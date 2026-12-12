@@ -272,3 +272,39 @@ jobs:
       # a step of its own: pwsh reports only the last command's exit code
       - name: PTY environment test
         run: go test -run StartEnvWindows ./internal/pty
+
+  linux-arm:
+    name: Build & tests (Linux ARM64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # The arch belongs in the key: a cache of x64 .debs must not land on the arm64 runner.
+      - name: Cache apt packages
+        uses: actions/cache@v6
+        with:
+          path: .apt/archives
+          key: ${{ runner.os }}-${{ runner.arch }}-apt-gtk4-webkitgtk6-${{ hashFiles('scripts/ci-apt.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-apt-gtk4-webkitgtk6-
+
+      - name: Linux GUI libraries (GTK4 / WebKitGTK for Wails)
+        env:
+          APT_ARCHIVES: ${{ github.workspace }}/.apt/archives
+        run: scripts/ci-apt.sh libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Dist placeholder
+        run: mkdir -p frontend/dist && touch frontend/dist/index.html
+
+      - name: Build all packages (Linux ARM64)
+        run: go build -tags production ./...
+
+      - name: Go Unit Tests
+        run: go test -race ./...
