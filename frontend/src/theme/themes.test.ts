@@ -91,7 +91,11 @@ test("settings.json: theme and themes are checked together", () => {
   expect(s.theme).toBe("mine");
   expect(() => parseSettings('{"theme": "nope"}')).toThrow('unknown theme "nope"');
   expect(() => parseSettings('{"theme": 3}')).toThrow('"theme" must be a theme name');
-  expect(() => parseSettings('{"themes": {"x": {"extends": "missing"}}}')).toThrow('unknown theme "missing"');
+  // An unused settings theme that extends something missing stays in the file (the page names it); it only fails
+  // when someone tries to paint it.
+  const broken = parseSettings('{"themes": {"x": {"extends": "missing"}}}');
+  expect(Object.keys(broken.themes)).toEqual(["x"]);
+  expect(() => resolveTheme("x", broken.themes)).toThrow('unknown theme "missing"');
 });
 
 test("applyTheme sets the variables; with glass the surfaces are the theme's own colours, translucent", () => {
@@ -200,6 +204,13 @@ test("installedThemes: prototype names are not themes", () => {
   expect(Object.keys(specs)).toEqual(["constructor"]); // an own key, not Object.prototype.constructor
   expect(problems.proto).toContain("extends");
   expect(resolveTheme("constructor", specs).ui.bg0).toBe(BUILTIN_THEMES.nord.ui.bg0);
+});
+
+test("a settings theme named __proto__ is a key, not the prototype", () => {
+  const s = parseSettings('{"themes": {"__proto__": {"extends": "nord"}}}');
+  expect(Object.keys(s.themes)).toEqual(["__proto__"]);
+  expect(Object.getPrototypeOf(s.themes)).toBeNull();
+  expect(resolveTheme("__proto__", s.themes).ui.bg0).toBe(BUILTIN_THEMES.nord.ui.bg0);
 });
 
 test("installedThemes: an unknown top-level key is rejected, not silently dropped", () => {

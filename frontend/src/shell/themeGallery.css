@@ -793,25 +793,7 @@
   font: var(--text-sm) var(--font-mono);
 }
 
-.tg-empty {
-  min-height: 320px;
-  max-width: 460px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 24px;
-  color: var(--fg-3);
-  font: var(--text-md) / 1.6 var(--font-ui);
-}
-.tg-empty p {
-  margin: 0;
-}
-.tg-empty p:first-child {
-  color: var(--fg-1);
-}
-.tg-body[hidden],
-.tg-empty[hidden] {
+.tg-body[hidden] {
   display: none;
 }
 

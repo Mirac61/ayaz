@@ -296,6 +296,34 @@ test("theme packs: available before settings.json names one, and gone when its f
   }
 });
 
+test("theme packs: a settings theme that extends a vanished pack keeps the file, and says why it cannot paint", () => {
+  try {
+    setThemePacks([]); // no pack "frost"
+    loadSettings('{"theme": "nord", "fontSize": 20, "themes": {"mine": {"extends": "frost"}}}');
+    expect(settingsError()).toBe("");
+    expect(settings().fontSize).toBe(20);
+    expect(settings().theme).toBe("nord");
+    // The row stays visible with the reason; only a theme in use has to fall back.
+    expect(themeList().find((e) => e.id === "mine")?.problem).toContain("frost");
+  } finally {
+    loadSettings("");
+  }
+});
+
+test("theme packs: a removed pack under a settings theme falls back instead of throwing", () => {
+  const frost = { id: "frost", json: JSON.stringify({ id: "frost", extends: "nord", ui: { bg0: "#0b0f14" } }) };
+  try {
+    setThemePacks([frost]);
+    loadSettings('{"theme": "mine", "themes": {"mine": {"extends": "frost"}}}');
+    expect(settings().theme).toBe("mine");
+    expect(() => setThemePacks([])).not.toThrow();
+    expect(settings().theme).toBe(DEFAULTS.theme);
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
 test("theme packs: a pack gone before the start only resets the theme, the rest of settings.json stays", () => {
   try {
     setThemePacks([]); // the folder was deleted outside the app

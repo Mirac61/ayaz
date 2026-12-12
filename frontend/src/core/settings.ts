@@ -339,10 +339,8 @@ export function parseSettings(json: string): Settings {
   };
   const lightName = slotName(themeLight as string | undefined, DEFAULTS.themeLight);
   const darkName = slotName(themeDark as string | undefined, DEFAULTS.themeDark);
-  // The same map for every settings theme: mine may extend an installed pack, not only a built-in.
-  for (const name of Object.keys(specs)) {
-    resolveTheme(name, known);
-  }
+  // A settings theme may extend a pack that is gone or misspell it. It stays in "themes" so the Themes page can name
+  // the problem; only the theme in use has to resolve here (a vanished one falls back in parseWithoutTheme).
   if (statusColors !== undefined) {
     if (!statusColors || typeof statusColors !== "object" || Array.isArray(statusColors)) {
       throw new Error('settings.json: "statusColors" must be an object');
@@ -542,6 +540,15 @@ export function themeList(): ThemeEntry[] {
       ids.push(id);
     }
   }
+  // A settings.json theme may extend a pack that is gone or misspelt; it stays listed, with the reason it cannot paint.
+  const whyUnresolved = (id: string) => {
+    try {
+      resolveTheme(id, allSpecs());
+      return undefined;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
   return ids.map((id) => {
     const fromSettings = Object.prototype.hasOwnProperty.call(current.themes, id);
     // A pack folder may not take a built-in's name; its problem never makes the built-in unusable, but its reason
@@ -558,10 +565,12 @@ export function themeList(): ThemeEntry[] {
     // A settings.json theme wins over a pack with the same id: that theme stays usable, and the skipped folder's
     // reason is a note, not a blocking problem.
     const why = packProblems[id];
+    const broken = fromSettings ? whyUnresolved(id) : undefined;
     return {
       id,
       label: fromSettings ? prettyName(id) : (packLabels[id] ?? prettyName(id)),
       pack: !fromSettings && (id in packSpecs || id in packProblems),
+      ...(broken ? { problem: broken } : {}),
       ...(why && !fromSettings ? { problem: why } : {}),
       ...(why && fromSettings ? { note: `Skipped pack folder: ${why}` } : {}),
     };
@@ -656,9 +665,18 @@ export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, s
   }
   // A removed pack may sit in "theme" or in a follow-system slot: each falls back to its own default, so themeName()
   // and paintTheme() never resolve a name that is gone (with System on, resetting only "theme" would leave the slots).
-  const theme = available.includes(current.theme) ? current.theme : DEFAULT_THEME;
-  const themeLight = available.includes(current.themeLight) ? current.themeLight : DEFAULTS.themeLight;
-  const themeDark = available.includes(current.themeDark) ? current.themeDark : DEFAULTS.themeDark;
+  // A settings.json theme that extends the vanished pack fails the same way.
+  const usable = (name: string, fallback: string) => {
+    try {
+      resolveTheme(name, allSpecs());
+      return name;
+    } catch {
+      return fallback;
+    }
+  };
+  const theme = usable(current.theme, DEFAULT_THEME);
+  const themeLight = usable(current.themeLight, DEFAULTS.themeLight);
+  const themeDark = usable(current.themeDark, DEFAULTS.themeDark);
   if (theme !== current.theme || themeLight !== current.themeLight || themeDark !== current.themeDark) {
     current = { ...current, theme, themeLight, themeDark };
   }
@@ -680,6 +698,11 @@ export function setIconPacks(packs: readonly PackIconFile[]): Record<string, str
 // The theme command: this theme until settings.json names another one. Returns false for an unknown name.
 export function setThemeOverride(name: string): boolean {
   if (!availableThemes().includes(name)) {
+    return false;
+  }
+  try {
+    resolveTheme(name, allSpecs()); // a settings theme whose base is gone cannot be painted
+  } catch {
     return false;
   }
   override = name;

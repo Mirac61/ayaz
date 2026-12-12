@@ -21,7 +21,15 @@ import {
   themeSpecs,
   type ThemeEntry,
 } from "../core/settings";
-import { DEFAULT_THEME, installedThemes, isBuiltinTheme, isLight, resolveTheme, themeVars } from "../theme/themes";
+import {
+  DEFAULT_THEME,
+  installedThemes,
+  isBuiltinTheme,
+  isLight,
+  resolveTheme,
+  themeVars,
+  type ThemeSpec,
+} from "../theme/themes";
 import { highlightStyle } from "../theme/cm-theme";
 import { fileIcon, folderIcon } from "../theme/icons";
 import {
@@ -609,12 +617,22 @@ export function ThemeGallery({
   };
 
   // A saved settings theme may extend the pack; deleting the folder would break that theme (and the settings file
-  // on the next start), so refuse before anything is removed.
+  // on the next start), so refuse before anything is removed. A theme that is already broken cannot get worse.
   const canRemove = (id: string) => {
-    const { specs } = installedThemes(packs.filter((p) => p.id !== id));
-    const known = { ...specs, ...settings().themes };
+    const before = { ...installedThemes(packs).specs, ...settings().themes };
+    const after = { ...installedThemes(packs.filter((p) => p.id !== id)).specs, ...settings().themes };
+    const resolves = (name: string, seen: Record<string, ThemeSpec>) => {
+      try {
+        resolveTheme(name, seen);
+        return true;
+      } catch {
+        return false;
+      }
+    };
     for (const name of Object.keys(settings().themes)) {
-      resolveTheme(name, known);
+      if (!resolves(name, after) && resolves(name, before)) {
+        throw new Error(name);
+      }
     }
   };
 
@@ -647,6 +665,7 @@ export function ThemeGallery({
       } catch {
         /* the folder is gone; the next start lists it anew */
       }
+      listRef.current?.focus(); // the removed row is gone; the list keeps the keyboard in place
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -686,6 +705,9 @@ export function ThemeGallery({
   const removeIconPack = async (id: string) => {
     setIpending(null);
     setIerror("");
+    // A removed pack that settings.json still names would leave a dead id: write the built-ins back, the same
+    // fallback a theme pack gets from the page.
+    const wasInUse = iconPack === id;
     try {
       await backend.removeIconPack(id);
       const remaining = ipacks.filter((p) => p.id !== id);
@@ -699,6 +721,10 @@ export function ThemeGallery({
       } catch {
         /* the folder is gone; the next start lists it anew */
       }
+      if (wasInUse) {
+        onPickIconPack("");
+      }
+      iconList.current?.focus();
     } catch (e) {
       setIerror(e instanceof Error ? e.message : String(e));
     }
@@ -955,7 +981,7 @@ export function ThemeGallery({
         {kind === "icons" && (
           <>
             <aside className="tg-side" aria-label="Installed icon packs">
-              <div className="tg-list" role="listbox" aria-label="Icon packs" ref={iconList}>
+              <div className="tg-list" role="listbox" aria-label="Icon packs" tabIndex={-1} ref={iconList}>
                 {iconRows.map((r) => (
                   <div
                     key={r.id || "default"}
@@ -992,11 +1018,22 @@ export function ThemeGallery({
                 ))}
               </div>
               {ipending && (
-                <div className="tg-confirm" role="alertdialog" aria-label="Remove icon pack">
+                <div
+                  className="tg-confirm"
+                  role="alertdialog"
+                  aria-label="Remove icon pack"
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setIpending(null);
+                      iconList.current?.focus();
+                    }
+                  }}
+                >
                   <span className="tg-confirm-text">
                     Remove “{iconRows.find((r) => r.id === ipending)?.label ?? ipending}”? This deletes the pack folder for good.
                   </span>
-                  <button type="button" className="settings-btn save" onClick={() => void removeIconPack(ipending)}>
+                  <button type="button" className="settings-btn save" autoFocus onClick={() => void removeIconPack(ipending)}>
                     Remove
                   </button>
                   <button type="button" className="settings-btn" onClick={() => setIpending(null)}>
@@ -1078,7 +1115,7 @@ export function ThemeGallery({
               </>
             )}
           </div>
-          <div className="tg-list" role="listbox" aria-label="Themes" ref={listRef}>
+          <div className="tg-list" role="listbox" aria-label="Themes" tabIndex={-1} ref={listRef}>
             {shown.map((t) => (
               <div
                 key={t.id}
@@ -1121,11 +1158,22 @@ export function ThemeGallery({
             {!shown.length && <p className="tg-none">No theme matches this search</p>}
           </div>
           {pending && (
-            <div className="tg-confirm" role="alertdialog" aria-label="Remove pack">
+            <div
+              className="tg-confirm"
+              role="alertdialog"
+              aria-label="Remove pack"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setPending(null);
+                  listRef.current?.focus();
+                }
+              }}
+            >
               <span className="tg-confirm-text">
                 Remove “{entries.find((e) => e.id === pending)?.label ?? pending}”? This deletes the pack folder for good.
               </span>
-              <button type="button" className="settings-btn save" onClick={() => void remove(pending)}>
+              <button type="button" className="settings-btn save" autoFocus onClick={() => void remove(pending)}>
                 Remove
               </button>
               <button type="button" className="settings-btn" onClick={() => setPending(null)}>

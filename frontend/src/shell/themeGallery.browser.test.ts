@@ -1443,10 +1443,10 @@ test("the themes preview keeps the applied pack while an icon selection only pre
   }
 });
 
-test("removing an icon pack calls the backend, drops the row and lists the rest again", async () => {
+test("removing the icon pack in use writes the built-ins back, and Esc cancels the removal", async () => {
   vi.spyOn(backend, "iconPacks").mockResolvedValueOnce([iconPackFile]).mockResolvedValue([]);
   const remove = vi.spyOn(backend, "removeIconPack").mockResolvedValue();
-  const { host, root } = render();
+  const { host, root, onPickIconPack } = render(vi.fn(), vi.fn(), vi.fn(), false, { iconPack: "glyphs" });
 
   const confirmBar = () =>
     vi.waitFor(() => {
@@ -1460,8 +1460,10 @@ test("removing an icon pack calls the backend, drops the row and lists the rest 
     await vi.waitFor(() => expect(host.querySelector("#tg-panel-icons .tg-remove")).not.toBeNull());
     host.querySelector<HTMLButtonElement>("#tg-panel-icons .tg-remove")!.click();
     // Deleting a hand-built pack is permanent, so a confirmation comes first and nothing is deleted yet.
-    [...(await confirmBar()).querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click();
+    await confirmBar();
+    await userEvent.keyboard("{Escape}"); // Esc cancels without touching the backend
     await vi.waitFor(() => expect(host.querySelector("#tg-panel-icons .tg-confirm")).toBeNull());
+    expect(document.activeElement).toBe(host.querySelector("#tg-panel-icons .tg-list"));
     expect(remove).not.toHaveBeenCalled();
 
     host.querySelector<HTMLButtonElement>("#tg-panel-icons .tg-remove")!.click();
@@ -1469,6 +1471,8 @@ test("removing an icon pack calls the backend, drops the row and lists the rest 
     await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("glyphs"));
     await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-icons .tg-row")).toHaveLength(1));
     expect(host.textContent).not.toContain("Glyph Pack");
+    // The pack was in use: settings.json must not keep a dead id after the folder is gone.
+    expect(onPickIconPack).toHaveBeenCalledWith("");
   } finally {
     root.unmount();
   }

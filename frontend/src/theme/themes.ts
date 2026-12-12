@@ -1068,7 +1068,8 @@ export function parseThemeSpecs(raw: unknown): Record<string, ThemeSpec> {
   if (!isColorObject(raw)) {
     throw new Error('settings.json: "themes" must be an object of name → theme');
   }
-  const out: Record<string, ThemeSpec> = {};
+  // Null prototype: a theme named "__proto__" must be a key, not the object's prototype.
+  const out: Record<string, ThemeSpec> = Object.create(null);
   for (const [name, spec] of Object.entries(raw)) {
     out[name] = parseThemeSpec(spec, `settings.json themes.${name}`);
   }
