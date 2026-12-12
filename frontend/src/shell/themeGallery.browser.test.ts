@@ -407,8 +407,12 @@ test("Esc restores the selection and the preview to the applied theme", async ()
   const { host, root } = render();
 
   try {
-    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
-    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
+    // The built-ins render before the pack list arrives, so wait for the pack's own row, not for "enough rows".
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"));
+      expect(el, "pack row").toBeDefined();
+      return el!;
+    });
     row.focus();
     await vi.waitFor(() =>
       expect(host.querySelector<HTMLElement>("#tg-panel-themes .tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#123456"),
@@ -1177,8 +1181,12 @@ test("Esc restores the applied theme even with System on", async () => {
     }),
   );
   try {
-    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(0));
-    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
+    // The pack list arrives after the built-ins; wait for its row before using it.
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"));
+      expect(el, "pack row").toBeDefined();
+      return el!;
+    });
     row.focus();
     await vi.waitFor(() =>
       expect(host.querySelector<HTMLElement>("#tg-panel-themes .tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#abcdef"),
