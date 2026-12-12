@@ -50,7 +50,7 @@ Updated 2026-11-16 · Each question has a recommendation and a reason. All of th
 
 **Q13 – Config format?** JSON in `os.UserConfigDir()/ayaz/`, as three files: `settings.json`, `keymap.json`, `snippets.json` (defaults in `app/*.default.json`). Why: stdlib, no dependency.
 
-**Q14 – Linux package?** Binary + `.desktop`, then a PKGBUILD. No AppImage. Why: WebKitGTK is a system dependency anyway, so AppImage gains nothing.
+**Q14 – Linux package?** Binary + `.desktop`, then a PKGBUILD. No AppImage. Why: WebKitGTK is a system dependency anyway, so AppImage gains nothing. The release also ships a user-scope `.run` (binary, desktop entry and icon under `~/.local`, no root) next to the `.deb`/`.rpm`.
 
 **Q15 – Sign the macOS app?** No, it's for my own use. Why: the developer account costs money and changes nothing locally.
 

@@ -7,12 +7,13 @@ Updated 2026-11-16
 | Layer | Command | Runs in CI | What it covers |
 |---|---|---|---|
 | Go | `go test -race ./...` | yes | `internal/*` and `app/` |
+| Linux installer | `bash build/linux/install-test.sh` | yes | user-scope install/uninstall and the self-extracting `.run` |
 | Frontend, Node | `bun run --cwd frontend test` | yes | pure logic (`*.test.ts`), no DOM |
 | Frontend, browser | `bun run --cwd frontend test:browser` | **no, run it yourself** | anything with a real `EditorView`, xterm or pdf.js (`*.browser.test.ts`, WebKit) |
 | E2E | `task build:server`, then `bun run --cwd frontend e2e` | **no, run it yourself** | the whole app against the server build (`frontend/e2e/*.spec.ts`) |
 | Manual | [07 – Manual checks](07-manual-checks.md) | no | native window, dialogs, real clipboard, Hyprland |
 
-`task test` runs Go, typecheck and the Node tests in one go. CI (`ci.yml`, five Ubuntu jobs that run side by side) adds `golangci-lint`, `govulncheck` and the frontend lint. Change anything in the UI, CodeMirror or the DOM: run the browser tests before you push.
+`task test` runs Go, typecheck and the Node tests in one go. CI (`ci.yml`, six Ubuntu jobs that run side by side) adds `golangci-lint`, `govulncheck`, the frontend lint and the installer test. Change anything in the UI, CodeMirror or the DOM: run the browser tests before you push.
 
 ## Why these layers
 
