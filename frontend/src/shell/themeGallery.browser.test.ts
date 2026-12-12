@@ -132,8 +132,8 @@ test("Esc restores the selection and the preview to the applied theme", async ()
       expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe(BUILTIN_THEMES.nord.ui.bg0),
     );
     const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(nord));
     expect(nord.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(nord);
   } finally {
     root.unmount();
   }

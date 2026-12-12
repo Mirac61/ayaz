@@ -1231,7 +1231,20 @@ const colorChannels = (color: string): [number, number, number] | null => {
   const hsl = /^hsla?\(([^)]+)\)$/i.exec(c);
   if (hsl) {
     const parts = hsl[1].split(/[\s,/]+/).filter(Boolean);
-    const h = Number.parseFloat(parts[0]);
+    const hue = (raw: string) => {
+      const n = Number.parseFloat(raw);
+      if (raw.endsWith("turn")) {
+        return n * 360;
+      }
+      if (raw.endsWith("grad")) {
+        return n * 0.9;
+      }
+      if (raw.endsWith("rad")) {
+        return (n * 180) / Math.PI;
+      }
+      return n; // deg, or a unitless number of degrees
+    };
+    const h = ((hue(parts[0]) % 360) + 360) % 360;
     const s = Number.parseFloat(parts[1]) / 100;
     const l = Number.parseFloat(parts[2]) / 100;
     if ([h, s, l].every(Number.isFinite)) {

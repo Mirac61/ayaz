@@ -250,5 +250,10 @@ test("isLight classifies every colour form the theme validator accepts", () => {
   expect(isLight("rgba(0, 0, 0, 0.5)")).toBe(false);
   expect(isLight("hsl(0 0% 100%)")).toBe(true);
   expect(isLight("hsl(0 0% 0%)")).toBe(false);
+  // The hue may carry CSS angle units; equivalent angles classify the same.
+  expect(isLight("hsl(0.5turn 100% 50%)")).toBe(true);
+  expect(isLight("hsl(180deg 100% 50%)")).toBe(true);
+  expect(isLight("hsl(3.14159rad 100% 50%)")).toBe(true);
+  expect(isLight("hsl(200grad 100% 50%)")).toBe(true);
   expect(isLight("transparent")).toBe(false);
 });

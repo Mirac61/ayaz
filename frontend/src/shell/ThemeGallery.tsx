@@ -33,12 +33,14 @@ export function ThemeGallery({
 }) {
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
   const [sel, setSel] = useState(value);
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [tone, setTone] = useState<"all" | "dark" | "light">("all");
   const [sample, setSample] = useState<Sample>("ts");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
   const panel = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   // The installed packs are the gallery's data: read once, and again after a removal.
   useEffect(() => {
@@ -85,6 +87,15 @@ export function ThemeGallery({
       /* a name without a theme keeps the last colours */
     }
   }, [sel, packs, entries]); // packs and settings themes: a name that arrives later must still paint
+
+  // Esc reveals the applied row (clearing the filters) and then focuses it; the effect runs after that render.
+  useEffect(() => {
+    if (!focusTarget) {
+      return;
+    }
+    listRef.current?.querySelector<HTMLElement>(`[data-theme="${CSS.escape(focusTarget)}"]`)?.focus();
+    setFocusTarget(null);
+  }, [focusTarget, entries]);
 
   const strip = (id: string) => {
     try {
@@ -184,10 +195,7 @@ export function ThemeGallery({
       setSel(applied); // Esc restores the applied theme, so the panel shows it again
       setQuery(""); // reveal it first: the search or tone filter may have hidden the applied row
       setTone("all");
-      const list = (e.currentTarget as HTMLElement).parentElement;
-      requestAnimationFrame(() => {
-        list?.querySelector<HTMLElement>(`[data-theme="${CSS.escape(applied)}"]`)?.focus();
-      });
+      setFocusTarget(applied);
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -228,7 +236,7 @@ export function ThemeGallery({
               </button>
             ))}
           </div>
-          <div className="tg-list" role="listbox" aria-label="Themes">
+          <div className="tg-list" role="listbox" aria-label="Themes" ref={listRef}>
             {shown.map((t) => (
               <div
                 key={t.id}
