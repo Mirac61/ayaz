@@ -241,3 +241,49 @@ jobs:
       # a step of its own: pwsh reports only the last command's exit code
       - name: PTY environment test
         run: go test -run StartEnvWindows ./internal/pty
+
+  macos:
+    name: Go & frontend tests (macOS ARM64)
+    # macos-latest is the arm64 image the release ships darwin/arm64 from.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      # The Go tests only need the embed target; the frontend build has its own jobs.
+      - name: Dist placeholder
+        run: mkdir -p frontend/dist && touch frontend/dist/index.html
+
+      - name: Go Unit Tests
+        run: go test -race ./...
+
+      - name: Install frontend
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Node Tests
+        working-directory: frontend
+        run: bun run test
+
+      - name: Cache Playwright
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ hashFiles('frontend/bun.lock') }}
+
+      - name: Install WebKit
+        working-directory: frontend
+        run: bunx playwright install webkit
+
+      - name: Browser Tests
+        working-directory: frontend
+        run: bun run test:browser
