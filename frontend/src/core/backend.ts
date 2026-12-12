@@ -93,6 +93,9 @@ export interface Backend {
   snippets(): Promise<string>; // the user's snippets.json, "" if none
   themePacks(): Promise<PackThemeFile[]>; // the theme folders under <config>/themes
   removeThemePack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
+  themeBackground(id: string): Promise<string>; // the picture of one theme as a data URL, "" if none
+  chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
+  removeThemeBackground(id: string): Promise<void>;
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
@@ -247,6 +250,9 @@ export const backend: Backend = {
   snippets: () => ConfigService.Snippets(),
   themePacks: async () => (await ConfigService.ThemePacks()) ?? [],
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
+  themeBackground: (id) => ConfigService.ThemeBackground(id),
+  chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
+  removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
