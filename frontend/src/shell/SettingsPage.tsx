@@ -697,6 +697,16 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const followSystem = (on: boolean) => applyFields({ themeFollowsSystem: on }, ["themeFollowsSystem"]);
   const setSlot = (slot: "light" | "dark", id: string) =>
     applyFields(slot === "light" ? { themeLight: id } : { themeDark: id }, [slot === "light" ? "themeLight" : "themeDark"]);
+  const pickIconPack = (id: string) => applyFields({ iconPack: id }, ["iconPack"]);
+  const pickThemeAndIcons = (id: string, slot?: "light" | "dark") => {
+    if (slot === "light") {
+      applyFields({ themeLight: id, iconPack: id }, ["themeLight", "iconPack"]);
+    } else if (slot === "dark") {
+      applyFields({ themeDark: id, iconPack: id }, ["themeDark", "iconPack"]);
+    } else {
+      applyFields({ theme: id, iconPack: id }, ["theme", "iconPack"]);
+    }
+  };
   const setGlass = (on: boolean) => applyFields({ glass: on }, ["glass"]);
 
   // Remove may not delete a pack while the raw page holds an unsaved draft: the fallback could not be written.
@@ -1006,6 +1016,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 onFollow={followSystem}
                 onLight={(id) => setSlot("light", id)}
                 onDark={(id) => setSlot("dark", id)}
+                iconPack={form.iconPack}
+                onPickIconPack={pickIconPack}
+                onPickThemeAndIcons={pickThemeAndIcons}
                 onRemove={removePack}
                 onRemoved={async (id) => {
                   try {

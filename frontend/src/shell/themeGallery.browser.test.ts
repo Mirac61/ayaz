@@ -10,11 +10,14 @@ import "./themeGallery.css";
 import "./settingsPage.css";
 import { backend } from "../core/backend";
 import { loadSettings, setThemePacks } from "../core/settings";
+import { applyIconPack, activeIconPack, installIconPacks } from "../theme/iconPacks";
 import { BUILTIN_THEMES } from "../theme/themes";
 import { ThemeGallery } from "./ThemeGallery";
 
 afterEach(() => {
   setThemePacks([]);
+  installIconPacks([]);
+  applyIconPack("");
   loadSettings("");
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -36,14 +39,109 @@ const pack = {
   }),
 };
 
+const iconPackFile = {
+  id: "glyphs",
+  name: "Glyph Pack",
+  version: "2.0.0",
+  author: "Tester",
+  description: "a test icon pack",
+  problem: "",
+  json: JSON.stringify({
+    id: "glyphs",
+    name: "Glyph Pack",
+    version: "2.0.0",
+    author: "Tester",
+    description: "a test icon pack",
+    file: {
+      ts: ["\ue700", "#ff0000"],
+      md: ["\ue701", "#00ff00"],
+      png: ["\ue70b", "#aaaaaa"],
+      json: ["\ue70c", "#bbbbbb"],
+      go: ["\ue704", "#00ffff"],
+      rs: ["\ue705", "#ff8800"],
+      py: ["\ue706", "#ffff00"],
+      c: ["\ue707", "#8800ff"],
+      js: ["\ue708", "#ff00ff"],
+      tsx: ["\ue70d", "#cccccc"],
+      css: ["\ue70e", "#dddddd"],
+      cpp: ["\ue70f", "#eeeeee"],
+      sh: ["\ue710", "#999999"],
+    },
+    folder: {
+      src: ["\ue702", "#85858b"],
+      handler: ["\ue709", "#118811"],
+      repository: ["\ue70a", "#881188"],
+      service: ["\ue711", "#118822"],
+      models: ["\ue712", "#118833"],
+      routes: ["\ue713", "#118844"],
+      components: ["\ue714", "#118855"],
+      tests: ["\ue715", "#118866"],
+      scripts: ["\ue716", "#118877"],
+      docs: ["\ue717", "#118888"],
+    },
+  }),
+};
+
+const otherIconPackFile = {
+  id: "other",
+  name: "Other Pack",
+  version: "1.0.0",
+  author: "Tester",
+  description: "a second test icon pack",
+  problem: "",
+  json: JSON.stringify({
+    id: "other",
+    name: "Other Pack",
+    file: { ts: ["\ue703", "#0000ff"] },
+  }),
+};
+
+const dragonTheme = {
+  id: "kanagawa-dragon",
+  name: "Kanagawa Dragon",
+  version: "1.0.0",
+  author: "Mirac61",
+  description: "Kanagawa's darker variant",
+  problem: "",
+  json: JSON.stringify({ id: "kanagawa-dragon", name: "Kanagawa Dragon", extends: "kanagawa" }),
+};
+const dragonIconPack = {
+  id: "kanagawa-dragon",
+  name: "Kanagawa Dragon Icons",
+  version: "1.0.0",
+  author: "Mirac61",
+  description: "The Kanagawa Dragon palette on Nerd Font glyphs",
+  problem: "",
+  json: JSON.stringify({
+    id: "kanagawa-dragon",
+    name: "Kanagawa Dragon Icons",
+    file: { ts: ["\ue700", "#7e9cd8"] },
+    folder: { src: ["\ue702", "#7e9cd8"] },
+  }),
+};
+
+// The gallery renders after the current tick: the tab has to be waited for before it can be clicked.
+const openTab = async (host: HTMLElement, id: string): Promise<void> => {
+  const tab = await vi.waitFor(() => {
+    const el = host.querySelector<HTMLButtonElement>(id);
+    expect(el, `the tab ${id}`).not.toBeNull();
+    return el!;
+  });
+  tab.click();
+};
+
 function render(
   onPick = vi.fn(),
   onRemoved = vi.fn(),
   onGlass = vi.fn(),
   glass = false,
-  extra: { followsSystem?: boolean; light?: string; dark?: string } = {},
+  extra: { value?: string; followsSystem?: boolean; light?: string; dark?: string; iconPack?: string } = {},
 ) {
   const onFollow = vi.fn();
+  const onLight = vi.fn();
+  const onDark = vi.fn();
+  const onPickIconPack = vi.fn();
+  const onPickThemeAndIcons = vi.fn();
   const onRemove = vi.fn(async () => true);
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -54,17 +152,20 @@ function render(
       followsSystem: false,
       light: "paper",
       dark: "graphite",
+      iconPack: "",
       onPick,
       onGlass,
       onFollow,
-      onLight: vi.fn(),
-      onDark: vi.fn(),
+      onLight,
+      onDark,
       onRemove,
       onRemoved,
+      onPickIconPack,
+      onPickThemeAndIcons,
       ...extra,
     }),
   );
-  return { host, root, onPick, onRemoved, onGlass, onFollow, onRemove };
+  return { host, root, onPick, onRemoved, onGlass, onFollow, onLight, onDark, onRemove, onPickIconPack, onPickThemeAndIcons };
 }
 
 test("the gallery previews only its panel, moves with the arrows, and applies with Enter and Use theme", async () => {
@@ -83,7 +184,7 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     const windowBg = getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim();
     row.focus();
     await vi.waitFor(() => {
-      const panel = host.querySelector<HTMLElement>(".tg-preview")!;
+      const panel = host.querySelector<HTMLElement>("#tg-panel-themes .tg-preview")!;
       expect(panel.style.getPropertyValue("--bg-0")).toBe("#123456");
       expect(panel.style.getPropertyValue("--syn-keyword")).toBe("#ff00ff");
       expect(panel.style.getPropertyValue("color-scheme")).toBe("dark");
@@ -107,7 +208,9 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
     paper.focus();
     await vi.waitFor(() =>
-      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("color-scheme")).toBe("light"),
+      expect(host.querySelector<HTMLElement>("#tg-panel-themes .tg-preview")!.style.getPropertyValue("color-scheme")).toBe(
+        "light",
+      ),
     );
 
     // The arrows move the selection from row to row.
@@ -124,7 +227,7 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     expect(onPick).toHaveBeenCalledWith("pack");
 
     // Use theme applies the selected row as well.
-    host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+    host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-preview-head .settings-btn.save")!.click();
     expect(onPick).toHaveBeenCalledWith("pack");
 
     const md = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
@@ -139,7 +242,7 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBe(1));
 
     host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[1].click();
-    await vi.waitFor(() => expect(host.querySelector(".tg-empty")).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector<HTMLElement>("#tg-panel-icons")!.hidden).toBe(false));
     host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[0].click();
     await vi.waitFor(() => expect(host.querySelector(".tg-filter")).not.toBeNull());
 
@@ -167,6 +270,137 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
   }
 });
 
+test("a matching icon pack is an explicit companion, while Use theme stays theme-only", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([dragonTheme]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([dragonIconPack]);
+  const { host, root, onPick, onPickIconPack, onPickThemeAndIcons } = render();
+
+  const pairButton = () => host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-use-pair") ?? undefined;
+  try {
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Kanagawa Dragon"));
+      expect(el, "Kanagawa Dragon theme row").toBeDefined();
+      return el!;
+    });
+    expect(pairButton(), "Nord has no matching installed icon pack").toBeUndefined();
+
+    row.click();
+    const pair = await vi.waitFor(() => {
+      const el = pairButton();
+      expect(el, "matching pack action").toBeDefined();
+      return el!;
+    });
+    expect(pair.textContent).toBe("Use theme + icons everywhere");
+    expect(pair.getAttribute("aria-label")).toBe("Use Kanagawa Dragon and Kanagawa Dragon Icons everywhere");
+    expect(host.querySelector(".tg-icon-match")!.textContent).toContain("Kanagawa Dragon Icons");
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onPickIconPack, "previewing must not apply the icon pack").not.toHaveBeenCalled();
+    expect(onPickThemeAndIcons).not.toHaveBeenCalled();
+
+    pair.click();
+    expect(onPick, "the pair has its own atomic callback").not.toHaveBeenCalled();
+    expect(onPickIconPack, "the pair must not start a second icon write").not.toHaveBeenCalled();
+    expect(onPickThemeAndIcons).toHaveBeenCalledWith("kanagawa-dragon");
+
+    onPick.mockClear();
+    onPickIconPack.mockClear();
+    onPickThemeAndIcons.mockClear();
+    host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-preview-actions .settings-btn.save")!.click();
+    expect(onPick).toHaveBeenCalledWith("kanagawa-dragon");
+    expect(onPickIconPack, "the ordinary theme action must not change icons").not.toHaveBeenCalled();
+    expect(onPickThemeAndIcons, "the ordinary theme action stays theme-only").not.toHaveBeenCalled();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("Follow system pairs the current slot with global icons and keeps the slot-only action", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([dragonTheme]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([dragonIconPack]);
+  const { host, root, onPick, onLight, onDark, onPickIconPack, onPickThemeAndIcons } = render(vi.fn(), vi.fn(), vi.fn(), false, {
+    value: "kanagawa-dragon",
+    followsSystem: true,
+    light: "kanagawa-dragon",
+    dark: "kanagawa-dragon",
+    iconPack: "",
+  });
+  const pair = (slot: string) =>
+    vi.waitFor(() => {
+      const el = host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-use-pair");
+      expect(el, `${slot} pair action`).not.toBeNull();
+      expect(el!.textContent).toBe(`Use for ${slot} + icons everywhere`);
+      return el!;
+    });
+  const slotChip = (label: string) =>
+    vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === label);
+      expect(el, `${label} slot chip`).toBeDefined();
+      return el!;
+    });
+
+  try {
+    (await slotChip("Light")).click();
+    const lightPair = await pair("light");
+    await vi.waitFor(() => expect(host.querySelector(".tg-icon-match")?.textContent).toContain("used in light and dark mode"));
+    lightPair.click();
+    expect(onPickThemeAndIcons).toHaveBeenCalledWith("kanagawa-dragon", "light");
+    expect(onLight, "the atomic callback fills the slot itself").not.toHaveBeenCalled();
+    expect(onPickIconPack, "the atomic callback also writes the icons").not.toHaveBeenCalled();
+
+    onPickThemeAndIcons.mockClear();
+    (await slotChip("Dark")).click();
+    const darkPair = await pair("dark");
+    darkPair.click();
+    expect(onPickThemeAndIcons).toHaveBeenCalledWith("kanagawa-dragon", "dark");
+    expect(onDark, "the dark pair must not start a separate slot write").not.toHaveBeenCalled();
+    expect(onPickIconPack).not.toHaveBeenCalled();
+
+    onPickThemeAndIcons.mockClear();
+    const useDark = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-preview-actions .settings-btn.save");
+      expect(el?.textContent).toBe("Use for dark");
+      return el!;
+    });
+    useDark.click();
+    expect(onDark).toHaveBeenCalledWith("kanagawa-dragon");
+    expect(onPickThemeAndIcons, "Use for dark stays theme-only").not.toHaveBeenCalled();
+    expect(onPickIconPack).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the pair action hides for active icons and settings-only themes", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([dragonTheme]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([dragonIconPack]);
+  const scenarios = [
+    {
+      name: "icon pack already active",
+      settings: "",
+      extra: { value: "kanagawa-dragon", iconPack: "kanagawa-dragon" },
+    },
+    {
+      name: "settings.json theme with a coinciding id",
+      settings: '{"themes":{"kanagawa-dragon":{"extends":"kanagawa"}}}',
+      extra: { value: "kanagawa-dragon", iconPack: "" },
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    loadSettings(scenario.settings);
+    const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, scenario.extra);
+    try {
+      await vi.waitFor(() =>
+        expect(host.querySelector("#tg-panel-themes .tg-preview-copy h2")!.textContent).toBe("Kanagawa Dragon"),
+      );
+      expect(host.querySelector(".tg-use-pair"), scenario.name).toBeNull();
+    } finally {
+      root.unmount();
+    }
+  }
+});
+
 test("Esc restores the selection and the preview to the applied theme", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
   loadSettings('{"theme": "nord"}');
@@ -177,12 +411,14 @@ test("Esc restores the selection and the preview to the applied theme", async ()
     const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
     row.focus();
     await vi.waitFor(() =>
-      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#123456"),
+      expect(host.querySelector<HTMLElement>("#tg-panel-themes .tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#123456"),
     );
 
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() =>
-      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe(BUILTIN_THEMES.nord.ui.bg0),
+      expect(host.querySelector<HTMLElement>("#tg-panel-themes .tg-preview")!.style.getPropertyValue("--bg-0")).toBe(
+        BUILTIN_THEMES.nord.ui.bg0,
+      ),
     );
     const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
     await vi.waitFor(() => expect(document.activeElement).toBe(nord));
@@ -278,6 +514,9 @@ test("removing a pack asks the page, then drops the row and tells it", async () 
       onDark: vi.fn(),
       onRemove,
       onRemoved,
+      iconPack: "",
+      onPickIconPack: vi.fn(),
+      onPickThemeAndIcons: vi.fn(),
     }),
   );
 
@@ -413,11 +652,14 @@ test("a settings theme added while the gallery is open appears without a remount
         followsSystem: false,
         light: "paper",
         dark: "graphite",
+        iconPack: "",
         onPick: () => {},
         onFollow: () => {},
         onLight: () => {},
         onDark: () => {},
         onRemoved: () => {},
+        onPickIconPack: () => {},
+        onPickThemeAndIcons: () => {},
         onGlass: vi.fn(),
         onRemove: vi.fn(async () => true),
       }),
@@ -440,7 +682,7 @@ test("a broken pack is listed with its reason and cannot be applied", async () =
     const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Broken"))!;
     row.focus();
     await vi.waitFor(() =>
-      expect(host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.disabled).toBe(true),
+      expect(host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-preview-head .settings-btn.save")!.disabled).toBe(true),
     );
   } finally {
     root.unmount();
@@ -482,6 +724,9 @@ test("light and dark slots are choices, and a theme's picture fills the transpar
       onDark,
       onRemove: vi.fn(async () => true),
       onRemoved: vi.fn(),
+      iconPack: "",
+      onPickIconPack: vi.fn(),
+      onPickThemeAndIcons: vi.fn(),
     }),
   );
 
@@ -569,6 +814,7 @@ test("appearance controls use settings rows and the preview keeps workbench geom
       followsSystem: true,
       light: "paper",
       dark: "graphite",
+      iconPack: "",
       onPick: vi.fn(),
       onGlass: vi.fn(),
       onFollow: vi.fn(),
@@ -576,6 +822,8 @@ test("appearance controls use settings rows and the preview keeps workbench geom
       onDark: vi.fn(),
       onRemove: vi.fn(async () => true),
       onRemoved: vi.fn(),
+      onPickIconPack: vi.fn(),
+      onPickThemeAndIcons: vi.fn(),
     }),
   );
 
@@ -584,8 +832,8 @@ test("appearance controls use settings rows and the preview keeps workbench geom
     expect(host.querySelectorAll(".tg-options .set-row")).toHaveLength(2);
     expect(host.querySelector(".tg-side .tg-filter")).not.toBeNull();
     // the desktop is light here, so the light slot is the one being edited
-    expect(host.querySelector(".tg-preview-head h2")!.textContent).toBe("Paper");
-    expect(host.querySelector(".tg-preview-head .settings-btn.save")!.textContent).toBe("Use for light");
+    expect(host.querySelector("#tg-panel-themes .tg-preview-head h2")!.textContent).toBe("Paper");
+    expect(host.querySelector("#tg-panel-themes .tg-preview-head .settings-btn.save")!.textContent).toBe("Use for light");
 
     const height = (selector: string) => host.querySelector(selector)!.getBoundingClientRect().height;
     expect(height(".tg-titlebar")).toBe(40);
@@ -611,6 +859,109 @@ test("appearance controls use settings rows and the preview keeps workbench geom
   }
 });
 
+test("the preview tree mirrors sidebar disclosure rows, depth guides and file selection", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render();
+
+  try {
+    const tree = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>("#tg-panel-themes .tg-tree.tree[role='tree']");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const rows = [...tree.querySelectorAll<HTMLElement>(".tree-row")];
+    const row = (name: string) => rows.find((r) => r.querySelector(".tree-name")?.textContent === name)!;
+    expect(rows).toHaveLength(24);
+    const folders = rows.filter((r) => r.getAttribute("aria-expanded") === "true");
+    expect(folders).toHaveLength(10);
+    for (const folder of folders) {
+      expect(folder.querySelector(".tree-chevron")!.textContent).toBe("\uf47c");
+    }
+
+    expect(row("src").style.paddingLeft).toBe("8px");
+    expect(row("main.ts").style.paddingLeft).toBe("24px");
+    expect(row("App.tsx").style.paddingLeft).toBe("40px");
+    expect(row("App.tsx").style.getPropertyValue("--depth")).toBe("2");
+    expect(row("main.ts").getAttribute("aria-expanded")).toBeNull();
+    expect(row("main.ts").querySelector(".tree-chevron")!.textContent).toBe("");
+    expect(row("main.ts").getAttribute("aria-selected")).toBe("true");
+    expect(row("main.ts").classList.contains("cursor")).toBe(true);
+    expect(getComputedStyle(row("App.tsx")).position).toBe("absolute");
+    expect(getComputedStyle(row("App.tsx")).backgroundImage).toContain("repeating-linear-gradient");
+
+    const readme = [...host.querySelectorAll<HTMLButtonElement>("#tg-panel-themes .tg-tab")].find((b) =>
+      b.textContent?.includes("README.md"),
+    )!;
+    readme.click();
+    await vi.waitFor(() => expect(row("README.md").getAttribute("aria-selected")).toBe("true"));
+    expect(row("main.ts").getAttribute("aria-selected")).toBe("false");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the preview tree collapses folders and opens files in active tabs", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render();
+  host.style.cssText = "width:900px;height:500px;display:flex";
+
+  try {
+    const tree = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>("#tg-panel-themes .tg-tree");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const rows = () => [...tree.querySelectorAll<HTMLElement>(".tree-row")];
+    const row = (name: string) => rows().find((r) => r.querySelector(".tree-name")?.textContent === name);
+    const tab = (name: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>("#tg-panel-themes .tg-tab")].find((b) => b.textContent?.endsWith(name));
+
+    expect(rows()).toHaveLength(24);
+    expect(tree.scrollHeight).toBeGreaterThan(tree.clientHeight);
+    expect(row("handler")!.querySelector(".tg-glyph")!.textContent).toBe("\ue5fe");
+
+    row("handler")!.click();
+    await vi.waitFor(() => expect(row("handler")!.getAttribute("aria-expanded")).toBe("false"));
+    expect(rows()).toHaveLength(23);
+    expect(row("handler.go")).toBeUndefined();
+    expect(row("handler")!.querySelector(".tree-chevron")!.textContent).toBe("\uf460");
+    expect(row("handler")!.querySelector(".tg-glyph")!.textContent).toBe("\ue5ff");
+
+    row("handler")!.click();
+    await vi.waitFor(() => expect(row("handler")!.getAttribute("aria-expanded")).toBe("true"));
+    expect(rows()).toHaveLength(24);
+    expect(row("handler.go")).toBeDefined();
+    expect(row("handler")!.querySelector(".tree-chevron")!.textContent).toBe("\uf47c");
+    expect(row("handler")!.querySelector(".tg-glyph")!.textContent).toBe("\ue5fe");
+
+    row("handler.go")!.click();
+    await vi.waitFor(() => expect(tab("handler.go")?.getAttribute("aria-selected")).toBe("true"));
+    const tabs = host.querySelector<HTMLElement>("#tg-panel-themes .tg-tabs")!;
+    // The browser rounds scrollIntoView to a whole device pixel, so a fractional layout may leave well under a pixel
+    // of the selected tab outside the box.
+    const subpixel = 1;
+    await vi.waitFor(() => {
+      const viewport = tabs.getBoundingClientRect();
+      const active = tab("handler.go")!.getBoundingClientRect();
+      expect(tabs.scrollWidth).toBeGreaterThan(tabs.clientWidth);
+      expect(active.left).toBeGreaterThanOrEqual(viewport.left - subpixel);
+      expect(active.right).toBeLessThanOrEqual(viewport.right + subpixel);
+    });
+    expect(host.querySelectorAll("#tg-panel-themes .tg-tab")).toHaveLength(4);
+    expect(row("handler.go")!.getAttribute("aria-selected")).toBe("true");
+    expect(row("main.ts")!.getAttribute("aria-selected")).toBe("false");
+    expect(tab("main.ts")!.getAttribute("aria-selected")).toBe("false");
+    expect(host.querySelector("#tg-panel-themes .tg-statusbar")!.textContent).toContain("handler.go");
+    expect(host.querySelector("#tg-panel-themes .tg-code")).not.toBeNull();
+
+    // Opening an already listed file activates its tab instead of adding a duplicate.
+    row("handler.go")!.click();
+    await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-themes .tg-tab")).toHaveLength(4));
+  } finally {
+    root.unmount();
+  }
+});
+
 test("system controls keep their gallery styling in a narrow pane with production CSS order", async () => {
   await page.viewport(800, 900);
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
@@ -625,11 +976,14 @@ test("system controls keep their gallery styling in a narrow pane with productio
       followsSystem: true,
       light: "paper",
       dark: "graphite",
+      iconPack: "",
       onPick: vi.fn(),
       onFollow: vi.fn(),
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved: vi.fn(),
+      onPickIconPack: vi.fn(),
+      onPickThemeAndIcons: vi.fn(),
       onGlass: vi.fn(),
       onRemove: vi.fn(async () => true),
     }),
@@ -666,11 +1020,14 @@ test("with System on, a slot lists only its own tone and Use fills that slot", a
       followsSystem: true,
       light: "paper",
       dark: "nord",
+      iconPack: "",
       onPick: vi.fn(),
       onFollow: vi.fn(),
       onLight,
       onDark,
       onRemoved: vi.fn(),
+      onPickIconPack: vi.fn(),
+      onPickThemeAndIcons: vi.fn(),
       onGlass: vi.fn(),
       onRemove: vi.fn(async () => true),
     }),
@@ -685,17 +1042,17 @@ test("with System on, a slot lists only its own tone and Use fills that slot", a
     chips()[0].click();
     await vi.waitFor(() => expect(names()).toContain("Paper"));
     expect(names()).not.toContain("Graphite");
-    expect(host.querySelector(".tg-preview-head .settings-btn.save")!.textContent).toBe("Use for light");
+    expect(host.querySelector("#tg-panel-themes .tg-preview-head .settings-btn.save")!.textContent).toBe("Use for light");
 
     chips()[1].click();
     await vi.waitFor(() => expect(names()).toContain("Graphite"));
     expect(names()).not.toContain("Paper");
-    expect(host.querySelector(".tg-preview-head .settings-btn.save")!.textContent).toBe("Use for dark");
+    expect(host.querySelector("#tg-panel-themes .tg-preview-head .settings-btn.save")!.textContent).toBe("Use for dark");
 
     const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
     nord.click();
     await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
-    host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+    host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-preview-head .settings-btn.save")!.click();
     await vi.waitFor(() => expect(onDark).toHaveBeenCalledWith("nord"));
     expect(onLight).not.toHaveBeenCalled();
   } finally {
@@ -716,11 +1073,14 @@ test("a slot keeps its own theme, a broken pack stays reachable, and the list ke
       followsSystem: true,
       light: "nord", // a legacy mismatched slot: a dark theme in the light slot
       dark: "graphite",
+      iconPack: "",
       onPick: vi.fn(),
       onFollow: vi.fn(),
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved: vi.fn(),
+      onPickIconPack: vi.fn(),
+      onPickThemeAndIcons: vi.fn(),
       onGlass: vi.fn(),
       onRemove: vi.fn(async () => true),
     }),
@@ -759,11 +1119,14 @@ test("with System on, the slot checks say which appearance they serve", async ()
       followsSystem: true,
       light: "paper",
       dark: "nord",
+      iconPack: "",
       onPick: vi.fn(),
       onFollow: vi.fn(),
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved: vi.fn(),
+      onPickIconPack: vi.fn(),
+      onPickThemeAndIcons: vi.fn(),
       onGlass: vi.fn(),
       onRemove: vi.fn(async () => true),
     }),
@@ -801,11 +1164,14 @@ test("Esc restores the applied theme even with System on", async () => {
       followsSystem: true,
       light: "paper",
       dark: "nord",
+      iconPack: "",
       onPick: vi.fn(),
       onFollow: vi.fn(),
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved: vi.fn(),
+      onPickIconPack: vi.fn(),
+      onPickThemeAndIcons: vi.fn(),
       onGlass: vi.fn(),
       onRemove: vi.fn(async () => true),
     }),
@@ -815,12 +1181,14 @@ test("Esc restores the applied theme even with System on", async () => {
     const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
     row.focus();
     await vi.waitFor(() =>
-      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#abcdef"),
+      expect(host.querySelector<HTMLElement>("#tg-panel-themes .tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#abcdef"),
     );
 
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() =>
-      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe(BUILTIN_THEMES.paper.ui.bg0),
+      expect(host.querySelector<HTMLElement>("#tg-panel-themes .tg-preview")!.style.getPropertyValue("--bg-0")).toBe(
+        BUILTIN_THEMES.paper.ui.bg0,
+      ),
     );
     const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
     expect(paper.getAttribute("aria-selected")).toBe("true");
@@ -899,10 +1267,315 @@ test("the check marks the applied theme, a settings.json theme is not Built-in, 
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "paper");
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.waitFor(() =>
-      expect(host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.disabled).toBe(true),
+      expect(host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-preview-head .settings-btn.save")!.disabled).toBe(true),
     );
     const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
     expect(paper.tabIndex).toBe(0);
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the icons tab lists the built-in glyphs and the installed packs, and picking one reports it", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
+  const { host, root, onPickIconPack } = render();
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    const rows = () => [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")];
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0].textContent).toContain("Default (built-in)");
+    expect(rows()[1].textContent).toContain("Glyph Pack");
+    expect(rows()[1].textContent).toContain("a test icon pack");
+    expect(host.querySelector(".tg-count")!.textContent).toBe("1 icon packs installed");
+
+    // The check marks the pack settings.json names; nothing is applied here, so it sits on the built-in row.
+    expect(rows()[0].querySelector(".tg-check")).not.toBeNull();
+    expect(rows()[1].querySelector(".tg-check")).toBeNull();
+
+    rows()[1].click();
+    await vi.waitFor(() => expect(rows()[1].getAttribute("aria-selected")).toBe("true"));
+    host.querySelector<HTMLButtonElement>("#tg-panel-icons .tg-preview-head .settings-btn.save")!.click();
+    expect(onPickIconPack).toHaveBeenCalledWith("glyphs");
+
+    // Arrows move the selection and Enter applies the focused row.
+    rows()[1].focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await vi.waitFor(() => expect(rows()[0].getAttribute("aria-selected")).toBe("true"));
+    await userEvent.keyboard("{ArrowDown}");
+    await vi.waitFor(() => expect(rows()[1].getAttribute("aria-selected")).toBe("true"));
+    await userEvent.keyboard("{Enter}");
+    expect(onPickIconPack).toHaveBeenLastCalledWith("glyphs");
+
+    // The editor's own glyphs cannot be deleted; an installed pack offers its trash button.
+    expect(rows()[0].querySelector(".tg-remove")).toBeNull();
+    expect(rows()[1].querySelector(".tg-remove")).not.toBeNull();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a broken icon pack is listed with its problem and cannot be used", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([
+    { id: "broken", name: "", version: "", author: "", description: "", problem: "icons.json is not valid JSON", json: "{" },
+  ]);
+  const { host, root, onPickIconPack } = render();
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-icons .tg-problem")).not.toBeNull());
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("broken"),
+      );
+      expect(el, "broken row").toBeDefined();
+      return el!;
+    });
+    expect(row.querySelector(".tg-problem")!.textContent).toContain("not valid JSON");
+    row.focus();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>("#tg-panel-icons .tg-preview-head .settings-btn.save")!.disabled).toBe(true),
+    );
+    await userEvent.keyboard("{Enter}");
+    expect(onPickIconPack).not.toHaveBeenCalled();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the mixed icon preview draws packed glyphs for many files and folders, with built-in fallbacks", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
+  const { host, root } = render();
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("Glyph Pack"),
+      );
+      expect(el, "pack row").toBeDefined();
+      return el!;
+    });
+    const entry = (name: string) =>
+      [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-entry")].find((r) => r.textContent?.endsWith(name))!;
+    const glyph = (name: string) => entry(name).querySelector(".tg-glyph")!.textContent;
+    const tab = () =>
+      [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-tab")].find((b) => b.textContent?.includes("main.ts"))!;
+
+    row.click();
+    await vi.waitFor(() => {
+      const packed = {
+        "main.ts": "\ue700",
+        "README.md": "\ue701",
+        "preview.png": "\ue70b",
+        "package.json": "\ue70c",
+        "handler.go": "\ue704",
+        "repository.rs": "\ue705",
+        "service.py": "\ue706",
+        "native.c": "\ue707",
+        "router.js": "\ue708",
+        "App.tsx": "\ue70d",
+        "styles.css": "\ue70e",
+        "example.cpp": "\ue70f",
+        "build.sh": "\ue710",
+        src: "\ue702",
+        handler: "\ue709",
+        repository: "\ue70a",
+        service: "\ue711",
+        models: "\ue712",
+        routes: "\ue713",
+        components: "\ue714",
+        tests: "\ue715",
+        scripts: "\ue716",
+        docs: "\ue717",
+      };
+      for (const [name, icon] of Object.entries(packed)) {
+        expect(glyph(name), name).toBe(icon);
+      }
+    });
+    expect(tab().querySelector(".tg-glyph")!.textContent).toBe("\ue700");
+    expect(getComputedStyle(host.querySelector("#tg-panel-icons .tg-tree")!).overflowY).toBe("auto");
+
+    // The built-in row brings the editor's own glyphs back, not just their colours.
+    const builtin = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+      r.textContent?.includes("Default (built-in)"),
+    )!;
+    builtin.click();
+    await vi.waitFor(() => {
+      expect(glyph("main.ts")).toBe("\ue628");
+      expect(glyph("handler.go")).toBe("\ue65e");
+      expect(glyph("handler")).toBe("\ue5fe");
+    });
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the themes preview keeps the applied pack while an icon selection only previews in its own tab", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile, otherIconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, { iconPack: "glyphs" });
+
+  const glyph = (panel: string) =>
+    [...host.querySelectorAll<HTMLElement>(`#tg-panel-${panel} .tg-entry`)]
+      .find((r) => r.textContent?.includes("main.ts"))!
+      .querySelector(".tg-glyph")!.textContent;
+
+  try {
+    await vi.waitFor(() => expect(glyph("themes")).toBe("\ue700"));
+
+    await openTab(host, "#tg-tab-icons");
+    const other = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("Other Pack"),
+      );
+      expect(el, "other row").toBeDefined();
+      return el!;
+    });
+    other.click();
+    await vi.waitFor(() => expect(glyph("icons")).toBe("\ue703"));
+
+    // The themes tab still previews the pack settings.json names, not the one selected next door.
+    await openTab(host, "#tg-tab-themes");
+    await vi.waitFor(() => expect(glyph("themes")).toBe("\ue700"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("removing an icon pack calls the backend, drops the row and lists the rest again", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValueOnce([iconPackFile]).mockResolvedValue([]);
+  const remove = vi.spyOn(backend, "removeIconPack").mockResolvedValue();
+  const { host, root } = render();
+
+  const confirmBar = () =>
+    vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>("#tg-panel-icons .tg-confirm");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-icons .tg-remove")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>("#tg-panel-icons .tg-remove")!.click();
+    // Deleting a hand-built pack is permanent, so a confirmation comes first and nothing is deleted yet.
+    [...(await confirmBar()).querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")!.click();
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-icons .tg-confirm")).toBeNull());
+    expect(remove).not.toHaveBeenCalled();
+
+    host.querySelector<HTMLButtonElement>("#tg-panel-icons .tg-remove")!.click();
+    [...(await confirmBar()).querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("glyphs"));
+    await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-icons .tg-row")).toHaveLength(1));
+    expect(host.textContent).not.toContain("Glyph Pack");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a pack the frontend rejects is listed with its problem and cannot be used", async () => {
+  const invalid = {
+    id: "bad",
+    name: "Bad Pack",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "", // Go only checks the JSON, so its verdict is healthy
+    json: JSON.stringify({ id: "bad", file: { ts: ["x", "not-a-color"] } }),
+  };
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([invalid]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root, onPickIconPack } = render();
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("Bad Pack"),
+      );
+      expect(el, "bad pack row").toBeDefined();
+      return el!;
+    });
+    expect(row.textContent).toContain("the color must be a color");
+    expect(row.querySelector(".tg-problem")).not.toBeNull();
+
+    row.click();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>("#tg-panel-icons .settings-btn.save")!.disabled).toBe(true),
+    );
+    await userEvent.keyboard("{Enter}");
+    expect(onPickIconPack).not.toHaveBeenCalled();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the configured pack is selected once the icon list arrives", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, { iconPack: "glyphs" });
+
+  const row = (name: string) =>
+    [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) => r.textContent?.includes(name));
+  try {
+    await openTab(host, "#tg-tab-icons");
+    await vi.waitFor(() => expect(row("Glyph Pack")).toBeDefined());
+    expect(row("Glyph Pack")!.getAttribute("aria-selected")).toBe("true");
+    expect(row("Default (built-in)")!.getAttribute("aria-selected")).toBe("false");
+    expect(host.querySelector<HTMLButtonElement>("#tg-panel-icons .settings-btn.save")!.disabled).toBe(false);
+  } finally {
+    root.unmount();
+  }
+});
+
+test("leaving the gallery puts the configured pack back in use", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile, otherIconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, { iconPack: "glyphs" });
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    const other = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("Other Pack"),
+      );
+      expect(el, "other row").toBeDefined();
+      return el!;
+    });
+    other.click();
+    await vi.waitFor(() => expect(activeIconPack()?.id).toBe("other"));
+
+    root.unmount();
+    expect(activeIconPack()?.id, "the previewed pack must not outlive the page").toBe("glyphs");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("Escape focuses the built-in row when the editor's own glyphs are in use", async () => {
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root, onPickIconPack } = render();
+
+  try {
+    await openTab(host, "#tg-tab-icons");
+    const glyphs = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-icons .tg-row")].find((r) =>
+        r.textContent?.includes("Glyph Pack"),
+      );
+      expect(el, "glyph row").toBeDefined();
+      return el!;
+    });
+    glyphs.focus();
+    await userEvent.keyboard("{Escape}");
+
+    const builtin = host.querySelector<HTMLElement>('#tg-panel-icons .tg-row[data-icon=""]')!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(builtin));
+    expect(builtin.getAttribute("aria-selected")).toBe("true");
+    await userEvent.keyboard("{Enter}");
+    expect(onPickIconPack).toHaveBeenCalledWith("");
+    expect(onPickIconPack).not.toHaveBeenCalledWith("glyphs");
   } finally {
     root.unmount();
   }

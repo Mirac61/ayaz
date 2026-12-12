@@ -1,5 +1,6 @@
 import { backend } from "./backend";
 import { extOf, setUserServers, type UserServer } from "../lang/registry";
+import { applyIconPack, installIconPacks, type PackIconFile } from "../theme/iconPacks";
 import { adapters } from "./tests";
 import {
   applyTheme,
@@ -63,6 +64,7 @@ export interface Settings extends FileSettings {
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
   theme: string; // a built-in theme (see theme/themes.ts) or one of "themes"
+  iconPack: string; // the icon pack in use: "" is the editor's own glyphs, else the id of an installed pack
   themeFollowsSystem: boolean; // pick themeLight or themeDark by the OS appearance
   themeLight: string; // the theme while the system is light
   themeDark: string; // the theme while the system is dark
@@ -109,6 +111,7 @@ export const DEFAULTS: Settings = {
   vim: true,
   glassOpacity: 1,
   theme: DEFAULT_THEME,
+  iconPack: "",
   themeFollowsSystem: false,
   themeLight: "paper",
   themeDark: DEFAULT_THEME,
@@ -240,6 +243,7 @@ export function parseSettings(json: string): Settings {
     glass,
     glassOpacity,
     theme,
+    iconPack,
     themeFollowsSystem,
     themeLight,
     themeDark,
@@ -303,6 +307,9 @@ export function parseSettings(json: string): Settings {
   }
   if (theme !== undefined && typeof theme !== "string") {
     throw new Error('settings.json: "theme" must be a theme name');
+  }
+  if (iconPack !== undefined && typeof iconPack !== "string") {
+    throw new Error('settings.json: "iconPack" must be a string');
   }
   if (themeFollowsSystem !== undefined && typeof themeFollowsSystem !== "boolean") {
     throw new Error('settings.json: "themeFollowsSystem" must be true or false');
@@ -462,6 +469,7 @@ export function parseSettings(json: string): Settings {
     ...(glass !== undefined && { glass: glass as boolean }),
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),
     ...(theme !== undefined && { theme: theme as string }), // checked above
+    ...(iconPack !== undefined && { iconPack: iconPack as string }), // checked above; unknown names fall back later
     ...(themeFollowsSystem !== undefined && { themeFollowsSystem: themeFollowsSystem as boolean }), // checked above
     ...(themeLight !== undefined && { themeLight: lightName }), // a vanished pack fell back to the default
     ...(themeDark !== undefined && { themeDark: darkName }), // a vanished pack fell back to the default
@@ -660,6 +668,15 @@ export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, s
   return packProblems;
 }
 
+// Reads the icon packs from <config>/icons (before settings.json, so "iconPack" may name one) and puts the one the
+// settings name in use. A pack that cannot be used is remembered with its problem; the settings keep their name, so
+// a removed pack falls back to the editor's own glyphs instead of discarding the file.
+export function setIconPacks(packs: readonly PackIconFile[]): Record<string, string> {
+  const { problems } = installIconPacks(packs);
+  applyIconPack(current.iconPack);
+  return problems;
+}
+
 // The theme command: this theme until settings.json names another one. Returns false for an unknown name.
 export function setThemeOverride(name: string): boolean {
   if (!availableThemes().includes(name)) {
@@ -736,6 +753,8 @@ export function loadSettings(text: string) {
     }
   }
   setUserServers(current.servers);
+  // A changed "iconPack" takes effect at once: the icons on the screen follow the pack.
+  applyIconPack(current.iconPack);
   if (typeof document === "undefined") {
     return;
   }

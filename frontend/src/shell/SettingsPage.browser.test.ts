@@ -18,6 +18,8 @@ const readText = vi.hoisted(() => vi.fn());
 const writeText = vi.hoisted(() => vi.fn());
 const themePacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 const removeThemePack = vi.hoisted(() => vi.fn(async () => {}));
+const iconPacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+const removeIconPack = vi.hoisted(() => vi.fn(async () => {}));
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
 const configHook = vi.hoisted(() => ({ fire: (_file: string) => {} })); // the listener for a save in another window
@@ -38,6 +40,8 @@ vi.mock("../core/backend", () => ({
     setTitle: async () => {},
     themePacks,
     removeThemePack,
+    iconPacks,
+    removeIconPack,
     themeBackground: async () => "",
     chooseThemeBackground: async () => false,
     removeThemeBackground: async () => {},
@@ -88,6 +92,8 @@ beforeEach(() => {
   writeText.mockReset().mockResolvedValue(2);
   themePacks.mockReset().mockResolvedValue([]);
   removeThemePack.mockReset().mockResolvedValue(undefined);
+  iconPacks.mockReset().mockResolvedValue([]);
+  removeIconPack.mockReset().mockResolvedValue(undefined);
   closeWindow.mockClear();
   closeHook.ask = () => {};
   configHook.fire = () => {};
@@ -203,6 +209,108 @@ test("applying a theme leaves a draft on another page unsaved", async () => {
   const wrap = await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch");
   expect(wrap.getAttribute("aria-checked")).toBe("true");
   expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(false);
+});
+
+test("a matching theme and icon pack write together and preserve other drafts", async () => {
+  const theme = {
+    id: "kanagawa-dragon",
+    name: "Kanagawa Dragon",
+    version: "1.0.0",
+    author: "Mirac61",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "kanagawa-dragon", name: "Kanagawa Dragon", extends: "kanagawa" }),
+  };
+  const icons = {
+    id: "kanagawa-dragon",
+    name: "Kanagawa Dragon Icons",
+    version: "1.0.0",
+    author: "Mirac61",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "kanagawa-dragon", name: "Kanagawa Dragon Icons", file: {}, folder: {} }),
+  };
+  themePacks.mockResolvedValue([theme]);
+  iconPacks.mockResolvedValue([icons]);
+  const host = mount();
+  (await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch")).click();
+
+  (await category(host, "Themes")).click();
+  const row = await vi.waitFor(() => {
+    const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Kanagawa Dragon"));
+    expect(el, "Kanagawa Dragon theme row").toBeTruthy();
+    return el!;
+  });
+  row.click();
+  const pair = await find<HTMLButtonElement>(host, ".tg-use-pair", "combined theme and icons action");
+  pair.click();
+
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  const [, content] = writeText.mock.calls[0] as [string, string, number];
+  expect(content).toContain("// keep me");
+  expect(content).toContain('"theme": "kanagawa-dragon"');
+  expect(content).toContain('"iconPack": "kanagawa-dragon"');
+  expect(content, "the unrelated draft is not saved").toContain('"wrap": false');
+  expect(settings().theme).toBe("kanagawa-dragon");
+  expect(settings().iconPack).toBe("kanagawa-dragon");
+  await vi.waitFor(() => expect(host.querySelector(".tg-use-pair")).toBeNull());
+  expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(false);
+});
+
+test("Follow system pairing writes only the current slot and the global icons", async () => {
+  const theme = {
+    id: "kanagawa-dragon",
+    name: "Kanagawa Dragon",
+    version: "1.0.0",
+    author: "Mirac61",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "kanagawa-dragon", name: "Kanagawa Dragon", extends: "kanagawa" }),
+  };
+  const icons = {
+    id: "kanagawa-dragon",
+    name: "Kanagawa Dragon Icons",
+    version: "1.0.0",
+    author: "Mirac61",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "kanagawa-dragon", name: "Kanagawa Dragon Icons", file: {}, folder: {} }),
+  };
+  readText.mockImplementation(async (path: string) => ({
+    path,
+    content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "paper"\n}\n`,
+    mtime: 1,
+  }));
+  themePacks.mockResolvedValue([theme]);
+  iconPacks.mockResolvedValue([icons]);
+  const host = mount();
+  (await category(host, "Themes")).click();
+  const dark = await vi.waitFor(() => {
+    const el = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Dark");
+    expect(el, "dark slot").toBeTruthy();
+    return el!;
+  });
+  dark.click();
+  const row = await vi.waitFor(() => {
+    const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Kanagawa Dragon"));
+    expect(el, "Kanagawa Dragon theme row").toBeTruthy();
+    return el!;
+  });
+  row.click();
+  const pair = await find<HTMLButtonElement>(host, ".tg-use-pair", "dark slot and icons action");
+  expect(pair.textContent).toBe("Use for dark + icons everywhere");
+  pair.click();
+
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  const [, content] = writeText.mock.calls[0] as [string, string, number];
+  expect(content).toContain('"themeDark": "kanagawa-dragon"');
+  expect(content).toContain('"themeLight": "paper"');
+  expect(content).toContain('"iconPack": "kanagawa-dragon"');
+  expect(content).toContain('"themeFollowsSystem": true');
+  expect(content).not.toContain('"theme": "kanagawa-dragon"');
+  expect(settings().themeDark).toBe("kanagawa-dragon");
+  expect(settings().themeLight).toBe("paper");
+  expect(settings().iconPack).toBe("kanagawa-dragon");
 });
 
 test("two immediate theme writes in a row both land, the last one wins", async () => {

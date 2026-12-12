@@ -1,6 +1,7 @@
 // The only place that imports generated bindings or the Wails runtime (02-architecture, principle 2).
 import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
+import type { PackIconFile } from "../theme/iconPacks";
 import type { PackThemeFile } from "../theme/themes";
 import type { HeadFile, Info, Match, OpenEvent, Swap, UpdateInfo, Version } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type {
@@ -93,6 +94,8 @@ export interface Backend {
   snippets(): Promise<string>; // the user's snippets.json, "" if none
   themePacks(): Promise<PackThemeFile[]>; // the theme folders under <config>/themes
   removeThemePack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
+  iconPacks(): Promise<PackIconFile[]>; // the icon folders under <config>/icons
+  removeIconPack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   themeBackground(id: string): Promise<string>; // the picture of one theme as a data URL, "" if none
   chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
   removeThemeBackground(id: string): Promise<void>;
@@ -257,6 +260,8 @@ export const backend: Backend = {
   snippets: () => ConfigService.Snippets(),
   themePacks: async () => (await ConfigService.ThemePacks()) ?? [],
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
+  iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
+  removeIconPack: (id) => ConfigService.RemoveIconPack(id),
   themeBackground: (id) => ConfigService.ThemeBackground(id),
   chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
   removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),

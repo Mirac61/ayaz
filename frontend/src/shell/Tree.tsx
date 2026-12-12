@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { flushSync } from "react-dom";
 import type { Entry, Files } from "../core/backend";
 import { PREVIEW } from "../core/viewers";
+import { useIconPack } from "../theme/iconPacks";
 import { fileIcon, folderIcon } from "../theme/icons";
 import { ContextMenu, type MenuItem } from "../ui/ui";
 
@@ -107,6 +108,8 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
   const [cursor, setCursor] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(0);
+  // The rows draw the icon pack in use, so they follow a pack that is chosen while the tree is on screen.
+  useIconPack();
   const el = useRef<HTMLDivElement>(null);
   const revealing = useRef<string | null>(null); // reveal's target, until its row exists
   // "/": the project's files matching the text (the same fuzzy search as <Space>ff), shown as a tree. null: off.

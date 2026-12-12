@@ -14,6 +14,7 @@ export {
 
 export type {
     HeadFile,
+    IconPack,
     Info,
     Match,
     OpenEvent,
