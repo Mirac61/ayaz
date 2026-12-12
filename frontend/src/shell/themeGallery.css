@@ -6,6 +6,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  container-type: inline-size; /* a narrow settings window stacks the list above the preview */
 }
 .tg,
 .tg * {
@@ -155,6 +156,15 @@
   grid-template-columns: 248px minmax(0, 1fr);
   gap: 20px;
 }
+/* At 800px the settings window leaves about 500px here; two columns would clip the preview's tabs. */
+@container (max-width: 760px) {
+  .tg-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tg-side {
+    max-height: 320px;
+  }
+}
 .tg-side {
   display: flex;
   flex-direction: column;
@@ -299,6 +309,9 @@
 }
 .tg-problem {
   color: var(--status-error);
+}
+.tg-note {
+  color: var(--status-warning);
 }
 .tg-check {
   flex: none;
@@ -455,8 +468,8 @@
   white-space: nowrap;
 }
 .tg-project {
-  flex: none;
-  width: 248px;
+  flex: 0 1 248px;
+  min-width: 96px;
   height: 100%;
   display: flex;
   align-items: center;
@@ -473,10 +486,11 @@
   height: 100%;
   display: flex;
   align-items: stretch;
-  overflow: hidden;
+  overflow: auto hidden;
+  scrollbar-width: thin;
 }
 .tg-tab {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   height: 100%;
   display: flex;
@@ -718,6 +732,10 @@
 .tg-empty p:first-child {
   color: var(--fg-1);
 }
+.tg-body[hidden],
+.tg-empty[hidden] {
+  display: none;
+}
 
 /* A narrow settings window wraps the appearance controls before their fields become cramped. */
 @media (max-width: 900px) {
@@ -732,10 +750,6 @@
   }
   .tg-options .tg-slot select {
     width: 136px;
-  }
-  .tg-body {
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 12px;
   }
   .tg-project,
   .tg-sidebar {

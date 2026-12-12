@@ -31,7 +31,8 @@ import { EX } from "./exList";
 import { KeyBinding } from "./KeyBinding";
 import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
-import { publishedCommands } from "./recentCommands";
+import { publishedCommands, type CommandInfo } from "./recentCommands";
+import { fallbackCommands } from "./commandCatalogue";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
 import { ThemeGallery } from "./ThemeGallery";
 import "./shell.css"; // the band, its file cell and the tools cell
@@ -96,10 +97,17 @@ const GROUPS: readonly [title: string, prefixes: string[]][] = [
 const EX_GROUP = "Command line (:)";
 const groupOf = (id: string) => GROUPS.find(([, prefixes]) => prefixes.includes(id.split(".")[0]))?.[0] ?? "Other";
 
-// The commands a keymap.json may name, as the workbench publishes them. Without that list nothing is rejected.
+// The commands a keymap.json may name, as the workbench publishes them; a fresh install uses the static catalogue.
 function knownCommands(): (id: string) => boolean {
-  const ids = new Set(publishedCommands().map((c) => c.id));
+  const ids = new Set(catalogue().map((c) => c.id));
   return (id) => ids.size === 0 || ids.has(id);
+}
+
+// Settings can open from the start screen, before any workbench registered (and published) its commands.
+let fallback: CommandInfo[] | null = null;
+function catalogue(): CommandInfo[] {
+  const published = publishedCommands();
+  return published.length ? published : (fallback ??= fallbackCommands());
 }
 
 // Every command with its keys (the defaults plus keymap.json), then the ex lines; the filter matches all of it.
@@ -114,7 +122,7 @@ function CommandList({ keymap }: { keymap: string }) {
     }
     const defaults = defaultKeymap();
     const keys = withLeader(mergeKeymap(defaults, user), user);
-    const commands = publishedCommands()
+    const commands = catalogue()
       .sort((a, b) => a.title.localeCompare(b.title))
       .map((c) => ({
         id: c.id,
@@ -465,6 +473,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
   settingsDirtyRef.current = settingsDirty;
   const keymapDirtyRef = useRef(false);
   keymapDirtyRef.current = keymap !== keymapText;
+  const keymapRef = useRef("");
+  keymapRef.current = keymap;
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -502,18 +512,26 @@ export function SettingsPage({ ws }: { ws: Info }) {
     void load();
   }, [load]);
 
-  const loadKeymap = useCallback(async () => {
-    try {
-      const f = await files.readText(KEYMAP);
-      setKeymapText(f.content);
-      setKeymap(f.content);
-      setKeymapMtime(f.mtime);
-    } catch (e) {
-      setProblem(`${KEYMAP}: ${errText(e)}`);
-    } finally {
-      setKeymapLoaded(true);
-    }
-  }, [files]);
+  const loadKeymap = useCallback(
+    async (auto = false) => {
+      const draft = keymapRef.current;
+      try {
+        const f = await files.readText(KEYMAP);
+        // An automatic reload that lost the race to a keystroke keeps the draft; Revert passes auto=false.
+        if (auto && keymapRef.current !== draft) {
+          return;
+        }
+        setKeymapText(f.content);
+        setKeymap(f.content);
+        setKeymapMtime(f.mtime);
+      } catch (e) {
+        setProblem(`${KEYMAP}: ${errText(e)}`);
+      } finally {
+        setKeymapLoaded(true);
+      }
+    },
+    [files],
+  );
 
   // keymap.json is read when a page that needs it opens, not with the window.
   useEffect(() => {
@@ -529,7 +547,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         if (file === FILE && !settingsDirtyRef.current) {
           void load();
         } else if (file === KEYMAP && !keymapDirtyRef.current) {
-          void loadKeymap(); // a save in another window: Commands shows the new bindings, a draft here stays
+          void loadKeymap(true); // a save in another window: Commands shows the new bindings, a draft here stays
         }
       }),
     [load, loadKeymap],
@@ -921,16 +939,32 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 onLight={(id) => setSlot("light", id)}
                 onDark={(id) => setSlot("dark", id)}
                 onRemoved={(id) => {
-                  const now = draftRef.current; // a just-clicked slot is already in here
-                  if (now.theme === id || now.themeLight === id || now.themeDark === id) {
-                    applyFields(
-                      {
-                        theme: now.theme === id ? DEFAULTS.theme : now.theme,
-                        themeLight: now.themeLight === id ? DEFAULTS.themeLight : now.themeLight,
-                        themeDark: now.themeDark === id ? DEFAULTS.themeDark : now.themeDark,
-                      },
-                      ["theme", "themeLight", "themeDark"],
-                    );
+                  // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
+                  // of it (theme and both system slots) to that field's fallback and write it at once. A draft the
+                  // user picked elsewhere is written instead, so closing without Save never leaves a dead theme.
+                  const stillThere = availableThemes().includes(id);
+                  if (!stillThere) {
+                    const now = draftRef.current;
+                    const patch: Partial<FormValues> = {};
+                    if (now.theme === id) {
+                      patch.theme = DEFAULTS.theme;
+                    } else if (savedForm.theme === id) {
+                      patch.theme = now.theme;
+                    }
+                    if (now.themeLight === id) {
+                      patch.themeLight = DEFAULTS.themeLight;
+                    } else if (savedForm.themeLight === id) {
+                      patch.themeLight = now.themeLight;
+                    }
+                    if (now.themeDark === id) {
+                      patch.themeDark = DEFAULTS.themeDark;
+                    } else if (savedForm.themeDark === id) {
+                      patch.themeDark = now.themeDark;
+                    }
+                    const keys = Object.keys(patch);
+                    if (keys.length) {
+                      applyFields(patch, keys);
+                    }
                   }
                   setNote("Pack removed.");
                 }}

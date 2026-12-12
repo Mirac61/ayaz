@@ -1022,6 +1022,10 @@ const COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgb|hsl)a?\([^()]*\)|
 
 const isColorObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
+// Own keys only: BUILTIN_THEMES is a plain object, so "constructor" and "__proto__" would otherwise look like themes.
+const owns = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+export const isBuiltinTheme = (id: string) => owns(BUILTIN_THEMES, id);
+
 // One theme spec ("extends" plus ui, syntax, terminal) checked against the names and colours this app knows.
 // where names the file and the entry in its error messages, so settings.json and a pack read the same way.
 function parseThemeSpec(spec: unknown, where: string): ThemeSpec {
@@ -1040,7 +1044,7 @@ function parseThemeSpec(spec: unknown, where: string): ThemeSpec {
       }
       continue;
     }
-    const keys = parts[part];
+    const keys = owns(parts, part) ? parts[part] : undefined;
     if (!keys) {
       throw new Error(`${where}: unknown part "${part}", one of extends, ui, syntax, terminal`);
     }
@@ -1113,7 +1117,7 @@ export function installedThemes(packs: readonly PackThemeFile[]): InstalledTheme
       problems[id] = 'the folder name must be 1-32 lowercase letters, digits or "-"';
       continue;
     }
-    if (BUILTIN_THEMES[id]) {
+    if (isBuiltinTheme(id)) {
       problems[id] = `"${id}" is a built-in theme`;
       continue;
     }
@@ -1134,7 +1138,7 @@ export function installedThemes(packs: readonly PackThemeFile[]): InstalledTheme
       problems[id] = `themes/${id}/theme.json: unknown key "${unknown}", one of ${PACK_KEYS.join(", ")}`;
       continue;
     }
-    if (typeof o.extends !== "string" || !BUILTIN_THEMES[o.extends]) {
+    if (typeof o.extends !== "string" || !isBuiltinTheme(o.extends)) {
       problems[id] = '"extends" must name a built-in theme';
       continue;
     }
@@ -1166,16 +1170,17 @@ export function resolveTheme(name: string, specs: Record<string, ThemeSpec> = {}
   if (seen.includes(name)) {
     throw new Error(`settings.json: themes extend each other in a circle: ${[...seen, name].join(" → ")}`);
   }
-  const spec = specs[name];
+  const spec = owns(specs, name) ? specs[name] : undefined;
   if (!spec) {
-    const t = BUILTIN_THEMES[name];
+    const t = isBuiltinTheme(name) ? BUILTIN_THEMES[name] : undefined;
     if (!t) {
       throw new Error(`settings.json: unknown theme "${name}", one of ${themeNames(specs).join(", ")}`);
     }
     return t;
   }
-  const base = spec.extends ?? (BUILTIN_THEMES[name] ? name : DEFAULT_THEME);
-  const parent = base === name ? resolveTheme(base, {}, seen) : resolveTheme(base, specs, [...seen, name]);
+  const base = spec.extends ?? (isBuiltinTheme(name) ? name : DEFAULT_THEME);
+  const parent =
+    base === name && isBuiltinTheme(base) ? resolveTheme(base, {}, seen) : resolveTheme(base, specs, [...seen, name]);
   return {
     ui: { ...parent.ui, ...spec.ui },
     syntax: { ...parent.syntax, ...spec.syntax },
@@ -1201,9 +1206,62 @@ const seeThrough = (color: string) => {
 };
 
 // Whether a #rrggbb page color is light (perceived brightness over half); any other notation counts as dark.
-export const isLight = (hex: string) => {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
-  return !!m && (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255 > 0.5;
+// The luma of a CSS colour the themes accept: hex (3/4/6/8 digits), rgb()/rgba() and hsl()/hsla(). Alpha is ignored;
+// "transparent" and anything unparsable count as dark, like the previous hex-only check.
+const colorChannels = (color: string): [number, number, number] | null => {
+  const c = color.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3,8})$/i.exec(c);
+  if (hex) {
+    const h = hex[1].length <= 4 ? [...hex[1]].map((x) => x + x).join("") : hex[1];
+    if (h.length !== 6 && h.length !== 8) {
+      return null;
+    }
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  const rgb = /^rgba?\(([^)]+)\)$/i.exec(c);
+  if (rgb) {
+    const parts = rgb[1].split(/[\s,/]+/).filter(Boolean);
+    const num = (s: string) => (s === "none" ? 0 : s.endsWith("%") ? (parseFloat(s) * 255) / 100 : parseFloat(s));
+    const [r, g, b] = parts.slice(0, 3).map(num);
+    if ([r, g, b].every(Number.isFinite)) {
+      return [Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, b))];
+    }
+    return null;
+  }
+  const hsl = /^hsla?\(([^)]+)\)$/i.exec(c);
+  if (hsl) {
+    const parts = hsl[1].split(/[\s,/]+/).filter(Boolean);
+    const num = (raw: string) => (raw === "none" ? 0 : Number.parseFloat(raw)); // CSS: a missing component is zero
+    const hue = (raw: string) => {
+      const n = num(raw);
+      if (raw.endsWith("turn")) {
+        return n * 360;
+      }
+      if (raw.endsWith("grad")) {
+        return n * 0.9;
+      }
+      if (raw.endsWith("rad")) {
+        return (n * 180) / Math.PI;
+      }
+      return n; // deg, or a unitless number of degrees
+    };
+    const h = ((hue(parts[0]) % 360) + 360) % 360;
+    const s = num(parts[1]) / 100;
+    const l = num(parts[2]) / 100;
+    if ([h, s, l].every(Number.isFinite)) {
+      const k = (n: number) => (n + h / 30) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+    }
+    return null;
+  }
+  return null;
+};
+
+export const isLight = (color: string) => {
+  const rgb = colorChannels(color);
+  return !!rgb && (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.5;
 };
 
 // Puts a theme on the page: chrome and syntax colors as variables on :root, the terminal's colors for new and open

@@ -112,6 +112,11 @@ describe("tags", () => {
     // both pairs contain the position, the later one is the tag under the cursor
     expect(read("<p>a</p>|<p>b</p>", false, 1)).toBe("<p>b</p>");
   });
+
+  test("a position right after a close tag belongs to the outer pair", () => {
+    // the inner pair ends before "y"; including that boundary would make dat take <b> instead of the div
+    expect(read("<div><b>x</b>|y</div>", false, 1)).toBe("<div><b>x</b>y</div>");
+  });
 });
 
 describe("growing a selection", () => {

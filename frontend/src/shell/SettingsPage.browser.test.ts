@@ -533,6 +533,15 @@ test("the choice list opens under its button, Esc and a pick close it, the pick 
   expect(host.querySelector('ul[aria-label="Sign in"]')).toBeNull();
 });
 
+test("the Commands page shows the catalogue before a workspace publishes it", async () => {
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-commands", "tab"));
+  await vi.waitFor(() =>
+    expect([...host.querySelectorAll(".set-command .set-label")].map((e) => e.textContent)).toContain("Save all files"),
+  );
+  expect(host.querySelectorAll(".set-command").length).toBeGreaterThan(20);
+});
+
 test("an external keymap save refreshes the Commands page", async () => {
   localStorage.setItem("ayaz.commands", JSON.stringify([{ id: "file.save", title: "Save file" }]));
   const host = mount();
@@ -549,6 +558,31 @@ test("an external keymap save refreshes the Commands page", async () => {
 
   await vi.waitFor(() => expect(bindings()).toContain("e"));
   expect(bindings()).not.toContain("w");
+});
+
+test("an automatic keymap reload keeps edits typed while it reads", async () => {
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-keymaps", "tab"));
+  const editor = await find<HTMLElement>(host, ".settings-editor .cm-content", "raw editor");
+  await userEvent.click(editor); // focus, so the draft is clean when the event arrives
+
+  let release!: () => void;
+  readText.mockImplementation(async (path: string) => {
+    if (path === "keymap.json") {
+      await new Promise<void>((r) => (release = r));
+      return { path, content: "[]", mtime: 2 };
+    }
+    return { path, content: FILE, mtime: 1 };
+  });
+  configHook.fire("keymap.json");
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+
+  // The read is still running: these edits are newer than the disk content it will return.
+  await userEvent.keyboard("// typed{Enter}");
+  release();
+
+  await vi.waitFor(() => expect(editor.textContent).toContain("// typed"));
+  expect(editor.textContent).not.toBe("[]");
 });
 
 test("the Commands filter matches a literal command id", async () => {
