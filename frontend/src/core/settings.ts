@@ -1,7 +1,16 @@
 import { backend } from "./backend";
 import { extOf, setUserServers, type UserServer } from "../lang/registry";
 import { adapters } from "./tests";
-import { applyTheme, DEFAULT_THEME, parseThemeSpecs, resolveTheme, themeNames, type ThemeSpec } from "../theme/themes";
+import {
+  applyTheme,
+  DEFAULT_THEME,
+  installedThemes,
+  parseThemeSpecs,
+  resolveTheme,
+  themeNames,
+  type PackThemeFile,
+  type ThemeSpec,
+} from "../theme/themes";
 
 // settings.json next to keymap.json. Read at start and again whenever it is saved (like the keymap).
 // "languages" is keyed by file extension ("go", "md", "ts") and overrides the global values for those files:
@@ -286,9 +295,12 @@ export function parseSettings(json: string): Settings {
     throw new Error('settings.json: "theme" must be a theme name');
   }
   const specs = themes === undefined ? {} : parseThemeSpecs(themes);
-  resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, specs); // an unknown theme or a circle fails here
+  // A pack from <config>/themes, read before settings.json, may be the one "theme" names.
+  const known = { ...packSpecs, ...specs };
+  resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, known); // an unknown theme or a circle fails here
+  // The same map for every settings theme: mine may extend an installed pack, not only a built-in.
   for (const name of Object.keys(specs)) {
-    resolveTheme(name, specs);
+    resolveTheme(name, known);
   }
   if (statusColors !== undefined) {
     if (!statusColors || typeof statusColors !== "object" || Array.isArray(statusColors)) {
@@ -433,11 +445,16 @@ export function parseSettings(json: string): Settings {
 
 let current = DEFAULTS;
 let problem = "";
+let packSpecs: Record<string, ThemeSpec> = {}; // the themes installed under <config>/themes
+let packProblems: Record<string, string> = {}; // id → why that pack is skipped
 let glassOverride: boolean | null = null; // the transparency command
 let proseOverride: boolean | null = null; // the prose check command (<Space>up)
 let vimOverride: boolean | null = null; // the vim mode toggle override
 let override = ""; // a theme picked with the theme command: kept until settings.json names another one
 let fileTheme = DEFAULTS.theme;
+
+// settings.json's own themes win over a pack with the same name (a pack may not use a built-in's name at all).
+const allSpecs = () => ({ ...packSpecs, ...current.themes });
 
 export const settings = () => current;
 export const settingsError = () => problem; // why settings.json was ignored, "" if it wasn't
@@ -446,7 +463,7 @@ export const themeName = () => override || current.theme;
 export const glassOn = () => glassOverride ?? !!current.glass;
 // Prose check is on when <Space>up said so for this session, else as settings.json has it.
 export const proseOn = () => proseOverride ?? current.prose;
-export const availableThemes = () => themeNames(current.themes);
+export const availableThemes = () => themeNames(allSpecs());
 
 const VIM_KEY = "ayaz.vim";
 const VIM_FILE_KEY = "ayaz.vim.file"; // settings.json's "vim" at the last load
@@ -482,7 +499,7 @@ export function toggleVim(): boolean {
 
 // Puts the theme on the page, then the colors of "statusColors" over it.
 function paintTheme() {
-  applyTheme(resolveTheme(themeName(), current.themes), glassOn());
+  applyTheme(resolveTheme(themeName(), allSpecs()), glassOn());
   document.documentElement.toggleAttribute("data-glass", glassOn());
   // The glass shows the window's native backdrop, which macOS draws light or dark by the system: make it follow the theme.
   void backend.setAppearance(document.documentElement.style.colorScheme === "light").catch(() => {});
@@ -510,6 +527,22 @@ export function toggleProse(): boolean {
   return proseOverride;
 }
 
+// Reads the theme packs from <config>/themes (before settings.json, so "theme" may name one). A pack that cannot be
+// used is remembered with its problem; when the active theme was one of them, the default takes over.
+export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, string> {
+  const { specs, problems } = installedThemes(packs);
+  packSpecs = specs;
+  packProblems = problems;
+  if (!availableThemes().includes(themeName())) {
+    override = "";
+    current = { ...current, theme: DEFAULT_THEME };
+  }
+  if (typeof document !== "undefined") {
+    paintTheme();
+  }
+  return packProblems;
+}
+
 // The theme command: this theme until settings.json names another one. Returns false for an unknown name.
 export function setThemeOverride(name: string): boolean {
   if (!availableThemes().includes(name)) {
@@ -533,13 +566,35 @@ export function fileSettings(path: string | null, s = current): FileSettings {
   };
 }
 
-// Takes settings.json's text ("" for none); a broken file keeps what was there (the defaults at start) and settingsError says why.
+// Takes settings.json's text ("" for none); a broken file keeps what was there (the defaults at start) and
+// settingsError says why. Only an unknown "theme" (a pack that went away) just falls back to the default theme.
+// A vanished pack (or a typo) in "theme" must not discard the whole file: parse it again without "theme", so only
+// the theme falls back to the default. Returns null when the file has another problem — then it stays ignored.
+function parseWithoutTheme(text: string): Settings | null {
+  try {
+    const data = JSON.parse(stripJsonc(text)) as Record<string, unknown>;
+    if (!data || typeof data !== "object" || Array.isArray(data) || typeof data.theme !== "string") {
+      return null;
+    }
+    delete data.theme;
+    return parseSettings(JSON.stringify(data));
+  } catch {
+    return null;
+  }
+}
+
 export function loadSettings(text: string) {
   try {
     current = text.trim() ? parseSettings(text) : DEFAULTS;
     problem = "";
   } catch (e) {
-    problem = e instanceof Error ? e.message : String(e);
+    const recovered = text.trim() ? parseWithoutTheme(text) : null;
+    if (recovered) {
+      current = recovered;
+      problem = "";
+    } else {
+      problem = e instanceof Error ? e.message : String(e);
+    }
   }
   setUserServers(current.servers);
   if (typeof document === "undefined") {

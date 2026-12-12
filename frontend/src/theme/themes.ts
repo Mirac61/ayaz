@@ -1020,47 +1020,56 @@ export const BUILTIN_THEMES: Record<string, Theme> = {
 
 const COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgb|hsl)a?\([^()]*\)|transparent)$/i;
 
-// Checks the "themes" object of settings.json; throws with a message for the status line.
-export function parseThemeSpecs(raw: unknown): Record<string, ThemeSpec> {
-  const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-  if (!isObject(raw)) {
-    throw new Error('settings.json: "themes" must be an object of name → theme');
+const isColorObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+// Own keys only: BUILTIN_THEMES is a plain object, so "constructor" and "__proto__" would otherwise look like themes.
+const owns = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+// One theme spec ("extends" plus ui, syntax, terminal) checked against the names and colours this app knows.
+// where names the file and the entry in its error messages, so settings.json and a pack read the same way.
+function parseThemeSpec(spec: unknown, where: string): ThemeSpec {
+  if (!isColorObject(spec)) {
+    throw new Error(`${where} must be an object`);
   }
   const parts: Record<string, readonly string[]> = {
     ui: Object.keys(UI_VARS),
     syntax: SYNTAX_KEYS,
     terminal: TERMINAL_KEYS,
   };
+  for (const [part, value] of Object.entries(spec)) {
+    if (part === "extends") {
+      if (typeof value !== "string") {
+        throw new Error(`${where}.extends must be a theme name`);
+      }
+      continue;
+    }
+    const keys = owns(parts, part) ? parts[part] : undefined;
+    if (!keys) {
+      throw new Error(`${where}: unknown part "${part}", one of extends, ui, syntax, terminal`);
+    }
+    if (!isColorObject(value)) {
+      throw new Error(`${where}.${part} must be an object of colors`);
+    }
+    for (const [k, c] of Object.entries(value)) {
+      if (!keys.includes(k)) {
+        throw new Error(`${where}.${part}: unknown color "${k}", one of ${keys.join(", ")}`);
+      }
+      if (typeof c !== "string" || !COLOR.test(c)) {
+        throw new Error(`${where}.${part}.${k} must be a color like "#7e9cd8" or "rgb(255 255 255 / 0.1)"`);
+      }
+    }
+  }
+  return spec as ThemeSpec;
+}
+
+// Checks the "themes" object of settings.json; throws with a message for the status line.
+export function parseThemeSpecs(raw: unknown): Record<string, ThemeSpec> {
+  if (!isColorObject(raw)) {
+    throw new Error('settings.json: "themes" must be an object of name → theme');
+  }
   const out: Record<string, ThemeSpec> = {};
   for (const [name, spec] of Object.entries(raw)) {
-    const where = `settings.json themes.${name}`;
-    if (!isObject(spec)) {
-      throw new Error(`${where} must be an object`);
-    }
-    for (const [part, value] of Object.entries(spec)) {
-      if (part === "extends") {
-        if (typeof value !== "string") {
-          throw new Error(`${where}.extends must be a theme name`);
-        }
-        continue;
-      }
-      const keys = parts[part];
-      if (!keys) {
-        throw new Error(`${where}: unknown part "${part}", one of extends, ui, syntax, terminal`);
-      }
-      if (!isObject(value)) {
-        throw new Error(`${where}.${part} must be an object of colors`);
-      }
-      for (const [k, c] of Object.entries(value)) {
-        if (!keys.includes(k)) {
-          throw new Error(`${where}.${part}: unknown color "${k}", one of ${keys.join(", ")}`);
-        }
-        if (typeof c !== "string" || !COLOR.test(c)) {
-          throw new Error(`${where}.${part}.${k} must be a color like "#7e9cd8" or "rgb(255 255 255 / 0.1)"`);
-        }
-      }
-    }
-    out[name] = spec as ThemeSpec;
+    out[name] = parseThemeSpec(spec, `settings.json themes.${name}`);
   }
   return out;
 }
@@ -1069,22 +1078,108 @@ export const themeNames = (specs: Record<string, ThemeSpec> = {}) => [
   ...new Set([...Object.keys(BUILTIN_THEMES), ...Object.keys(specs)]),
 ];
 
+// A theme pack as ConfigService.ThemePacks reads it: the file, plus the problem Go already found (no file, no JSON).
+export interface PackThemeFile {
+  id: string;
+  name?: string;
+  version?: string;
+  author?: string;
+  description?: string;
+  problem?: string;
+  json?: string;
+}
+
+export interface InstalledThemePacks {
+  specs: Record<string, ThemeSpec>;
+  labels: Record<string, string>; // what Settings shows: the "name" from the file, else the id
+  problems: Record<string, string>; // id → why the pack is skipped
+}
+
+const PACK_ID = /^[a-z0-9-]{1,32}$/;
+// Every top-level key theme.json may carry: the metadata Go reads, plus the spec itself. Anything else is a typo
+// (like "sintax") and would silently lose colours, so it is rejected, not ignored.
+const PACK_KEYS = ["id", "name", "version", "author", "description", "extends", "ui", "syntax", "terminal"];
+
+// <config>/themes/<id>/theme.json into the same specs settings.json uses. A pack extends a built-in theme, never
+// another pack, and its id never replaces a built-in one: two sources for one name would make "theme" ambiguous.
+export function installedThemes(packs: readonly PackThemeFile[]): InstalledThemePacks {
+  const specs: Record<string, ThemeSpec> = {};
+  const labels: Record<string, string> = {};
+  const problems: Record<string, string> = {};
+  for (const p of packs) {
+    const id = p.id;
+    if (p.problem) {
+      problems[id] = p.problem;
+      continue;
+    }
+    if (!PACK_ID.test(id)) {
+      problems[id] = 'the folder name must be 1-32 lowercase letters, digits or "-"';
+      continue;
+    }
+    if (owns(BUILTIN_THEMES, id)) {
+      problems[id] = `"${id}" is a built-in theme`;
+      continue;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(p.json || "");
+    } catch {
+      problems[id] = "theme.json is not valid JSON";
+      continue;
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      problems[id] = "theme.json must be an object";
+      continue;
+    }
+    const o = raw as Record<string, unknown>;
+    const unknown = Object.keys(o).find((k) => !PACK_KEYS.includes(k));
+    if (unknown !== undefined) {
+      problems[id] = `themes/${id}/theme.json: unknown key "${unknown}", one of ${PACK_KEYS.join(", ")}`;
+      continue;
+    }
+    if (typeof o.extends !== "string" || !owns(BUILTIN_THEMES, o.extends)) {
+      problems[id] = '"extends" must name a built-in theme';
+      continue;
+    }
+    try {
+      // Only the parts the file has: an absent "syntax" is fine, an empty object is not a colour map.
+      const spec: ThemeSpec = { extends: o.extends };
+      for (const part of ["ui", "syntax", "terminal"] as const) {
+        const colors = o[part];
+        if (colors !== undefined) {
+          if (colors && typeof colors === "object" && !Array.isArray(colors) && Object.keys(colors).length === 0) {
+            throw new Error(`themes/${id}/theme.json: "${part}" must not be empty; leave it out instead`);
+          }
+          spec[part] = colors as ThemeSpec[typeof part];
+        }
+      }
+      specs[id] = parseThemeSpec(spec, `themes/${id}/theme.json`);
+    } catch (e) {
+      problems[id] = e instanceof Error ? e.message : String(e);
+      continue;
+    }
+    labels[id] = typeof o.name === "string" && o.name.trim() ? o.name.trim() : id;
+  }
+  return { specs, labels, problems };
+}
+
 // A theme by name: the ones in settings.json first (a built-in's name there replaces it), then the built-in ones.
 // "extends" follows the chain; a theme named like a built-in one, without "extends", changes that built-in theme.
 export function resolveTheme(name: string, specs: Record<string, ThemeSpec> = {}, seen: string[] = []): Theme {
   if (seen.includes(name)) {
     throw new Error(`settings.json: themes extend each other in a circle: ${[...seen, name].join(" → ")}`);
   }
-  const spec = specs[name];
+  const spec = owns(specs, name) ? specs[name] : undefined;
   if (!spec) {
-    const t = BUILTIN_THEMES[name];
+    const t = owns(BUILTIN_THEMES, name) ? BUILTIN_THEMES[name] : undefined;
     if (!t) {
       throw new Error(`settings.json: unknown theme "${name}", one of ${themeNames(specs).join(", ")}`);
     }
     return t;
   }
-  const base = spec.extends ?? (BUILTIN_THEMES[name] ? name : DEFAULT_THEME);
-  const parent = base === name ? resolveTheme(base, {}, seen) : resolveTheme(base, specs, [...seen, name]);
+  const base = spec.extends ?? (owns(BUILTIN_THEMES, name) ? name : DEFAULT_THEME);
+  const parent =
+    base === name && owns(BUILTIN_THEMES, base) ? resolveTheme(base, {}, seen) : resolveTheme(base, specs, [...seen, name]);
   return {
     ui: { ...parent.ui, ...spec.ui },
     syntax: { ...parent.syntax, ...spec.syntax },
