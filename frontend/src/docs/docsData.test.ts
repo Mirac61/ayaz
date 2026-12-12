@@ -40,4 +40,8 @@ describe("in-app docs", () => {
     expect(Object.keys(files)).toHaveLength(DOC_ITEMS.length + 1);
     expect(files["index.md"]).toBe(docText(DOCS_INDEX));
   });
+
+  it("names the Themes category in the settings reference", () => {
+    expect(findDoc("configuration-settings")?.content).toContain("Window, Themes, Markdown");
+  });
 });

@@ -9,6 +9,7 @@ import {
   loadSettings,
   parseSettings,
   settings as currentSettings,
+  themeList,
   type MdElement,
 } from "../core/settings";
 import {
@@ -20,7 +21,7 @@ import {
   WHICH_KEY_LAYOUTS,
   type FormValues,
 } from "../core/settingsForm";
-import { writeSettings } from "../core/settingsJsonc";
+import { keepNewerDraft, writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
 import { AyazLogo } from "./AyazLogo";
 import { errText } from "./commands/context";
@@ -32,6 +33,7 @@ import { Handle } from "./parts";
 import { publishedCommands, type CommandInfo } from "./recentCommands";
 import { fallbackCommands } from "./commandCatalogue";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
+import { ThemeGallery } from "./ThemeGallery";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
 
@@ -45,6 +47,7 @@ const SECTIONS = [
   { id: "editor", title: "Editor", hint: "Text, indentation and what the editor does on save." },
   { id: "server", title: "Language server", hint: "What the server shows while you type." },
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
+  { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
@@ -262,11 +265,13 @@ function Select<T extends string>({
   value,
   options,
   onChange,
+  labelFor = (v) => v,
 }: {
   label: string;
   value: T;
   options: readonly T[];
   onChange(v: T): void;
+  labelFor?(v: T): string; // a friendly name for an id; the value itself by default
 }) {
   const [open, setOpen] = useState(false);
   const [cur, setCur] = useState(0);
@@ -317,7 +322,7 @@ function Select<T extends string>({
           }
         }}
       >
-        <span>{value}</span>
+        <span>{labelFor(value)}</span>
         <ChevronDown />
       </button>
       {open && (
@@ -339,7 +344,7 @@ function Select<T extends string>({
                 choose(o);
               }}
             >
-              <span>{o}</span>
+              <span>{labelFor(o)}</span>
               {o === value && <Check />}
             </li>
           ))}
@@ -663,6 +668,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
 
   const themes = availableThemes();
+  const themeLabels = new Map(themeList().map((t) => [t.id, t.label])); // the Window dropdown shows names, not ids
   const footer = busy ? "Saving…" : dirty ? (problem ? "Not saved" : "Unsaved changes") : note;
   const shown = raw || FILE;
   const at = `${shorten(ws.root)}/${shown}`;
@@ -724,7 +730,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         </div>
 
         <section
-          className={raw ? "settings-pane raw" : "settings-pane"}
+          className={raw ? "settings-pane raw" : panel === "themes" ? "settings-pane gallery" : "settings-pane"}
           id="settings-panel"
           role="tabpanel"
           aria-labelledby={`settings-tab-${panel}`}
@@ -793,7 +799,13 @@ export function SettingsPage({ ws }: { ws: Info }) {
             {panel === "window" && (
               <div className="settings-group" aria-label="Window">
                 <Row label="Theme" hint="Chrome, syntax and terminal together.">
-                  <Select label="Theme" value={form.theme} options={themes} onChange={(v) => set("theme", v)} />
+                  <Select
+                    label="Theme"
+                    value={form.theme}
+                    options={themes}
+                    onChange={(v) => set("theme", v)}
+                    labelFor={(id) => themeLabels.get(id) ?? id}
+                  />
                 </Row>
                 <Row label="File tree side">
                   <Select
@@ -831,6 +843,40 @@ export function SettingsPage({ ws }: { ws: Info }) {
                   />
                 </Row>
               </div>
+            )}
+
+            {panel === "themes" && (
+              <ThemeGallery
+                value={form.theme}
+                onPick={(id) => set("theme", id)}
+                onRemoved={(id) => {
+                  // The pack folder is gone. If settings.json on disk still names it and no settings theme took its
+                  // place, write the fallback at once, so closing the window without Save never leaves a dead theme.
+                  // Other drafts and a valid settings theme with the same id stay put.
+                  const stillThere = availableThemes().includes(id);
+                  if (!stillThere && savedForm.theme === id) {
+                    void (async () => {
+                      try {
+                        const next = writeSettings(text, { theme: DEFAULTS.theme });
+                        parseSettings(next);
+                        const stamp = await files.writeText(FILE, next, mtime);
+                        setText(next);
+                        setMtime(stamp);
+                        // A JSON draft typed while the write was in flight is newer than this text: keep it.
+                        setJson((draft) => keepNewerDraft(draft, text, next));
+                        setSavedForm((f) => ({ ...f, theme: DEFAULTS.theme }));
+                        loadSettings(next);
+                      } catch (e) {
+                        setProblem(`${errText(e)}. Revert to load the file from disk.`);
+                      }
+                    })();
+                  }
+                  if (!stillThere && form.theme === id) {
+                    set("theme", DEFAULTS.theme);
+                  }
+                  setNote("Pack removed.");
+                }}
+              />
             )}
 
             {panel === "markdown" && (

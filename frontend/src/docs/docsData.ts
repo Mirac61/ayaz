@@ -144,7 +144,7 @@ const SETTINGS_DOC = `# Ayaz Configuration & settings.json Reference
 
 Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/settings.json\`. Saving the file applies changes immediately without restart.
 
-\`Cmd+,\` opens the same file as a settings window: categories in the left sidebar (Editor, Language server, Window, Markdown, Editing) and the raw files under **Keymaps** (\`keymap.json\`) and **JSON file** (\`settings.json\`), both in the editor. Saving the form rewrites only the changed keys, so comments stay.
+\`Cmd+,\` opens the same file as a settings window: categories in the left sidebar (Editor, Language server, Window, Themes, Markdown, Editing) and the raw files under **Keymaps** (\`keymap.json\`) and **JSON file** (\`settings.json\`), both in the editor. Saving the form rewrites only the changed keys, so comments stay.
 
 ## Core Options
 

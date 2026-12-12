@@ -5,6 +5,7 @@ import {
   applyTheme,
   DEFAULT_THEME,
   installedThemes,
+  isBuiltinTheme,
   parseThemeSpecs,
   resolveTheme,
   themeNames,
@@ -447,6 +448,7 @@ let current = DEFAULTS;
 let problem = "";
 let packSpecs: Record<string, ThemeSpec> = {}; // the themes installed under <config>/themes
 let packProblems: Record<string, string> = {}; // id → why that pack is skipped
+let packLabels: Record<string, string> = {}; // id → the name a pack gives itself
 let glassOverride: boolean | null = null; // the transparency command
 let proseOverride: boolean | null = null; // the prose check command (<Space>up)
 let vimOverride: boolean | null = null; // the vim mode toggle override
@@ -464,6 +466,57 @@ export const glassOn = () => glassOverride ?? !!current.glass;
 // Prose check is on when <Space>up said so for this session, else as settings.json has it.
 export const proseOn = () => proseOverride ?? current.prose;
 export const availableThemes = () => themeNames(allSpecs());
+export const themeSpecs = () => allSpecs();
+
+// A theme as Settings lists it: the name it shows, whether it came as a pack, and why a pack is unusable.
+export interface ThemeEntry {
+  id: string;
+  label: string;
+  pack: boolean;
+  problem?: string;
+  note?: string; // a usable row's warning, e.g. a pack folder that was skipped under this built-in name
+}
+
+const prettyName = (id: string) =>
+  id
+    .split("-")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(" ");
+
+// Every theme the app can paint, built-ins first and then the packs. A pack that does not parse is in the list too, so
+// the Themes page can say why instead of leaving a folder invisible.
+export function themeList(): ThemeEntry[] {
+  const ids = themeNames(allSpecs());
+  for (const id of Object.keys(packProblems)) {
+    if (!ids.includes(id)) {
+      ids.push(id);
+    }
+  }
+  return ids.map((id) => {
+    const fromSettings = Object.prototype.hasOwnProperty.call(current.themes, id);
+    // A pack folder may not take a built-in's name; its problem never makes the built-in unusable, but its reason
+    // stays next to the row instead of disappearing with the folder.
+    if (isBuiltinTheme(id)) {
+      const why = packProblems[id];
+      return {
+        id,
+        label: prettyName(id),
+        pack: false,
+        ...(why ? { note: `Skipped pack folder: ${why}` } : {}),
+      };
+    }
+    // A settings.json theme wins over a pack with the same id: that theme stays usable, and the skipped folder's
+    // reason is a note, not a blocking problem.
+    const why = packProblems[id];
+    return {
+      id,
+      label: fromSettings ? prettyName(id) : (packLabels[id] ?? prettyName(id)),
+      pack: !fromSettings && (id in packSpecs || id in packProblems),
+      ...(why && !fromSettings ? { problem: why } : {}),
+      ...(why && fromSettings ? { note: `Skipped pack folder: ${why}` } : {}),
+    };
+  });
+}
 
 const VIM_KEY = "ayaz.vim";
 const VIM_FILE_KEY = "ayaz.vim.file"; // settings.json's "vim" at the last load
@@ -530,9 +583,17 @@ export function toggleProse(): boolean {
 // Reads the theme packs from <config>/themes (before settings.json, so "theme" may name one). A pack that cannot be
 // used is remembered with its problem; when the active theme was one of them, the default takes over.
 export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, string> {
-  const { specs, problems } = installedThemes(packs);
-  packSpecs = specs;
-  packProblems = problems;
+  const { specs, labels, problems } = installedThemes(packs);
+  // Null prototypes: a pack id such as "constructor" must not read Object.prototype through a map lookup.
+  packSpecs = Object.assign(Object.create(null), specs);
+  packProblems = Object.assign(Object.create(null), problems);
+  packLabels = Object.assign(
+    Object.create(null),
+    Object.fromEntries(packs.map((p) => [p.id, p.name?.trim() || prettyName(p.id)])),
+  );
+  for (const [id, label] of Object.entries(labels)) {
+    packLabels[id] = label;
+  }
   if (!availableThemes().includes(themeName())) {
     override = "";
     current = { ...current, theme: DEFAULT_THEME };
