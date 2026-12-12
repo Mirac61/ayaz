@@ -24,35 +24,21 @@ import { diff, lf, diffSide, parseRev, revSides } from "../core/buffers";
 import { AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
-import { docBuild, type DocBuild } from "../core/docBuild";
+import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
 import { firstMissing } from "./lspMissing";
 import { proseLanguage } from "../editor/prose";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
-import { installMarkJump, installPaletteKey, installVim, isEx } from "../editor/vim/setup";
+import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { StatuslineGit } from "./StatuslineGit";
 import { Editors, PANEL, revPanePlan, type Status } from "./editors";
-import {
-  borders,
-  close,
-  equalize,
-  neighbor,
-  panes,
-  rects,
-  resize,
-  setBorder,
-  split,
-  topStrips,
-  type Dir,
-  type Layout,
-} from "./layout";
-import { DEFAULTS, isVim, loadSettings, parseSettings, proseOn, settings, settingsError } from "../core/settings";
-import { writeSettings } from "../core/settingsJsonc";
+import { borders, close, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
+import { isVim, loadSettings, proseOn, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
-import { Picker, type Item, type PickerSource } from "./Picker";
+import { Picker, type PickerSource } from "./Picker";
 import { fileIcon } from "../theme/icons";
 import { Tree, type TreeHandle } from "./Tree";
 import { GitChanges } from "./GitChanges";
@@ -60,8 +46,7 @@ import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyLabel, copyProgress, type DropCopies } from "./dropCopies";
 import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
 import { extOf, serverFor } from "../lang/registry";
-import { commandIcon, folderIcon } from "../theme/icons";
-import { bang, errText, inTree, LIMIT, type Ctx } from "./commands/context";
+import { errText, inTree, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
 import { pickFilePane, toggleMergeView } from "./mergeView";
@@ -77,24 +62,23 @@ import { quickfixTools } from "./commands/quickfix";
 import { restoreTabs, viewCommands } from "./commands/view";
 import { harpoonCommands } from "./commands/harpoon";
 import { testCommands } from "./commands/tests";
-import { forgetFolder, recentFolders, switchableFolders, typedFolder } from "./folders";
-
-// Rows of the folder switcher: more are reached by typing.
-const FOLDER_ROWS = 8;
-const OPEN_KEY = isMac ? "Cmd+O" : "Ctrl+Shift+O";
-const REMOVE_KEY = isMac ? "Cmd+Backspace" : "Ctrl+Delete";
-const HOME_RE = /^\/(?:Users|home)\/[^/]+/;
 import { updaterStore, type UpdateProgress, type UpdateState } from "../core/updater";
 import { applyDiagText } from "./diagText";
-import { mainKey, paletteKey, prettyKeys, splitTitle } from "./commandText";
-import { publishCommands, recentCommands, rememberCommand } from "./recentCommands";
-import { shellCommand } from "./commandCatalogue";
+import { mainKey, prettyKeys } from "./commandText";
+import { publishCommands } from "./recentCommands";
+import { appCommands } from "./commands/app";
+import { folderCommands } from "./commands/folder";
+import { paneCommands } from "./commands/pane";
+import { paletteCommands } from "./commands/palette";
+import { previewCommands } from "./commands/preview";
+import { sidebarCommands } from "./commands/sidebar";
+import { taskCommands } from "./commands/task";
+import { DOCKS, termCommands, type Dock } from "./commands/term";
 import { forget, remember } from "./resume";
 import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
 import { Notifications } from "./Notifications";
 import { Deferred } from "./Deferred";
-import { exItems, rememberEx } from "./exList";
 import { PeekPreview } from "./PeekPreview";
 
 // Opened rarely: their own chunks, so the docs text and the dialogs don't weigh on the start.
@@ -106,11 +90,7 @@ import { SIDEBAR_CLOSE, SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sideb
 import { ContextMenu, IconButton, Seg, type MenuItem } from "../ui/ui";
 import "./shell.css";
 
-const STEP = 0.05; // <C-w>+/-/</>: share of the parent split (or of the window for the panel)
-
 const clampPanel = (h: number) => Math.min(0.9, Math.max(0.1, h));
-type Dock = "bottom" | "right" | "top";
-const DOCKS: Dock[] = ["bottom", "right", "top"]; // term.dock cycles them
 
 const GIT_GAP = 300; // ms between two `git status` runs while files keep changing
 
@@ -140,18 +120,6 @@ export async function restoreSwap(ed: Editors, path: string, text: string) {
 
 // A native button turns Space into a click itself; the key sequencer must not swallow it.
 export const nativeActivation = (target: Element | null, key: string) => key === "<Space>" && !!target?.closest?.("button");
-
-// The palette's list on a fresh install, before any command has been used.
-const STARTER = [
-  "find.files",
-  "find.grep",
-  "git.status",
-  "term.split",
-  "theme.switch",
-  "keymap.show",
-  "settings.open",
-  "view.zen",
-];
 
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
@@ -1007,13 +975,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       setPicker,
       prompt,
       closePane,
+      showFileCard: () => setCard(true),
       task: (t, o) => runTask(t, false, o?.onText, o?.replay),
       tasks: () => loadTasks(),
     };
     const q = quickfixTools(c);
 
     // M52: a task runs in a split that stays open when it ends; file:line lines it printed go to the quickfix list.
-    let lastTask: (() => void) | null = null;
+    const lastTask: { current: (() => void) | null } = { current: null };
     const loadTasks = () =>
       projectTasks(
         () => files.list(""),
@@ -1027,7 +996,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       onText?: (text: string, done: boolean) => void,
       replay?: () => void,
     ) => {
-      lastTask = replay ?? (() => runTask({ name, cmd: raw }, expand, onText)); // unexpanded, so <Space>rl uses the file that is active then
+      lastTask.current = replay ?? (() => runTask({ name, cmd: raw }, expand, onText)); // unexpanded, so <Space>rl uses the file that is active then
       const path = ed.current()?.path;
       const at = { file: path && !path.startsWith("/") ? path : undefined, line: ed.cursorLine() ?? undefined };
       let cmd: string | null;
@@ -1105,517 +1074,35 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       ...debugCommands(c),
       ...agentCommands(c),
       ...viewCommands(c),
-      {
-        ...shellCommand("ayaz.checkForUpdates"),
-        async run() {
-          say("Checking for updates...");
-          try {
-            const res = await updaterStore.check(true);
-            if (res && res.available) {
-              setShowUpdateDialog(true);
-              say(`Update v${res.latestVersion} available!`);
-            } else {
-              say(`Ayaz is up to date (v${res?.currentVersion || "0.5.0"})`);
-            }
-          } catch (e) {
-            fail(`Update check failed: ${e instanceof Error ? e.message : String(e)}`);
-          }
-        },
-      },
-      {
-        ...shellCommand("file.info"),
-        run: () => setCard(true),
-      },
-      {
-        ...shellCommand("view.cmdline"),
-        run: () => run("find.commands", ":"),
-      },
-      {
-        ...shellCommand("view.zen"),
-        run() {
-          setZen((z) => {
-            const next = !z;
-            say(next ? "Zen mode on (exit with <Space>uz)" : "Zen mode off");
-            return next;
-          });
-        },
-      },
-      {
-        ...shellCommand("md.preview"),
-        run() {
-          const b = ed.current();
-          const doc = b && docBuild(b.path);
-          if (b && doc) {
-            return void buildDoc(b.path, doc);
-          }
-          if (!b) {
-            return fail("No active file to preview");
-          }
-
-          const real = !b.path.includes("://") && !b.path.startsWith("/"); // not head://, docs:// or a library file
-          const isMd = real && /\.md$/i.test(b.path);
-          const isSvg = real && /\.svg$/i.test(b.path);
-          const isHtml = real && /\.html?$/i.test(b.path);
-
-          if (!isMd && !isSvg && !isHtml) {
-            return fail("The preview is for Markdown, Typst, LaTeX, SVG and HTML files");
-          }
-
-          // Only a pane that still shows the preview may be closed, and never by force: the same pane id can hold an
-          // editor again after <Space>mr, and force-closing the last pane would quit (discarding unsaved buffers).
-          const open = [...previews.current].find((id) => ed.pathOf(id) === b.path && ed.isPreview(id));
-          if (open !== undefined) {
-            return closePane(false, open);
-          }
-
-          const from = ed.active;
-          previewNext.current.add(splitPane("row", undefined, from));
-        },
-      },
-      {
-        ...shellCommand("file.openSide"),
-        run(a) {
-          if (!a) {
-            return fail("Pick a file with Cmd+Enter (Ctrl+Enter) in Find files, Recent files or Buffers");
-          }
-          openNext.current.set(splitPane("row"), a.replace(/^\.\//, ""));
-        },
-      },
-      {
-        ...shellCommand("view.sidebar"),
-        run() {
-          // from inside the drawer it keeps the tree that is already there
-          if (peekRef.current && inTree()) {
-            return pinSidebar(true);
-          }
-          const on = !sidebarOn.current;
-          if (!on && document.activeElement?.closest(".sidebar")) {
-            ed.focus(ed.active);
-          }
-          pinSidebar(on);
-        },
-      },
-      { ...shellCommand("app.quit"), run: (a) => quit(bang(a).force) },
-      {
-        ...shellCommand("app.quitAllSave"),
-        run: async (a) => {
-          const force = bang(a).force;
-          try {
-            for (const b of ed.buffers.dirty()) {
-              await ed.buffers.save(b, force);
-              say(`"${b.path}" written`);
-            }
-            ed.emit();
-          } catch (e) {
-            return fail(errText(e));
-          }
-          saveNow();
-          await backend.closeWindow();
-        },
-      },
-      {
-        ...shellCommand("file.saveAll"),
-        run: async (a) => {
-          const force = bang(a).force;
-          try {
-            let count = 0;
-            for (const b of ed.buffers.dirty()) {
-              await ed.buffers.save(b, force);
-              say(`"${b.path}" written`);
-              count++;
-            }
-            if (count > 0) {
-              ed.emit();
-            } else {
-              say("All files saved");
-            }
-          } catch (e) {
-            fail(errText(e));
-          }
-        },
-      },
-      {
-        ...shellCommand("folder.switch"),
-        run: () =>
-          setPicker({
-            title: "Switch folder",
-            footer: `Enter open · ${REMOVE_KEY} remove from list · type a path to open it`,
-            async query(q) {
-              const all = recentFolders();
-              const recent = switchableFolders(all, ws.root).map((f) => ({
-                label: f.name,
-                hint: f.root.replace(HOME_RE, "~"),
-                root: f.root,
-                icon: folderIcon(false),
-                action: { label: "✕", title: `Remove from list (${REMOVE_KEY})`, run: () => forgetFolder(f.root) },
-              }));
-              const needle = q.toLowerCase();
-              const typed = typedFolder(q, all);
-              const dialog = { label: "Open folder…", hint: OPEN_KEY, icon: folderIcon(true) };
-              const shown = recent
-                .filter((it) => !needle || it.label.toLowerCase().includes(needle) || it.hint.toLowerCase().includes(needle))
-                .slice(0, FOLDER_ROWS);
-              if (!needle) {
-                return [dialog, ...shown];
-              }
-              // a folder whose path ends in the typed text is meant by it; a longer sibling comes after the typed path
-              const meant = shown.filter((it) => [it.root, it.hint].some((p) => p.toLowerCase().endsWith(needle)));
-              return [
-                ...meant,
-                ...(typed ? [{ label: `Open ${q.trim()}`, hint: "path", root: typed, icon: folderIcon(false) }] : []),
-                ...shown.filter((it) => !meant.includes(it)),
-                dialog,
-              ];
-            },
-            // the global key is off while a picker is open
-            key: {
-              match: (e) =>
-                e.key.toLowerCase() === "o" && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey && !e.metaKey),
-              run: () => void switchProject(null),
-            },
-            pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === OPEN_KEY ? null : it.label)),
-          }),
-      },
-      { ...shellCommand("folder.open"), run: () => void switchProject(null) },
-      { ...shellCommand("pane.close"), run: (a) => closePane(bang(a).force) },
-      { ...shellCommand("pane.splitDown"), run: () => splitPane("col") },
-      { ...shellCommand("pane.splitRight"), run: () => splitPane("row") },
-      {
-        ...shellCommand("pane.next"),
-        run() {
-          const ids = panes(lay.current);
-          ed.focus(ids[(ids.indexOf(ed.active) + 1) % ids.length]);
-        },
-      },
-      {
-        ...shellCommand("pane.only"),
-        run() {
-          const ids = panes(lay.current);
-          const keep = ids.includes(ed.active) ? ed.active : ids.includes(lastSplit.current) ? lastSplit.current : ids[0];
-          // One layout update: lay.current only follows after a render, so closePane in a loop would undo itself.
-          let next = lay.current;
-          for (const id of ids) {
-            if (id !== keep) {
-              next = close(next, id) ?? next;
-            }
-          }
-          ed.focus(keep);
-          setLayout(next);
-        },
-      },
-      { ...shellCommand("pane.left"), run: () => move("left") },
-      { ...shellCommand("pane.down"), run: () => move("down") },
-      { ...shellCommand("pane.up"), run: () => move("up") },
-      { ...shellCommand("pane.right"), run: () => move("right") },
-      { ...shellCommand("pane.taller"), run: () => grow("col", STEP) },
-      { ...shellCommand("pane.shorter"), run: () => grow("col", -STEP) },
-      { ...shellCommand("pane.wider"), run: () => grow("row", STEP) },
-      { ...shellCommand("pane.narrower"), run: () => grow("row", -STEP) },
-      { ...shellCommand("pane.equal"), run: () => setLayout(equalize(lay.current)) },
-      { ...shellCommand("term.maximize"), run: toggleMax },
-      {
-        ...shellCommand("tree.focus"),
-        run() {
-          const opening = !sidebarOn.current;
-          flushSync(() => setSideTab("files"));
-          showDrawer();
-          tree.current?.focus();
-          // the drawer opens on the file you are in
-          const path = ed.current()?.path;
-          if (opening && path && !path.startsWith("/") && !path.includes("://")) {
-            void tree.current?.reveal(path);
-          }
-        },
-      },
-      {
-        ...shellCommand("git.status"),
-        run() {
-          showDrawer();
-          setSideTab("git");
-        },
-      },
-      {
-        ...shellCommand("git.toggleHistory"),
-        async run() {
-          // written to settings.json, so the settings page shows the same switch
-          try {
-            await backend.configFolder(); // creates the explained file if there is none
-            const text = await backend.settings();
-            const on = !(text.trim() ? parseSettings(text) : DEFAULTS).gitHistory;
-            const next = writeSettings(text, { gitHistory: on ? undefined : false });
-            parseSettings(next);
-            await backend.saveSettings(text, next);
-            setGitHistory(on);
-            if (on) {
-              showDrawer();
-              setSideTab("git");
-            }
-            say(on ? "Git history shown" : "Git history hidden (turn it on again in Settings, Window)");
-          } catch (e) {
-            fail(errText(e));
-          }
-        },
-      },
-      {
-        ...shellCommand("git.toggleGraphLines"),
-        run() {
-          const lines = !graphLinesRef.current;
-          graphLinesRef.current = lines;
-          setGraphLines(lines);
-          try {
-            localStorage.setItem("ayaz.gitGraph", lines ? "on" : "off");
-          } catch {
-            /* a convenience */
-          }
-          say(lines ? "Git graph lines on" : "Git graph lines off");
-        },
-      },
-      {
-        ...shellCommand("ayaz.whatsNew"),
-        run: () => setShowWhatsNew(true),
-      },
-      {
-        ...shellCommand("app.docs"),
-        async run(a) {
-          if (a) {
-            const doc = (await import("../docs/docsData")).findDoc(a);
-            if (doc) {
-              openDocs(doc.id);
-            } else {
-              run("app.docsTopics", a);
-            }
-          } else {
-            openDocs(true);
-          }
-        },
-      },
-      {
-        ...shellCommand("app.docsTopics"),
-        run: (a) =>
-          setPicker({
-            title: "Docs",
-            initial: a,
-            placeholder: "Filter topics",
-            async query(q) {
-              const ql = q.toLowerCase();
-              const { DOC_ITEMS } = await import("../docs/docsData");
-              return DOC_ITEMS.filter((d) => d.title.toLowerCase().includes(ql) || d.id.includes(ql)).map((d) => ({
-                label: d.title,
-                hint: d.id,
-              }));
-            },
-            pick: (it) => openDocs(it.hint ?? true),
-          }),
-      },
-      {
-        ...shellCommand("term.dock"),
-        run: () => setDock((d) => DOCKS[(DOCKS.indexOf(d) + 1) % DOCKS.length]),
-      },
-      { ...shellCommand("term.panel"), run: togglePanel },
-      { ...shellCommand("term.float"), run: toggleFloatTerm },
-      {
-        ...shellCommand("term.send"),
-        run() {
-          const v = ed.activeView();
-          if (!v) {
-            return fail("No active editor");
-          }
-          const { empty, from, to } = v.state.selection.main;
-          let text = "";
-          if (!empty) {
-            text = v.state.sliceDoc(from, to);
-          } else {
-            const line = v.state.doc.lineAt(from);
-            text = line.text;
-            if (line.number < v.state.doc.lines) {
-              const nextLine = v.state.doc.line(line.number + 1);
-              v.dispatch({ selection: { anchor: nextLine.from } });
-            }
-          }
-          if (!text.trim()) {
-            return;
-          }
-          if (floatTerm && floatHandle.current) {
-            floatHandle.current.input(text.endsWith("\n") ? text : text + "\n");
-            return say("Sent to scratch terminal");
-          }
-          const sent = ed.sendToTerm(text);
-          if (!sent) {
-            togglePanel();
-            setTimeout(() => {
-              ed.sendToTerm(text);
-            }, 150);
-          }
-          say("Sent to terminal");
-        },
-      },
-      { ...shellCommand("term.tab"), run: termTab },
-      { ...shellCommand("term.split"), run: () => termSplit() },
-      {
-        ...shellCommand("term.moveToEditor"),
-        run() {
-          const cwd = ed.termCwd(PANEL) || undefined;
-          const target = lastSplit.current > 0 ? lastSplit.current : 1;
-          setPanel("hidden");
-          setMax(false);
-          ed.replace(target, { ws: ws.id, dir: cwd }, true);
-          ed.focus(target);
-          say("Moved terminal to editor tab");
-        },
-      },
-      {
-        ...shellCommand("term.moveToPanel"),
-        run() {
-          if (ed.active <= 0 || !ed.isTerm(ed.active)) {
-            return fail("Active tab is not a terminal");
-          }
-          const cwd = ed.termCwd(ed.active) || undefined;
-          const cur = ed.currentTab(ed.active);
-          if (cur) {
-            void ed.tabClose(cur, ed.active);
-          }
-          setPanel("shown");
-          ed.replace(PANEL, { ws: ws.id, dir: cwd }, true);
-          ed.focus(PANEL);
-          say("Moved terminal to bottom panel");
-        },
-      },
-      {
-        ...shellCommand("term.lazygit"),
-        // One lazygit: it is shown again if running. A new one is a tab of the active pane; files open beside it, drag them to a side.
-        run() {
-          const lg = ed.termTitled("lazygit");
-          if (lg?.pane !== undefined) {
-            return ed.focus(lg.pane);
-          }
-          if (lg) {
-            return void ed
-              .open(`term://${lg.title}`, ed.active > 0 ? ed.active : lastSplit.current)
-              .catch((e) => fail(errText(e)));
-          }
-          termTab("lazygit");
-        },
-      },
-      {
-        ...shellCommand("task.run"),
-        async run() {
-          const tasks = await loadTasks();
-          if (!tasks.length) {
-            return fail('No tasks yet: add "tasks" to settings.json (Cmd+,) a Makefile, Taskfile.yml or .vscode/tasks.json');
-          }
-          setPicker({
-            title: "Run task",
-            query: async (q) =>
-              tasks.filter((t) => t.name.toLowerCase().includes(q.toLowerCase())).map((t) => ({ label: t.name, hint: t.cmd })),
-            pick: (it) => runTask(tasks.find((t) => t.name === it.label)!),
-          });
-        },
-      },
-      {
-        ...shellCommand("task.last"),
-        run: () => (lastTask ? lastTask() : fail("No task run yet: <Space>rr")),
-      },
-      { ...shellCommand("term.normal"), run: () => ed.termNormal() },
-      {
-        ...shellCommand("find.commands"),
-        run: (a) => {
-          const taskList = loadTasks();
-          setPicker({
-            title: "Commands",
-            initial: a,
-            footer: "Enter runs · type : for a Vim command · Esc closes",
-            async query(q) {
-              // ":" lists ex lines; with two or more characters the commands match too ("Terminal in a tab" runs it).
-              const colon = q.startsWith(":");
-              if (colon && q.slice(1).trim().length < 2) {
-                return exItems(q);
-              }
-              if (colon) {
-                q = q.slice(1);
-              }
-              const cs = commands.list();
-              const byTitle = new Map(cs.map((c) => [c.title, c]));
-              // The palette shows the same bindings as the Commands page: a key keymap.json removed stays out.
-              const defaults = defaultKeymap();
-              // The project's tasks sit among the commands as "Task: name".
-              const tasks = new Map((await taskList).map((t) => [`Task: ${t.name}`, t]));
-              const titles = [...byTitle.keys(), ...tasks.keys()];
-              // Nothing typed: the commands you used last come first.
-              const recent = recentCommands().filter((t) => titles.includes(t));
-              const ms = q.trim()
-                ? await backend.rank(titles, q, LIMIT)
-                : // Nothing typed: the last few, or a fixed starter set on a fresh install; typing searches them all.
-                  (recent.length
-                    ? recent
-                    : STARTER.map((id) => cs.find((c) => c.id === id)?.title ?? "").filter((t) => titles.includes(t))
-                  )
-                    .slice(0, 8)
-                    .map((path) => ({ path, positions: [] }));
-              const found = ms.map((m): Item => {
-                const t = tasks.get(m.path);
-                if (t) {
-                  return { label: m.path, positions: m.positions ?? [], icon: commandIcon("task.run"), hint: t.cmd };
-                }
-                const cmd = byTitle.get(m.path)!;
-                // The match positions count into the full title; the name is its start, so they still fit.
-                return {
-                  id: cmd.id,
-                  label: splitTitle(cmd.title).name,
-                  positions: m.positions ?? [],
-                  icon: commandIcon(cmd.id),
-                  binding: paletteKey(cmd.title, cmd.id, bindingsRef.current ?? [], defaults, isMac, isVim()),
-                };
-              });
-              // A line that reads as an ex command ("w", "%s/a/b/") runs as one: first when it looks like one, else last.
-              if (!q.trim()) {
-                return found;
-              }
-              if (colon) {
-                return isEx(q.trim()) ? [...exItems(`:${q}`), ...found] : [...found, ...exItems(`:${q}`)];
-              }
-              const ex: Item = { label: `:${q.trim()}`, hint: "ex" };
-              return isEx(q.trim()) ? [ex, ...found] : [...found, ex];
-            },
-            pick: (it) => {
-              if (it.label.startsWith(":")) {
-                rememberEx(it.label.slice(1));
-                return ed.ex(it.label.slice(1));
-              }
-              const c = commands.list().find((x) => x.id === it.id);
-              rememberCommand(c?.title ?? it.label);
-              const t = it.label.startsWith("Task: ") && taskList.then((l) => l.find((x) => `Task: ${x.name}` === it.label));
-              if (t) {
-                return void t.then((x) => x && runTask(x));
-              }
-              if (c) {
-                run(c.id);
-              }
-            },
-          });
-        },
-      },
-      {
-        ...shellCommand("keymap.show"),
-        run: () => {
-          const bs = bindingsRef.current ?? [];
-          const title = (id: string) => commands.list().find((c) => c.id === id)?.title ?? id;
-          const row = (b: Binding) => `${b.keys}  ${title(b.command)}`;
-          setPicker({
-            title: "Keys",
-            async query(q) {
-              const rows = bs.map(row);
-              const ms = q.trim() ? await backend.rank(rows, q, LIMIT) : rows.map((path) => ({ path, positions: [] }));
-              return ms.map((m) => ({ label: m.path, positions: m.positions ?? [] }));
-            },
-            pick: (it) => {
-              const b = bs.find((x) => row(x) === it.label);
-              if (b) {
-                run(b.command, b.arg);
-              }
-            },
-          });
-        },
-      },
+      ...appCommands(c, { quit, saveNow, openDocs, setShowUpdateDialog, setShowWhatsNew, setZen }),
+      ...previewCommands(c, { buildDoc, splitPane, previews, previewNext }),
+      ...folderCommands(c, { switchProject }),
+      ...paneCommands(c, { lay, lastSplit, setLayout, splitPane, move, grow, openNext }),
+      ...termCommands(c, {
+        setDock,
+        floatTerm,
+        floatHandle,
+        lastSplit,
+        setPanel,
+        setMax,
+        togglePanel,
+        toggleFloatTerm,
+        toggleMax,
+        termTab,
+        termSplit,
+      }),
+      ...sidebarCommands(c, {
+        peekRef,
+        sidebarOn,
+        graphLinesRef,
+        pinSidebar,
+        showDrawer,
+        setSideTab,
+        setGitHistory,
+        setGraphLines,
+      }),
+      ...taskCommands(c, { loadTasks, runTask, lastTask }),
+      ...paletteCommands(c, { commands, bindingsRef, loadTasks, runTask }),
     );
     publishCommands(commands.list());
 
