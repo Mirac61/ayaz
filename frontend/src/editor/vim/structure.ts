@@ -296,7 +296,8 @@ export function tagRange(state: EditorState, pos: number, inner: boolean, count 
         j = stack?.pop();
       if (j !== undefined) {
         const tag = open[j];
-        if (tag.from <= pos && pos <= end) {
+        // tagEnd is exclusive: the character after ">" is already outside the pair.
+        if (tag.from <= pos && pos < end) {
           pairs.push({ from: tag.from, openTo: tag.to, closeFrom: i, to: end, size: end - tag.from });
         }
       }
