@@ -138,7 +138,7 @@ export function Snippets(): $CancellablePromise<string> {
 }
 
 /**
-<<<<<<< HEAD
+/**
  * ThemeBackground returns the picture of one theme as a data URL, "" if it has none.
  */
 export function ThemeBackground(id: string): $CancellablePromise<string> {
@@ -146,13 +146,9 @@ export function ThemeBackground(id: string): $CancellablePromise<string> {
 }
 
 /**
- * ThemePacks lists <config>/themes/<id>/theme.json. A folder without a file, with broken JSON or with another id in
- * theme.json stays in the list with Problem set, so Settings can say why it is skipped instead of hiding it.
-=======
  * ThemePacks lists <config>/themes/<id>/theme.json; a symlinked folder counts when its target is one. A folder
  * without a file, with broken JSON or with another id in theme.json stays in the list with Problem set, so Settings
  * can say why it is skipped instead of hiding it.
->>>>>>> origin/dev
  */
 export function ThemePacks(): $CancellablePromise<$models.ThemePack[] | null> {
     return $Call.ByID(1466551277);
