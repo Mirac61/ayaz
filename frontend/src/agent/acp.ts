@@ -4,7 +4,10 @@ import type { Transport } from "./transport";
 // this thin. Ayaz is the client: it answers the agent's file and permission requests through an AgentHost.
 
 export type ContentBlock =
-  { type: "text"; text: string } | { type: "resource"; resource: { uri: string; text: string; mimeType?: string } };
+  | { type: "text"; text: string }
+  | { type: "resource"; resource: { uri: string; text: string; mimeType?: string } }
+  | { type: "image"; mimeType: string; data: string }
+  | { type: "resource_link"; uri: string; name: string; mimeType?: string; size?: number };
 
 export type ToolStatus = "pending" | "in_progress" | "completed" | "failed";
 
@@ -148,12 +151,18 @@ export class AcpClient {
   }
 
   initialize(clientInfo = { name: "ayaz", version: "0" }) {
-    return this.request("initialize", {
+    return this.request<{ agentCapabilities?: { promptCapabilities?: { image?: boolean } } }>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
       clientInfo,
+    }).then((r) => {
+      this.canImage = r?.agentCapabilities?.promptCapabilities?.image === true;
+      return r;
     });
   }
+
+  // Whether the agent takes images in a prompt (initialize said so); the panel offers the paste only then.
+  canImage = false;
 
   // the transport closed or close() was called: nothing can be asked anymore
   get ended() {

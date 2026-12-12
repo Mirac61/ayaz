@@ -143,8 +143,13 @@ func (ConfigService) IconPacks() ([]IconPack, error) {
 	return out, nil
 }
 
-// RemoveThemePack deletes one pack folder. The id must be a folder name; a missing folder is not an error.
+// RemoveThemePack deletes one pack folder together with the preview picture stored for it. The id must be a folder
+// name; a missing folder is not an error.
 func (ConfigService) RemoveThemePack(id string) error {
+	// The picture goes with the theme; if it cannot be removed, the pack stays so the gallery can retry.
+	if err := (ConfigService{}).RemoveThemeBackground(id); err != nil {
+		return err
+	}
 	return removePack("themes", "theme", id)
 }
 

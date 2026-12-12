@@ -1100,19 +1100,7 @@ const PACK_ID = /^[a-z0-9-]{1,32}$/;
 // Every top-level key theme.json may carry: the metadata Go reads, plus the spec itself, plus the licence and the
 // source of the palette (the packs in the catalogue name them, and the editor only needs to not reject them).
 // Anything else is a typo (like "sintax") and would silently lose colours, so it is rejected, not ignored.
-const PACK_KEYS = [
-  "id",
-  "name",
-  "version",
-  "author",
-  "description",
-  "license",
-  "source",
-  "extends",
-  "ui",
-  "syntax",
-  "terminal",
-];
+const PACK_KEYS = ["id", "name", "version", "author", "description", "license", "source", "extends", "ui", "syntax", "terminal"];
 
 // <config>/themes/<id>/theme.json into the same specs settings.json uses. A pack extends a built-in theme, never
 // another pack, and its id never replaces a built-in one: two sources for one name would make "theme" ambiguous.

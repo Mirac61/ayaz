@@ -29,6 +29,8 @@ export interface Ctx {
   // A one-line prompt in the picker: the item is what was typed, Enter runs act with it.
   prompt(title: string, initial: string, act: (text: string) => Promise<unknown>): void;
   closePane(force: boolean, id?: number): Promise<unknown>;
+  // The Workbench's own dialogs, which only it can open.
+  showFileCard(): void;
 }
 
 export const LIMIT = 50;

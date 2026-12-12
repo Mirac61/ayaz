@@ -96,9 +96,16 @@ export interface Backend {
   removeThemePack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   iconPacks(): Promise<PackIconFile[]>; // the icon folders under <config>/icons
   removeIconPack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
+  themeBackground(id: string): Promise<string>; // the picture of one theme as a data URL, "" if none
+  chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
+  removeThemeBackground(id: string): Promise<void>;
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
-  docsFolder(files: Record<string, string>): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
+  docsFolder(files: Record<string, string>): Promise<string>;
+  // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
+  attachment(name: string, base64: string): Promise<string>;
+  // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
+  readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
   background(): Promise<string>; // the start page's own picture as a data URL, "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
@@ -114,6 +121,9 @@ export interface Backend {
   onFsChanged(ws: string, fn: (c: FsChange) => void): () => void;
   // Finder or Dock files dropped on the file tree were copied into ws: the new workspace paths and what failed.
   onDropped(ws: string, fn: (d: { id: number; paths: string[] | null; errors: string[] | null }) => void): () => void;
+  // Files dropped on the agent panel, by absolute path: they ride as links, nothing is copied. Events reach every
+  // window, so only the panel of this workspace takes them.
+  onAgentDropped(ws: string, fn: (paths: string[]) => void): () => void;
   // While a big drop (16 MB and up) is copied: bytes done of total for one dropped item, a few times a second.
   // `id` is the drop, the same one onDropped reports at its end.
   onDropProgress(ws: string, fn: (p: { id: number; name: string; done: number; total: number }) => void): () => void;
@@ -252,9 +262,16 @@ export const backend: Backend = {
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),
+  themeBackground: (id) => ConfigService.ThemeBackground(id),
+  chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
+  removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
+  // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
+  attachment: (name, data) => ConfigService.Attachment(name, data),
+  // a dropped image, read as base64 so the panel can show it and send it as an image block
+  readBase64: (path) => ConfigService.ReadBase64(path),
   openSettings: () => ConfigService.OpenSettings(),
   background: () => ConfigService.Background(),
   chooseBackground: () => ConfigService.ChooseBackground(),
@@ -300,6 +317,13 @@ export const backend: Backend = {
     Events.On("app:dropped", (e: { data: { ws: string; id: number; paths: string[] | null; errors: string[] | null } }) => {
       if (e.data.ws === ws) {
         fn(e.data);
+      }
+    }),
+  // Files dropped on the agent panel: absolute paths, sent to the agent as links (no copy).
+  onAgentDropped: (ws, fn) =>
+    Events.On("agent:dropped", (e: { data: { ws: string; paths: string[] | null } }) => {
+      if (e.data.ws === ws) {
+        fn(e.data.paths ?? []);
       }
     }),
   onDropProgress: (ws, fn) =>

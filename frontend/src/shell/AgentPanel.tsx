@@ -16,14 +16,15 @@ import {
 } from "lucide-react";
 import { colorLines, type Span } from "./preview";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { cachedSvg, fenceKind, renderSvg, svgSize, svgUrl, type DiagramKind } from "../core/diagram";
 import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
-import type { Entry } from "../agent/thread";
+import type { Entry, SentFile } from "../agent/thread";
 import { backend } from "../core/backend";
 import { IconButton } from "../ui/ui";
 import { highlight, type Item } from "./Picker";
 import { Handle } from "./parts";
 import { Glyph } from "./Tree";
-import type { AgentStatus } from "./agent";
+import { fileUri, type AgentStatus } from "./agent";
 
 interface MenuItem {
   value: string;
@@ -281,7 +282,9 @@ export type Block =
   // start is the first number of an ordered list, kept when it is not 1
   | { kind: "list"; ordered: boolean; start?: number; items: ListItem[] }
   | { kind: "quote"; text: string }
-  | { kind: "rule" };
+  | { kind: "rule" }
+  // align is the header's cells' alignment (":---:"), one entry per column
+  | { kind: "table"; head: string[]; align: ("left" | "center" | "right" | undefined)[]; rows: string[][] };
 
 // indentation in columns: a tab advances to the next tab stop, a space one column
 const TAB = 4;
@@ -293,8 +296,34 @@ function indentCols(ws: string): number {
   return cols;
 }
 
-// The agent writes Markdown; the text between its code fences becomes headings, lists, quotes, rules and paragraphs.
-// A single newline inside a paragraph stays a line break (the panel draws text as it is, not as a page).
+// one row's cells: the outer pipes are not cells, an escaped pipe is text in its cell
+const cells = (row: string): string[] =>
+  row
+    .trim()
+    .replace(/\\\|/g, "\u0000")
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim().replace(/\u0000/g, "|"));
+
+// the dashes under a table's header: every cell is "---", ":---" or ":---:"
+const isDelimiter = (row: string): boolean => {
+  const c = cells(row);
+  return c.length > 0 && c.every((x) => /^:?-+:?$/.test(x));
+};
+
+// where one header cell's column sits: ":---" left, "---:" right, ":---:" in the middle, "---" the default
+const alignment = (cell: string): "left" | "center" | "right" | undefined =>
+  cell.startsWith(":") && cell.endsWith(":")
+    ? "center"
+    : cell.endsWith(":")
+      ? "right"
+      : cell.startsWith(":")
+        ? "left"
+        : undefined;
+
+// The agent writes Markdown; the text between its code fences becomes headings, lists, quotes, rules, tables and
+// paragraphs. A single newline inside a paragraph stays a line break (the panel draws text as it is, not as a page).
 export function blocks(text: string): Block[] {
   const out: Block[] = [];
   let para: string[] = [];
@@ -328,8 +357,9 @@ export function blocks(text: string): Block[] {
     flushQuote();
   };
 
-  for (const raw of text.replace(/\r\n/g, "\n").split("\n")) {
-    const line = raw.trimEnd();
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
     if (!line.trim()) {
       // A blank line loosens a list but does not end it; the next non-list line does.
       flushPara();
@@ -346,6 +376,25 @@ export function blocks(text: string): Block[] {
       flushAll();
       out.push({ kind: "rule" });
       continue;
+    }
+    // a table: a row of cells over a row of dashes with the same count, its rows until one has no pipe
+    const under = i + 1 < lines.length ? lines[i + 1].trimEnd() : "";
+    if (line.includes("|") && under.includes("|") && isDelimiter(under)) {
+      const head = cells(line);
+      const dels = cells(under);
+      if (head.length === dels.length) {
+        flushAll();
+        const rows: string[][] = [];
+        let j = i + 2;
+        for (; j < lines.length && lines[j].includes("|"); j++) {
+          const row = cells(lines[j].trimEnd());
+          // the reading view pads short rows and drops the extra cells, so every row has the header's width
+          rows.push([...row.slice(0, head.length), ...Array(Math.max(0, head.length - row.length)).fill("")]);
+        }
+        i = j - 1; // the loop's i++ takes the first line after the table
+        out.push({ kind: "table", head, align: dels.map(alignment), rows });
+        continue;
+      }
     }
     const bullet = /^([ \t]*)[-*+][ \t]+(.*)$/.exec(line);
     const numbered = bullet ? null : /^([ \t]*)(\d{1,9})[.)][ \t]+(.*)$/.exec(line);
@@ -474,6 +523,31 @@ export function Blocks({ text }: { text: string }) {
             );
           case "rule":
             return <hr key={i} className="agent-rule" />;
+          case "table":
+            return (
+              <table key={i} className="agent-table">
+                <thead>
+                  <tr>
+                    {b.head.map((c, n) => (
+                      <th key={n} style={b.align[n] ? { textAlign: b.align[n] } : undefined}>
+                        <Inline text={c} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {b.rows.map((r, m) => (
+                    <tr key={m}>
+                      {r.map((c, n) => (
+                        <td key={n} style={b.align[n] ? { textAlign: b.align[n] } : undefined}>
+                          <Inline text={c} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            );
           default:
             return (
               <p key={i}>
@@ -502,11 +576,52 @@ const EXT: Record<string, string> = {
   ruby: "rb",
 };
 
-function Code({ lang, body }: { lang: string; body: string }) {
+// A ```mermaid or ```plantuml fence becomes the picture the reading view draws; the source stays until it is there,
+// and on a failure it stays with the message under it. The draw waits for a pause: an answer arrives in chunks and a
+// half-written diagram does not draw.
+function Diagram({ kind, body }: { kind: DiagramKind; body: string }) {
+  const [done, setDone] = useState<{ body: string; svg?: string; error?: string }>({ body: "" });
+  useEffect(() => {
+    let live = true;
+    const ready = cachedSvg(kind, body);
+    if (ready !== undefined) {
+      setDone({ body, svg: ready });
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      renderSvg(kind, body).then(
+        (svg) => live && setDone({ body, svg }),
+        (e) => live && setDone({ body, error: String(e?.message ?? e) }),
+      );
+    }, 200);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [kind, body]);
+  // a newer fence is drawing: its source shows, not the picture of the older text
+  const fresh = done.body === body;
+  const svg = fresh ? done.svg : undefined;
+  if (svg !== undefined) {
+    return <img className="agent-diagram" src={svgUrl(svg)} alt={`${kind} diagram`} {...svgSize(svg)} />;
+  }
+  return (
+    <>
+      <pre>{body}</pre>
+      {fresh && done.error && <p className="agent-diagram-error">{done.error}</p>}
+    </>
+  );
+}
+
+export function Code({ lang, body }: { lang: string; body: string }) {
   const [copied, setCopied] = useState(false);
   const [spans, setSpans] = useState<Span[][] | null>(null);
+  const diagram = fenceKind(lang);
   // the editor's own colors; plain text until they are there, and for a language it doesn't know
   useEffect(() => {
+    if (diagram) {
+      return;
+    }
     let live = true;
     const ext = EXT[lang.toLowerCase()] ?? lang.toLowerCase();
     if (ext && /^[a-z0-9+#-]+$/.test(ext)) {
@@ -515,7 +630,7 @@ function Code({ lang, body }: { lang: string; body: string }) {
     return () => {
       live = false;
     };
-  }, [lang, body]);
+  }, [lang, body, diagram]);
   return (
     <figure className="agent-code">
       <figcaption>
@@ -534,23 +649,69 @@ function Code({ lang, body }: { lang: string; body: string }) {
           {copied ? <Check /> : <Copy />}
         </button>
       </figcaption>
-      <pre>
-        {spans
-          ? spans.map((l, i) => (
-              <div key={i}>
-                {l.map(([text, cls], j) => (
-                  <span key={j} className={cls || undefined}>
-                    {text}
-                  </span>
-                ))}
-                {!l.length && " "}
-              </div>
-            ))
-          : body}
-      </pre>
+      {diagram ? (
+        <Diagram kind={diagram} body={body} />
+      ) : (
+        <pre>
+          {spans
+            ? spans.map((l, i) => (
+                <div key={i}>
+                  {l.map(([text, cls], j) => (
+                    <span key={j} className={cls || undefined}>
+                      {text}
+                    </span>
+                  ))}
+                  {!l.length && " "}
+                </div>
+              ))
+            : body}
+        </pre>
+      )}
     </figure>
   );
 }
+
+// The image of a paste, if it carries one; text pastes fall through to the field.
+const base64 = async (blob: Blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+};
+
+// A path on disk as the link the agent gets: its name, its type when known, a file:// address.
+const MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  md: "text/markdown",
+  txt: "text/plain",
+  log: "text/plain",
+  json: "application/json",
+  csv: "text/csv",
+  yml: "text/yaml",
+  yaml: "text/yaml",
+  zip: "application/zip",
+};
+
+export function linkedFile(path: string): SentFile {
+  const name = path.split(/[\\/]/).pop() || path;
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  const mimeType = MIME[ext];
+  return { uri: fileUri("", path), name, ...(mimeType ? { mimeType } : {}) };
+}
+
+// The MIME type of a path when it is an image: those go to the agent as image blocks (with a thumbnail), not as links.
+const imageMime = (path: string): string | undefined => {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const mime = MIME[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
+  return mime?.startsWith("image/") ? mime : undefined;
+};
 
 const KIND: Record<string, ReactNode> = {
   read: <FileText />,
@@ -565,6 +726,46 @@ const STATE: Record<ToolStatus, ReactNode> = {
   completed: <Check />,
   failed: <X />,
 };
+
+// An image the user sent: a thumbnail aligned with the question, a click opens it large, Esc or a click closes it.
+function SentImage({ mimeType, data }: { mimeType: string; data: string }) {
+  const [open, setOpen] = useState(false);
+  const url = `data:${mimeType};base64,${data}`;
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    // capture: the workbench's keymap must not eat Esc or the panel's own keys
+    const off = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("keydown", off, true);
+    return () => document.removeEventListener("keydown", off, true);
+  }, [open]);
+  return (
+    <>
+      <button
+        type="button"
+        className="agent-sent-image"
+        title="Open the image"
+        aria-label="Open the image"
+        tabIndex={-1}
+        onClick={() => setOpen(true)}
+      >
+        <img src={url} alt="pasted" />
+      </button>
+      {open && (
+        <div className="agent-image-view" role="dialog" aria-label="The image" onClick={() => setOpen(false)}>
+          <img src={url} alt="pasted" />
+        </div>
+      )}
+    </>
+  );
+}
 
 function CopyText({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -593,6 +794,15 @@ function Row({ e, done }: { e: Entry; done: boolean }) {
       // code the user pasted between ``` fences is drawn like code in an answer
       return (
         <div className="agent-user">
+          {e.images?.map((im, n) => (
+            <SentImage key={n} mimeType={im.mimeType} data={im.data} />
+          ))}
+          {e.files?.map((f, n) => (
+            <span key={n} className="agent-file-chip" title={f.uri}>
+              <FileText />
+              <span>{f.name}</span>
+            </span>
+          ))}
           {segments(e.text).map((s, n) =>
             s.code ? <Code key={n} lang={s.lang} body={s.body} /> : <span key={n}>{s.body.trim()}</span>,
           )}
@@ -643,6 +853,8 @@ export function AgentPanel(props: {
   entries: readonly Entry[];
   status: AgentStatus;
   agent: string;
+  // the workspace the panel belongs to: a native drop names it, so it only lands in this window's panel
+  ws: string;
   // the agent's own choices: model, effort, mode
   options: readonly ConfigOption[];
   usage?: { used: number; size: number } | null;
@@ -652,7 +864,9 @@ export function AgentPanel(props: {
   // the file and line the answer will be about, "" when there is none
   looking: string;
   input: RefObject<HTMLTextAreaElement | null>;
-  onAsk(text: string): void;
+  onAsk(text: string, images: readonly { mimeType: string; data: string }[], files: readonly SentFile[]): void;
+  // the agent takes images in a prompt (its initialize answer said so)
+  canImage: boolean;
   onStop(): void;
   onNew(): void;
   onSelect(): void;
@@ -677,6 +891,13 @@ export function AgentPanel(props: {
   onUndo(): void;
 }) {
   const [text, setText] = useState("");
+  // images pasted into the field, sent with the question
+  const [images, setImages] = useState<{ mimeType: string; data: string }[]>([]);
+  // other files (a PDF, a log) dropped or pasted: kept under <config>/attachments and sent as a link
+  const [files, setFiles] = useState<SentFile[]>([]);
+  const [attachError, setAttachError] = useState("");
+  // a file is over the panel: the whole panel takes a drop, not only the field
+  const [dropping, setDropping] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   // @name at the end of the question: a short list of matching files above the field, like fzf
   const mention = /(?:^|\s)@(\S*)$/.exec(text)?.[1];
@@ -778,18 +999,100 @@ export function AgentPanel(props: {
   }, [text, props.input]);
   const send = () => {
     const t = text.trim();
-    if (t && !working) {
+    if ((t || images.length || files.length) && !working) {
       stick.current = true;
-      props.onAsk(t);
+      props.onAsk(t, images, files);
       setText("");
+      setImages([]);
+      setFiles([]);
+      setAttachError("");
+    }
+  };
+  // A dropped or pasted file: an image goes as itself, anything else is kept under <config>/attachments and linked.
+  // A Finder drop never reaches the DOM: Wails hands it to Go, which sends the paths (the file tree works the same).
+  // An image becomes an image block like a paste (so it shows and opens); anything else rides as a link.
+  useEffect(
+    () =>
+      backend.onAgentDropped(props.ws, (paths) => {
+        void (async () => {
+          for (const p of paths) {
+            const mime = imageMime(p);
+            if (!mime) {
+              setFiles((l) => [...l, linkedFile(p)]);
+              continue;
+            }
+            if (!props.canImage) {
+              setAttachError(`${props.agent} takes no images in a question`);
+              continue;
+            }
+            try {
+              const data = await backend.readBase64(p);
+              setImages((l) => [...l, { mimeType: mime, data }]);
+            } catch (e) {
+              setAttachError(`Not attached: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          }
+        })();
+      }),
+    [props.canImage, props.agent, props.ws],
+  );
+  const addFiles = async (list: readonly File[]) => {
+    for (const f of list) {
+      try {
+        if (f.type.startsWith("image/")) {
+          if (!props.canImage) {
+            setAttachError(`${props.agent} takes no images in a question`);
+            continue;
+          }
+          const data = await base64(f);
+          setImages((l) => [...l, { mimeType: f.type, data }]);
+          continue;
+        }
+        const path = await backend.attachment(f.name || "file", await base64(f));
+        setFiles((l) => [
+          ...l,
+          {
+            uri: fileUri("", path),
+            name: f.name || path.slice(path.lastIndexOf("/") + 1),
+            ...(f.type && { mimeType: f.type }),
+            ...(f.size && { size: f.size }),
+          },
+        ]);
+      } catch (e) {
+        setAttachError(`Not attached: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   };
   return (
     <aside
       ref={root}
-      className="agent-panel"
+      className={`agent-panel${dropping ? " dropping" : ""}`}
       aria-label="Agent"
       style={{ "--agent-w": `${width}px` } as React.CSSProperties}
+      // Wails reports a Finder drop only on data-file-drop-target elements; Go sees data-drop-agent and sends the paths.
+      data-file-drop-target=""
+      data-drop-agent={props.ws}
+      onDragOver={(e) => {
+        if ([...e.dataTransfer.types].includes("Files")) {
+          e.preventDefault();
+          setDropping(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        // a drag over a child leaves the panel too: only clear when the pointer really left it
+        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) {
+          setDropping(false);
+        }
+      }}
+      onDrop={(e) => {
+        const list = [...e.dataTransfer.files];
+        setDropping(false);
+        if (!list.length) {
+          return;
+        }
+        e.preventDefault();
+        void addFiles(list);
+      }}
       onDoubleClick={(e) => (e.target as HTMLElement).classList.contains("resize") && setWidth(AGENT_W)}
     >
       <Handle
@@ -941,12 +1244,58 @@ export function AgentPanel(props: {
           </ul>
         )}
         <div className="agent-box">
+          {(images.length > 0 || files.length > 0) && (
+            <div className="agent-images">
+              {images.map((im, n) => (
+                <span key={`i${n}`} className="agent-image-chip">
+                  <img src={`data:${im.mimeType};base64,${im.data}`} alt="pasted" />
+                  <button
+                    type="button"
+                    title="Drop the image"
+                    aria-label="Drop the image"
+                    tabIndex={-1}
+                    onClick={() => setImages((l) => l.filter((_, i) => i !== n))}
+                  >
+                    <X />
+                  </button>
+                </span>
+              ))}
+              {files.map((f, n) => (
+                <span key={`f${n}`} className="agent-file-chip" title={f.uri}>
+                  <FileText />
+                  <span>{f.name}</span>
+                  <button
+                    type="button"
+                    title="Drop the file"
+                    aria-label="Drop the file"
+                    tabIndex={-1}
+                    onClick={() => setFiles((l) => l.filter((_, i) => i !== n))}
+                  >
+                    <X />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {attachError && <p className="agent-attach-error">{attachError}</p>}
           <textarea
             ref={props.input}
             rows={2}
             value={text}
             placeholder={working ? "Answering…" : "Ask about your code, Enter sends"}
             spellCheck={false}
+            onPaste={(e) => {
+              // a pasted image or file goes to the agent, not into the text; plain text pastes fall through
+              const list = [...(e.clipboardData?.items ?? [])]
+                .filter((i) => i.kind === "file")
+                .map((i) => i.getAsFile())
+                .filter((f): f is File => !!f);
+              if (!list.length) {
+                return;
+              }
+              e.preventDefault();
+              void addFiles(list);
+            }}
             onChange={(e) => {
               setText(e.target.value);
               setHidden(false);

@@ -1,8 +1,10 @@
 package app
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -87,6 +89,29 @@ func TestDocsFolderWritesMarkdownOnly(t *testing.T) {
 	}
 }
 
+func TestAttachmentWritesUnderConfigAndKeepsTheNameClean(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	// "PDF: Übung 1.pdf" as base64
+	data := base64.StdEncoding.EncodeToString([]byte("%PDF-1.4"))
+	got, err := ConfigService{}.Attachment("../../PDF: Übung 1.pdf", data)
+	if err != nil {
+		t.Fatalf("Attachment() = %v", err)
+	}
+	if filepath.Dir(got) != filepath.Join(dir, "attachments") {
+		t.Fatalf("Attachment() wrote to %q", got)
+	}
+	if b, _ := os.ReadFile(got); string(b) != "%PDF-1.4" {
+		t.Fatalf("file = %q", b)
+	}
+	if base := filepath.Base(got); strings.ContainsAny(base, "/\\:") {
+		t.Fatalf("Attachment() kept a bad name: %q", base)
+	}
+	if _, err := (ConfigService{}).Attachment("x.pdf", "not base64"); err == nil {
+		t.Fatal("Attachment accepted bad data")
+	}
+}
+
 func TestSaveSettingsKeepsALinkedFile(t *testing.T) {
 	dir, dotfile := t.TempDir(), filepath.Join(t.TempDir(), "settings.json")
 	t.Setenv("AYAZ_CONFIG_DIR", dir)
@@ -147,5 +172,60 @@ func TestSaveSettingsWaitsForOtherWrites(t *testing.T) {
 	}
 	if err := <-done; err == nil {
 		t.Error("the other write was overwritten")
+	}
+}
+
+func TestReadBase64ReadsAFileAndRefusesAFolder(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.png")
+	if err := os.WriteFile(file, []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ConfigService{}.ReadBase64(file)
+	if err != nil || got != "cG5n" {
+		t.Fatalf("ReadBase64() = %q, %v", got, err)
+	}
+	if _, err := (ConfigService{}).ReadBase64(dir); err == nil {
+		t.Fatal("ReadBase64 accepted a folder")
+	}
+	if _, err := (ConfigService{}).ReadBase64(filepath.Join(dir, "missing")); err == nil {
+		t.Fatal("ReadBase64 accepted a missing file")
+	}
+	// the limit holds on the read itself, so a file that grew past 20 MB is still refused
+	big := filepath.Join(dir, "big.png")
+	f, err := os.Create(big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(20<<20 + 1); err != nil {
+		t.Skip(err)
+	}
+	f.Close()
+	if _, err := (ConfigService{}).ReadBase64(big); err == nil {
+		t.Fatal("ReadBase64 accepted a file over 20 MB")
+	}
+}
+
+// Two drops of the same name within one second must not overwrite each other.
+func TestAttachmentKeepsBothDropsOfOneName(t *testing.T) {
+	t.Setenv("AYAZ_CONFIG_DIR", t.TempDir())
+	first, err := ConfigService{}.Attachment("report.pdf", base64.StdEncoding.EncodeToString([]byte("one")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := ConfigService{}.Attachment("report.pdf", base64.StdEncoding.EncodeToString([]byte("two")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == second {
+		t.Fatalf("both drops went to %q", first)
+	}
+	for path, want := range map[string]string{first: "one", second: "two"} {
+		if b, err := os.ReadFile(path); err != nil || string(b) != want {
+			t.Errorf("%s = %q, %v, want %q", path, b, err, want)
+		}
+		if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode = %v, %v, want 0600", path, st.Mode(), err)
+		}
 	}
 }

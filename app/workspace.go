@@ -327,11 +327,29 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 	win := a.Window.NewWithOptions(opts)
 	win.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { UncapFrameRate(win) })
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		attrs := map[string]string{}
+		if t := e.Context().DropTargetDetails(); t != nil {
+			attrs = t.Attributes
+		}
+		if ws, ok := agentDropWS(attrs); ok {
+			// the agent panel takes the files as links; nothing is copied and nothing opens. Events reach every
+			// window, so the payload says whose drop it is (like app:close-request).
+			win.EmitEvent("agent:dropped", AgentDrop{WS: ws, Paths: e.Context().DroppedFiles()})
+			return
+		}
 		if _, ok := treeDrop(e); !ok { // the file tree's drops copy, see bindWindow
 			go openDropped(e.Context().DroppedFiles())
 		}
 	})
 	return win
+}
+
+// agentDropWS is the workspace of a drop on the agent panel: the panel carries data-drop-agent with its workspace
+// (its value is the workspace root, like the tree's data-drop-dir; events reach every window, so the payload must say
+// whose drop it is).
+func agentDropWS(attrs map[string]string) (ws string, ok bool) {
+	ws, ok = attrs["data-drop-agent"]
+	return ws, ok
 }
 
 // treeDrop is the workspace folder a drop on the file tree goes to: its rows and the tree carry data-drop-dir.
@@ -349,6 +367,12 @@ type DropEvent struct {
 	ID     int64    `json:"id"`
 	Paths  []string `json:"paths"`
 	Errors []string `json:"errors"`
+}
+
+// AgentDrop is the "agent:dropped" payload: the files dropped on the agent panel of workspace WS, by absolute path.
+type AgentDrop struct {
+	WS    string   `json:"ws"`
+	Paths []string `json:"paths"`
 }
 
 // DropProgress is the "app:drop-progress" payload while a big drop is copied: bytes done of total over all its items,

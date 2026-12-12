@@ -28,7 +28,7 @@ const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
 // A path for a confirmation title: cut at the front, so the file's name and the question after it stay readable.
 const tail = (p: string) => (p.length > 40 ? "…" + p.slice(-39) : p);
 
-export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt, closePane }: Ctx): Command[] {
+export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt, closePane, showFileCard }: Ctx): Command[] {
   const save = async (force: boolean) => {
     const paneId = ed.active;
     const b = ed.current();
@@ -384,6 +384,33 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
               })
               .catch((e) => fail(errText(e))),
         });
+      },
+    },
+    {
+      id: "file.info",
+      title: "File info: language, position, indentation",
+      run: () => showFileCard(),
+    },
+    {
+      id: "file.saveAll",
+      title: "Save all files (:wa)",
+      run: async (a) => {
+        const force = bang(a).force;
+        try {
+          let count = 0;
+          for (const b of ed.buffers.dirty()) {
+            await ed.buffers.save(b, force);
+            say(`"${b.path}" written`);
+            count++;
+          }
+          if (count > 0) {
+            ed.emit();
+          } else {
+            say("All files saved");
+          }
+        } catch (e) {
+          fail(errText(e));
+        }
       },
     },
   ];
