@@ -3757,6 +3757,7 @@ body.dragging {
 .agent-panel.file-drop-target-active .agent-composer {
   animation: agent-drop 1.3s ease-in-out infinite;
 }
+
 @keyframes agent-drop {
   0%,
   100% {
@@ -3770,6 +3771,7 @@ body.dragging {
     background: color-mix(in srgb, var(--accent) 9%, transparent);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .agent-panel.dropping .agent-composer,
   .agent-panel.file-drop-target-active .agent-composer {
