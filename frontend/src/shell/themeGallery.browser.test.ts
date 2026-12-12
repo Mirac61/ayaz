@@ -937,12 +937,15 @@ test("the preview tree collapses folders and opens files in active tabs", async 
     row("handler.go")!.click();
     await vi.waitFor(() => expect(tab("handler.go")?.getAttribute("aria-selected")).toBe("true"));
     const tabs = host.querySelector<HTMLElement>("#tg-panel-themes .tg-tabs")!;
+    // The browser rounds scrollIntoView to a whole device pixel, so a fractional layout may leave well under a pixel
+    // of the selected tab outside the box.
+    const subpixel = 1;
     await vi.waitFor(() => {
       const viewport = tabs.getBoundingClientRect();
       const active = tab("handler.go")!.getBoundingClientRect();
       expect(tabs.scrollWidth).toBeGreaterThan(tabs.clientWidth);
-      expect(active.left).toBeGreaterThanOrEqual(viewport.left);
-      expect(active.right).toBeLessThanOrEqual(viewport.right);
+      expect(active.left).toBeGreaterThanOrEqual(viewport.left - subpixel);
+      expect(active.right).toBeLessThanOrEqual(viewport.right + subpixel);
     });
     expect(host.querySelectorAll("#tg-panel-themes .tg-tab")).toHaveLength(4);
     expect(row("handler.go")!.getAttribute("aria-selected")).toBe("true");
