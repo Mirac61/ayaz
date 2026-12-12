@@ -56,11 +56,19 @@ test("the image and PDF editors keep the bare brackets from the sequences", () =
   expect(seq.feed("[", normal)).toBe(true);
   expect(seq.feed("]", normal)).toBe(true);
 
-  const viewer = { closest: (sel: string) => (sel.includes(".image-viewer") ? {} : null) } as unknown as Element;
-  expect(viewerOwnsKey(viewer, "[")).toBe(true);
-  expect(viewerOwnsKey(viewer, "]")).toBe(true);
-  expect(viewerOwnsKey(viewer, "d")).toBe(false); // only the brackets are the viewer's
-  expect(viewerOwnsKey(viewer, "<D-[>")).toBe(false); // chords stay with the global handler
+  // The image viewer only owns them while it edits; in view mode [d and ]q must still start.
+  const image = (editing: boolean) =>
+    ({
+      closest: (sel: string) => (editing && sel.includes('.image-viewer[data-editing="true"]') ? {} : null),
+    }) as unknown as Element;
+  expect(viewerOwnsKey(image(true), "[")).toBe(true);
+  expect(viewerOwnsKey(image(true), "]")).toBe(true);
+  expect(viewerOwnsKey(image(false), "[")).toBe(false);
+  expect(viewerOwnsKey(image(false), "]")).toBe(false);
+  expect(viewerOwnsKey(image(true), "d")).toBe(false); // only the brackets are the viewer's
+  expect(viewerOwnsKey(image(true), "<D-[>")).toBe(false); // chords stay with the global handler
+  const pdfEdit = { closest: (sel: string) => (sel.includes(".pdf-edit") ? {} : null) } as unknown as Element;
+  expect(viewerOwnsKey(pdfEdit, "[")).toBe(true);
   const outside = { closest: () => null } as unknown as Element;
   expect(viewerOwnsKey(outside, "[")).toBe(false);
   expect(viewerOwnsKey(null, "[")).toBe(false);

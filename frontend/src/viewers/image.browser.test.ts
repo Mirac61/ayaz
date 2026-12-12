@@ -260,8 +260,6 @@ test("redo puts back the step undo took, and a fresh step drops it", async () =>
   const h = mount(svg(80, 80));
   await vi.waitFor(() => expect(h.status()).toBe("100% fit  80×80"));
   btn("Rotate, flip and crop").click();
-  const canvas = () => el.querySelector<HTMLCanvasElement>(".image-canvas")!;
-  const color = (x: number, y: number) => [...canvas().getContext("2d")!.getImageData(x, y, 1, 1).data].slice(0, 3).join(",");
 
   btn("Half the size").click();
   expect(h.status()).toContain("40×40");
@@ -280,9 +278,20 @@ test("redo puts back the step undo took, and a fresh step drops it", async () =>
   // A new step after undo throws the redo path away: no surprise jump back to an older state.
   btn("Undo the last step").click();
   btn("Rotate right").click();
-  const turned = color(10, 10);
   btn("Redo the step undo took back").click();
-  expect(color(10, 10)).toBe(turned);
+  expect(h.status()).toContain("80×80"); // the turn stayed; a discarded resize would show 40×40
+});
+
+test("a large picture edits within the canvas budget and refuses to grow past it", async () => {
+  const h = mount(svg(3000, 3000));
+  await vi.waitFor(() => expect(h.status()).toContain("3000×3000"));
+  btn("Rotate, flip and crop").click();
+
+  // The editor draws on a copy inside the same 5.2 Mpx budget as the PDF page editor, not on five full-size canvases.
+  await vi.waitFor(() => expect(h.status()).toContain("2290×2290"));
+  btn("Twice the size").click();
+  await vi.waitFor(() => expect(h.status()).toContain("can't enlarge"));
+  expect(h.status()).toContain("2290×2290"); // refused, not a blank canvas
 });
 
 test("the bracket keys turn through undo, like the rotate tools", async () => {

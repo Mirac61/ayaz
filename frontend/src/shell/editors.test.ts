@@ -602,6 +602,27 @@ test("saveNew names a file without an extension too", async () => {
   expect(written.map((w) => w.path)).toEqual(["/ws/pic-2"]);
 });
 
+test("opening the shown viewer path again keeps its mounted viewer, so an edit survives a tab click", async () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const viewer = {};
+  Object.assign(ed as unknown as Record<string, unknown>, {
+    active: 1,
+    panes: new Map([[1, { viewer, title: "report.pdf", mode: "normal" }]]),
+    tabs: new Map([[1, ["report.pdf"]]]),
+    alternates: new Map(),
+    jumps: new Map(),
+    opens: new Map(),
+    navigating: false,
+    focus: () => {},
+  });
+  const shown: string[] = [];
+  (ed as unknown as Record<string, unknown>).showViewer = (_id: number, path: string) => shown.push(path);
+
+  expect(await ed.open("report.pdf")).toBe(1);
+  expect(shown, "a tab click must not remount the viewer").toEqual([]);
+  expect((ed as unknown as { panes: Map<number, { viewer: unknown }> }).panes.get(1)!.viewer).toBe(viewer);
+});
+
 test("closing a tab forgets its viewer state; other files keep theirs", async () => {
   const ed = Object.create(Editors.prototype) as Editors;
   const viewStates = new Map<string, unknown>([

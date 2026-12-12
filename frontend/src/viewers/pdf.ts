@@ -295,6 +295,8 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   const editBtn = tool("\uf044", "Edit this page", () => void setEdit(!editing));
   editBtn.classList.add("image-edit");
   const saveBtn = tool("\uf0c7", "Save a PDF copy next to the file", () => void savePdf());
+  // The copy's edited page is a picture: saying so here is the only place before the text and links are gone.
+  saveBtn.title = "Save a PDF copy next to the file; this page becomes a picture and loses its text and links";
   saveBtn.classList.add("image-save");
   saveBtn.style.display = "none";
   tools.append(

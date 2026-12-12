@@ -1239,10 +1239,11 @@ export class Editors {
     const current = () => this.opens.get(id) === gen;
     // A commit's side is a snapshot for the diff, never a rendered viewer: a tab click must not turn it into one.
     if (!source && !path.startsWith("rev://") && viewerFor(path)) {
-      // A browser tab already showing this address stays as it is: remounting would reload its page.
-      // Other viewers (PDF, preview) keep their old behavior: a tab click remounts them.
+      // A viewer that holds edits in memory must stay mounted on a tab click (image, PDF); a browser keeps its page.
+      // An HTML preview refreshes by remounting on purpose, so it stays out.
       const here = this.panes.get(id);
-      if (here?.viewer && path.startsWith(BROWSER) && here.title === path) {
+      const keepsMount = path.startsWith(BROWSER) || ["image", "pdf"].includes(viewerFor(path)!.id);
+      if (here?.viewer && here.title === path && keepsMount) {
         if (focus) {
           this.focus(id);
         }

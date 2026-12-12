@@ -31,6 +31,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
   const box = document.createElement("div");
   box.className = "image-viewer";
   box.tabIndex = 0;
+  box.dataset.editing = "false";
   const frame = document.createElement("div");
   frame.className = "image-frame";
   frame.setAttribute("role", "img");
@@ -70,6 +71,24 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
   let steps: HTMLCanvasElement | null = null; // the ops drawn once; a tone drag filters this base
 
   const src = () => ({ w: img.naturalWidth, h: img.naturalHeight }); // 0: not loaded, or an SVG without a size
+  // The canvas budget the PDF page editor uses too: a phone photo must not hold several full-size canvases at once.
+  const EDIT_PX = 5242880;
+  let base: HTMLCanvasElement | null = null; // the scaled copy when the picture is larger than the budget
+  const editBase = (): { src: HTMLCanvasElement | HTMLImageElement; size: { w: number; h: number } } => {
+    const s = src();
+    if (!s.w || !s.h || s.w * s.h <= EDIT_PX) {
+      return { src: img, size: s };
+    }
+    if (!base) {
+      const f = Math.sqrt(EDIT_PX / (s.w * s.h));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(s.w * f));
+      c.height = Math.max(1, Math.round(s.h * f));
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      base = c;
+    }
+    return { src: base, size: { w: base.width, h: base.height } };
+  };
   // The file's name without its extension, for the copy an edit saves; an address without one is "image".
   const stem = () => {
     const name = ctx.url.startsWith("data:")
@@ -211,11 +230,11 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   const render = () => {
-    const s = src();
-    if (!editing || !s.w) {
+    const { src: baseSrc, size } = editBase();
+    if (!editing || !size.w) {
       return;
     }
-    steps = drawOps(img, s, ops);
+    steps = drawOps(baseSrc, size, ops);
     crop = null;
     applyBtn.disabled = true;
     paint();
@@ -258,6 +277,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     cv.hidden = !on;
     saveBtn.hidden = !on;
     bar.classList.toggle("editing", on);
+    box.dataset.editing = on ? "true" : "false";
     editBtn.dataset.glyph = on ? "\uf00d" : "\uf044"; // a close while editing: leaving drops the steps
     for (const a of ["title", "aria-label"]) {
       editBtn.setAttribute(a, on ? "Leave edit mode" : "Rotate, flip and crop");
@@ -284,15 +304,19 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     render();
   };
   const save = async () => {
-    const s = src();
-    if (!ctx.saveNew || !editing || !s.w) {
+    const { src: baseSrc, size } = editBase();
+    if (!ctx.saveNew || !editing || !size.w) {
       return; // outside edit mode there is nothing to save; a copy of the original would only clutter the folder
     }
     saveBtn.disabled = true;
     try {
-      const c = draw(img, s, ops, tone);
-      const base64 = c.toDataURL("image/png").split(",")[1];
-      note = `saved ${await ctx.saveNew(`${stem()}-edited.png`, base64)}`;
+      const c = draw(baseSrc, size, ops, tone);
+      const url = c.toDataURL("image/png");
+      // An over-large canvas returns "data:,"; saving that would write an empty file and still say "saved".
+      if (!url.startsWith("data:image/png")) {
+        throw new Error("the picture is too large for the canvas");
+      }
+      note = `saved ${await ctx.saveNew(`${stem()}-edited.png`, url.split(",")[1])}`;
     } catch (e) {
       note = `can't save: ${e instanceof Error ? e.message : e}`;
     }
@@ -351,6 +375,15 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     }
   };
   const edit = (op: Op) => () => {
+    // "Twice the size" twice on a large photo would pass the canvas limit; the browser then draws nothing at all.
+    if (op.k === "scale") {
+      const s = size();
+      if (s.w * op.f * (s.h * op.f) > EDIT_PX) {
+        note = "can't enlarge: the picture would pass 5.2 megapixels";
+        layout();
+        return;
+      }
+    }
     snapshot();
     ops.push(op);
     render();
@@ -810,6 +843,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     future = [];
     crop = null;
     steps = null;
+    base = null;
     if (editing) {
       setEdit(false);
     }
