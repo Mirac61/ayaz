@@ -44,7 +44,8 @@ export function saveConversation(
   const bare = () =>
     list.map((s) => ({
       ...s,
-      entries: s.entries.map((e) => (e.kind === "user" && e.images ? { kind: "user" as const, text: e.text } : e)),
+      // only the image payload goes: the file chips are small and still name what was sent
+      entries: s.entries.map((e) => (e.kind === "user" && e.images ? { ...e, images: undefined } : e)),
     }));
   try {
     store.setItem(key(root), JSON.stringify(list));
