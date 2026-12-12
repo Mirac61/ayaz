@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+  # Manual dispatch only refreshes the release-please PR; assets are built and
+  # published only when release-please creates a release (release_created=true).
   workflow_dispatch:
 
 permissions:
@@ -36,10 +38,13 @@ jobs:
         include:
           - os: macos-latest
             archive: ayaz-macos-arm64.zip
+            installer: ayaz-macos-arm64.dmg
           - os: windows-latest
             archive: ayaz-windows-amd64.zip
+            installer: ayaz-windows-amd64-setup.exe
           - os: ubuntu-24.04
             archive: ayaz-linux-amd64.tar.gz
+            installer: ayaz-linux-amd64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -75,8 +80,51 @@ jobs:
       - name: Install Wails3 CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
+      # The package metadata (nfpm.yaml) takes its version from this, so the .deb and .rpm carry the tag.
+      - name: Package version
+        id: version
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+
+      # NSIS is not on the Windows runner image. The Chocolatey package installs
+      # to Program Files (x86) without a PATH shim, so add it for later steps.
+      - name: Install NSIS (Windows installer)
+        if: runner.os == 'Windows'
+        run: |
+          choco install nsis --no-progress -y
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+
+      # Windows builds once inside windows:create:nsis:installer (deps: build).
       - name: Build
+        if: runner.os != 'Windows'
         run: task ${{ runner.os == 'macOS' && 'package' || 'build' }}
+
+      - name: Installer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          task darwin:create:dmg
+          cp bin/ayaz.dmg "${{ matrix.installer }}"
+
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          task windows:create:nsis:installer VERSION=${{ steps.version.outputs.version }} INSTALL_SCOPE=user
+          cp bin/*-installer.exe "${{ matrix.installer }}"
+
+      - name: Installer (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # generate:* instead of create:* to reuse the binary and .desktop from the Build step.
+          task linux:generate:deb linux:generate:rpm VERSION=${{ steps.version.outputs.version }}
+          cp bin/ayaz.deb "${{ matrix.installer }}.deb"
+          cp bin/ayaz.rpm "${{ matrix.installer }}.rpm"
+          # One file for a user-scope install without root; deb/rpm stay for system-wide installs.
+          stage=$(mktemp -d)
+          cp bin/ayaz build/linux/ayaz.desktop build/linux/install.sh "$stage/"
+          cp build/appicon.png "$stage/ayaz.png"
+          bash build/linux/make-run.sh "$stage" "${{ matrix.installer }}.run"
+          rm -rf "$stage"
 
       - name: Archive (macOS)
         if: runner.os == 'macOS'
@@ -96,7 +144,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.archive }}
-          path: ${{ matrix.archive }}
+          path: |
+            ${{ matrix.archive }}
+            ${{ matrix.installer }}*
           if-no-files-found: error
 
   publish-assets:

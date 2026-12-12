@@ -82,6 +82,46 @@ func TestMatchAssetSkipsSidecars(t *testing.T) {
 	}
 }
 
+// Installers carry the platform and architecture in their name too, so they would be picked before the archive
+// that the updater can actually unpack.
+func TestMatchAssetTakesTheArchiveNotAnInstaller(t *testing.T) {
+	assets := []github.ReleaseAsset{
+		{Name: "SHA256SUMS"},
+		{Name: "ayaz-macos-arm64.dmg"},
+		{Name: "ayaz-windows-amd64-setup.exe"},
+		{Name: "ayaz-linux-amd64.deb"},
+		{Name: "ayaz-linux-amd64.rpm"},
+		{Name: "ayaz-macos-arm64.zip"},
+		{Name: "ayaz-windows-amd64.zip"},
+		{Name: "ayaz-linux-amd64.tar.gz"},
+	}
+
+	cases := []struct {
+		platform, arch string
+		want           string
+	}{
+		{"darwin", "arm64", "ayaz-macos-arm64.zip"},
+		{"windows", "amd64", "ayaz-windows-amd64.zip"},
+		{"linux", "amd64", "ayaz-linux-amd64.tar.gz"},
+	}
+	for _, c := range cases {
+		idx := MatchAsset(updater.CheckRequest{Platform: c.platform, Arch: c.arch}, assets)
+		if idx < 0 || assets[idx].Name != c.want {
+			t.Fatalf("MatchAsset for %s %s = %d; want %s", c.platform, c.arch, idx, c.want)
+		}
+	}
+
+	// Only installers: nothing the updater can swap in place.
+	installers := []github.ReleaseAsset{
+		{Name: "ayaz-macos-arm64.dmg"},
+		{Name: "ayaz-windows-amd64-setup.exe"},
+		{Name: "ayaz-linux-amd64.deb"},
+	}
+	if idx := MatchAsset(updater.CheckRequest{Platform: "darwin", Arch: "arm64"}, installers); idx != -1 {
+		t.Fatalf("MatchAsset should not pick an installer, got %d (%s)", idx, installers[idx].Name)
+	}
+}
+
 func TestResolveGitHubToken(t *testing.T) {
 	t.Setenv("AYAZ_GITHUB_TOKEN", "test-token-123")
 	if tok := ResolveGitHubToken(); tok != "test-token-123" {

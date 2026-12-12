@@ -557,6 +557,15 @@ test("the choice list opens under its button, Esc and a pick close it, the pick 
   expect(host.querySelector('ul[aria-label="Sign in"]')).toBeNull();
 });
 
+test("the Commands page shows the catalogue before a workspace publishes it", async () => {
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-commands", "tab"));
+  await vi.waitFor(() =>
+    expect([...host.querySelectorAll(".set-command .set-label")].map((e) => e.textContent)).toContain("Save all files"),
+  );
+  expect(host.querySelectorAll(".set-command").length).toBeGreaterThan(20);
+});
+
 test("an external keymap save refreshes the Commands page", async () => {
   localStorage.setItem("ayaz.commands", JSON.stringify([{ id: "file.save", title: "Save file" }]));
   const host = mount();
@@ -573,6 +582,31 @@ test("an external keymap save refreshes the Commands page", async () => {
 
   await vi.waitFor(() => expect(bindings()).toContain("e"));
   expect(bindings()).not.toContain("w");
+});
+
+test("an automatic keymap reload keeps edits typed while it reads", async () => {
+  const host = mount();
+  await userEvent.click(await find<HTMLButtonElement>(host, "#settings-tab-keymaps", "tab"));
+  const editor = await find<HTMLElement>(host, ".settings-editor .cm-content", "raw editor");
+  await userEvent.click(editor); // focus, so the draft is clean when the event arrives
+
+  let release!: () => void;
+  readText.mockImplementation(async (path: string) => {
+    if (path === "keymap.json") {
+      await new Promise<void>((r) => (release = r));
+      return { path, content: "[]", mtime: 2 };
+    }
+    return { path, content: FILE, mtime: 1 };
+  });
+  configHook.fire("keymap.json");
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+
+  // The read is still running: these edits are newer than the disk content it will return.
+  await userEvent.keyboard("// typed{Enter}");
+  release();
+
+  await vi.waitFor(() => expect(editor.textContent).toContain("// typed"));
+  expect(editor.textContent).not.toBe("[]");
 });
 
 test("the Commands filter matches a literal command id", async () => {
@@ -651,6 +685,77 @@ test("removing the active pack writes the fallback theme to settings.json at onc
   expect(content).not.toContain("dracula");
 });
 
+// The pending write still names the pack; the removal lands while it awaits the disk, so the baseline must be
+// validated before the write, not after it, or the queued fallback write runs against a stale file.
+test("a pack removal while a write is pending keeps the queued change", async () => {
+  const withPack = `// keep me\n{\n  "theme": "dracula"\n}\n`;
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json" ? { path, content: KEYMAP_FILE, mtime: 1 } : { path, content: withPack, mtime: 1 },
+  );
+  const dracula = {
+    id: "dracula",
+    name: "Dracula",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "dracula", extends: "nord", ui: { bg0: "#101010" } }),
+  };
+  themePacks.mockResolvedValueOnce([dracula]).mockResolvedValue([]);
+  setThemePacks([dracula]); // the workbench reads the packs before settings.json, so "dracula" is valid at load
+
+  let release!: () => void;
+  writeText.mockImplementationOnce(async () => {
+    await new Promise<void>((r) => (release = r));
+    return 2;
+  });
+
+  // A dark desktop selects the dark slot after Follow system turns on; dracula is dark, so its row (and the
+  // Remove button the test needs) stays visible under the slot filter.
+  const media = vi.spyOn(window, "matchMedia").mockReturnValue({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as MediaQueryList);
+
+  try {
+    const host = mount();
+    (await category(host, "Themes")).click();
+    await vi.waitFor(() => expect(host.querySelector('[data-theme="dracula"]')).not.toBeNull());
+
+    // The write that still carries "theme": "dracula" hangs on disk.
+    const follow = await find<HTMLButtonElement>(host, '.tg-appearance-control [role="switch"]', "follow switch");
+    follow.click();
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    expect(writeText).toHaveBeenCalledTimes(1);
+
+    // The pack goes away while that write is pending.
+    (await find<HTMLButtonElement>(host, ".tg-remove", "remove button")).click();
+    const confirm = await find<HTMLElement>(host, ".tg-confirm", "confirmation");
+    [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+    await vi.waitFor(() => expect(removeThemePack).toHaveBeenCalledWith("dracula"));
+    await vi.waitFor(() => expect(host.querySelector('[data-theme="dracula"]')).toBeNull());
+
+    release();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+
+    // The pending write validated its baseline before the pack was gone and kept its change; the queued write
+    // then wrote the fallback over that file instead of the one it read at load.
+    const first = writeText.mock.calls[0] as [string, string, number];
+    const last = writeText.mock.calls[1] as [string, string, number];
+    expect(first[1]).toContain('"themeFollowsSystem": true');
+    expect(first[1]).toContain("dracula");
+    expect(last[1]).not.toContain("dracula");
+    expect(last[1]).toContain('"themeFollowsSystem": true');
+    expect(host.querySelector(".settings-banner")).toBeNull();
+    const state = host.querySelector(".set-state")?.textContent ?? "";
+    expect(state).not.toContain("Unsaved");
+    expect(state).not.toContain("Not saved");
+  } finally {
+    media.mockRestore();
+  }
+});
+
 test("the Window theme dropdown shows theme names, not raw ids", async () => {
   const host = mount();
   (await category(host, "Window")).click();
@@ -661,6 +766,70 @@ test("the Window theme dropdown shows theme names, not raw ids", async () => {
   const labels = [...list.querySelectorAll("li")].map((li) => li.textContent);
   expect(labels).toContain("Tokyo Night");
   expect(labels).not.toContain("tokyo-night");
+});
+
+test("an open theme list closes when a reload enables Follow system", async () => {
+  const host = mount();
+  (await category(host, "Window")).click();
+  const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+  await userEvent.click(select);
+  await find<HTMLElement>(host, 'ul[aria-label="Theme"]', "theme list");
+
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: KEYMAP_FILE, mtime: 1 }
+      : {
+          path,
+          content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "nord"\n}\n`,
+          mtime: 2,
+        },
+  );
+  configHook.fire("settings.json");
+
+  await vi.waitFor(() => expect(select.disabled).toBe(true));
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Theme"]')).toBeNull());
+});
+
+test("the Window theme display follows a desktop switch", async () => {
+  let dark = false;
+  const listeners: (() => void)[] = [];
+  const media = {
+    get matches() {
+      return dark;
+    },
+    addEventListener: (_: string, fn: () => void) => listeners.push(fn),
+    removeEventListener: (_: string, fn: () => void) => {
+      const i = listeners.indexOf(fn);
+      if (i >= 0) {
+        listeners.splice(i, 1);
+      }
+    },
+  } as unknown as MediaQueryList;
+  const spy = vi.spyOn(window, "matchMedia").mockReturnValue(media);
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: KEYMAP_FILE, mtime: 1 }
+      : {
+          path,
+          content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "nord"\n}\n`,
+          mtime: 1,
+        },
+  );
+
+  try {
+    const host = mount();
+    (await category(host, "Window")).click();
+    const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+    await vi.waitFor(() => expect(select.textContent).toContain("Paper"));
+
+    dark = true;
+    for (const fn of [...listeners]) {
+      fn();
+    }
+    await vi.waitFor(() => expect(select.textContent).toContain("Nord"));
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 test("the Window theme dropdown is disabled while Follow system owns the theme", async () => {

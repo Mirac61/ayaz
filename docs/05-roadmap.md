@@ -1,6 +1,6 @@
 # 05 – Roadmap
 
-Updated 2026-12-09 · Each milestone was a vertical slice: afterwards the app starts and can do a bit more than before. What was built in detail and how it was tested is in the commit and PR history; this page is the overview.
+Updated 2026-12-11 · Each milestone was a vertical slice: afterwards the app starts and can do a bit more than before. What was built in detail and how it was tested is in the commit and PR history; this page is the overview.
 
 - **[Own]** = I write it myself: worth learning, well-scoped, testable.
 - **[Glue]** = wire up a library, little logic of our own.
@@ -142,6 +142,7 @@ Plans written on 2026-11-16, each split into tasks with one PR per task. The pla
 |:--|:--|:--|
 | Run and debug | Embedded debugger | Debug a Pico with OpenOCD and GDB over CMSIS-DAP: flash, breakpoints, steps, variables, CPU registers. |
 | Languages | Embedded basics | Build and flash Pico-SDK (CMake) projects, colour assembler and linker files, clangd with the cross compiler; ESP32 later. |
+| Languages | Vue TypeScript bridge | Vue 3 files with `<script setup lang="ts">`: forward Volar 3's `tsserver/request` to a TypeScript server, mirror documents and merge its diagnostics. Plan: `docs/plans/2026-12-11-vue-typescript-bridge-plan.md`. |
 | Editor | Vim fidelity | Vim patterns instead of JavaScript patterns in `:s` and `:g`, `:retab`, and the text-object details that differ from Vim. |
 
 ## Open

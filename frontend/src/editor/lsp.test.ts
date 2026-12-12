@@ -228,6 +228,9 @@ test("installHint: a configured command wins over the default install hint", () 
     expect(installHint("vue")).toBe("my-vue-ls not found in PATH");
     // A built-in with no override keeps its install hint.
     expect(installHint("tinymist", "linux")).toBe("cargo install --locked tinymist");
+    // Arguments do not turn the default binary into a custom one: the install command still helps.
+    setUserServers({ gopls: { command: "gopls -remote=auto", extensions: ["go"] } });
+    expect(installHint("gopls", "darwin")).toBe("go install golang.org/x/tools/gopls@latest");
   } finally {
     setUserServers({});
   }

@@ -1,10 +1,8 @@
 name: ci
 
 on:
+  # Every pull request, whatever its base: stacked PRs get checks too.
   pull_request:
-    branches:
-      - main
-      - dev
   push:
     branches:
       - main
@@ -171,6 +169,49 @@ jobs:
 
       - name: Node Tests
         run: bun run test
+
+  installer:
+    name: Linux installer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: User-scope install and .run test
+        run: bash build/linux/install-test.sh
+
+  frontend-browser:
+    name: Frontend Browser Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      # No package cache here: restoring one costs ~5 s, `bun install` takes 1 s.
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Cache Playwright
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/bun.lock') }}
+
+      - name: Install WebKit
+        run: |
+          # Playwright's --with-deps runs apt-get update itself; the runner's
+          # Microsoft repo can answer 403 and abort it, so drop it first.
+          ../scripts/ci-apt.sh
+          bunx playwright install --with-deps webkit
+
+      - name: Browser Tests
+        run: bun run test:browser
 
   windows:
     name: Process tests (Windows)

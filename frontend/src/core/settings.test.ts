@@ -6,11 +6,14 @@ import {
   fileSettings,
   loadSettings,
   parseSettings,
+  restoreThemeOverride,
+  setThemeOverride,
   setThemePacks,
   settings,
   settingsError,
   themeList,
   themeName,
+  themeOverride,
   themeSpecs,
 } from "./settings";
 import template from "../../../app/settings.default.json?raw";
@@ -271,7 +274,13 @@ test("theme packs: available before settings.json names one, and gone when its f
     expect(settingsError()).toBe("");
     expect(themeName()).toBe("frost");
 
-    // The folder is deleted: the default takes over instead of painting nothing.
+    // A settings theme may extend an installed pack: both validation passes see the same specs.
+    loadSettings('{"theme": "mine", "themes": {"mine": {"extends": "frost", "ui": {"bg0": "#010203"}}}}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("mine");
+
+    // Back to the pack alone, then delete its folder: the default takes over instead of painting nothing.
+    loadSettings('{"theme": "frost"}');
     setThemePacks([]);
     expect(availableThemes()).not.toContain("frost");
     expect(settings().theme).toBe(DEFAULTS.theme);
@@ -326,12 +335,45 @@ test("themeList: built-ins by their names, packs with the name they give themsel
   }
 });
 
+test("themeList: a settings theme wins over a skipped pack with the same id", () => {
+  try {
+    setThemePacks([{ id: "mine", json: "{" }]);
+    loadSettings('{"themes": {"mine": {"extends": "nord"}}}');
+    const mine = themeList().find((t) => t.id === "mine");
+    expect(mine).toMatchObject({ label: "Mine", pack: false });
+    expect(mine?.problem).toBeUndefined();
+    expect(mine?.note).toContain("Skipped pack folder");
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("themeList: a pack id from Object.prototype is a pack, not a built-in", () => {
+  try {
+    setThemePacks([
+      { id: "constructor", name: "Ctor", json: JSON.stringify({ id: "constructor", name: "Ctor", extends: "nord" }) },
+    ]);
+    const ctor = themeList().find((t) => t.id === "constructor");
+    expect(ctor).toMatchObject({ label: "Ctor", pack: true });
+    expect(ctor?.problem).toBeUndefined();
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
 test("themeList: a pack folder named like a built-in never blocks the built-in", () => {
   try {
     // A folder "nord" is rejected as a pack (built-in name), but the built-in Nord must stay a clean, usable row.
     setThemePacks([{ id: "nord", name: "Impostor", json: JSON.stringify({ id: "nord", extends: "paper" }) }]);
     const nord = themeList().find((t) => t.id === "nord");
-    expect(nord).toEqual({ id: "nord", label: "Nord", pack: false });
+    expect(nord).toEqual({
+      id: "nord",
+      label: "Nord",
+      pack: false,
+      note: 'Skipped pack folder: "nord" is a built-in theme',
+    });
     expect(availableThemes()).toContain("nord");
     expect(themeSpecs().nord).toBeUndefined(); // the impostor never became a spec
   } finally {
@@ -356,6 +398,26 @@ test("themeName: with System on, the desktop's appearance picks the theme", () =
     expect(themeName()).toBe("graphite");
   } finally {
     g.window = old;
+    loadSettings("");
+  }
+});
+
+test("themeOverride: restoring cancels a preview and returns to the system slot", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) }; // a light desktop
+    loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+    const before = themeOverride();
+    expect(before).toBe("");
+    expect(setThemeOverride("nord")).toBe(true);
+    expect(themeName()).toBe("nord");
+
+    restoreThemeOverride(before);
+    expect(themeName()).toBe("paper"); // the light slot again, not a stored override
+  } finally {
+    g.window = old;
+    restoreThemeOverride("");
     loadSettings("");
   }
 });

@@ -3,8 +3,17 @@
 # Try that mirror first, then fall back to the main archive; every step is bounded, so a runner without DNS fails in minutes. Packages are optional: no arguments only prepares apt.
 set -e
 SOURCES="/etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt"
-# Runners have lost plain HTTP to the Ubuntu mirrors for hours while HTTPS (packages.microsoft.com) kept working; all of them serve HTTPS.
+# Runners have lost plain HTTP to the Ubuntu mirrors for hours; all of them serve HTTPS.
 sudo sed -i 's|http://\([a-z0-9.-]*ubuntu\.com\)|https://\1|g' $SOURCES 2>/dev/null || true
+# The runner image adds a Microsoft repository for Azure tooling. It started
+# answering 403 and one failing index aborts `apt-get update` (exit 100); nothing
+# here installs from it, so drop the file that references it.
+for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+  [ -f "$f" ] || continue
+  if grep -q 'packages\.microsoft\.com' "$f" 2>/dev/null; then
+    sudo rm -f "$f"
+  fi
+done
 APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15"
 
 # Optional: APT_ARCHIVES points apt at a directory of already downloaded .deb
