@@ -1377,17 +1377,17 @@ export class Editors {
     const list = this.tabs.get(id),
       at = list?.indexOf(from) ?? -1;
     if (list && at >= 0) {
-      list[at] = to;
-    }
-    for (const [pane, path] of this.alternates) {
-      if (path === from) {
-        this.alternates.set(pane, to);
+      const dup = list.indexOf(to); // the destination may already have its own tab
+      if (dup >= 0) {
+        list.splice(at, 1); // this tab joins it, so the address is listed once
+      } else {
+        list[at] = to;
       }
     }
-    for (const [i, path] of this.closed.entries()) {
-      if (path === from) {
-        this.closed[i] = to;
-      }
+    // Only the navigating pane's own alternate follows the address: other panes' alternates and the closed
+    // list are independent histories and keep the addresses they had.
+    if (this.alternates.get(id) === from) {
+      this.alternates.set(id, to);
     }
     this.renderTabs(id);
     this.emit();

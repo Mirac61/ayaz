@@ -95,3 +95,71 @@ test("a watcher rescan does not reload a browser tab", async () => {
 
   expect(fetchMock.mock.calls.length).toBe(probes);
 });
+
+// The address bar types an address the pane already has as another tab: the current tab joins it instead of
+// listing the address twice (two entries render as active and tabMove picks the same page).
+test("navigating onto an address the pane already has keeps one tab for it", async () => {
+  const { ed, pane, open } = mountBrowserTab();
+  await open(); // browser://localhost:3000/
+  await ed.open("browser://localhost:5173/", 1); // a second tab
+  expect(ed.tabPaths(1)).toEqual(["browser://localhost:3000/", "browser://localhost:5173/"]);
+
+  const input = pane.querySelector<HTMLInputElement>(".browser-field input")!;
+  input.value = "localhost:3000/";
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+  await vi.waitFor(() => expect(ed.currentTab(1)).toBe("browser://localhost:3000/"));
+  expect(ed.tabPaths(1)).toEqual(["browser://localhost:3000/"]); // one entry, the navigated page stays shown
+});
+
+// An address closed in one pane is that pane's history: another pane navigating away from it must not
+// rewrite what reopen() opens.
+test("an address closed in one pane reopens itself when another pane navigates away", async () => {
+  const { ed, pane, open } = mountBrowserTab();
+  await open(); // pane 1 shows browser://localhost:3000/
+  const other = document.createElement("div");
+  other.className = "pane";
+  document.body.append(other);
+  ed.attach(2, other);
+  try {
+    await ed.open("browser://localhost:3000/", 2); // the same address in pane 2
+    await ed.open("browser://localhost:5173/", 2); // a second tab, so A can be closed
+    await ed.tabClose("browser://localhost:3000/", 2); // closed: [A]
+
+    const input = pane.querySelector<HTMLInputElement>(".browser-field input")!;
+    input.value = "localhost:8000/";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => expect(ed.currentTab(1)).toBe("browser://localhost:8000/")); // pane 1 moved to B
+
+    ed.focus(1);
+    expect(await ed.reopen()).toBe(true);
+    expect(ed.currentTab(1)).toBe("browser://localhost:3000/"); // A, not the B pane 1 navigated to
+  } finally {
+    ed.detach(2, true);
+  }
+});
+
+// The same for <C-^>: the alternate address of a pane that did not navigate is its own history.
+test("another pane's alternate address stays put when a pane navigates away", async () => {
+  const { ed, pane, open } = mountBrowserTab();
+  await open(); // pane 1 shows browser://localhost:3000/
+  const other = document.createElement("div");
+  other.className = "pane";
+  document.body.append(other);
+  ed.attach(2, other);
+  try {
+    await ed.open("browser://localhost:3000/", 2); // pane 2 shows A ...
+    await ed.open("browser://localhost:5173/", 2); // ... then moves on, so its alternate is A
+
+    const input = pane.querySelector<HTMLInputElement>(".browser-field input")!;
+    input.value = "localhost:8000/";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => expect(ed.currentTab(1)).toBe("browser://localhost:8000/"));
+
+    ed.focus(2);
+    expect(await ed.alternateTab()).toBe(true);
+    expect(ed.currentTab(2)).toBe("browser://localhost:3000/"); // A, not pane 1's new address
+  } finally {
+    ed.detach(2, true);
+  }
+});
