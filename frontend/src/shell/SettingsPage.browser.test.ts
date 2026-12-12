@@ -661,6 +661,77 @@ test("removing the active pack writes the fallback theme to settings.json at onc
   expect(content).not.toContain("dracula");
 });
 
+// The pending write still names the pack; the removal lands while it awaits the disk, so the baseline must be
+// validated before the write, not after it, or the queued fallback write runs against a stale file.
+test("a pack removal while a write is pending keeps the queued change", async () => {
+  const withPack = `// keep me\n{\n  "theme": "dracula"\n}\n`;
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json" ? { path, content: KEYMAP_FILE, mtime: 1 } : { path, content: withPack, mtime: 1 },
+  );
+  const dracula = {
+    id: "dracula",
+    name: "Dracula",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "dracula", extends: "nord", ui: { bg0: "#101010" } }),
+  };
+  themePacks.mockResolvedValueOnce([dracula]).mockResolvedValue([]);
+  setThemePacks([dracula]); // the workbench reads the packs before settings.json, so "dracula" is valid at load
+
+  let release!: () => void;
+  writeText.mockImplementationOnce(async () => {
+    await new Promise<void>((r) => (release = r));
+    return 2;
+  });
+
+  // A dark desktop selects the dark slot after Follow system turns on; dracula is dark, so its row (and the
+  // Remove button the test needs) stays visible under the slot filter.
+  const media = vi.spyOn(window, "matchMedia").mockReturnValue({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as MediaQueryList);
+
+  try {
+    const host = mount();
+    (await category(host, "Themes")).click();
+    await vi.waitFor(() => expect(host.querySelector('[data-theme="dracula"]')).not.toBeNull());
+
+    // The write that still carries "theme": "dracula" hangs on disk.
+    const follow = await find<HTMLButtonElement>(host, '.tg-appearance-control [role="switch"]', "follow switch");
+    follow.click();
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    expect(writeText).toHaveBeenCalledTimes(1);
+
+    // The pack goes away while that write is pending.
+    (await find<HTMLButtonElement>(host, ".tg-remove", "remove button")).click();
+    const confirm = await find<HTMLElement>(host, ".tg-confirm", "confirmation");
+    [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+    await vi.waitFor(() => expect(removeThemePack).toHaveBeenCalledWith("dracula"));
+    await vi.waitFor(() => expect(host.querySelector('[data-theme="dracula"]')).toBeNull());
+
+    release();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+
+    // The pending write validated its baseline before the pack was gone and kept its change; the queued write
+    // then wrote the fallback over that file instead of the one it read at load.
+    const first = writeText.mock.calls[0] as [string, string, number];
+    const last = writeText.mock.calls[1] as [string, string, number];
+    expect(first[1]).toContain('"themeFollowsSystem": true');
+    expect(first[1]).toContain("dracula");
+    expect(last[1]).not.toContain("dracula");
+    expect(last[1]).toContain('"themeFollowsSystem": true');
+    expect(host.querySelector(".settings-banner")).toBeNull();
+    const state = host.querySelector(".set-state")?.textContent ?? "";
+    expect(state).not.toContain("Unsaved");
+    expect(state).not.toContain("Not saved");
+  } finally {
+    media.mockRestore();
+  }
+});
+
 test("the Window theme dropdown shows theme names, not raw ids", async () => {
   const host = mount();
   (await category(host, "Window")).click();
