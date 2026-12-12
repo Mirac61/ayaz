@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -174,8 +175,17 @@ func (ConfigService) Attachment(name string, base64Data string) (string, error) 
 	if err != nil {
 		return "", errors.New("attachment: bad data")
 	}
-	path := filepath.Join(dir, time.Now().Format("20060102-150405")+"-"+name)
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	// CreateTemp: the random part keeps two drops of the same name within one second apart (0600, like before)
+	f, err := os.CreateTemp(dir, time.Now().Format("20060102-150405")+"-*-"+name)
+	if err != nil {
+		return "", err
+	}
+	path := f.Name()
+	if _, err := f.Write(raw); err == nil {
+		err = f.Close()
+	}
+	if err != nil {
+		os.Remove(path) // no half-written attachment behind a path nobody gets
 		return "", err
 	}
 	return path, nil
@@ -184,19 +194,25 @@ func (ConfigService) Attachment(name string, base64Data string) (string, error) 
 // ReadBase64 reads a file the user dropped on the agent panel, so an image can be shown and sent as an image block.
 // Only regular files, and no more than 20 MB.
 func (ConfigService) ReadBase64(path string) (string, error) {
-	st, err := os.Stat(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	st, err := f.Stat()
 	if err != nil {
 		return "", err
 	}
 	if !st.Mode().IsRegular() {
 		return "", errors.New("not a file")
 	}
-	if st.Size() > 20<<20 {
-		return "", errors.New("file is larger than 20 MB")
-	}
-	b, err := os.ReadFile(path)
+	// the limit is on the read, not the size the stat saw: a file that grew meanwhile still stops at 20 MB
+	b, err := io.ReadAll(io.LimitReader(f, 20<<20+1))
 	if err != nil {
 		return "", err
+	}
+	if len(b) > 20<<20 {
+		return "", errors.New("file is larger than 20 MB")
 	}
 	return base64.StdEncoding.EncodeToString(b), nil
 }

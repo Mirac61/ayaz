@@ -191,4 +191,41 @@ func TestReadBase64ReadsAFileAndRefusesAFolder(t *testing.T) {
 	if _, err := (ConfigService{}).ReadBase64(filepath.Join(dir, "missing")); err == nil {
 		t.Fatal("ReadBase64 accepted a missing file")
 	}
+	// the limit holds on the read itself, so a file that grew past 20 MB is still refused
+	big := filepath.Join(dir, "big.png")
+	f, err := os.Create(big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(20<<20 + 1); err != nil {
+		t.Skip(err)
+	}
+	f.Close()
+	if _, err := (ConfigService{}).ReadBase64(big); err == nil {
+		t.Fatal("ReadBase64 accepted a file over 20 MB")
+	}
+}
+
+// Two drops of the same name within one second must not overwrite each other.
+func TestAttachmentKeepsBothDropsOfOneName(t *testing.T) {
+	t.Setenv("AYAZ_CONFIG_DIR", t.TempDir())
+	first, err := ConfigService{}.Attachment("report.pdf", base64.StdEncoding.EncodeToString([]byte("one")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := ConfigService{}.Attachment("report.pdf", base64.StdEncoding.EncodeToString([]byte("two")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == second {
+		t.Fatalf("both drops went to %q", first)
+	}
+	for path, want := range map[string]string{first: "one", second: "two"} {
+		if b, err := os.ReadFile(path); err != nil || string(b) != want {
+			t.Errorf("%s = %q, %v, want %q", path, b, err, want)
+		}
+		if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode = %v, %v, want 0600", path, st.Mode(), err)
+		}
+	}
 }
