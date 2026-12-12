@@ -377,6 +377,10 @@ test("a drag over the panel rings the question field in the accent colour", asyn
     // the ring is the theme's accent, not a hard-coded colour
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     expect(accent).not.toBe("");
+    // only the bottom part answers: the composer is tinted, and nothing frames the whole panel
+    const composer = panel.querySelector<HTMLElement>(".agent-composer")!;
+    expect(getComputedStyle(composer).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(panel, "::after").content === "none" || getComputedStyle(panel, "::after").content === "").toBe(true);
 
     panel.classList.remove("file-drop-target-active");
     expect(getComputedStyle(box).animationName).toBe("none");

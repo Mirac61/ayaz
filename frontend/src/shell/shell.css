@@ -3752,17 +3752,10 @@ body.dragging {
   color: var(--error);
   font-size: var(--text-sm);
 }
-/* a file dragged over the panel: the whole panel is the target */
-.agent-panel.dropping::after,
-.agent-panel.file-drop-target-active::after {
-  content: "";
-  position: absolute;
-  inset: 6px;
-  z-index: 5;
-  border: 1px dashed var(--accent);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  pointer-events: none;
+/* a file dragged over the panel: only the question area at the bottom answers, not the whole panel */
+.agent-panel.dropping .agent-composer,
+.agent-panel.file-drop-target-active .agent-composer {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 /* while the file hovers, the question field says "drop it here": an accent ring that breathes */
 .agent-panel.dropping .agent-box,
