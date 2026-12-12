@@ -9,6 +9,7 @@ import {
   loadSettings,
   parseSettings,
   settings as currentSettings,
+  themeList,
   type MdElement,
 } from "../core/settings";
 import {
@@ -20,7 +21,7 @@ import {
   WHICH_KEY_LAYOUTS,
   type FormValues,
 } from "../core/settingsForm";
-import { writeSettings } from "../core/settingsJsonc";
+import { keepNewerDraft, writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
 import { AyazLogo } from "./AyazLogo";
 import { errText } from "./commands/context";
@@ -29,8 +30,10 @@ import { EX } from "./exList";
 import { KeyBinding } from "./KeyBinding";
 import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
-import { publishedCommands } from "./recentCommands";
+import { publishedCommands, type CommandInfo } from "./recentCommands";
+import { fallbackCommands } from "./commandCatalogue";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
+import { ThemeGallery } from "./ThemeGallery";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
 
@@ -44,6 +47,7 @@ const SECTIONS = [
   { id: "editor", title: "Editor", hint: "Text, indentation and what the editor does on save." },
   { id: "server", title: "Language server", hint: "What the server shows while you type." },
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
+  { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
@@ -92,10 +96,17 @@ const GROUPS: readonly [title: string, prefixes: string[]][] = [
 const EX_GROUP = "Command line (:)";
 const groupOf = (id: string) => GROUPS.find(([, prefixes]) => prefixes.includes(id.split(".")[0]))?.[0] ?? "Other";
 
-// The commands a keymap.json may name, as the workbench publishes them. Without that list nothing is rejected.
+// The commands a keymap.json may name, as the workbench publishes them; a fresh install uses the static catalogue.
 function knownCommands(): (id: string) => boolean {
-  const ids = new Set(publishedCommands().map((c) => c.id));
+  const ids = new Set(catalogue().map((c) => c.id));
   return (id) => ids.size === 0 || ids.has(id);
+}
+
+// Settings can open from the start screen, before any workbench registered (and published) its commands.
+let fallback: CommandInfo[] | null = null;
+function catalogue(): CommandInfo[] {
+  const published = publishedCommands();
+  return published.length ? published : (fallback ??= fallbackCommands());
 }
 
 // Every command with its keys (the defaults plus keymap.json), then the ex lines; the filter matches all of it.
@@ -110,7 +121,7 @@ function CommandList({ keymap }: { keymap: string }) {
     }
     const defaults = defaultKeymap();
     const keys = withLeader(mergeKeymap(defaults, user), user);
-    const commands = publishedCommands()
+    const commands = catalogue()
       .sort((a, b) => a.title.localeCompare(b.title))
       .map((c) => ({
         id: c.id,
@@ -254,11 +265,13 @@ function Select<T extends string>({
   value,
   options,
   onChange,
+  labelFor = (v) => v,
 }: {
   label: string;
   value: T;
   options: readonly T[];
   onChange(v: T): void;
+  labelFor?(v: T): string; // a friendly name for an id; the value itself by default
 }) {
   const [open, setOpen] = useState(false);
   const [cur, setCur] = useState(0);
@@ -309,7 +322,7 @@ function Select<T extends string>({
           }
         }}
       >
-        <span>{value}</span>
+        <span>{labelFor(value)}</span>
         <ChevronDown />
       </button>
       {open && (
@@ -331,7 +344,7 @@ function Select<T extends string>({
                 choose(o);
               }}
             >
-              <span>{o}</span>
+              <span>{labelFor(o)}</span>
               {o === value && <Check />}
             </li>
           ))}
@@ -453,6 +466,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
   settingsDirtyRef.current = settingsDirty;
   const keymapDirtyRef = useRef(false);
   keymapDirtyRef.current = keymap !== keymapText;
+  const keymapRef = useRef("");
+  keymapRef.current = keymap;
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -490,18 +505,26 @@ export function SettingsPage({ ws }: { ws: Info }) {
     void load();
   }, [load]);
 
-  const loadKeymap = useCallback(async () => {
-    try {
-      const f = await files.readText(KEYMAP);
-      setKeymapText(f.content);
-      setKeymap(f.content);
-      setKeymapMtime(f.mtime);
-    } catch (e) {
-      setProblem(`${KEYMAP}: ${errText(e)}`);
-    } finally {
-      setKeymapLoaded(true);
-    }
-  }, [files]);
+  const loadKeymap = useCallback(
+    async (auto = false) => {
+      const draft = keymapRef.current;
+      try {
+        const f = await files.readText(KEYMAP);
+        // An automatic reload that lost the race to a keystroke keeps the draft; Revert passes auto=false.
+        if (auto && keymapRef.current !== draft) {
+          return;
+        }
+        setKeymapText(f.content);
+        setKeymap(f.content);
+        setKeymapMtime(f.mtime);
+      } catch (e) {
+        setProblem(`${KEYMAP}: ${errText(e)}`);
+      } finally {
+        setKeymapLoaded(true);
+      }
+    },
+    [files],
+  );
 
   // keymap.json is read when a page that needs it opens, not with the window.
   useEffect(() => {
@@ -517,7 +540,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         if (file === FILE && !settingsDirtyRef.current) {
           void load();
         } else if (file === KEYMAP && !keymapDirtyRef.current) {
-          void loadKeymap(); // a save in another window: Commands shows the new bindings, a draft here stays
+          void loadKeymap(true); // a save in another window: Commands shows the new bindings, a draft here stays
         }
       }),
     [load, loadKeymap],
@@ -645,6 +668,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
 
   const themes = availableThemes();
+  const themeLabels = new Map(themeList().map((t) => [t.id, t.label])); // the Window dropdown shows names, not ids
   const footer = busy ? "Saving…" : dirty ? (problem ? "Not saved" : "Unsaved changes") : note;
   const shown = raw || FILE;
   const at = `${shorten(ws.root)}/${shown}`;
@@ -706,7 +730,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         </div>
 
         <section
-          className={raw ? "settings-pane raw" : "settings-pane"}
+          className={raw ? "settings-pane raw" : panel === "themes" ? "settings-pane gallery" : "settings-pane"}
           id="settings-panel"
           role="tabpanel"
           aria-labelledby={`settings-tab-${panel}`}
@@ -775,7 +799,13 @@ export function SettingsPage({ ws }: { ws: Info }) {
             {panel === "window" && (
               <div className="settings-group" aria-label="Window">
                 <Row label="Theme" hint="Chrome, syntax and terminal together.">
-                  <Select label="Theme" value={form.theme} options={themes} onChange={(v) => set("theme", v)} />
+                  <Select
+                    label="Theme"
+                    value={form.theme}
+                    options={themes}
+                    onChange={(v) => set("theme", v)}
+                    labelFor={(id) => themeLabels.get(id) ?? id}
+                  />
                 </Row>
                 <Row label="File tree side">
                   <Select
@@ -813,6 +843,40 @@ export function SettingsPage({ ws }: { ws: Info }) {
                   />
                 </Row>
               </div>
+            )}
+
+            {panel === "themes" && (
+              <ThemeGallery
+                value={form.theme}
+                onPick={(id) => set("theme", id)}
+                onRemoved={(id) => {
+                  // The pack folder is gone. If settings.json on disk still names it and no settings theme took its
+                  // place, write the fallback at once, so closing the window without Save never leaves a dead theme.
+                  // Other drafts and a valid settings theme with the same id stay put.
+                  const stillThere = availableThemes().includes(id);
+                  if (!stillThere && savedForm.theme === id) {
+                    void (async () => {
+                      try {
+                        const next = writeSettings(text, { theme: DEFAULTS.theme });
+                        parseSettings(next);
+                        const stamp = await files.writeText(FILE, next, mtime);
+                        setText(next);
+                        setMtime(stamp);
+                        // A JSON draft typed while the write was in flight is newer than this text: keep it.
+                        setJson((draft) => keepNewerDraft(draft, text, next));
+                        setSavedForm((f) => ({ ...f, theme: DEFAULTS.theme }));
+                        loadSettings(next);
+                      } catch (e) {
+                        setProblem(`${errText(e)}. Revert to load the file from disk.`);
+                      }
+                    })();
+                  }
+                  if (!stillThere && form.theme === id) {
+                    set("theme", DEFAULTS.theme);
+                  }
+                  setNote("Pack removed.");
+                }}
+              />
             )}
 
             {panel === "markdown" && (

@@ -85,8 +85,9 @@ ayaz/
 | `shell/GitHistory` | History page of the Git tab: commit rows with the SVG lanes from `core/gitGraph`; loading, cursor and keys live in `GitChanges` |
 | `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |
 | `lang` | table extension/filename → language package (lazy) + LSP server ID |
+| `theme` | built-in themes and their specs (`ui`, `syntax`, `terminal`, `extends`); `installedThemes` merges the packs from `<config>/themes` into the same specs, `app/packs.go` reads and removes them |
 | `terminal` | xterm.js provider, renderer choice, terminal normal mode. `terminal.ts` is in the start chunk and must not import xterm at run time; everything that does goes in `xterm.ts`, loaded with the first terminal |
-| `viewers/*` | PDF, image, HTML, browser, diagram (Mermaid, PlantUML) |
+| `viewers/*` | PDF (view, and edit one page with rotate and pen/highlighter; `pdfEdit.ts` writes that page back as a picture with pdf-lib — its text and links are lost, every other page stays untouched), image (zoom and pan by wheel or keys; `imageEdit.ts` rotates, flips and crops, and saves a PNG copy), HTML, browser, diagram (Mermaid, PlantUML; no save tool) |
 | `debug` | DAP client, per-language adapters (Go, Python, lldb) and `launch.json` (`launchConfig.ts`, the last choice in `launchStore.ts`) |
 
 ## Provider interface
@@ -285,7 +286,8 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `prose` (`false` by default; `<Space>up` toggles it per session) enables spelling and grammar checks in Markdown, Typst and plain text files through `harper-ls`.
 - `breadcrumb` (default `true`) shows the file path and enclosing classes/functions above the editor.
 - Built in: `go` indents with tabs and formats on save, `md` wraps. A broken file keeps the defaults and says why in the status line.
-- The settings window (`Cmd+,`) shows these keys as a form with a category sidebar that drags and resets like the file tree's, with the same width (`shell/sidebarWidth.ts`); its **JSON file** page edits the same file raw in the editor, and its **Keymaps** page does the same for `keymap.json`. `Cmd+W` or the close button closes the window, after asking once about unsaved edits (the window is hooked, so it must answer `app:close-request`). Saving writes only the changed keys and keeps comments and order (`core/settingsJsonc.ts`), so a hand-written file stays readable.
+- A theme pack is a folder under `<config>/themes/<id>/theme.json` (`app/packs.go`, `installedThemes` in `theme/themes.ts`): the same spec as `themes` here, but with a required `extends` that names a built-in theme, and an id that may not be a built-in's name. A pack without a readable file, with broken JSON, an unknown key or with a different `id` in the file is listed with its problem and skipped. A pack that disappears outside the app is noticed at the next start: the running session keeps the pack list it read, and if the pack was the active theme, only the theme falls back to the default then — the rest of `settings.json` stays.
+- The settings window (`Cmd+,`) shows these keys as a form with a category sidebar that drags and resets like the file tree's, with the same width (`shell/sidebarWidth.ts`); its **JSON file** page edits the same file raw in the editor, and its **Keymaps** page does the same for `keymap.json`. `Cmd+W` or the close button closes the window, after asking once about unsaved edits (the window is hooked, so it must answer `app:close-request`). Saving writes only the changed keys and keeps comments and order (`core/settingsJsonc.ts`), so a hand-written file stays readable. The **Themes** page (`shell/ThemeGallery.tsx`) lists built-ins and installed packs; an `All`/`Dark`/`Light` filter below Search narrows the list, and the selected row paints only the preview panel while the settings window keeps its theme. Arrows move, Enter and *Use theme* pick the selected row, Esc restores the applied theme, and only Save writes `theme`.
 
 ### Launch configurations
 

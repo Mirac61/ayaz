@@ -7,7 +7,9 @@ import {
   mergeKeymap,
   parseKeys,
   parseUserKeymap,
+  resetOnFocus,
   Sequencer,
+  viewerOwnsKey,
   type Binding,
   withLeader,
 } from "./keymap";
@@ -44,6 +46,24 @@ test("keyName matches parseKeys", () => {
   };
   expect(keyName(altGrEv)).toBe("");
   expect(keyName(ev("}", { ctrlKey: true, altKey: true }, "Digit0"))).toBe("");
+});
+
+test("the image and PDF editors keep the bare brackets from the sequences", () => {
+  // [ and ] really are sequence prefixes in the default keymap: without the pass-through the capture
+  // handler swallows them and the viewer's rotate keys never arrive.
+  const normal = keysFor(withLeader(defaultKeymap(false)), "other");
+  const seq = new Sequencer(() => {});
+  expect(seq.feed("[", normal)).toBe(true);
+  expect(seq.feed("]", normal)).toBe(true);
+
+  const viewer = { closest: (sel: string) => (sel.includes(".image-viewer") ? {} : null) } as unknown as Element;
+  expect(viewerOwnsKey(viewer, "[")).toBe(true);
+  expect(viewerOwnsKey(viewer, "]")).toBe(true);
+  expect(viewerOwnsKey(viewer, "d")).toBe(false); // only the brackets are the viewer's
+  expect(viewerOwnsKey(viewer, "<D-[>")).toBe(false); // chords stay with the global handler
+  const outside = { closest: () => null } as unknown as Element;
+  expect(viewerOwnsKey(outside, "[")).toBe(false);
+  expect(viewerOwnsKey(null, "[")).toBe(false);
 });
 
 test("user bindings replace or remove defaults per context and keys", () => {
@@ -270,4 +290,17 @@ test("the terminal keeps the user's own Alt+K binding where Alt+K is no leader",
   const user: Binding[] = [{ keys: "<A-k>x", command: "find.files", context: "global" }];
   const mac = keysFor(withLeader(mergeKeymap(defaultKeymap(true), user), user, true), "terminal");
   expect(mac.some((b) => b.keys === "<A-k>x")).toBe(true);
+});
+
+test("a focus change resets pending key sequences", () => {
+  const a = { reset: vi.fn() },
+    b = { reset: vi.fn() },
+    target = new EventTarget();
+  const stop = resetOnFocus([a, b], target);
+  target.dispatchEvent(new Event("focusin"));
+  expect(a.reset).toHaveBeenCalledTimes(1);
+  expect(b.reset).toHaveBeenCalledTimes(1);
+  stop();
+  target.dispatchEvent(new Event("focusin"));
+  expect(a.reset).toHaveBeenCalledTimes(1);
 });

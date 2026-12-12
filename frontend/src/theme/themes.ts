@@ -1020,47 +1020,57 @@ export const BUILTIN_THEMES: Record<string, Theme> = {
 
 const COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgb|hsl)a?\([^()]*\)|transparent)$/i;
 
-// Checks the "themes" object of settings.json; throws with a message for the status line.
-export function parseThemeSpecs(raw: unknown): Record<string, ThemeSpec> {
-  const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-  if (!isObject(raw)) {
-    throw new Error('settings.json: "themes" must be an object of name → theme');
+const isColorObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+// Own keys only: BUILTIN_THEMES is a plain object, so "constructor" and "__proto__" would otherwise look like themes.
+const owns = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+export const isBuiltinTheme = (id: string) => owns(BUILTIN_THEMES, id);
+
+// One theme spec ("extends" plus ui, syntax, terminal) checked against the names and colours this app knows.
+// where names the file and the entry in its error messages, so settings.json and a pack read the same way.
+function parseThemeSpec(spec: unknown, where: string): ThemeSpec {
+  if (!isColorObject(spec)) {
+    throw new Error(`${where} must be an object`);
   }
   const parts: Record<string, readonly string[]> = {
     ui: Object.keys(UI_VARS),
     syntax: SYNTAX_KEYS,
     terminal: TERMINAL_KEYS,
   };
+  for (const [part, value] of Object.entries(spec)) {
+    if (part === "extends") {
+      if (typeof value !== "string") {
+        throw new Error(`${where}.extends must be a theme name`);
+      }
+      continue;
+    }
+    const keys = owns(parts, part) ? parts[part] : undefined;
+    if (!keys) {
+      throw new Error(`${where}: unknown part "${part}", one of extends, ui, syntax, terminal`);
+    }
+    if (!isColorObject(value)) {
+      throw new Error(`${where}.${part} must be an object of colors`);
+    }
+    for (const [k, c] of Object.entries(value)) {
+      if (!keys.includes(k)) {
+        throw new Error(`${where}.${part}: unknown color "${k}", one of ${keys.join(", ")}`);
+      }
+      if (typeof c !== "string" || !COLOR.test(c)) {
+        throw new Error(`${where}.${part}.${k} must be a color like "#7e9cd8" or "rgb(255 255 255 / 0.1)"`);
+      }
+    }
+  }
+  return spec as ThemeSpec;
+}
+
+// Checks the "themes" object of settings.json; throws with a message for the status line.
+export function parseThemeSpecs(raw: unknown): Record<string, ThemeSpec> {
+  if (!isColorObject(raw)) {
+    throw new Error('settings.json: "themes" must be an object of name → theme');
+  }
   const out: Record<string, ThemeSpec> = {};
   for (const [name, spec] of Object.entries(raw)) {
-    const where = `settings.json themes.${name}`;
-    if (!isObject(spec)) {
-      throw new Error(`${where} must be an object`);
-    }
-    for (const [part, value] of Object.entries(spec)) {
-      if (part === "extends") {
-        if (typeof value !== "string") {
-          throw new Error(`${where}.extends must be a theme name`);
-        }
-        continue;
-      }
-      const keys = parts[part];
-      if (!keys) {
-        throw new Error(`${where}: unknown part "${part}", one of extends, ui, syntax, terminal`);
-      }
-      if (!isObject(value)) {
-        throw new Error(`${where}.${part} must be an object of colors`);
-      }
-      for (const [k, c] of Object.entries(value)) {
-        if (!keys.includes(k)) {
-          throw new Error(`${where}.${part}: unknown color "${k}", one of ${keys.join(", ")}`);
-        }
-        if (typeof c !== "string" || !COLOR.test(c)) {
-          throw new Error(`${where}.${part}.${k} must be a color like "#7e9cd8" or "rgb(255 255 255 / 0.1)"`);
-        }
-      }
-    }
-    out[name] = spec as ThemeSpec;
+    out[name] = parseThemeSpec(spec, `settings.json themes.${name}`);
   }
   return out;
 }
@@ -1069,22 +1079,108 @@ export const themeNames = (specs: Record<string, ThemeSpec> = {}) => [
   ...new Set([...Object.keys(BUILTIN_THEMES), ...Object.keys(specs)]),
 ];
 
+// A theme pack as ConfigService.ThemePacks reads it: the file, plus the problem Go already found (no file, no JSON).
+export interface PackThemeFile {
+  id: string;
+  name?: string;
+  version?: string;
+  author?: string;
+  description?: string;
+  problem?: string;
+  json?: string;
+}
+
+export interface InstalledThemePacks {
+  specs: Record<string, ThemeSpec>;
+  labels: Record<string, string>; // what Settings shows: the "name" from the file, else the id
+  problems: Record<string, string>; // id → why the pack is skipped
+}
+
+const PACK_ID = /^[a-z0-9-]{1,32}$/;
+// Every top-level key theme.json may carry: the metadata Go reads, plus the spec itself. Anything else is a typo
+// (like "sintax") and would silently lose colours, so it is rejected, not ignored.
+const PACK_KEYS = ["id", "name", "version", "author", "description", "extends", "ui", "syntax", "terminal"];
+
+// <config>/themes/<id>/theme.json into the same specs settings.json uses. A pack extends a built-in theme, never
+// another pack, and its id never replaces a built-in one: two sources for one name would make "theme" ambiguous.
+export function installedThemes(packs: readonly PackThemeFile[]): InstalledThemePacks {
+  const specs: Record<string, ThemeSpec> = {};
+  const labels: Record<string, string> = {};
+  const problems: Record<string, string> = {};
+  for (const p of packs) {
+    const id = p.id;
+    if (p.problem) {
+      problems[id] = p.problem;
+      continue;
+    }
+    if (!PACK_ID.test(id)) {
+      problems[id] = 'the folder name must be 1-32 lowercase letters, digits or "-"';
+      continue;
+    }
+    if (isBuiltinTheme(id)) {
+      problems[id] = `"${id}" is a built-in theme`;
+      continue;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(p.json || "");
+    } catch {
+      problems[id] = "theme.json is not valid JSON";
+      continue;
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      problems[id] = "theme.json must be an object";
+      continue;
+    }
+    const o = raw as Record<string, unknown>;
+    const unknown = Object.keys(o).find((k) => !PACK_KEYS.includes(k));
+    if (unknown !== undefined) {
+      problems[id] = `themes/${id}/theme.json: unknown key "${unknown}", one of ${PACK_KEYS.join(", ")}`;
+      continue;
+    }
+    if (typeof o.extends !== "string" || !isBuiltinTheme(o.extends)) {
+      problems[id] = '"extends" must name a built-in theme';
+      continue;
+    }
+    try {
+      // Only the parts the file has: an absent "syntax" is fine, an empty object is not a colour map.
+      const spec: ThemeSpec = { extends: o.extends };
+      for (const part of ["ui", "syntax", "terminal"] as const) {
+        const colors = o[part];
+        if (colors !== undefined) {
+          if (colors && typeof colors === "object" && !Array.isArray(colors) && Object.keys(colors).length === 0) {
+            throw new Error(`themes/${id}/theme.json: "${part}" must not be empty; leave it out instead`);
+          }
+          spec[part] = colors as ThemeSpec[typeof part];
+        }
+      }
+      specs[id] = parseThemeSpec(spec, `themes/${id}/theme.json`);
+    } catch (e) {
+      problems[id] = e instanceof Error ? e.message : String(e);
+      continue;
+    }
+    labels[id] = typeof o.name === "string" && o.name.trim() ? o.name.trim() : id;
+  }
+  return { specs, labels, problems };
+}
+
 // A theme by name: the ones in settings.json first (a built-in's name there replaces it), then the built-in ones.
 // "extends" follows the chain; a theme named like a built-in one, without "extends", changes that built-in theme.
 export function resolveTheme(name: string, specs: Record<string, ThemeSpec> = {}, seen: string[] = []): Theme {
   if (seen.includes(name)) {
     throw new Error(`settings.json: themes extend each other in a circle: ${[...seen, name].join(" → ")}`);
   }
-  const spec = specs[name];
+  const spec = owns(specs, name) ? specs[name] : undefined;
   if (!spec) {
-    const t = BUILTIN_THEMES[name];
+    const t = isBuiltinTheme(name) ? BUILTIN_THEMES[name] : undefined;
     if (!t) {
       throw new Error(`settings.json: unknown theme "${name}", one of ${themeNames(specs).join(", ")}`);
     }
     return t;
   }
-  const base = spec.extends ?? (BUILTIN_THEMES[name] ? name : DEFAULT_THEME);
-  const parent = base === name ? resolveTheme(base, {}, seen) : resolveTheme(base, specs, [...seen, name]);
+  const base = spec.extends ?? (isBuiltinTheme(name) ? name : DEFAULT_THEME);
+  const parent =
+    base === name && isBuiltinTheme(base) ? resolveTheme(base, {}, seen) : resolveTheme(base, specs, [...seen, name]);
   return {
     ui: { ...parent.ui, ...spec.ui },
     syntax: { ...parent.syntax, ...spec.syntax },
@@ -1110,14 +1206,68 @@ const seeThrough = (color: string) => {
 };
 
 // Whether a #rrggbb page color is light (perceived brightness over half); any other notation counts as dark.
-const isLight = (hex: string) => {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
-  return !!m && (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255 > 0.5;
+// The luma of a CSS colour the themes accept: hex (3/4/6/8 digits), rgb()/rgba() and hsl()/hsla(). Alpha is ignored;
+// "transparent" and anything unparsable count as dark, like the previous hex-only check.
+const colorChannels = (color: string): [number, number, number] | null => {
+  const c = color.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3,8})$/i.exec(c);
+  if (hex) {
+    const h = hex[1].length <= 4 ? [...hex[1]].map((x) => x + x).join("") : hex[1];
+    if (h.length !== 6 && h.length !== 8) {
+      return null;
+    }
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  const rgb = /^rgba?\(([^)]+)\)$/i.exec(c);
+  if (rgb) {
+    const parts = rgb[1].split(/[\s,/]+/).filter(Boolean);
+    const num = (s: string) => (s === "none" ? 0 : s.endsWith("%") ? (parseFloat(s) * 255) / 100 : parseFloat(s));
+    const [r, g, b] = parts.slice(0, 3).map(num);
+    if ([r, g, b].every(Number.isFinite)) {
+      return [Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, b))];
+    }
+    return null;
+  }
+  const hsl = /^hsla?\(([^)]+)\)$/i.exec(c);
+  if (hsl) {
+    const parts = hsl[1].split(/[\s,/]+/).filter(Boolean);
+    const num = (raw: string) => (raw === "none" ? 0 : Number.parseFloat(raw)); // CSS: a missing component is zero
+    const hue = (raw: string) => {
+      const n = num(raw);
+      if (raw.endsWith("turn")) {
+        return n * 360;
+      }
+      if (raw.endsWith("grad")) {
+        return n * 0.9;
+      }
+      if (raw.endsWith("rad")) {
+        return (n * 180) / Math.PI;
+      }
+      return n; // deg, or a unitless number of degrees
+    };
+    const h = ((hue(parts[0]) % 360) + 360) % 360;
+    const s = num(parts[1]) / 100;
+    const l = num(parts[2]) / 100;
+    if ([h, s, l].every(Number.isFinite)) {
+      const k = (n: number) => (n + h / 30) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+    }
+    return null;
+  }
+  return null;
+};
+
+export const isLight = (color: string) => {
+  const rgb = colorChannels(color);
+  return !!rgb && (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.5;
 };
 
 // Puts a theme on the page: chrome and syntax colors as variables on :root, the terminal's colors for new and open
 // terminals (they ask terminalTheme again). With glass on, the surfaces are the theme's own colours, translucent.
-export function applyTheme(theme: Theme, glass = false, root = document.documentElement.style) {
+// The theme as CSS variables in any style object: the document's (see applyTheme) or a preview panel's.
+export function themeVars(theme: Theme, glass: boolean, root: CSSStyleDeclaration) {
   for (const [k, v] of Object.entries(UI_VARS) as [keyof UiColors, string][]) {
     const share = glass ? GLASS_SURFACES[k] : undefined;
     root.setProperty(v, share === undefined ? theme.ui[k] : glassed(theme.ui[k], share));
@@ -1130,10 +1280,16 @@ export function applyTheme(theme: Theme, glass = false, root = document.document
   }
   // With glass the cells and the pane around them are see-through: the pane under the terminal already carries the translucent colour, a second layer would darken it.
   const background = theme.terminal.background ?? theme.ui.bg1;
-  terminal = { ...theme.terminal, background: glass ? seeThrough(background) : background };
   root.setProperty("color-scheme", isLight(theme.ui.bg1) ? "light" : "dark"); // scrollbars and native controls
   // the pane around xterm's cells, so no strip of another color shows
-  root.setProperty("--term-bg", glass ? "transparent" : terminal.background!);
+  root.setProperty("--term-bg", glass ? "transparent" : background);
   // opaque even with glass, for the floating shell: nothing of the code may show through its text
-  root.setProperty("--term-solid", theme.terminal.background ?? theme.ui.bg1);
+  root.setProperty("--term-solid", background);
+}
+
+export function applyTheme(theme: Theme, glass = false, root = document.documentElement.style) {
+  themeVars(theme, glass, root);
+  const background = theme.terminal.background ?? theme.ui.bg1;
+  // Only the real paint changes the terminal: a preview panel sets the same variables without touching xterm.
+  terminal = { ...theme.terminal, background: glass ? seeThrough(background) : background };
 }

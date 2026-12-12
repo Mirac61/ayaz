@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { writeSettings } from "./settingsJsonc";
+import { keepNewerDraft, writeSettings } from "./settingsJsonc";
 import { parseSettings } from "./settings";
 import template from "../../../app/settings.default.json?raw";
 
@@ -118,4 +118,9 @@ test("an agent choice replaces the nested object and keeps the comments", () => 
   expect(next).toContain('"vim": true');
   expect(parseSettings(next).agent.command).toBe("opencode acp");
   expect(parseSettings(writeSettings("", { agent: { command: "x acp" } })).agent.command).toBe("x acp");
+});
+
+test("a background write keeps a newer JSON draft", () => {
+  expect(keepNewerDraft("written", "written", "next")).toBe("next");
+  expect(keepNewerDraft("typed", "written", "next")).toBe("typed");
 });
