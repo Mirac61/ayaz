@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { commandKeys, mainKey, prettyKeys, splitTitle } from "./commandText";
+import { commandKeys, mainKey, paletteKey, prettyKeys, splitTitle } from "./commandText";
 
 test("a title splits into its name and the keys in the parentheses", () => {
   expect(splitTitle("Agent: ask (<Space>I, :Agent)")).toEqual({ name: "Agent: ask", typed: ["<Space>I", ":Agent"] });
@@ -22,6 +22,13 @@ test("a key a keymap removed or moved does not come back from the title", () => 
   expect(commandKeys("Line history (<Space>gR)", ["<Space>gL"], true, ["<Space>gR"])).toEqual(["␣ g L"]);
   // Ex lines are not keymap-controlled and stay.
   expect(commandKeys("Save file (:w)", [], true, ["<Space>s"])).toEqual([":w"]);
+});
+
+test("a command palette row passes the defaults as controlled", () => {
+  const defaults = [{ command: "git.lineHistory", keys: "<Space>gR" }];
+  expect(paletteKey("Line history (<Space>gR)", "git.lineHistory", [], defaults, true, true)).toBeUndefined();
+  const moved = [{ command: "git.lineHistory", keys: "<Space>gL" }];
+  expect(paletteKey("Line history (<Space>gR)", "git.lineHistory", moved, defaults, true, true)).toBe("␣ g L");
 });
 
 test("a palette row shows the binding that fits the editing mode", () => {

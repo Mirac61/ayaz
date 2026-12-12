@@ -98,13 +98,32 @@ function installPatterns() {
         if (sent !== null) {
           callback?.(sent);
           keepTyped(typed, sent, true);
+        } else {
+          // The library clears pending input in its own invalid-regex path; a pattern that fails here never reaches
+          // it, so a pending "d" would otherwise wait for the next motion.
+          Vim.handleKey(cm, "<Esc>", "user");
         }
       },
       keyUp
         ? {
             ...opts,
-            onKeyUp: (e: KeyboardEvent, typed: string, close: (v?: string) => void) =>
-              keyUp(e, typed ? (query(typed, false) ?? "") : "", close),
+            onKeyUp: (e: KeyboardEvent, typed: string, close: (v?: string) => void) => {
+              const key = Vim.vimKeyFromEvent(e);
+              if (key !== "<Up>" && key !== "<Down>") {
+                keyUp(e, typed ? (query(typed, false) ?? "") : "", close);
+                return;
+              }
+              // History stays in typed-pattern space; the preview needs the translated pattern. Recall here, show the
+              // typed entry, and let the core preview only the translation (a raw "\\<" would throw in its regexp).
+              const h = Vim.getVimGlobalState_().searchHistoryController,
+                recalled = h.nextMatch(typed, key === "<Up>") ?? typed,
+                prefix = h.initialPrefix,
+                iterator = h.iterator;
+              close(recalled);
+              keyUp({ key: "x", target: e.target } as KeyboardEvent, query(recalled, false) ?? "", close);
+              h.initialPrefix = prefix;
+              h.iterator = iterator;
+            },
           }
         : opts,
     );
