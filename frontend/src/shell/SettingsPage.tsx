@@ -302,9 +302,17 @@ function Select<T extends string>({
     setCur(Math.max(0, options.indexOf(value)));
     setOpen(true);
   };
+  // A clean external reload can disable this field while its list is open; the list must not stay interactive.
+  useEffect(() => {
+    if (disabled && open) {
+      setOpen(false);
+    }
+  }, [disabled, open]);
   const choose = (o: T) => {
     setOpen(false);
-    onChange(o);
+    if (!disabled) {
+      onChange(o);
+    }
   };
   return (
     <div className="set-select" ref={box}>
@@ -426,10 +434,23 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [keymapMtime, setKeymapMtime] = useState(0);
   const [keymapLoaded, setKeymapLoaded] = useState(false);
   const [panel, setPanel] = useState<Panel>("editor");
+  const [systemDark, setSystemDark] = useState(systemIsDark);
   const [note, setNote] = useState(""); // "Saved", briefly
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // Follow system is decided outside React (settings.ts also watches it for the paint); subscribe here for the form's
+  // own displays, so the Window selector and the gallery show the new slot after a desktop switch.
+  useEffect(() => {
+    if (!form.themeFollowsSystem || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const on = () => setSystemDark(media.matches);
+    on();
+    media.addEventListener("change", on);
+    return () => media.removeEventListener("change", on);
+  }, [form.themeFollowsSystem]);
   // the agent's API key: whether one is in the keychain, what is being typed, what the keychain answered
   const [hasKey, setHasKey] = useState(false);
   const [keyInput, setKeyInput] = useState("");
@@ -617,9 +638,11 @@ export function SettingsPage({ ws }: { ws: Info }) {
             return;
           }
           let next: string;
+          let baseline: FormValues;
           try {
             next = writeSettings(fileText.current, changes);
-            parseSettings(next);
+            // Validated against the registry at write start: a removal while the write awaits must not make this throw.
+            baseline = fromSettings(parseSettings(next));
           } catch (e) {
             setProblem(e instanceof Error ? e.message : String(e));
             return;
@@ -628,7 +651,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
           setProblem("");
           try {
             const stamp = await files.writeText(FILE, next, fileMtime.current);
-            const baseline = fromSettings(parseSettings(next));
             fileText.current = next;
             fileMtime.current = stamp;
             savedRef.current = baseline;
@@ -883,7 +905,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 >
                   <Select
                     label="Theme"
-                    value={form.themeFollowsSystem ? (systemIsDark() ? form.themeDark : form.themeLight) : form.theme}
+                    value={form.themeFollowsSystem ? (systemDark ? form.themeDark : form.themeLight) : form.theme}
                     options={themes}
                     onChange={(v) => set("theme", v)}
                     labelFor={(id) => themeLabels.get(id) ?? id}
@@ -930,7 +952,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
 
             {panel === "themes" && (
               <ThemeGallery
-                value={form.themeFollowsSystem ? (systemIsDark() ? form.themeDark : form.themeLight) : form.theme}
+                value={form.themeFollowsSystem ? (systemDark ? form.themeDark : form.themeLight) : form.theme}
                 followsSystem={form.themeFollowsSystem}
                 light={form.themeLight}
                 dark={form.themeDark}

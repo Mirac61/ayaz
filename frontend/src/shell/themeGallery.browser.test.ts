@@ -36,7 +36,7 @@ const pack = {
   }),
 };
 
-function render(onPick = vi.fn(), onRemoved = vi.fn()) {
+function render(onPick = vi.fn(), onRemoved = vi.fn(), extra: { followsSystem?: boolean; light?: string; dark?: string } = {}) {
   const onFollow = vi.fn();
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -51,6 +51,7 @@ function render(onPick = vi.fn(), onRemoved = vi.fn()) {
       onLight: vi.fn(),
       onDark: vi.fn(),
       onRemoved,
+      ...extra,
     }),
   );
   return { host, root, onPick, onRemoved, onFollow };
@@ -203,6 +204,43 @@ test("Esc reveals the applied row even when a tone filter hid it", async () => {
     const all = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "All")!;
     expect(all.getAttribute("aria-pressed")).toBe("true");
   } finally {
+    root.unmount();
+  }
+});
+
+test("Esc in system mode switches to the applied slot and focuses its row", async () => {
+  const media = vi.spyOn(window, "matchMedia").mockReturnValue({
+    matches: true, // a dark desktop, so the applied theme is the dark slot
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as MediaQueryList);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+  const { host, root } = render(vi.fn(), vi.fn(), { followsSystem: true, light: "paper", dark: "nord" });
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    // Edit the light slot while the applied theme is the dark slot's Nord.
+    const light = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Light")!;
+    light.click();
+    const paper = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"));
+      expect(el, "paper row").toBeDefined();
+      return el!;
+    });
+    paper.focus();
+    await vi.waitFor(() => expect(paper.getAttribute("aria-selected")).toBe("true"));
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => {
+      const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+      expect(nord.getAttribute("aria-selected")).toBe("true");
+      expect(document.activeElement).toBe(nord);
+    });
+    const dark = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Dark")!;
+    expect(dark.getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    media.mockRestore();
     root.unmount();
   }
 });

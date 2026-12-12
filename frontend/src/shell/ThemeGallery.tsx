@@ -334,6 +334,9 @@ export function ThemeGallery({
       setSel(applied); // Esc restores the applied theme, so the panel shows it again
       setQuery(""); // reveal it first: the search or tone filter may have hidden the applied row
       setTone("all");
+      if (followsSystem) {
+        setSlot(toneOf(applied) === "light" ? "light" : "dark"); // reveal the applied slot, not the one being edited
+      }
       setFocusTarget(applied);
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {

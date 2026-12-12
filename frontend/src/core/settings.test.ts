@@ -6,11 +6,14 @@ import {
   fileSettings,
   loadSettings,
   parseSettings,
+  restoreThemeOverride,
+  setThemeOverride,
   setThemePacks,
   settings,
   settingsError,
   themeList,
   themeName,
+  themeOverride,
   themeSpecs,
 } from "./settings";
 import template from "../../../app/settings.default.json?raw";
@@ -395,6 +398,26 @@ test("themeName: with System on, the desktop's appearance picks the theme", () =
     expect(themeName()).toBe("graphite");
   } finally {
     g.window = old;
+    loadSettings("");
+  }
+});
+
+test("themeOverride: restoring cancels a preview and returns to the system slot", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) }; // a light desktop
+    loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+    const before = themeOverride();
+    expect(before).toBe("");
+    expect(setThemeOverride("nord")).toBe(true);
+    expect(themeName()).toBe("nord");
+
+    restoreThemeOverride(before);
+    expect(themeName()).toBe("paper"); // the light slot again, not a stored override
+  } finally {
+    g.window = old;
+    restoreThemeOverride("");
     loadSettings("");
   }
 });

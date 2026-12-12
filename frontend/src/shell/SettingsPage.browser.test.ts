@@ -673,6 +673,70 @@ test("the Window theme dropdown shows theme names, not raw ids", async () => {
   expect(labels).not.toContain("tokyo-night");
 });
 
+test("an open theme list closes when a reload enables Follow system", async () => {
+  const host = mount();
+  (await category(host, "Window")).click();
+  const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+  await userEvent.click(select);
+  await find<HTMLElement>(host, 'ul[aria-label="Theme"]', "theme list");
+
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: KEYMAP_FILE, mtime: 1 }
+      : {
+          path,
+          content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "nord"\n}\n`,
+          mtime: 2,
+        },
+  );
+  configHook.fire("settings.json");
+
+  await vi.waitFor(() => expect(select.disabled).toBe(true));
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Theme"]')).toBeNull());
+});
+
+test("the Window theme display follows a desktop switch", async () => {
+  let dark = false;
+  const listeners: (() => void)[] = [];
+  const media = {
+    get matches() {
+      return dark;
+    },
+    addEventListener: (_: string, fn: () => void) => listeners.push(fn),
+    removeEventListener: (_: string, fn: () => void) => {
+      const i = listeners.indexOf(fn);
+      if (i >= 0) {
+        listeners.splice(i, 1);
+      }
+    },
+  } as unknown as MediaQueryList;
+  const spy = vi.spyOn(window, "matchMedia").mockReturnValue(media);
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: KEYMAP_FILE, mtime: 1 }
+      : {
+          path,
+          content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "nord"\n}\n`,
+          mtime: 1,
+        },
+  );
+
+  try {
+    const host = mount();
+    (await category(host, "Window")).click();
+    const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+    await vi.waitFor(() => expect(select.textContent).toContain("Paper"));
+
+    dark = true;
+    for (const fn of [...listeners]) {
+      fn();
+    }
+    await vi.waitFor(() => expect(select.textContent).toContain("Nord"));
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 test("the Window theme dropdown is disabled while Follow system owns the theme", async () => {
   readText.mockImplementation(async (path: string) =>
     path === "keymap.json"

@@ -594,10 +594,16 @@ export function toggleVim(): boolean {
 
 // Puts the theme on the page, then the colors of "statusColors" over it.
 function paintTheme() {
+  if (typeof document === "undefined") {
+    return;
+  }
   applyTheme(resolveTheme(themeName(), allSpecs()), glassOn());
   document.documentElement.toggleAttribute("data-glass", glassOn());
   // The glass shows the window's native backdrop, which macOS draws light or dark by the system: make it follow the theme.
-  void backend.setAppearance(document.documentElement.style.colorScheme === "light").catch(() => {});
+  // With Follow system the window appearance is cleared, so WebKit keeps following the desktop's own appearance.
+  void backend
+    .setAppearance(current.themeFollowsSystem ? null : document.documentElement.style.colorScheme === "light")
+    .catch(() => {});
   const root = document.documentElement.style;
   for (const k of STATUS_COLORS) {
     const c = current.statusColors[k];
@@ -662,6 +668,14 @@ export function setThemeOverride(name: string): boolean {
   override = name;
   paintTheme();
   return true;
+}
+
+// A preview (the theme picker's cursor) keeps the previous override; cancelling restores it, often "" so that a
+// follow-system theme goes back to its slot.
+export const themeOverride = () => override;
+export function restoreThemeOverride(value: string): void {
+  override = value;
+  paintTheme();
 }
 
 // The settings for one file: its language's values over the global ones.
