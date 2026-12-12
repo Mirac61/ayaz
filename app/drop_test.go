@@ -165,3 +165,16 @@ func TestDropProgressDropsFailedItem(t *testing.T) {
 		t.Errorf("app:dropped = %+v, want good.bin copied and the folder failed", done)
 	}
 }
+
+// A drop on the agent panel is a link, not a copy into the tree or an open.
+func TestAgentDropIsToldByItsAttribute(t *testing.T) {
+	if !isAgentDrop(map[string]string{"data-drop-agent": ""}) {
+		t.Error("the panel's own attribute must count, empty value and all")
+	}
+	if isAgentDrop(map[string]string{"data-drop-dir": ""}) {
+		t.Error("the tree's attribute is no agent drop")
+	}
+	if isAgentDrop(nil) {
+		t.Error("no target details is no agent drop")
+	}
+}

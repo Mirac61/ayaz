@@ -327,11 +327,26 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 	win := a.Window.NewWithOptions(opts)
 	win.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { UncapFrameRate(win) })
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		attrs := map[string]string{}
+		if t := e.Context().DropTargetDetails(); t != nil {
+			attrs = t.Attributes
+		}
+		if isAgentDrop(attrs) {
+			// the agent panel takes the files as links; nothing is copied and nothing opens
+			win.EmitEvent("agent:dropped", e.Context().DroppedFiles())
+			return
+		}
 		if _, ok := treeDrop(e); !ok { // the file tree's drops copy, see bindWindow
 			go openDropped(e.Context().DroppedFiles())
 		}
 	})
 	return win
+}
+
+// isAgentDrop reports a drop on the agent panel: the panel carries data-drop-agent (its value is empty, like the tree's).
+func isAgentDrop(attrs map[string]string) bool {
+	_, ok := attrs["data-drop-agent"]
+	return ok
 }
 
 // treeDrop is the workspace folder a drop on the file tree goes to: its rows and the tree carry data-drop-dir.

@@ -681,6 +681,31 @@ const base64 = async (blob: Blob) => {
   return btoa(s);
 };
 
+// A path on disk as the link the agent gets: its name, its type when known, a file:// address.
+const MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  md: "text/markdown",
+  txt: "text/plain",
+  log: "text/plain",
+  json: "application/json",
+  csv: "text/csv",
+  yml: "text/yaml",
+  yaml: "text/yaml",
+  zip: "application/zip",
+};
+
+export function linkedFile(path: string): SentFile {
+  const name = path.split(/[\\/]/).pop() || path;
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  const mimeType = MIME[ext];
+  return { uri: fileUri("", path), name, ...(mimeType ? { mimeType } : {}) };
+}
+
 const KIND: Record<string, ReactNode> = {
   read: <FileText />,
   edit: <Pencil />,
@@ -975,6 +1000,8 @@ export function AgentPanel(props: {
     }
   };
   // A dropped or pasted file: an image goes as itself, anything else is kept under <config>/attachments and linked.
+  // A Finder drop never reaches the DOM: Wails hands it to Go, which sends the paths (the file tree works the same).
+  useEffect(() => backend.onAgentDropped((paths) => setFiles((l) => [...l, ...paths.map(linkedFile)])), []);
   const addFiles = async (list: readonly File[]) => {
     for (const f of list) {
       try {
@@ -1008,6 +1035,9 @@ export function AgentPanel(props: {
       className={`agent-panel${dropping ? " dropping" : ""}`}
       aria-label="Agent"
       style={{ "--agent-w": `${width}px` } as React.CSSProperties}
+      // Wails reports a Finder drop only on data-file-drop-target elements; Go sees data-drop-agent and sends the paths.
+      data-file-drop-target=""
+      data-drop-agent=""
       onDragOver={(e) => {
         if ([...e.dataTransfer.types].includes("Files")) {
           e.preventDefault();

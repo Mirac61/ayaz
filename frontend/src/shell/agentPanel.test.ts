@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { blocks, Blocks, inline, segments } from "./AgentPanel";
+import { blocks, Blocks, inline, linkedFile, segments } from "./AgentPanel";
 import { agentName } from "./commands/agent";
 
 test("segments: text and code blocks, also a block that is still streaming", () => {
@@ -247,4 +247,20 @@ test("turns: one per question, tool calls before the text, indexes kept", async 
     { kind: "user", text: "b" },
   ]);
   expect(t.map((x) => x.map((i) => i.n))).toEqual([[0, 2, 1], [3]]);
+});
+
+test("linkedFile: a dropped path becomes the agent's link, typed by its extension", () => {
+  expect(linkedFile("/Users/me/Documents/board_setup.pdf")).toEqual({
+    uri: "file:///Users/me/Documents/board_setup.pdf",
+    name: "board_setup.pdf",
+    mimeType: "application/pdf",
+  });
+  // spaces and umlauts survive the file:// address
+  expect(linkedFile("/Users/me/Meine Übung.md")).toEqual({
+    uri: "file:///Users/me/Meine%20%C3%9Cbung.md",
+    name: "Meine Übung.md",
+    mimeType: "text/markdown",
+  });
+  // an unknown type is no claim
+  expect(linkedFile("/tmp/x.weird")).toEqual({ uri: "file:///tmp/x.weird", name: "x.weird" });
 });

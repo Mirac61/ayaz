@@ -13,6 +13,8 @@ vi.mock("../core/backend", () => ({
     openURL: vi.fn(async () => {}),
     // a dropped file lands under the config folder; the path comes back absolute
     attachment: vi.fn(async (name: string) => `/cfg/attachments/20261212-181500-${name}`),
+    // the native drop event: nothing arrives from a test
+    onAgentDropped: vi.fn(() => () => {}),
   },
 }));
 
