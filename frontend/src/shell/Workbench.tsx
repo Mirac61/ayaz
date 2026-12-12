@@ -2676,6 +2676,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             entries={agent.entries}
             status={agentStatus}
             agent={agentName(settings().agent.command)}
+            ws={ws.root}
             options={agent.options}
             usage={agent.usage}
             onSet={(id, v) => void agent.setOption(id, v)}

@@ -691,6 +691,30 @@ test("an agent that did not advertise the image capability says so", async () =>
   expect(s.takesImages).toBe(false);
 });
 
+test("an image does not reach an agent that takes none, and the question says so", async () => {
+  const { a, s, said } = setup({ agent: fakeAgent() }); // staged before the connect: the agent may change under it
+  s.attachImages([{ mimeType: "image/png", data: "iVBORw0KGgo=" }]);
+  const p = s.ask("what is this?");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.find((m) => m.method === "session/prompt")!.params.prompt;
+  expect(prompt).toEqual([{ type: "text", text: "what is this?" }]);
+  expect(said.some((t) => t.includes("no images"))).toBe(true);
+  // the turn shows what the agent got, not the image it never saw
+  expect(s.entries.find((e) => e.kind === "user")).toEqual({ kind: "user", text: "what is this?" });
+});
+
+test("an image alone is not asked of an agent that takes none: nothing is sent", async () => {
+  const { a, s, said, status } = setup({ agent: fakeAgent() });
+  s.attachImages([{ mimeType: "image/jpeg", data: "AAAA" }]);
+  await s.ask("");
+  expect(a.got.some((m) => m.method === "session/prompt")).toBe(false);
+  expect(s.entries).toHaveLength(0);
+  expect(status[status.length - 1]).toBe("idle");
+  expect(said.some((t) => t.includes("nothing was sent"))).toBe(true);
+});
+
 test("a dropped file rides as a resource_link with its path, name, type and size", async () => {
   const { a, s } = setup({ agent: fakeAgent({ image: true }) });
   s.attachFiles([

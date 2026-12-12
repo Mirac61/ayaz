@@ -16,7 +16,7 @@ export class Thread {
     text: string,
     images?: readonly { mimeType: string; data: string }[],
     files?: readonly { uri: string; name: string; mimeType?: string; size?: number }[],
-  ) {
+  ): Entry {
     const e: Entry = { kind: "user", text };
     if (images?.length) {
       e.images = [...images];
@@ -25,6 +25,7 @@ export class Thread {
       e.files = [...files];
     }
     this.entries.push(e);
+    return e;
   }
 
   // Chunks of one kind in a row grow one entry; anything else in between starts a new one.

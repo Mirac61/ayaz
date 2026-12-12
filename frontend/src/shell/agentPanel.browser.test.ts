@@ -16,8 +16,8 @@ vi.mock("../core/backend", () => ({
     attachment: vi.fn(async (name: string) => `/cfg/attachments/20261212-181500-${name}`),
     // an image comes back the way the Go side reads it
     readBase64: vi.fn(async () => "iVBORw0KGgo="),
-    // the native drop event: the test calls the handler Go would trigger
-    onAgentDropped: vi.fn((fn: (paths: string[]) => void) => {
+    // the native drop event: the test calls the handler Go would trigger for this panel's workspace
+    onAgentDropped: vi.fn((_ws: string, fn: (paths: string[]) => void) => {
       native.drop = fn;
       return () => {};
     }),
@@ -202,6 +202,7 @@ test("an image paste becomes a thumbnail chip with a drop button; a text paste f
       entries: [],
       status: "idle",
       agent: "Claude",
+      ws: "/ws",
       options: [],
       onSet: () => {},
       onOption: () => {},
@@ -275,6 +276,7 @@ test("a dropped PDF becomes a file chip, and removing it leaves nothing behind",
       entries: [],
       status: "idle",
       agent: "Claude",
+      ws: "/ws",
       options: [],
       onSet: () => {},
       onOption: () => {},
@@ -338,6 +340,7 @@ test("a drag over the panel rings the question field in the accent colour", asyn
       entries: [],
       status: "idle",
       agent: "Claude",
+      ws: "/ws",
       options: [],
       onSet: () => {},
       onOption: () => {},
@@ -409,6 +412,7 @@ test("an image dropped through the native event becomes a thumbnail, a PDF a chi
       entries: [],
       status: "idle",
       agent: "Claude",
+      ws: "/ws",
       options: [],
       onSet: () => {},
       onOption: () => {},
@@ -438,6 +442,10 @@ test("an image dropped through the native event becomes a thumbnail, a PDF a chi
 
   try {
     await vi.waitFor(() => expect(native.drop).not.toBeNull());
+    // Go reads the workspace off the drop target: a drop only lands in the panel of that window
+    const panel = host.querySelector<HTMLElement>(".agent-panel")!;
+    expect(panel.getAttribute("data-drop-agent")).toBe("/ws");
+    expect(backend.onAgentDropped).toHaveBeenCalledWith("/ws", expect.any(Function));
     native.drop!(["/Users/me/Bildschirmfoto 2026-12-12.png", "/Users/me/board_setup.pdf"]);
 
     await vi.waitFor(() => expect(host.querySelector(".agent-image-chip img")).not.toBeNull());

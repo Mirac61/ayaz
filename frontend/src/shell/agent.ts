@@ -321,7 +321,7 @@ export class AgentSession {
     const gen = this.gen;
     const images = this.images.splice(0);
     const files = this.files.splice(0);
-    this.thread.user(text, images, files);
+    const turn = this.thread.user(text, images, files);
     try {
       this.show();
       await this.ensure();
@@ -331,7 +331,26 @@ export class AgentSession {
       if (this.stopAsked) {
         return this.set("idle"); // stopped while the agent was still starting
       }
-      const blocks: ContentBlock[] = [{ type: "text", text: text.trim() || "(see the image)" }, ...(await this.mentioned(text))];
+      // The agent can change under a staged image (another command in settings). One that did not advertise image
+      // blocks must not get one: the image is not sent, and the question says so instead of showing it as sent.
+      if (images.length && !this.client?.canImage) {
+        images.length = 0;
+        if (turn.kind === "user") {
+          delete turn.images;
+        }
+        if (!text.trim() && !files.length) {
+          this.thread.entries.splice(this.thread.entries.indexOf(turn), 1);
+          this.show();
+          this.set("idle");
+          return this.say("Agent takes no images in a question: nothing was sent", true);
+        }
+        this.show();
+        this.say("Agent takes no images in a question: the image was not sent", true);
+      }
+      const blocks: ContentBlock[] = [
+        { type: "text", text: text.trim() || (images.length ? "(see the image)" : "(see the attached file)") },
+        ...(await this.mentioned(text)),
+      ];
       for (const im of images) {
         blocks.push({ type: "image", mimeType: im.mimeType, data: im.data });
       }

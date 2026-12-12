@@ -115,8 +115,9 @@ export interface Backend {
   onFsChanged(ws: string, fn: (c: FsChange) => void): () => void;
   // Finder or Dock files dropped on the file tree were copied into ws: the new workspace paths and what failed.
   onDropped(ws: string, fn: (d: { id: number; paths: string[] | null; errors: string[] | null }) => void): () => void;
-  // Files dropped on the agent panel, by absolute path: they ride as links, nothing is copied.
-  onAgentDropped(fn: (paths: string[]) => void): () => void;
+  // Files dropped on the agent panel, by absolute path: they ride as links, nothing is copied. Events reach every
+  // window, so only the panel of this workspace takes them.
+  onAgentDropped(ws: string, fn: (paths: string[]) => void): () => void;
   // While a big drop (16 MB and up) is copied: bytes done of total for one dropped item, a few times a second.
   // `id` is the drop, the same one onDropped reports at its end.
   onDropProgress(ws: string, fn: (p: { id: number; name: string; done: number; total: number }) => void): () => void;
@@ -308,7 +309,12 @@ export const backend: Backend = {
       }
     }),
   // Files dropped on the agent panel: absolute paths, sent to the agent as links (no copy).
-  onAgentDropped: (fn) => Events.On("agent:dropped", (e: { data: string[] }) => fn(e.data ?? [])),
+  onAgentDropped: (ws, fn) =>
+    Events.On("agent:dropped", (e: { data: { ws: string; paths: string[] | null } }) => {
+      if (e.data.ws === ws) {
+        fn(e.data.paths ?? []);
+      }
+    }),
   onDropProgress: (ws, fn) =>
     Events.On("app:drop-progress", (e: { data: { ws: string; id: number; name: string; done: number; total: number } }) => {
       if (e.data.ws === ws) {

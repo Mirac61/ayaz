@@ -853,6 +853,8 @@ export function AgentPanel(props: {
   entries: readonly Entry[];
   status: AgentStatus;
   agent: string;
+  // the workspace the panel belongs to: a native drop names it, so it only lands in this window's panel
+  ws: string;
   // the agent's own choices: model, effort, mode
   options: readonly ConfigOption[];
   usage?: { used: number; size: number } | null;
@@ -1011,7 +1013,7 @@ export function AgentPanel(props: {
   // An image becomes an image block like a paste (so it shows and opens); anything else rides as a link.
   useEffect(
     () =>
-      backend.onAgentDropped((paths) => {
+      backend.onAgentDropped(props.ws, (paths) => {
         void (async () => {
           for (const p of paths) {
             const mime = imageMime(p);
@@ -1032,7 +1034,7 @@ export function AgentPanel(props: {
           }
         })();
       }),
-    [props.canImage, props.agent],
+    [props.canImage, props.agent, props.ws],
   );
   const addFiles = async (list: readonly File[]) => {
     for (const f of list) {
@@ -1069,7 +1071,7 @@ export function AgentPanel(props: {
       style={{ "--agent-w": `${width}px` } as React.CSSProperties}
       // Wails reports a Finder drop only on data-file-drop-target elements; Go sees data-drop-agent and sends the paths.
       data-file-drop-target=""
-      data-drop-agent=""
+      data-drop-agent={props.ws}
       onDragOver={(e) => {
         if ([...e.dataTransfer.types].includes("Files")) {
           e.preventDefault();
