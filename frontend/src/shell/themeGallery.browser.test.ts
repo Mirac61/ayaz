@@ -1592,3 +1592,41 @@ test("Escape focuses the built-in row when the editor's own glyphs are in use", 
     root.unmount();
   }
 });
+
+test("the Browse tab lists the catalogue and installs into the pack folders", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([]);
+  vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({
+    version: 1,
+    themes: [
+      {
+        id: "nord",
+        name: "Nord",
+        version: "1.0.0",
+        author: "Mirac61",
+        description: "an arctic dark",
+        kind: "themes",
+        file: { url: "https://example.test/themes/nord/theme.json", sha256: "abc", size: 800 },
+        preview: { url: "https://example.test/themes/nord/preview.png", sha256: "def", size: 1500 },
+      },
+    ],
+    icons: [],
+  });
+  vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+
+  try {
+    await openTab(host, "#tg-tab-browse");
+    const card = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>("#tg-panel-browse .pc-card");
+      expect(el, "catalogue card").not.toBeNull();
+      return el!;
+    });
+    expect(card.textContent).toContain("Nord");
+    card.querySelector<HTMLButtonElement>(".pc-install")!.click();
+    await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "nord"));
+  } finally {
+    root.unmount();
+  }
+});

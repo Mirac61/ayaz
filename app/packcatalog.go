@@ -1,0 +1,297 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// The pack catalog is the index.json of the ayaz-packs repository: every theme and icon pack it offers, with the URL,
+// size and sha256 of the file to download. Settings lists it under "Browse", and an install writes the verified file
+// into <config>/themes|icons/<id>, so the editor only ever reads packs it has hashed itself.
+const defaultPackCatalogURL = "https://raw.githubusercontent.com/Mirac61/ayaz-packs/main/index.json"
+
+// The catalogue and every file it names are far smaller than this; the cap is only there so a hostile or broken
+// server cannot stream the editor out of memory.
+const maxCatalogBytes = 1 << 20
+const maxPackBytes = 4 << 20
+
+// PackFile is one download of the catalogue: where it comes from and what it must hash to.
+type PackFile struct {
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// CatalogPack is one row of the catalogue as Settings lists it: what the pack is and the file that installs it.
+type CatalogPack struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Version     string    `json:"version"`
+	Author      string    `json:"author"`
+	Description string    `json:"description"`
+	Kind        string    `json:"kind"` // "themes" or "icons", the folder it installs into
+	File        PackFile  `json:"file"` // theme.json or icons.json
+	Preview     *PackFile `json:"preview"`
+}
+
+// PackCatalog is index.json, normalised so both kinds list the same way.
+type PackCatalog struct {
+	Version int           `json:"version"`
+	Themes  []CatalogPack `json:"themes"`
+	Icons   []CatalogPack `json:"icons"`
+}
+
+// PackProgress is the "ayaz:packs:progress" payload: how much of one file has arrived.
+type PackProgress struct {
+	Kind    string `json:"kind"`
+	ID      string `json:"id"`
+	Written int64  `json:"written"`
+	Total   int64  `json:"total"`
+}
+
+// packCatalogFile is one entry of index.json; the pack's own file sits under "theme" or "icons".
+type packCatalogFile struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Version     string    `json:"version"`
+	Author      string    `json:"author"`
+	Description string    `json:"description"`
+	Theme       *PackFile `json:"theme"`
+	Icons       *PackFile `json:"icons"`
+	Preview     *PackFile `json:"preview"`
+}
+
+type packCatalogIndex struct {
+	Version int               `json:"version"`
+	Themes  []packCatalogFile `json:"themes"`
+	Icons   []packCatalogFile `json:"icons"`
+}
+
+// catalogURL is the catalogue to read; AYAZ_PACKS_URL points it at a local server (tests, a fork).
+func catalogURL() string {
+	if u := os.Getenv("AYAZ_PACKS_URL"); u != "" {
+		return u
+	}
+	return defaultPackCatalogURL
+}
+
+// fetchPackFile reads one small file (the catalogue) with a timeout and a cap.
+func fetchPackFile(url string, limit int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("pack catalogue: %w", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("pack catalogue: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("pack catalogue: %s", resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("pack catalogue: %w", err)
+	}
+	if int64(len(body)) > limit {
+		return nil, errors.New("pack catalogue is larger than 1 MB")
+	}
+	return body, nil
+}
+
+// PackCatalog reads index.json from the ayaz-packs repository.
+func (ConfigService) PackCatalog() (PackCatalog, error) {
+	raw, err := fetchPackFile(catalogURL(), maxCatalogBytes)
+	if err != nil {
+		return PackCatalog{}, err
+	}
+	var index packCatalogIndex
+	if err := json.Unmarshal(raw, &index); err != nil {
+		return PackCatalog{}, fmt.Errorf("pack catalogue: %w", err)
+	}
+	out := PackCatalog{Version: index.Version, Themes: make([]CatalogPack, 0, len(index.Themes)), Icons: make([]CatalogPack, 0, len(index.Icons))}
+	for _, e := range index.Themes {
+		if e.Theme == nil {
+			continue // a theme row without a file cannot be installed; the checker in ayaz-packs catches it earlier
+		}
+		out.Themes = append(out.Themes, CatalogPack{
+			ID: e.ID, Name: e.Name, Version: e.Version, Author: e.Author, Description: e.Description,
+			Kind: "themes", File: *e.Theme, Preview: e.Preview,
+		})
+	}
+	for _, e := range index.Icons {
+		if e.Icons == nil {
+			continue
+		}
+		out.Icons = append(out.Icons, CatalogPack{
+			ID: e.ID, Name: e.Name, Version: e.Version, Author: e.Author, Description: e.Description,
+			Kind: "icons", File: *e.Icons, Preview: e.Preview,
+		})
+	}
+	return out, nil
+}
+
+// InstallPack downloads one pack of the catalogue and writes it into <config>/<kind>/<id>, preview included. The
+// sha256 from the catalogue is checked before anything touches the pack folder, so a truncated or swapped download
+// never replaces a pack that worked before.
+func (ConfigService) InstallPack(kind, id string) error {
+	pack, err := catalogEntry(kind, id)
+	if err != nil {
+		return err
+	}
+	data, err := downloadPackFile(pack.File, kind, id)
+	if err != nil {
+		return err
+	}
+	if err := checkPackID(data, id); err != nil {
+		return err
+	}
+	root, err := packsDir(kind)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	// The pack is written beside its folder and renamed in, so a failed install never leaves a half pack behind and
+	// never deletes the one that was there before it was complete.
+	stage, err := os.MkdirTemp(root, ".install-"+id+"-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	name := "icons.json"
+	if kind == "themes" {
+		name = "theme.json"
+	}
+	if err := os.WriteFile(filepath.Join(stage, name), data, 0o644); err != nil {
+		return err
+	}
+	if pack.Preview != nil {
+		if preview, err := downloadPackFile(*pack.Preview, kind, id); err == nil {
+			_ = os.WriteFile(filepath.Join(stage, "preview.png"), preview, 0o644) // a preview is a nicety, not the pack
+		}
+	}
+	dest := filepath.Join(root, id)
+	if err := os.RemoveAll(dest); err != nil {
+		return err
+	}
+	return os.Rename(stage, dest)
+}
+
+// catalogEntry looks one id up in the catalogue, so an install can only ever fetch what the catalogue names.
+func catalogEntry(kind, id string) (CatalogPack, error) {
+	if kind != "themes" && kind != "icons" {
+		return CatalogPack{}, errors.New("not a pack kind")
+	}
+	if !packID.MatchString(id) {
+		return CatalogPack{}, errors.New("not a pack id")
+	}
+	catalog, err := (ConfigService{}).PackCatalog()
+	if err != nil {
+		return CatalogPack{}, err
+	}
+	packs := catalog.Themes
+	if kind == "icons" {
+		packs = catalog.Icons
+	}
+	for _, p := range packs {
+		if p.ID == id {
+			return p, nil
+		}
+	}
+	return CatalogPack{}, errors.New("no such pack in the catalogue")
+}
+
+// checkPackID rejects a file whose own "id" is not the folder it is installed into: the listing shows the id in the
+// file, so a pack must not be able to install itself under another name.
+func checkPackID(data []byte, id string) error {
+	var meta struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return fmt.Errorf("pack file is not valid JSON: %w", err)
+	}
+	if meta.ID != id {
+		return fmt.Errorf(`the "id" in the pack file must be "%s"`, id)
+	}
+	return nil
+}
+
+// downloadPackFile fetches one catalogue file, checks it against the catalogue's size and sha256, and reports the
+// progress as it arrives.
+func downloadPackFile(file PackFile, kind, id string) ([]byte, error) {
+	if file.URL == "" || file.SHA256 == "" {
+		return nil, errors.New("the catalogue entry has no url or sha256")
+	}
+	req, err := http.NewRequest(http.MethodGet, file.URL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("pack download: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	resp, err := http.DefaultClient.Do(req.WithContext(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("pack download: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("pack download: %s", resp.Status)
+	}
+	total := file.Size
+	if total <= 0 && resp.ContentLength > 0 {
+		total = resp.ContentLength
+	}
+	hasher := sha256.New()
+	var body bytes.Buffer
+	var written int64
+	buf := make([]byte, 32<<10)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			written += int64(n)
+			if written > maxPackBytes {
+				return nil, errors.New("pack file is larger than 4 MB")
+			}
+			hasher.Write(buf[:n])
+			body.Write(buf[:n])
+			emitPackProgress(PackProgress{Kind: kind, ID: id, Written: written, Total: total})
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return nil, fmt.Errorf("pack download: %w", rerr)
+		}
+	}
+	emitPackProgress(PackProgress{Kind: kind, ID: id, Written: written, Total: written})
+	if file.Size > 0 && written != file.Size {
+		return nil, fmt.Errorf("pack download: got %d bytes, the catalogue says %d", written, file.Size)
+	}
+	if got := hex.EncodeToString(hasher.Sum(nil)); got != file.SHA256 {
+		return nil, errors.New("pack download: the sha256 does not match the catalogue")
+	}
+	return body.Bytes(), nil
+}
+
+// emitPackProgress reports one download step to the settings window; without a running app (tests) there is nobody
+// to tell.
+func emitPackProgress(p PackProgress) {
+	if a := application.Get(); a != nil {
+		a.Event.Emit("ayaz:packs:progress", p)
+	}
+}

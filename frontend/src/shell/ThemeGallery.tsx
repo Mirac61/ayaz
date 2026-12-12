@@ -39,6 +39,7 @@ import {
   useIconPack,
   type PackIconFile,
 } from "../theme/iconPacks";
+import { PackCatalog } from "./PackCatalog";
 import { colorLines, type Span } from "./preview";
 import "./themeGallery.css";
 
@@ -362,7 +363,7 @@ export function ThemeGallery({
   onPickIconPack(id: string): void;
   onPickThemeAndIcons(id: string, slot?: "light" | "dark"): void; // one atomic write; slot is the current System appearance
 }) {
-  const [kind, setKind] = useState<"themes" | "icons">("themes");
+  const [kind, setKind] = useState<"themes" | "icons" | "browse">("themes");
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
   const [sel, setSel] = useState(value);
   const [query, setQuery] = useState("");
@@ -471,6 +472,29 @@ export function ThemeGallery({
       live = false;
     };
   }, []);
+
+  // Browse installs and removes folders behind both lists, so it asks for them to be read again. Unlike the initial
+  // effects this runs while the page is open, and its answer must land even if two reads overlap.
+  const reloadPacks = (which: "themes" | "icons") => {
+    if (which === "themes") {
+      void backend.themePacks().then(
+        (p) => {
+          setThemePacks(p);
+          setPacks(p);
+        },
+        () => {},
+      );
+      return;
+    }
+    void backend.iconPacks().then(
+      (p) => {
+        setIproblems(installIconPacks(p).problems);
+        setIpack(p);
+        setIloaded(true);
+      },
+      () => {},
+    );
+  };
 
   // The preview follows the tab: Icon packs shows the pack the list has selected, Themes the one settings.json names,
   // so selecting a pack here never changes the themes preview. It runs again after anything else applied a pack.
@@ -828,7 +852,7 @@ export function ThemeGallery({
   };
 
   // The Themes/Icon packs tabs are a real tablist: arrows move the focus, Home/End reach the ends.
-  const kinds = ["themes", "icons"] as const;
+  const kinds = ["themes", "icons", "browse"] as const;
   const onKindKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     const tabs = [...(e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])];
     const i = tabs.indexOf(e.currentTarget);
@@ -878,9 +902,22 @@ export function ThemeGallery({
           >
             Icon packs
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="tg-tab-browse"
+            aria-controls="tg-panel-browse"
+            aria-selected={kind === "browse"}
+            tabIndex={kind === "browse" ? 0 : -1}
+            onClick={() => setKind("browse")}
+            onKeyDown={onKindKey}
+          >
+            Browse
+          </button>
         </div>
         {kind === "themes" && <span className="tg-count">{entries.length} themes installed</span>}
         {kind === "icons" && <span className="tg-count">{ipacks.length} icon packs installed</span>}
+        {kind === "browse" && <span className="tg-count">ayaz-packs catalogue</span>}
       </div>
 
       {kind === "themes" && (
@@ -1241,6 +1278,20 @@ export function ThemeGallery({
             />
           </div>
         </section>
+      </div>
+
+      {/* Browse reads the ayaz-packs catalogue; an install writes into the same folders the other two tabs list. */}
+      <div className="tg-body" role="tabpanel" id="tg-panel-browse" aria-labelledby="tg-tab-browse" hidden={kind !== "browse"}>
+        {kind === "browse" && (
+          <PackCatalog
+            themes={packs}
+            icons={ipacks}
+            onInstalled={reloadPacks}
+            onRemoved={(id) => {
+              void onRemoved(id);
+            }}
+          />
+        )}
       </div>
     </div>
   );

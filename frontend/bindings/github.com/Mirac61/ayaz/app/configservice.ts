@@ -68,7 +68,7 @@ export function ChooseBackground(): $CancellablePromise<boolean> {
 }
 
 /**
- * ChooseThemeBackground asks for a picture for one theme. false: the dialog was cancelled.
+ * ChooseThemeBackground asks for a picture for one theme's preview. false: the dialog was cancelled.
  */
 export function ChooseThemeBackground(id: string): $CancellablePromise<boolean> {
     return $Call.ByID(2229442466, id);
@@ -97,6 +97,15 @@ export function IconPacks(): $CancellablePromise<$models.IconPack[] | null> {
 }
 
 /**
+ * InstallPack downloads one pack of the catalogue and writes it into <config>/<kind>/<id>, preview included. The
+ * sha256 from the catalogue is checked before anything touches the pack folder, so a truncated or swapped download
+ * never replaces a pack that worked before.
+ */
+export function InstallPack(kind: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(1597879706, kind, id);
+}
+
+/**
  * Keymap returns keymap.json as text, "" if there is none. The frontend parses and checks it.
  */
 export function Keymap(): $CancellablePromise<string> {
@@ -108,6 +117,13 @@ export function Keymap(): $CancellablePromise<string> {
  */
 export function OpenSettings(): $CancellablePromise<void> {
     return $Call.ByID(4252645001);
+}
+
+/**
+ * PackCatalog reads index.json from the ayaz-packs repository.
+ */
+export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
+    return $Call.ByID(2783870232);
 }
 
 /**
@@ -140,7 +156,8 @@ export function RemoveThemeBackground(id: string): $CancellablePromise<void> {
 }
 
 /**
- * RemoveThemePack deletes one pack folder. The id must be a folder name; a missing folder is not an error.
+ * RemoveThemePack deletes one pack folder together with the preview picture stored for it. The id must be a folder
+ * name; a missing folder is not an error.
  */
 export function RemoveThemePack(id: string): $CancellablePromise<void> {
     return $Call.ByID(1672746620, id);
@@ -168,7 +185,6 @@ export function Snippets(): $CancellablePromise<string> {
     return $Call.ByID(2530698798);
 }
 
-/**
 /**
  * ThemeBackground returns the picture of one theme as a data URL, "" if it has none.
  */

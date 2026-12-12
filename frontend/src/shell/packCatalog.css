@@ -1,0 +1,249 @@
+/* The Browse tab: the ayaz-packs catalogue as a grid of cards, one row of controls above it. The rest of the page's
+   look comes from themeGallery.css and the settings controls; only what a card needs is here. */
+.pc {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pc,
+.pc * {
+  box-sizing: border-box;
+}
+
+.pc-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pc-kinds {
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  overflow: hidden;
+  background: var(--bg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+.pc-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 88px;
+  padding: 0 12px;
+  border: 0;
+  border-right: 1px solid var(--edge);
+  border-radius: 0;
+  background: none;
+  color: var(--fg-3);
+  font: var(--text-sm) var(--font-ui);
+  cursor: pointer;
+}
+.pc-kind:last-child {
+  border-right: 0;
+}
+.pc-kind[aria-selected="true"] {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.pc-kind-count {
+  color: var(--fg-4);
+  font: var(--text-sm) var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--bg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  color: var(--fg-4);
+}
+.pc-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-1);
+  font: var(--text-sm) var(--font-ui);
+  outline: none;
+}
+
+.pc-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.pc-retry:hover:not(:disabled) {
+  color: var(--fg-1);
+  background: var(--bg-2);
+}
+.pc-retry:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.pc-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 8px;
+  align-content: start;
+  padding-right: 4px;
+}
+
+.pc-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px;
+  background: var(--bg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+.pc-thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.pc-thumb-empty {
+  display: block;
+}
+
+.pc-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pc-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pc-name {
+  overflow: hidden;
+  color: var(--fg-1);
+  font: var(--text-sm) var(--font-ui);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-badge {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  color: var(--insert);
+  font: var(--text-sm) var(--font-ui);
+}
+.pc-badge.update {
+  color: var(--warning);
+}
+.pc-meta {
+  color: var(--fg-4);
+  font: var(--text-sm) var(--font-ui);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-progress {
+  position: relative;
+  height: 18px;
+  overflow: hidden;
+  background: var(--bg-2);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+}
+.pc-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  opacity: 0.35;
+  transition: width var(--t-fast) var(--ease);
+}
+.pc-progress-label {
+  position: relative;
+  display: block;
+  padding: 0 8px;
+  color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+  line-height: 16px;
+}
+
+.pc-row-error {
+  margin: 0;
+  color: var(--error);
+  font: var(--text-sm) var(--font-ui);
+}
+
+.pc-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pc-install {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pc-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-4);
+  cursor: pointer;
+}
+.pc-remove:hover:not(:disabled) {
+  color: var(--error);
+  border-color: var(--edge);
+}
+
+.pc-note {
+  margin: 0;
+  color: var(--fg-4);
+  font: var(--text-sm) var(--font-ui);
+}
+.pc-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--bg-1);
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--error);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+}
