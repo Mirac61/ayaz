@@ -181,8 +181,9 @@ func (ConfigService) Attachment(name string, base64Data string) (string, error) 
 		return "", err
 	}
 	path := f.Name()
-	if _, err := f.Write(raw); err == nil {
-		err = f.Close()
+	_, err = f.Write(raw)
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
 	if err != nil {
 		os.Remove(path) // no half-written attachment behind a path nobody gets
