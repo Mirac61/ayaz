@@ -70,6 +70,11 @@ func MatchAsset(req updater.CheckRequest, assets []github.ReleaseAsset) int {
 			strings.HasSuffix(name, ".txt") || strings.Contains(name, "sha256") {
 			continue
 		}
+		// Only the archive swaps the app in place. An installer (.dmg, .exe, .deb, …) names the same platform and
+		// architecture but has to be run by the user, so it must never be picked here.
+		if !strings.HasSuffix(name, ".zip") && !strings.HasSuffix(name, ".tar.gz") && !strings.HasSuffix(name, ".tgz") {
+			continue
+		}
 
 		// Platform matching:
 		// darwin -> matches "darwin", "macos", "osx"
