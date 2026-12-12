@@ -209,6 +209,3 @@ export function writeSettings(text: string, changes: Record<string, unknown | un
   }
   return out;
 }
-
-// After a background write, keep a JSON draft the user typed while the write was in flight.
-export const keepNewerDraft = (draft: string, written: string, next: string) => (draft === written ? next : draft);

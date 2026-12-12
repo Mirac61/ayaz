@@ -63,6 +63,9 @@ export interface Settings extends FileSettings {
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
   theme: string; // a built-in theme (see theme/themes.ts) or one of "themes"
+  themeFollowsSystem: boolean; // pick themeLight or themeDark by the OS appearance
+  themeLight: string; // the theme while the system is light
+  themeDark: string; // the theme while the system is dark
   themes: Record<string, ThemeSpec>; // your own, each on top of another ("extends"), by name
   statusColors: Partial<Record<StatusColor, string>>; // hex colors over tokens.css --status-*
   tasks: Record<string, string>; // name → shell command, run with <Space>rr in the folder
@@ -106,6 +109,9 @@ export const DEFAULTS: Settings = {
   vim: true,
   glassOpacity: 1,
   theme: DEFAULT_THEME,
+  themeFollowsSystem: false,
+  themeLight: "paper",
+  themeDark: DEFAULT_THEME,
   themes: {},
   statusColors: {},
   tasks: {},
@@ -234,6 +240,9 @@ export function parseSettings(json: string): Settings {
     glass,
     glassOpacity,
     theme,
+    themeFollowsSystem,
+    themeLight,
+    themeDark,
     themes,
     statusColors,
     tasks,
@@ -295,10 +304,34 @@ export function parseSettings(json: string): Settings {
   if (theme !== undefined && typeof theme !== "string") {
     throw new Error('settings.json: "theme" must be a theme name');
   }
+  if (themeFollowsSystem !== undefined && typeof themeFollowsSystem !== "boolean") {
+    throw new Error('settings.json: "themeFollowsSystem" must be true or false');
+  }
+  for (const [key, value] of [
+    ["themeLight", themeLight],
+    ["themeDark", themeDark],
+  ] as const) {
+    if (value !== undefined && typeof value !== "string") {
+      throw new Error(`settings.json: "${key}" must be a theme name`);
+    }
+  }
   const specs = themes === undefined ? {} : parseThemeSpecs(themes);
-  // A pack from <config>/themes, read before settings.json, may be the one "theme" names.
   const known = { ...packSpecs, ...specs };
+  // A pack from <config>/themes, read before settings.json, may be the one "theme" names.
   resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, known); // an unknown theme or a circle fails here
+  // A follow-system slot whose pack went away falls back to its default instead of discarding the whole file;
+  // a valid "theme" and the other slot stay. (Type errors were already rejected above.)
+  const slotName = (name: string | undefined, fallback: string) => {
+    const wanted = name ?? fallback;
+    try {
+      resolveTheme(wanted, known);
+      return wanted;
+    } catch {
+      return fallback;
+    }
+  };
+  const lightName = slotName(themeLight as string | undefined, DEFAULTS.themeLight);
+  const darkName = slotName(themeDark as string | undefined, DEFAULTS.themeDark);
   // The same map for every settings theme: mine may extend an installed pack, not only a built-in.
   for (const name of Object.keys(specs)) {
     resolveTheme(name, known);
@@ -429,6 +462,9 @@ export function parseSettings(json: string): Settings {
     ...(glass !== undefined && { glass: glass as boolean }),
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),
     ...(theme !== undefined && { theme: theme as string }), // checked above
+    ...(themeFollowsSystem !== undefined && { themeFollowsSystem: themeFollowsSystem as boolean }), // checked above
+    ...(themeLight !== undefined && { themeLight: lightName }), // a vanished pack fell back to the default
+    ...(themeDark !== undefined && { themeDark: darkName }), // a vanished pack fell back to the default
     themes: specs,
     ...(statusColors !== undefined && { statusColors: statusColors as Settings["statusColors"] }), // checked above
     ...(tasks !== undefined && { tasks: tasks as Settings["tasks"] }), // checked above
@@ -460,7 +496,13 @@ const allSpecs = () => ({ ...packSpecs, ...current.themes });
 
 export const settings = () => current;
 export const settingsError = () => problem; // why settings.json was ignored, "" if it wasn't
-export const themeName = () => override || current.theme;
+// The OS appearance: a light or a dark desktop, which the settings may follow with two themes.
+export const systemIsDark = () =>
+  typeof window === "undefined" || typeof window.matchMedia !== "function"
+    ? true
+    : window.matchMedia("(prefers-color-scheme: dark)").matches;
+export const themeName = () =>
+  override || (current.themeFollowsSystem ? (systemIsDark() ? current.themeDark : current.themeLight) : current.theme);
 // Glass is on when the command said so, else as settings.json has it.
 export const glassOn = () => glassOverride ?? !!current.glass;
 // Prose check is on when <Space>up said so for this session, else as settings.json has it.
@@ -552,10 +594,16 @@ export function toggleVim(): boolean {
 
 // Puts the theme on the page, then the colors of "statusColors" over it.
 function paintTheme() {
+  if (typeof document === "undefined") {
+    return;
+  }
   applyTheme(resolveTheme(themeName(), allSpecs()), glassOn());
   document.documentElement.toggleAttribute("data-glass", glassOn());
   // The glass shows the window's native backdrop, which macOS draws light or dark by the system: make it follow the theme.
-  void backend.setAppearance(document.documentElement.style.colorScheme === "light").catch(() => {});
+  // With Follow system the window appearance is cleared, so WebKit keeps following the desktop's own appearance.
+  void backend
+    .setAppearance(current.themeFollowsSystem ? null : document.documentElement.style.colorScheme === "light")
+    .catch(() => {});
   const root = document.documentElement.style;
   for (const k of STATUS_COLORS) {
     const c = current.statusColors[k];
@@ -594,9 +642,17 @@ export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, s
   for (const [id, label] of Object.entries(labels)) {
     packLabels[id] = label;
   }
-  if (!availableThemes().includes(themeName())) {
+  const available = availableThemes();
+  if (override && !available.includes(override)) {
     override = "";
-    current = { ...current, theme: DEFAULT_THEME };
+  }
+  // A removed pack may sit in "theme" or in a follow-system slot: each falls back to its own default, so themeName()
+  // and paintTheme() never resolve a name that is gone (with System on, resetting only "theme" would leave the slots).
+  const theme = available.includes(current.theme) ? current.theme : DEFAULT_THEME;
+  const themeLight = available.includes(current.themeLight) ? current.themeLight : DEFAULTS.themeLight;
+  const themeDark = available.includes(current.themeDark) ? current.themeDark : DEFAULTS.themeDark;
+  if (theme !== current.theme || themeLight !== current.themeLight || themeDark !== current.themeDark) {
+    current = { ...current, theme, themeLight, themeDark };
   }
   if (typeof document !== "undefined") {
     paintTheme();
@@ -614,6 +670,14 @@ export function setThemeOverride(name: string): boolean {
   return true;
 }
 
+// A preview (the theme picker's cursor) keeps the previous override; cancelling restores it, often "" so that a
+// follow-system theme goes back to its slot.
+export const themeOverride = () => override;
+export function restoreThemeOverride(value: string): void {
+  override = value;
+  paintTheme();
+}
+
 // The settings for one file: its language's values over the global ones.
 export function fileSettings(path: string | null, s = current): FileSettings {
   const l = path ? s.languages[extOf(path)] : undefined;
@@ -625,6 +689,20 @@ export function fileSettings(path: string | null, s = current): FileSettings {
     ...(s.formatter !== undefined && { formatter: s.formatter }),
     ...l,
   };
+}
+
+let watchingSystem = false;
+// A desktop that switches between light and dark mid-session must repaint when the settings follow it.
+function watchSystem() {
+  if (watchingSystem || typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return;
+  }
+  watchingSystem = true;
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (current.themeFollowsSystem) {
+      paintTheme();
+    }
+  });
 }
 
 // Takes settings.json's text ("" for none); a broken file keeps what was there (the defaults at start) and
@@ -687,5 +765,6 @@ export function loadSettings(text: string) {
     override = "";
   }
   fileTheme = current.theme;
+  watchSystem();
   paintTheme();
 }

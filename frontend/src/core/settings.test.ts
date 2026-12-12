@@ -6,11 +6,14 @@ import {
   fileSettings,
   loadSettings,
   parseSettings,
+  restoreThemeOverride,
+  setThemeOverride,
   setThemePacks,
   settings,
   settingsError,
   themeList,
   themeName,
+  themeOverride,
   themeSpecs,
 } from "./settings";
 import template from "../../../app/settings.default.json?raw";
@@ -375,6 +378,100 @@ test("themeList: a pack folder named like a built-in never blocks the built-in",
     expect(themeSpecs().nord).toBeUndefined(); // the impostor never became a spec
   } finally {
     setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("themeName: with System on, the desktop's appearance picks the theme", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) };
+    loadSettings('{"theme": "nord", "themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("paper");
+
+    g.window = { matchMedia: () => ({ matches: true }) };
+    expect(themeName()).toBe("nord");
+
+    loadSettings('{"theme": "graphite"}');
+    expect(themeName()).toBe("graphite");
+  } finally {
+    g.window = old;
+    loadSettings("");
+  }
+});
+
+test("themeOverride: restoring cancels a preview and returns to the system slot", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) }; // a light desktop
+    loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+    const before = themeOverride();
+    expect(before).toBe("");
+    expect(setThemeOverride("nord")).toBe(true);
+    expect(themeName()).toBe("nord");
+
+    restoreThemeOverride(before);
+    expect(themeName()).toBe("paper"); // the light slot again, not a stored override
+  } finally {
+    g.window = old;
+    restoreThemeOverride("");
+    loadSettings("");
+  }
+});
+
+test("settings: a vanished slot theme falls back to its default, wrong types are still rejected", () => {
+  // A slot naming a gone pack must not discard the file: it takes the default, the valid theme and the rest stay.
+  const s = parseSettings('{"fontSize": 18, "theme": "nord", "themeLight": "nope", "themeDark": "gone"}');
+  expect(s.themeLight).toBe(DEFAULTS.themeLight);
+  expect(s.themeDark).toBe(DEFAULTS.themeDark);
+  expect(s.theme).toBe("nord");
+  expect(s.fontSize).toBe(18);
+  expect(() => parseSettings('{"themeDark": 5}')).toThrow('"themeDark"');
+  expect(parseSettings('{"themeFollowsSystem": true}').themeFollowsSystem).toBe(true);
+  expect(() => parseSettings('{"themeFollowsSystem": "yes"}')).toThrow('"themeFollowsSystem"');
+});
+
+test("setThemePacks: removing a pack that fills a follow-system slot resets both slots without throwing", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) }; // a light desktop, so themeLight is the active slot
+    const pack = {
+      id: "pack",
+      name: "Pack",
+      json: JSON.stringify({ id: "pack", extends: "nord", ui: { bg0: "#101010" } }),
+    };
+    setThemePacks([pack]);
+    loadSettings('{"themeFollowsSystem": true, "themeLight": "pack", "themeDark": "pack"}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("pack");
+
+    // The pack goes away: both slots fall back to their defaults, so themeName() stays paintable.
+    expect(() => setThemePacks([])).not.toThrow();
+    expect(settings().themeLight).toBe(DEFAULTS.themeLight);
+    expect(settings().themeDark).toBe(DEFAULTS.themeDark);
+    expect(settings().themeFollowsSystem).toBe(true);
+    expect(themeName()).toBe(DEFAULTS.themeLight);
+    expect(availableThemes()).toContain(themeName());
+  } finally {
+    g.window = old;
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("loadSettings: a vanished slot theme on restart keeps the file and defaults the slot", () => {
+  try {
+    // No pack is installed, so "themeLight": "gone" cannot resolve; the rest of the file must survive.
+    loadSettings('{"fontSize": 21, "theme": "nord", "themeFollowsSystem": true, "themeLight": "gone"}');
+    expect(settingsError()).toBe("");
+    expect(settings().fontSize).toBe(21);
+    expect(settings().theme).toBe("nord");
+    expect(settings().themeLight).toBe(DEFAULTS.themeLight);
+  } finally {
     loadSettings("");
   }
 });

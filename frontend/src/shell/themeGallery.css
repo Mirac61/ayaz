@@ -80,6 +80,75 @@
   outline-offset: -2px;
 }
 
+/* These are ordinary settings rows: label and explanation left, their controls right. */
+.tg-options {
+  flex: none;
+}
+.tg-options .set-row {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 0;
+}
+.tg-options .set-copy {
+  flex: 1 1 220px;
+}
+.tg-options .tg-appearance-control {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.tg-slots,
+.tg-slot,
+.tg-switch {
+  display: inline-flex;
+  align-items: center;
+}
+.tg-slots {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tg-slot {
+  gap: 8px;
+  color: var(--fg-3);
+  font: var(--text-sm) var(--font-ui);
+}
+.tg-slot-label {
+  min-width: 28px;
+}
+.tg-options .tg-slot select {
+  appearance: none;
+  width: 160px;
+  height: var(--row-sm);
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-2);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 12px) center,
+    calc(100% - 8px) center;
+  background-size:
+    4px 4px,
+    4px 4px;
+  background-repeat: no-repeat;
+  color: var(--fg-1);
+  font: var(--text-sm) var(--font-ui);
+  cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease);
+}
+.tg-options .tg-slot select:hover {
+  border-color: var(--edge-overlay);
+}
+.tg-options .tg-slot select:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+.tg-switch {
+  height: var(--row-sm);
+}
+
 .tg-body {
   flex: 1;
   min-height: 400px;
@@ -668,9 +737,19 @@
   display: none;
 }
 
+/* A narrow settings window wraps the appearance controls before their fields become cramped. */
 @media (max-width: 900px) {
   .tg-count {
     display: none;
+  }
+  .tg-options .set-copy {
+    flex-basis: 180px;
+  }
+  .tg-slots {
+    gap: 8px;
+  }
+  .tg-options .tg-slot select {
+    width: 136px;
   }
   .tg-project,
   .tg-sidebar {

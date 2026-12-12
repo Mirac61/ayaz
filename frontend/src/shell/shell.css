@@ -1364,7 +1364,12 @@
   outline: none;
   padding: 0 0 8px;
   color: var(--fg-2);
+  /* The free space under the rows opens the new-file prompt (see Tree.tsx), so the box is clickable; rows keep the arrow. */
+  cursor: pointer;
   transition: background-color var(--t-fast) var(--ease);
+}
+.tree-rows {
+  cursor: default;
 }
 /* The scrollbar shows only while the pointer is over the tree, so it doesn't sit next to the panel's border as a second line. */
 .tree:not(:hover) {

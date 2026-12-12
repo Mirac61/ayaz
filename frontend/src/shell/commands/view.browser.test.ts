@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { createState } from "../../editor/editor";
 import { mdOutline, toggleReading } from "../../editor/mdlive";
+import { rememberBrowse } from "../../core/viewers";
 import type { PickerSource } from "../Picker";
 import type { Ctx } from "./context";
 import { viewCommands } from "./view";
@@ -98,4 +99,31 @@ test("tab.close closes the current tab without an argument, or the named tab for
 
   expect(closed).toEqual([undefined, undefined, "src/b.ts", "docs/b.md"]);
   expect(fails).toEqual(["More than one tab matches b.", "No tab matches missing.ts"]);
+});
+
+test(":browse keeps https in the tab it opens and in the next :browse without an argument", async () => {
+  const opened: string[] = [];
+  const fails: string[] = [];
+  const c = {
+    ed: {
+      active: 1,
+      currentTab: () => undefined,
+      open: async (p: string) => {
+        opened.push(p);
+        return 1;
+      },
+    },
+    say: () => {},
+    fail: (m: string) => void fails.push(m),
+    setPicker: () => {},
+  } as unknown as Ctx;
+  cleanup.push(() => rememberBrowse("localhost:3000")); // lastBrowse is module-global
+  const cmd = viewCommands(c).find((x) => x.id === "browser.open")!;
+
+  await cmd.run("https://localhost:5173");
+  expect(opened).toEqual(["browser://https://localhost:5173/"]);
+
+  await cmd.run(); // no argument: the last browsed address, scheme included
+  expect(opened).toEqual(["browser://https://localhost:5173/", "browser://https://localhost:5173/"]);
+  expect(fails).toEqual([]);
 });

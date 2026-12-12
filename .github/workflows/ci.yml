@@ -170,6 +170,16 @@ jobs:
       - name: Node Tests
         run: bun run test
 
+  installer:
+    name: Linux installer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: User-scope install and .run test
+        run: bash build/linux/install-test.sh
+
   frontend-browser:
     name: Frontend Browser Tests
     runs-on: ubuntu-24.04

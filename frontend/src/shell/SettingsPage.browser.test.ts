@@ -3,10 +3,10 @@ import { createRoot } from "react-dom/client";
 import { userEvent } from "vitest/browser";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Info } from "../core/backend";
+import { loadSettings, settings, setThemePacks } from "../core/settings";
 import "../theme/tokens.css";
 import "./shell.css";
 import { SettingsPage } from "./SettingsPage";
-import { loadSettings, setThemePacks } from "../core/settings";
 
 // A settings.json file with a comment in it, so a save can be checked for keeping it.
 const FILE = `// keep me\n{\n  "fontSize": 13,\n  "wrap": false,\n  "vim": false\n}\n`;
@@ -16,8 +16,8 @@ const KEYMAP_FILE = `// mine\n[\n  { "keys": "<Space>w", "command": "file.save" 
 
 const readText = vi.hoisted(() => vi.fn());
 const writeText = vi.hoisted(() => vi.fn());
-const themePacks = vi.hoisted(() => vi.fn());
-const removeThemePack = vi.hoisted(() => vi.fn());
+const themePacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+const removeThemePack = vi.hoisted(() => vi.fn(async () => {}));
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
 const configHook = vi.hoisted(() => ({ fire: (_file: string) => {} })); // the listener for a save in another window
@@ -91,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setThemePacks([]);
   localStorage.removeItem("ayaz.commands");
   for (const host of hosts.splice(0)) {
     host.remove();
@@ -143,6 +144,192 @@ test("the sidebar shows one category at a time", async () => {
   expect(host.querySelector('input[aria-label="Font size"]'), "editor rows after the click").toBeNull();
   expect((await category(host, "Markdown")).getAttribute("aria-selected")).toBe("true");
   expect((await category(host, "Editor")).getAttribute("aria-selected")).toBe("false");
+});
+
+test("the Themes page writes the slot at once instead of waiting for Save", async () => {
+  const host = mount();
+  (await category(host, "Themes")).click();
+  await find(host, ".tg-row", "theme rows");
+
+  // Follow system writes itself, then the dark slot takes the picked dark theme.
+  const follow = await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Follow the system appearance"]', "follow");
+  follow.click();
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+  expect(writeText.mock.calls[writeText.mock.calls.length - 1][1]).toContain('"themeFollowsSystem": true');
+
+  const darkSlot = await vi.waitFor(() => {
+    const chips = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")];
+    const chip = chips.find((b) => b.textContent === "Dark");
+    expect(chip, "dark slot chip").toBeTruthy();
+    return chip!;
+  });
+  darkSlot.click();
+  const nord = await vi.waitFor(() => {
+    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"));
+    expect(row, "nord row").toBeTruthy();
+    return row!;
+  });
+  nord.click();
+  await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
+  host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+
+  await vi.waitFor(() => expect(writeText.mock.calls[writeText.mock.calls.length - 1][1]).toContain('"themeDark": "nord"'));
+  const [, content] = writeText.mock.calls[writeText.mock.calls.length - 1] as [string, string, number];
+  expect(content).toContain("// keep me");
+  expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(true);
+});
+
+test("applying a theme leaves a draft on another page unsaved", async () => {
+  const host = mount();
+  (await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch")).click();
+
+  (await category(host, "Themes")).click();
+  await find(host, ".tg-row", "theme rows");
+  const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+  nord.click();
+  await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
+  host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+
+  await vi.waitFor(() => expect(writeText.mock.calls[writeText.mock.calls.length - 1][1]).toContain('"theme": "nord"'));
+  const [, content] = writeText.mock.calls[writeText.mock.calls.length - 1] as [string, string, number];
+  // the file keeps its saved false, not the draft's true
+  expect(content).toContain('"wrap": false');
+
+  // The draft survived the theme write, and the Save button still offers it.
+  (await category(host, "Editor")).click();
+  const wrap = await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch");
+  expect(wrap.getAttribute("aria-checked")).toBe("true");
+  expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(false);
+});
+
+test("two immediate theme writes in a row both land, the last one wins", async () => {
+  const host = mount();
+  (await category(host, "Themes")).click();
+  await find(host, ".tg-row", "theme rows");
+  const row = (name: string) => [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes(name))!;
+  const use = () => host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+  const pick = async (name: string) => {
+    row(name).click();
+    await vi.waitFor(() => expect(row(name).getAttribute("aria-selected")).toBe("true"));
+    use();
+  };
+
+  // Fire a second pick before the first write finishes: the chain must keep it, not drop it.
+  await pick("Nord");
+  await pick("Kanagawa");
+
+  // The second click is never lost: the file ends on kanagawa, and the form agrees (nothing left to Save).
+  await vi.waitFor(() => {
+    const last = writeText.mock.calls[writeText.mock.calls.length - 1]?.[1] as string | undefined;
+    expect(last).toContain('"theme": "kanagawa"');
+  });
+  await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(true));
+  expect(settings().theme).toBe("kanagawa");
+});
+
+test("an immediate theme write keeps an unsaved JSON-page draft", async () => {
+  const host = mount();
+  (await category(host, "JSON file")).click();
+  await find(host, ".settings-editor .cm-content", "json editor");
+  await type(host, " "); // an unsaved draft on the JSON page
+
+  (await category(host, "Themes")).click();
+  await find(host, ".tg-row", "theme rows");
+  const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+  nord.click();
+  await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
+  host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+
+  // The theme reaches disk at once...
+  await vi.waitFor(() => expect(writeText.mock.calls[writeText.mock.calls.length - 1][1]).toContain('"theme": "nord"'));
+
+  // ...but the typed JSON draft survived the write, so the window still asks before closing (it would close at
+  // once if the write had refreshed the JSON page over the draft).
+  closeHook.ask();
+  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
+  expect(banner.textContent).toContain("Close again");
+  expect(closeWindow).not.toHaveBeenCalled();
+});
+
+test("removing the pack in use saves the fallback theme", async () => {
+  const pack = {
+    id: "pack",
+    name: "My Pack",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "pack", name: "My Pack", extends: "nord", ui: { bg0: "#123456" } }),
+  };
+  readText.mockImplementation(async (path: string) => ({
+    path,
+    content: `// keep me\n{\n  "theme": "pack",\n  "themeDark": "pack"\n}\n`,
+    mtime: 1,
+  }));
+  themePacks.mockResolvedValueOnce([pack]).mockResolvedValue([]);
+  setThemePacks([pack]); // the app reads packs before settings.json, so "theme": "pack" is valid here
+
+  const host = mount();
+  (await category(host, "Themes")).click();
+  const remove = await find<HTMLButtonElement>(host, ".tg-remove", "remove button");
+  expect(remove.getAttribute("aria-label")).toContain("My Pack");
+  remove.click();
+  // Deleting a hand-built pack is permanent, so confirm first.
+  const confirm = await find<HTMLElement>(host, ".tg-confirm", "remove confirmation");
+  [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+
+  await vi.waitFor(() => expect(removeThemePack).toHaveBeenCalledWith("pack"));
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  const [, content] = writeText.mock.calls[0] as [string, string, number];
+  expect(content).toContain("// keep me");
+  // both the theme and the dark slot fell back to their defaults, so their lines are gone
+  expect(content).not.toContain('"theme"');
+  expect(content).not.toContain('"themeDark"');
+  await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>(".settings-actions .save")!.disabled).toBe(true));
+});
+
+test("removing a pack that fills a follow-system slot repaints and saves both fallbacks", async () => {
+  const pack = {
+    id: "pack",
+    name: "My Pack",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "pack", name: "My Pack", extends: "nord", ui: { bg0: "#123456" } }),
+  };
+  readText.mockImplementation(async (path: string) => ({
+    path,
+    content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "pack",\n  "themeDark": "pack"\n}\n`,
+    mtime: 1,
+  }));
+  themePacks.mockResolvedValueOnce([pack]).mockResolvedValue([]);
+  setThemePacks([pack]); // the app reads packs before settings.json, so the slots naming "pack" are valid here
+
+  const host = mount();
+  (await category(host, "Themes")).click();
+  const remove = await find<HTMLButtonElement>(host, ".tg-remove", "remove button");
+  remove.click();
+  const confirm = await find<HTMLElement>(host, ".tg-confirm", "remove confirmation");
+  [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+
+  // The removal must not throw on the dead slot: onRemoved runs and writes both fallbacks at once.
+  await vi.waitFor(() => expect(removeThemePack).toHaveBeenCalledWith("pack"));
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+  const [, content] = writeText.mock.calls[writeText.mock.calls.length - 1] as [string, string, number];
+  expect(content).toContain("// keep me");
+  expect(content).not.toContain("pack");
+  expect(content).toContain('"themeFollowsSystem": true');
+  // No error banner: paintTheme resolved a healthy slot, and the gallery keeps listing themes.
+  expect(host.querySelector(".settings-banner")).toBeNull();
+  await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(0));
+  // The slot dropdowns show the healthy defaults, not the removed pack as a disabled selected value.
+  const selects = [...host.querySelectorAll<HTMLSelectElement>(".tg-slot select")];
+  expect(selects).toHaveLength(2);
+  for (const s of selects) {
+    expect(s.value).not.toBe("pack");
+  }
+  expect(selects[0].value).toBe("paper"); // the light slot fell back to its default
 });
 
 test("a close request closes a clean window", async () => {
@@ -469,8 +656,80 @@ test("removing the active pack writes the fallback theme to settings.json at onc
   const [path, content] = writeText.mock.calls[0] as [string, string, number];
   expect(path).toBe("settings.json");
   expect(content).toContain("// keep me");
-  expect(content).toContain('"theme": "frostnacht"');
+  // frostnacht is the default, so writeSettings drops the line instead of writing it; the dead name is gone.
+  expect(content).not.toContain('"theme"');
   expect(content).not.toContain("dracula");
+});
+
+// The pending write still names the pack; the removal lands while it awaits the disk, so the baseline must be
+// validated before the write, not after it, or the queued fallback write runs against a stale file.
+test("a pack removal while a write is pending keeps the queued change", async () => {
+  const withPack = `// keep me\n{\n  "theme": "dracula"\n}\n`;
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json" ? { path, content: KEYMAP_FILE, mtime: 1 } : { path, content: withPack, mtime: 1 },
+  );
+  const dracula = {
+    id: "dracula",
+    name: "Dracula",
+    version: "1.0.0",
+    author: "Tester",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "dracula", extends: "nord", ui: { bg0: "#101010" } }),
+  };
+  themePacks.mockResolvedValueOnce([dracula]).mockResolvedValue([]);
+  setThemePacks([dracula]); // the workbench reads the packs before settings.json, so "dracula" is valid at load
+
+  let release!: () => void;
+  writeText.mockImplementationOnce(async () => {
+    await new Promise<void>((r) => (release = r));
+    return 2;
+  });
+
+  // A dark desktop selects the dark slot after Follow system turns on; dracula is dark, so its row (and the
+  // Remove button the test needs) stays visible under the slot filter.
+  const media = vi.spyOn(window, "matchMedia").mockReturnValue({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as MediaQueryList);
+
+  try {
+    const host = mount();
+    (await category(host, "Themes")).click();
+    await vi.waitFor(() => expect(host.querySelector('[data-theme="dracula"]')).not.toBeNull());
+
+    // The write that still carries "theme": "dracula" hangs on disk.
+    const follow = await find<HTMLButtonElement>(host, '.tg-appearance-control [role="switch"]', "follow switch");
+    follow.click();
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    expect(writeText).toHaveBeenCalledTimes(1);
+
+    // The pack goes away while that write is pending.
+    (await find<HTMLButtonElement>(host, ".tg-remove", "remove button")).click();
+    const confirm = await find<HTMLElement>(host, ".tg-confirm", "confirmation");
+    [...confirm.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+    await vi.waitFor(() => expect(removeThemePack).toHaveBeenCalledWith("dracula"));
+    await vi.waitFor(() => expect(host.querySelector('[data-theme="dracula"]')).toBeNull());
+
+    release();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+
+    // The pending write validated its baseline before the pack was gone and kept its change; the queued write
+    // then wrote the fallback over that file instead of the one it read at load.
+    const first = writeText.mock.calls[0] as [string, string, number];
+    const last = writeText.mock.calls[1] as [string, string, number];
+    expect(first[1]).toContain('"themeFollowsSystem": true');
+    expect(first[1]).toContain("dracula");
+    expect(last[1]).not.toContain("dracula");
+    expect(last[1]).toContain('"themeFollowsSystem": true');
+    expect(host.querySelector(".settings-banner")).toBeNull();
+    const state = host.querySelector(".set-state")?.textContent ?? "";
+    expect(state).not.toContain("Unsaved");
+    expect(state).not.toContain("Not saved");
+  } finally {
+    media.mockRestore();
+  }
 });
 
 test("the Window theme dropdown shows theme names, not raw ids", async () => {
@@ -483,4 +742,88 @@ test("the Window theme dropdown shows theme names, not raw ids", async () => {
   const labels = [...list.querySelectorAll("li")].map((li) => li.textContent);
   expect(labels).toContain("Tokyo Night");
   expect(labels).not.toContain("tokyo-night");
+});
+
+test("an open theme list closes when a reload enables Follow system", async () => {
+  const host = mount();
+  (await category(host, "Window")).click();
+  const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+  await userEvent.click(select);
+  await find<HTMLElement>(host, 'ul[aria-label="Theme"]', "theme list");
+
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: KEYMAP_FILE, mtime: 1 }
+      : {
+          path,
+          content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "nord"\n}\n`,
+          mtime: 2,
+        },
+  );
+  configHook.fire("settings.json");
+
+  await vi.waitFor(() => expect(select.disabled).toBe(true));
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Theme"]')).toBeNull());
+});
+
+test("the Window theme display follows a desktop switch", async () => {
+  let dark = false;
+  const listeners: (() => void)[] = [];
+  const media = {
+    get matches() {
+      return dark;
+    },
+    addEventListener: (_: string, fn: () => void) => listeners.push(fn),
+    removeEventListener: (_: string, fn: () => void) => {
+      const i = listeners.indexOf(fn);
+      if (i >= 0) {
+        listeners.splice(i, 1);
+      }
+    },
+  } as unknown as MediaQueryList;
+  const spy = vi.spyOn(window, "matchMedia").mockReturnValue(media);
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: KEYMAP_FILE, mtime: 1 }
+      : {
+          path,
+          content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "nord"\n}\n`,
+          mtime: 1,
+        },
+  );
+
+  try {
+    const host = mount();
+    (await category(host, "Window")).click();
+    const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+    await vi.waitFor(() => expect(select.textContent).toContain("Paper"));
+
+    dark = true;
+    for (const fn of [...listeners]) {
+      fn();
+    }
+    await vi.waitFor(() => expect(select.textContent).toContain("Nord"));
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("the Window theme dropdown is disabled while Follow system owns the theme", async () => {
+  readText.mockImplementation(async (path: string) =>
+    path === "keymap.json"
+      ? { path, content: KEYMAP_FILE, mtime: 1 }
+      : {
+          path,
+          content: `// keep me\n{\n  "themeFollowsSystem": true,\n  "themeLight": "paper",\n  "themeDark": "nord"\n}\n`,
+          mtime: 1,
+        },
+  );
+  const host = mount();
+  (await category(host, "Window")).click();
+  const select = await find<HTMLButtonElement>(host, 'button[aria-label="Theme"]', "theme select");
+  // Writing "theme" would do nothing while a slot is active, so the control is disabled and points to the Themes page.
+  expect(select.disabled).toBe(true);
+  expect(select.closest(".set-row")!.textContent).toContain("Themes page");
+  select.click(); // a disabled button ignores the click
+  expect(host.querySelector('ul[aria-label="Theme"]')).toBeNull(); // it does not open
 });

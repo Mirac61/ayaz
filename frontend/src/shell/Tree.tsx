@@ -456,6 +456,18 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
         data-file-drop-target=""
         data-drop-dir=""
         onKeyDown={onKeyDown}
+        onClick={(e) => {
+          // The free space under the rows is the box itself (the rows live in .tree-rows); a click there asks for a new
+          // file, the same prompt as the header's + button. A click on the scrollbar is the box as well: skip it by its
+          // place right of the content. Rows keep their own click, so nothing opens twice.
+          const box = e.currentTarget;
+          if (e.target !== box || e.clientX - box.getBoundingClientRect().left >= box.clientWidth) {
+            return;
+          }
+          onShow(); // out of the peek drawer, like the header's + button
+          el.current?.focus(); // the prompt creates next to the tree's cursor row
+          onCommand("file.new");
+        }}
         onScroll={(e) => {
           // The window of rows moves only after a few rows of scrolling, and at once (before the frame is drawn): an
           // update React schedules for later would show an empty stretch while the scroll runs ahead of it.
@@ -465,7 +477,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
           }
         }}
       >
-        <div style={{ height: rows.length * ROW, position: "relative" }}>
+        <div className="tree-rows" style={{ height: rows.length * ROW, position: "relative" }}>
           {visible.map((r, k) => {
             const i = first + k;
             const gitMark = git(r.path);
