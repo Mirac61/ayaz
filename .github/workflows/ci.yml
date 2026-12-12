@@ -241,3 +241,34 @@ jobs:
       # a step of its own: pwsh reports only the last command's exit code
       - name: PTY environment test
         run: go test -run StartEnvWindows ./internal/pty
+
+  windows-arm:
+    name: Build & process tests (Windows ARM64)
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # The app embeds the frontend; the ARM build only needs the embed target, not the bun build.
+      - name: Dist placeholder
+        run: |
+          New-Item -ItemType Directory -Force frontend/dist | Out-Null
+          New-Item -ItemType File -Force frontend/dist/index.html | Out-Null
+
+      - name: Build all packages (Windows ARM64)
+        run: go build -tags production ./...
+
+      - name: Go Unit Tests (process packages)
+        run: go test ./internal/proc ./internal/acp
+
+      # a step of its own: pwsh reports only the last command's exit code
+      - name: PTY environment test
+        run: go test -run StartEnvWindows ./internal/pty
