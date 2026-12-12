@@ -15,6 +15,11 @@ export interface ViewContext {
   onNavigate?(address: string): void; // the browser's page changed: the tab path follows it
   openURL?(url: string): void; // links inside the file, in the system browser
   getContent?(): string | null; // live text from open buffer (e.g. for live SVG / HTML)
+  // Writes bytes (base64) as a new file next to this one, named name or name-2 and so on; resolves to its path.
+  saveNew?(name: string, base64: string): Promise<string>;
+  // What this viewer kept for the file last time (zoom, pan, PDF page); remember() hands the next mount its start.
+  state?: unknown;
+  remember?(state: unknown): void;
 }
 
 export interface ViewProvider {
