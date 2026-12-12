@@ -10,7 +10,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { backend } from "../core/backend";
+import { backend, type CatalogPack } from "../core/backend";
 import {
   availableThemes,
   setThemePacks,
@@ -39,7 +39,7 @@ import {
   useIconPack,
   type PackIconFile,
 } from "../theme/iconPacks";
-import { PackCatalog } from "./PackCatalog";
+import { CataloguePane, PackCatalog } from "./PackCatalog";
 import { colorLines, type Span } from "./preview";
 import "./themeGallery.css";
 
@@ -364,6 +364,7 @@ export function ThemeGallery({
   onPickThemeAndIcons(id: string, slot?: "light" | "dark"): void; // one atomic write; slot is the current System appearance
 }) {
   const [kind, setKind] = useState<"themes" | "icons" | "browse">("themes");
+  const [browseRow, setBrowseRow] = useState<CatalogPack | null>(null); // the catalogue card Browse has selected
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
   const [sel, setSel] = useState(value);
   const [query, setQuery] = useState("");
@@ -592,18 +593,20 @@ export function ThemeGallery({
     }
   }, [entries, pending]);
 
-  // Only the panel gets the preview's variables: the rest of the window keeps the current theme.
+  // Only the panel gets the preview's variables: the rest of the window keeps the current theme. Browse paints the
+  // installed pack its card points at, so a click there shows the theme itself before anything is applied.
+  const previewId = kind === "browse" && browseRow && entries.some((e) => e.id === browseRow.id) ? browseRow.id : sel;
   useEffect(() => {
     const el = panel.current;
     if (!el) {
       return;
     }
     try {
-      themeVars(resolveTheme(sel, themeSpecs()), glass, el.style);
+      themeVars(resolveTheme(previewId, themeSpecs()), glass, el.style);
     } catch {
       /* a name without a theme keeps the last colours */
     }
-  }, [sel, glass, packs, entries]); // packs and settings themes: a name that arrives later must still paint
+  }, [previewId, glass, packs, entries]); // packs and settings themes: a name that arrives later must still paint
 
   // Esc reveals the applied row (clearing the filters) and then focuses it; the effect runs after that render.
   useEffect(() => {
@@ -775,27 +778,30 @@ export function ThemeGallery({
   };
   // Only a row the filters still show can be used; a filtered-out selection must not leave *Use theme* armed.
   const chosen = shown.find((e) => e.id === sel);
-  const canUse = !!chosen && !chosen.problem;
-  // Built-ins and installed theme packs pair with a healthy icon pack only by their exact shared id. In System mode
-  // the explicit action fills only the current slot; the icons remain global. Never pair settings-only themes.
-  const matchingIcon =
-    chosen && !chosen.problem && (isBuiltinTheme(chosen.id) || chosen.pack) && iconPack !== chosen.id
-      ? ipacks.find((p) => p.id === chosen.id && !p.problem && installedIconPacks()[p.id])
-      : undefined;
-  const matchingIconName = matchingIcon?.name?.trim() || matchingIcon?.id;
+  // Built-ins and installed theme packs pair with a healthy icon pack only by their exact shared id. Never pair
+  // settings-only themes; the Browse tab asks the same question for the theme it has selected.
+  const pairFor = (id: string) => {
+    const entry = entries.find((e) => e.id === id);
+    if (!entry || entry.problem || !(isBuiltinTheme(id) || entry.pack) || iconPack === id) {
+      return undefined;
+    }
+    return ipacks.find((p) => p.id === id && !p.problem && installedIconPacks()[p.id]);
+  };
   // The same for the icon packs: a broken pack can be selected and removed, not used.
   const chosenIcon = iconRows.find((r) => r.id === isel);
   const canUseIcon = !!chosenIcon && !chosenIcon.problem;
   const useLabel = followsSystem ? `Use for ${slot}` : "Use theme";
-  const useWithIcons = () => {
-    if (!matchingIcon) {
+  // In System mode the explicit action fills only the current slot; the icons remain global.
+  const useWithIcons = (id: string) => {
+    const icon = pairFor(id);
+    if (!icon) {
       return;
     }
-    setIsel(matchingIcon.id);
+    setIsel(icon.id);
     if (followsSystem) {
-      onPickThemeAndIcons(matchingIcon.id, slot);
+      onPickThemeAndIcons(icon.id, slot);
     } else {
-      onPickThemeAndIcons(matchingIcon.id);
+      onPickThemeAndIcons(icon.id);
     }
   };
   // When the selection is filtered out, the first visible row keeps the list in the tab order.
@@ -872,6 +878,64 @@ export function ThemeGallery({
     e.preventDefault();
     setKind(kinds[next]);
     tabs[next].focus();
+  };
+
+  // The preview panel both tabs share: the Themes list paints the theme it has selected, Browse the pack it clicked.
+  // `picture` is the stored background of the theme in use, which only the Themes list loads.
+  const previewFor = (id: string, picture = bg) => {
+    const entry = entries.find((e) => e.id === id);
+    // A row the filter hid may still be painted, but it must not leave Use theme armed (the list keeps the outcome).
+    const listed = kind === "browse" || shown.some((e) => e.id === id);
+    const usable = !!entry && !entry.problem && listed;
+    const pair = pairFor(id);
+    const pairName = pair?.name?.trim() || pair?.id;
+    return (
+      <section className="tg-main" aria-label="Selected theme">
+        <header className="tg-preview-head">
+          <div className="tg-preview-copy">
+            <h2>{entry?.label ?? "Theme preview"}</h2>
+            <p>{entry ? `${meta(entry)} · ${lightTheme(id) ? "Light" : "Dark"}` : "Select a theme"}</p>
+            {pair && (
+              <p className="tg-icon-match">
+                Matching icon pack: {pairName}
+                {followsSystem ? " · used in light and dark mode" : ""}
+              </p>
+            )}
+          </div>
+          <div className="tg-preview-actions">
+            {pair && (
+              <button
+                type="button"
+                className="settings-btn tg-use-pair"
+                aria-label={
+                  followsSystem
+                    ? `Use ${entry?.label ?? "theme"} for ${slot} and ${pairName} everywhere`
+                    : `Use ${entry?.label ?? "theme"} and ${pairName} everywhere`
+                }
+                onClick={() => useWithIcons(id)}
+              >
+                {followsSystem ? `Use for ${slot} + icons everywhere` : "Use theme + icons everywhere"}
+              </button>
+            )}
+            <button type="button" className="settings-btn save" disabled={!usable} onClick={() => use(id)}>
+              {useLabel}
+            </button>
+          </div>
+        </header>
+        <div className="tg-preview" ref={panel} aria-label="Theme preview">
+          {glass && (picture ? <img className="tg-wallpaper" src={picture} alt="" onError={() => setBg("")} /> : <Wallpaper />)}
+          <AppPreview
+            activeFile={activeFile}
+            openFiles={openFiles}
+            collapsedFolders={collapsedFolders}
+            onOpenFile={openPreviewFile}
+            onToggleFolder={togglePreviewFolder}
+            picture={picture}
+            onPictureBroken={() => setBg("")}
+          />
+        </div>
+      </section>
+    );
   };
 
   return (
@@ -1233,64 +1297,29 @@ export function ThemeGallery({
           </div>
         </aside>
 
-        <section className="tg-main" aria-label="Selected theme">
-          <header className="tg-preview-head">
-            <div className="tg-preview-copy">
-              <h2>{chosen?.label ?? "Theme preview"}</h2>
-              <p>{chosen ? `${meta(chosen)} · ${lightTheme(chosen.id) ? "Light" : "Dark"}` : "Select a theme"}</p>
-              {matchingIcon && (
-                <p className="tg-icon-match">
-                  Matching icon pack: {matchingIconName}
-                  {followsSystem ? " · used in light and dark mode" : ""}
-                </p>
-              )}
-            </div>
-            <div className="tg-preview-actions">
-              {matchingIcon && (
-                <button
-                  type="button"
-                  className="settings-btn tg-use-pair"
-                  aria-label={
-                    followsSystem
-                      ? `Use ${chosen?.label ?? "theme"} for ${slot} and ${matchingIconName} everywhere`
-                      : `Use ${chosen?.label ?? "theme"} and ${matchingIconName} everywhere`
-                  }
-                  onClick={useWithIcons}
-                >
-                  {followsSystem ? `Use for ${slot} + icons everywhere` : "Use theme + icons everywhere"}
-                </button>
-              )}
-              <button type="button" className="settings-btn save" disabled={!canUse} onClick={() => use(sel)}>
-                {useLabel}
-              </button>
-            </div>
-          </header>
-          <div className="tg-preview" ref={panel} aria-label="Theme preview">
-            {glass && (bg ? <img className="tg-wallpaper" src={bg} alt="" onError={() => setBg("")} /> : <Wallpaper />)}
-            <AppPreview
-              activeFile={activeFile}
-              openFiles={openFiles}
-              collapsedFolders={collapsedFolders}
-              onOpenFile={openPreviewFile}
-              onToggleFolder={togglePreviewFolder}
-              picture={bg}
-              onPictureBroken={() => setBg("")}
-            />
-          </div>
-        </section>
+        {previewFor(sel)}
       </div>
 
       {/* Browse reads the ayaz-packs catalogue; an install writes into the same folders the other two tabs list. */}
       <div className="tg-body" role="tabpanel" id="tg-panel-browse" aria-labelledby="tg-tab-browse" hidden={kind !== "browse"}>
         {kind === "browse" && (
-          <PackCatalog
-            themes={packs}
-            icons={ipacks}
-            onInstalled={reloadPacks}
-            onRemoved={(id) => {
-              void onRemoved(id);
-            }}
-          />
+          <>
+            <PackCatalog
+              themes={packs}
+              icons={ipacks}
+              selected={browseRow?.id ?? ""}
+              onSelect={setBrowseRow}
+              onInstalled={reloadPacks}
+              onRemoved={(id) => {
+                void onRemoved(id);
+              }}
+            />
+            {browseRow && browseRow.kind === "themes" && entries.some((e) => e.id === browseRow.id) ? (
+              previewFor(browseRow.id, "")
+            ) : (
+              <CataloguePane row={browseRow} />
+            )}
+          </>
         )}
       </div>
     </div>

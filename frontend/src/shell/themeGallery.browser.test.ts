@@ -1593,10 +1593,58 @@ test("Escape focuses the built-in row when the editor's own glyphs are in use", 
   }
 });
 
-test("the Browse tab lists the catalogue and installs into the pack folders", async () => {
+test("the Browse tab lists the catalogue and previews the pack a click selects", async () => {
+  // "pack" is installed (see the pack fixture above), so a click paints the real theme in the preview panel.
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([]);
+  vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({
+    version: 1,
+    themes: [
+      {
+        id: "pack",
+        name: "My Pack",
+        version: "1.0.0",
+        author: "Tester",
+        description: "a test theme",
+        kind: "themes",
+        file: { url: "https://example.test/themes/pack/theme.json", sha256: "abc", size: 800 },
+        preview: { url: "https://example.test/themes/pack/preview.png", sha256: "def", size: 1500 },
+      },
+    ],
+    icons: [],
+  });
+  vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+
+  try {
+    await openTab(host, "#tg-tab-browse");
+    const row = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>("#tg-panel-browse .pc-row");
+      expect(el, "catalogue row").not.toBeNull();
+      return el!;
+    });
+    expect(row.textContent).toContain("My Pack");
+    row.click();
+
+    // The panel paints the clicked pack, with the app preview both tabs share.
+    await vi.waitFor(() => {
+      const panel = host.querySelector<HTMLElement>("#tg-panel-browse .tg-preview")!;
+      expect(panel).not.toBeNull();
+      expect(panel.style.getPropertyValue("--bg-0")).toBe("#123456");
+      const head = host.querySelector<HTMLElement>("#tg-panel-browse .tg-preview-head h2");
+      expect(head?.textContent).toBe("My Pack");
+    });
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the Browse tab installs an uninstalled pack from its row", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   vi.spyOn(backend, "iconPacks").mockResolvedValue([]);
   vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
+  vi.spyOn(backend, "installPack").mockResolvedValue();
   vi.spyOn(backend, "packCatalog").mockResolvedValue({
     version: 1,
     themes: [
@@ -1613,18 +1661,19 @@ test("the Browse tab lists the catalogue and installs into the pack folders", as
     ],
     icons: [],
   });
-  vi.spyOn(backend, "installPack").mockResolvedValue();
   const { host, root } = render();
 
   try {
     await openTab(host, "#tg-tab-browse");
-    const card = await vi.waitFor(() => {
-      const el = host.querySelector<HTMLElement>("#tg-panel-browse .pc-card");
-      expect(el, "catalogue card").not.toBeNull();
+    const row = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>("#tg-panel-browse .pc-row");
+      expect(el, "catalogue row").not.toBeNull();
       return el!;
     });
-    expect(card.textContent).toContain("Nord");
-    card.querySelector<HTMLButtonElement>(".pc-install")!.click();
+    // Not installed yet: the panel shows the catalogue picture, the row carries the Install button.
+    row.click();
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-browse .pc-pane")).not.toBeNull());
+    row.querySelector<HTMLButtonElement>(".pc-install")!.click();
     await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "nord"));
   } finally {
     root.unmount();

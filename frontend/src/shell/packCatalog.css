@@ -1,42 +1,35 @@
-/* The Browse tab: the ayaz-packs catalogue as a grid of cards, one row of controls above it. The rest of the page's
-   look comes from themeGallery.css and the settings controls; only what a card needs is here. */
-.pc {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.pc,
-.pc * {
-  box-sizing: border-box;
+/* The Browse tab of Settings > Themes: the ayaz-packs catalogue as a list beside the preview panel. The rows reuse
+   themeGallery.css (.tg-row, .tg-list, .tg-swatch, .tg-text), so only the controls and the state column are here. */
+.pc-side .tg-row {
+  padding-right: 4px;
 }
 
 .pc-head {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  height: var(--row);
 }
 
 .pc-kinds {
+  flex: 1;
   display: flex;
   align-items: stretch;
-  height: 32px;
+  height: var(--row);
   overflow: hidden;
   background: var(--bg-1);
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
 }
 .pc-kind {
+  flex: 1;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 88px;
-  padding: 0 12px;
+  justify-content: center;
+  gap: 6px;
   border: 0;
   border-right: 1px solid var(--edge);
-  border-radius: 0;
   background: none;
   color: var(--fg-3);
   font: var(--text-sm) var(--font-ui);
@@ -51,21 +44,11 @@
 }
 .pc-kind-count {
   color: var(--fg-4);
-  font: var(--text-sm) var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
 .pc-search {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px;
-  background: var(--bg-1);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-  color: var(--fg-4);
+  flex: none;
 }
 .pc-search input {
   flex: 1;
@@ -78,11 +61,12 @@
 }
 
 .pc-retry {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--row);
+  height: var(--row);
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--bg-1);
@@ -98,85 +82,29 @@
   opacity: 0.5;
 }
 
-.pc-grid {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 8px;
-  align-content: start;
-  padding-right: 4px;
-}
-
-.pc-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px;
-  background: var(--bg-1);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-}
 .pc-thumb {
-  flex: none;
-  width: 56px;
-  height: 56px;
   object-fit: cover;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
   background: var(--bg-2);
 }
-.pc-thumb-empty {
-  display: block;
-}
 
-.pc-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.pc-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.pc-name {
-  overflow: hidden;
-  color: var(--fg-1);
-  font: var(--text-sm) var(--font-ui);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pc-badge {
+/* The state column: Installed as plain text, so the row's own Install/Remove buttons stay the only controls. */
+.pc-state {
   flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--edge);
-  border-radius: 999px;
-  color: var(--insert);
-  font: var(--text-sm) var(--font-ui);
-}
-.pc-badge.update {
-  color: var(--warning);
-}
-.pc-meta {
   color: var(--fg-4);
   font: var(--text-sm) var(--font-ui);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pc-state.update {
+  color: var(--warning);
 }
 
 .pc-progress {
   position: relative;
-  height: 18px;
+  display: block;
+  height: 14px;
+  margin-top: 2px;
   overflow: hidden;
   background: var(--bg-2);
-  border: 1px solid var(--edge);
   border-radius: 999px;
 }
 .pc-progress-bar {
@@ -189,61 +117,88 @@
 .pc-progress-label {
   position: relative;
   display: block;
-  padding: 0 8px;
+  padding: 0 6px;
   color: var(--fg-2);
   font: var(--text-sm) var(--font-ui);
-  line-height: 16px;
+  line-height: 14px;
 }
 
-.pc-row-error {
-  margin: 0;
-  color: var(--error);
-  font: var(--text-sm) var(--font-ui);
-}
-
-.pc-actions {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.pc-install {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
+.pc-install,
 .pc-remove {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--fg-4);
   cursor: pointer;
 }
+.pc-install:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--edge);
+}
 .pc-remove:hover:not(:disabled) {
   color: var(--error);
   border-color: var(--edge);
 }
+.pc-install:disabled,
+.pc-remove:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
 
 .pc-note {
   margin: 0;
+  padding: 4px;
   color: var(--fg-4);
   font: var(--text-sm) var(--font-ui);
 }
 .pc-error {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px;
   background: var(--bg-1);
   border: 1px solid var(--edge);
   border-left: 3px solid var(--error);
   border-radius: var(--radius-sm);
   color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+}
+
+/* The panel a pack gets until it is installed: the catalogue's picture and what the pack is. */
+.pc-pane-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  overflow: auto;
+  padding: 4px;
+}
+.pc-pane-picture {
+  max-width: 100%;
+  max-height: 55%;
+  object-fit: contain;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.pc-pane-text {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+  line-height: 1.5;
+}
+.pc-pane-note {
+  margin: 0;
+  color: var(--fg-4);
   font: var(--text-sm) var(--font-ui);
 }

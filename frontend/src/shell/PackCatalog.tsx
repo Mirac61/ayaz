@@ -1,6 +1,7 @@
-// The "Browse" tab of Settings > Themes: the ayaz-packs catalogue, downloaded into the pack folders on a click.
-// The bytes are checked by Go against the catalogue's sha256 before a pack folder is touched, so this side only shows
-// progress and the state it read back from the installed packs.
+// The "Browse" tab of Settings > Themes: the ayaz-packs catalogue as a list beside the preview panel. A click
+// selects a pack, the panel then paints the installed theme (or the pack's own picture while it is not installed).
+// Go checks every download against the catalogue's sha256 before a pack folder is touched; this side only shows
+// progress and the state it reads back from the installed packs.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, RefreshCw, Search, Trash2 } from "lucide-react";
 import { backend, type CatalogPack } from "../core/backend";
@@ -24,14 +25,64 @@ function rowAction(row: CatalogPack, installed: Map<string, string>): "installed
   return "installed";
 }
 
+// Sizes as the catalogue reports them: whole kilobytes, so a 789-byte theme does not read as "0 KB".
+export function formatBytes(n: number): string {
+  if (n >= 1 << 20) {
+    return `${(n / (1 << 20)).toFixed(1)} MB`;
+  }
+  if (n >= 1 << 10) {
+    return `${Math.round(n / (1 << 10))} KB`;
+  }
+  return `${n} B`;
+}
+
+// The panel for a pack the app has not installed: the catalogue's own picture and what it is. The row's Install
+// button does the work; once the folder is there, the ordinary theme preview takes the panel over.
+export function CataloguePane({ row }: { row: CatalogPack | null }) {
+  return (
+    <section className="tg-main pc-pane" aria-label="Selected catalogue pack">
+      <header className="tg-preview-head">
+        <div className="tg-preview-copy">
+          <h2>{row?.name || "Catalogue"}</h2>
+          <p>
+            {row
+              ? [row.version && `v${row.version}`, row.author, row.kind === "themes" ? "Theme" : "Icon pack"]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Pick a pack on the left"}
+          </p>
+        </div>
+      </header>
+      <div className="pc-pane-body">
+        {row?.preview?.url ? <img className="pc-pane-picture" src={row.preview.url} alt={`${row.name} preview`} /> : null}
+        <p className="pc-pane-text">
+          {row?.description ??
+            "The catalogue lists themes and icon packs from the ayaz-packs repository. A click on a card shows what it looks like."}
+        </p>
+        {row && (
+          <p className="pc-pane-note">
+            {row.kind === "themes"
+              ? "Install it to see the full app preview, then use it from the Themes tab."
+              : "Install it, then pick it in the Icon packs tab."}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function PackCatalog({
   themes,
   icons,
+  selected,
+  onSelect,
   onInstalled,
   onRemoved,
 }: {
   themes: PackThemeFile[]; // the installed theme folders, what the catalogue is compared against
   icons: PackIconFile[];
+  selected: string; // the id the preview panel shows
+  onSelect(row: CatalogPack): void;
   onInstalled(kind: Kind): void; // the caller reads the pack folders again, so both lists show the new pack
   onRemoved(id: string): void; // a removed pack may still be named in settings.json; the caller fixes that
 }) {
@@ -73,8 +124,8 @@ export function PackCatalog({
     return m;
   }, [kind, themes, icons]);
 
+  const all = useMemo(() => (catalog ? (kind === "themes" ? catalog.themes : catalog.icons) : []), [catalog, kind]);
   const rows = useMemo(() => {
-    const all = catalog ? (kind === "themes" ? catalog.themes : catalog.icons) : [];
     const q = query.trim().toLowerCase();
     if (!q) {
       return all;
@@ -82,7 +133,7 @@ export function PackCatalog({
     return all.filter(
       (r) => r.name.toLowerCase().includes(q) || r.id.includes(q) || (r.description ?? "").toLowerCase().includes(q),
     );
-  }, [catalog, kind, query]);
+  }, [all, query]);
 
   const install = async (row: CatalogPack) => {
     const k = key(kind, row.id);
@@ -127,26 +178,16 @@ export function PackCatalog({
   };
 
   return (
-    <div className="pc">
+    <aside className="tg-side pc-side" aria-label="Pack catalogue">
       <div className="pc-head">
         <div className="pc-kinds" role="tablist" aria-label="Catalogue">
           {(["themes", "icons"] as const).map((k) => (
             <button key={k} type="button" role="tab" aria-selected={kind === k} className="pc-kind" onClick={() => setKind(k)}>
-              {k === "themes" ? "Themes" : "Icon packs"}
+              {k === "themes" ? "Themes" : "Icons"}
               {catalog && <span className="pc-kind-count">{catalog[k].length}</span>}
             </button>
           ))}
         </div>
-        <label className="pc-search">
-          <Search size={14} aria-hidden />
-          <input
-            type="search"
-            placeholder="Search the catalogue"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search the catalogue"
-          />
-        </label>
         <button
           type="button"
           className="pc-retry"
@@ -159,9 +200,20 @@ export function PackCatalog({
         </button>
       </div>
 
+      <label className="tg-search pc-search">
+        <Search size={14} aria-hidden />
+        <input
+          type="search"
+          placeholder="Search the catalogue"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search the catalogue"
+        />
+      </label>
+
       {error && (
         <p className="pc-error" role="alert">
-          The catalogue could not be read: {error}
+          {error}
           <button type="button" className="settings-btn" onClick={read}>
             Retry
           </button>
@@ -171,7 +223,7 @@ export function PackCatalog({
       {!catalog && !error && <p className="pc-note">Reading the catalogue…</p>}
 
       {catalog && (
-        <div className="pc-grid" role="list" aria-label={kind === "themes" ? "Theme catalogue" : "Icon pack catalogue"}>
+        <div className="tg-list" role="listbox" aria-label={kind === "themes" ? "Theme catalogue" : "Icon pack catalogue"}>
           {rows.map((row) => {
             const k = key(kind, row.id);
             const state = rowAction(row, installed);
@@ -179,23 +231,33 @@ export function PackCatalog({
             const percent = p && p.total > 0 ? Math.min(100, Math.round((p.written / p.total) * 100)) : 0;
             const problem = failed[k];
             return (
-              <div key={row.id} className="pc-card" role="listitem" data-state={state}>
+              <div
+                key={row.id}
+                role="option"
+                aria-selected={selected === row.id}
+                data-state={state}
+                tabIndex={selected === row.id ? 0 : -1}
+                className="tg-row pc-row"
+                onClick={() => onSelect(row)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelect(row);
+                  }
+                }}
+              >
                 {row.preview?.url ? (
-                  <img className="pc-thumb" src={row.preview.url} alt="" loading="lazy" />
+                  <img className="tg-swatch pc-thumb" src={row.preview.url} alt="" loading="lazy" />
                 ) : (
-                  <div className="pc-thumb pc-thumb-empty" aria-hidden />
+                  <span className="tg-swatch pc-thumb" aria-hidden />
                 )}
-                <div className="pc-copy">
-                  <div className="pc-title">
-                    <span className="pc-name">{row.name || row.id}</span>
-                    {state === "installed" && <span className="pc-badge">Installed</span>}
-                    {state === "update" && <span className="pc-badge update">Update</span>}
-                  </div>
-                  <div className="pc-meta">
-                    {[row.version && `v${row.version}`, row.author, row.description].filter(Boolean).join(" · ")}
-                  </div>
+                <span className="tg-text">
+                  <span className="tg-name">{row.name || row.id}</span>
+                  <span className={problem ? "tg-problem" : "tg-meta"}>
+                    {problem || `${row.version ? `v${row.version}` : ""}${row.author ? ` · ${row.author}` : ""}`}
+                  </span>
                   {busy[k] && (
-                    <div
+                    <span
                       className="pc-progress"
                       role="progressbar"
                       aria-label={`Downloading ${row.name || row.id}`}
@@ -207,57 +269,57 @@ export function PackCatalog({
                       <span className="pc-progress-label">
                         {p?.total ? `${percent}% of ${formatBytes(p.total)}` : "Downloading…"}
                       </span>
-                    </div>
+                    </span>
                   )}
-                  {problem && (
-                    <p className="pc-row-error" role="alert">
-                      {problem}
-                    </p>
-                  )}
-                </div>
-                <div className="pc-actions">
-                  {state !== "installed" && (
-                    <button
-                      type="button"
-                      className="settings-btn save pc-install"
-                      disabled={!!busy[k]}
-                      onClick={() => void install(row)}
-                      aria-label={`${state === "update" ? "Update" : "Install"} ${row.name || row.id}`}
-                    >
-                      <Download size={14} aria-hidden />
-                      {state === "update" ? "Update" : "Install"}
-                    </button>
-                  )}
-                  {state !== "install" && (
-                    <button
-                      type="button"
-                      className="pc-remove"
-                      disabled={removing === row.id}
-                      onClick={() => void remove(row)}
-                      title="Remove this pack"
-                      aria-label={`Remove ${row.name || row.id}`}
-                    >
-                      <Trash2 size={14} aria-hidden />
-                    </button>
-                  )}
-                </div>
+                </span>
+                <span className={`pc-state ${state}`}>{state === "installed" ? "Installed" : ""}</span>
+                {state !== "installed" && (
+                  <button
+                    type="button"
+                    className="pc-install"
+                    disabled={!!busy[k]}
+                    aria-label={`${state === "update" ? "Update" : "Install"} ${row.name || row.id}`}
+                    title={state === "update" ? "Update this pack" : "Install this pack"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void install(row);
+                    }}
+                  >
+                    <Download size={14} aria-hidden />
+                  </button>
+                )}
+                {state !== "install" && (
+                  <button
+                    type="button"
+                    className="pc-remove"
+                    disabled={removing === row.id}
+                    aria-label={`Remove ${row.name || row.id}`}
+                    title="Remove this pack"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void remove(row);
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden />
+                  </button>
+                )}
               </div>
             );
           })}
           {rows.length === 0 && <p className="pc-note">Nothing matches “{query}”.</p>}
         </div>
       )}
-    </div>
-  );
-}
 
-// Sizes as the catalogue reports them: whole kilobytes, so a 789-byte theme does not read as "0 KB".
-function formatBytes(n: number): string {
-  if (n >= 1 << 20) {
-    return `${(n / (1 << 20)).toFixed(1)} MB`;
-  }
-  if (n >= 1 << 10) {
-    return `${Math.round(n / (1 << 10))} KB`;
-  }
-  return `${n} B`;
+      {catalog && (
+        <div className="tg-list-foot">
+          <span>
+            {rows.length} of {all.length}
+          </span>
+          <span className="tg-key-help">
+            <kbd>↵</kbd> show
+          </span>
+        </div>
+      )}
+    </aside>
+  );
 }
