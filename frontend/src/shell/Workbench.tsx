@@ -2686,9 +2686,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 : ""
             }
             input={agentInput}
-            onAsk={(t, imgs) => {
+            onAsk={(t, imgs, list) => {
               agent.attachImages(imgs);
-              return run("agent.ask", t || "See the image");
+              agent.attachFiles(list);
+              return run("agent.ask", t || (imgs.length ? "See the image" : (list[0]?.name ?? "See the attached file")));
             }}
             canImage={agent.takesImages}
             onStop={() => agent.cancel()}

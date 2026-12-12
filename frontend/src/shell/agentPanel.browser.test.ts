@@ -9,7 +9,11 @@ import { backend } from "../core/backend";
 
 // Links leave through the system browser, which a browser test does not have.
 vi.mock("../core/backend", () => ({
-  backend: { openURL: vi.fn(async () => {}) },
+  backend: {
+    openURL: vi.fn(async () => {}),
+    // a dropped file lands under the config folder; the path comes back absolute
+    attachment: vi.fn(async (name: string) => `/cfg/attachments/20261212-181500-${name}`),
+  },
 }));
 
 // The panel sets the body text; the answer's Markdown has to stand above it, not drown in it.
@@ -245,6 +249,69 @@ test("an image paste becomes a thumbnail chip with a drop button; a text paste f
     host.querySelector<HTMLButtonElement>(".agent-image-chip button")!.click();
     await vi.waitFor(() => expect(host.querySelector(".agent-image-chip")).toBeNull());
     expect(sent).toEqual([]);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+// A PDF dropped on the question field becomes a chip; it goes to the agent as a link, not as text.
+test("a dropped PDF becomes a file chip, and removing it leaves nothing behind", async () => {
+  const host = document.body.appendChild(document.createElement("aside"));
+  host.className = "agent-panel";
+  const body = host.appendChild(document.createElement("div"));
+  body.className = "agent-text";
+  const root = createRoot(body);
+  root.render(
+    createElement(AgentPanel, {
+      entries: [],
+      status: "idle",
+      agent: "Claude",
+      options: [],
+      onSet: () => {},
+      onOption: () => {},
+      looking: "",
+      input: { current: null },
+      onAsk: () => {},
+      canImage: true,
+      onStop: () => {},
+      onNew: () => {},
+      onSelect: () => {},
+      onHistory: () => {},
+      onClose: () => {},
+      onBack: () => {},
+      find: async () => [],
+      commands: [],
+      selected: "",
+      onClearSelection: () => {},
+      changed: [],
+      heading: "",
+      mode: "ask",
+      modes: ["ask"],
+      onMode: () => {},
+      onKeep: () => {},
+      onUndo: () => {},
+    }),
+  );
+
+  try {
+    const box = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>(".agent-panel");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const pdf = new File([new Uint8Array([37, 80, 68, 70])], "board.pdf", { type: "application/pdf" });
+    const drop = new Event("drop", { bubbles: true, cancelable: true }) as Event & { dataTransfer: unknown };
+    drop.dataTransfer = { files: [pdf], types: ["Files"] };
+    box.dispatchEvent(drop);
+
+    await vi.waitFor(() => expect(host.querySelector(".agent-file-chip")).not.toBeNull());
+    expect(drop.defaultPrevented).toBe(true);
+    expect(host.querySelector(".agent-file-chip")!.textContent).toContain("board.pdf");
+    expect(backend.attachment).toHaveBeenCalledWith("board.pdf", expect.any(String));
+
+    host.querySelector<HTMLButtonElement>(".agent-file-chip button")!.click();
+    await vi.waitFor(() => expect(host.querySelector(".agent-file-chip")).toBeNull());
   } finally {
     root.unmount();
     host.remove();

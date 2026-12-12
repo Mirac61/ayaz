@@ -18,13 +18,13 @@ import { colorLines, type Span } from "./preview";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cachedSvg, fenceKind, renderSvg, svgSize, svgUrl, type DiagramKind } from "../core/diagram";
 import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
-import type { Entry } from "../agent/thread";
+import type { Entry, SentFile } from "../agent/thread";
 import { backend } from "../core/backend";
 import { IconButton } from "../ui/ui";
 import { highlight, type Item } from "./Picker";
 import { Handle } from "./parts";
 import { Glyph } from "./Tree";
-import type { AgentStatus } from "./agent";
+import { fileUri, type AgentStatus } from "./agent";
 
 interface MenuItem {
   value: string;
@@ -672,11 +672,6 @@ export function Code({ lang, body }: { lang: string; body: string }) {
 }
 
 // The image of a paste, if it carries one; text pastes fall through to the field.
-export function pastedImage(items: DataTransferItemList | undefined | null): Blob | null {
-  const item = [...(items ?? [])].find((i) => i.kind === "file" && i.type.startsWith("image/"));
-  return item?.getAsFile() ?? null;
-}
-
 const base64 = async (blob: Blob) => {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let s = "";
@@ -699,6 +694,46 @@ const STATE: Record<ToolStatus, ReactNode> = {
   completed: <Check />,
   failed: <X />,
 };
+
+// An image the user sent: a thumbnail aligned with the question, a click opens it large, Esc or a click closes it.
+function SentImage({ mimeType, data }: { mimeType: string; data: string }) {
+  const [open, setOpen] = useState(false);
+  const url = `data:${mimeType};base64,${data}`;
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    // capture: the workbench's keymap must not eat Esc or the panel's own keys
+    const off = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("keydown", off, true);
+    return () => document.removeEventListener("keydown", off, true);
+  }, [open]);
+  return (
+    <>
+      <button
+        type="button"
+        className="agent-sent-image"
+        title="Open the image"
+        aria-label="Open the image"
+        tabIndex={-1}
+        onClick={() => setOpen(true)}
+      >
+        <img src={url} alt="pasted" />
+      </button>
+      {open && (
+        <div className="agent-image-view" role="dialog" aria-label="The image" onClick={() => setOpen(false)}>
+          <img src={url} alt="pasted" />
+        </div>
+      )}
+    </>
+  );
+}
 
 function CopyText({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -728,7 +763,13 @@ function Row({ e, done }: { e: Entry; done: boolean }) {
       return (
         <div className="agent-user">
           {e.images?.map((im, n) => (
-            <img key={n} className="agent-sent-image" src={`data:${im.mimeType};base64,${im.data}`} alt="pasted" />
+            <SentImage key={n} mimeType={im.mimeType} data={im.data} />
+          ))}
+          {e.files?.map((f, n) => (
+            <span key={n} className="agent-file-chip" title={f.uri}>
+              <FileText />
+              <span>{f.name}</span>
+            </span>
           ))}
           {segments(e.text).map((s, n) =>
             s.code ? <Code key={n} lang={s.lang} body={s.body} /> : <span key={n}>{s.body.trim()}</span>,
@@ -789,7 +830,7 @@ export function AgentPanel(props: {
   // the file and line the answer will be about, "" when there is none
   looking: string;
   input: RefObject<HTMLTextAreaElement | null>;
-  onAsk(text: string, images: readonly { mimeType: string; data: string }[]): void;
+  onAsk(text: string, images: readonly { mimeType: string; data: string }[], files: readonly SentFile[]): void;
   // the agent takes images in a prompt (its initialize answer said so)
   canImage: boolean;
   onStop(): void;
@@ -818,6 +859,11 @@ export function AgentPanel(props: {
   const [text, setText] = useState("");
   // images pasted into the field, sent with the question
   const [images, setImages] = useState<{ mimeType: string; data: string }[]>([]);
+  // other files (a PDF, a log) dropped or pasted: kept under <config>/attachments and sent as a link
+  const [files, setFiles] = useState<SentFile[]>([]);
+  const [attachError, setAttachError] = useState("");
+  // a file is over the panel: the whole panel takes a drop, not only the field
+  const [dropping, setDropping] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   // @name at the end of the question: a short list of matching files above the field, like fzf
   const mention = /(?:^|\s)@(\S*)$/.exec(text)?.[1];
@@ -919,19 +965,70 @@ export function AgentPanel(props: {
   }, [text, props.input]);
   const send = () => {
     const t = text.trim();
-    if ((t || images.length) && !working) {
+    if ((t || images.length || files.length) && !working) {
       stick.current = true;
-      props.onAsk(t, images);
+      props.onAsk(t, images, files);
       setText("");
       setImages([]);
+      setFiles([]);
+      setAttachError("");
+    }
+  };
+  // A dropped or pasted file: an image goes as itself, anything else is kept under <config>/attachments and linked.
+  const addFiles = async (list: readonly File[]) => {
+    for (const f of list) {
+      try {
+        if (f.type.startsWith("image/")) {
+          if (!props.canImage) {
+            setAttachError(`${props.agent} takes no images in a question`);
+            continue;
+          }
+          const data = await base64(f);
+          setImages((l) => [...l, { mimeType: f.type, data }]);
+          continue;
+        }
+        const path = await backend.attachment(f.name || "file", await base64(f));
+        setFiles((l) => [
+          ...l,
+          {
+            uri: fileUri("", path),
+            name: f.name || path.slice(path.lastIndexOf("/") + 1),
+            ...(f.type && { mimeType: f.type }),
+            ...(f.size && { size: f.size }),
+          },
+        ]);
+      } catch (e) {
+        setAttachError(`Not attached: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   };
   return (
     <aside
       ref={root}
-      className="agent-panel"
+      className={`agent-panel${dropping ? " dropping" : ""}`}
       aria-label="Agent"
       style={{ "--agent-w": `${width}px` } as React.CSSProperties}
+      onDragOver={(e) => {
+        if ([...e.dataTransfer.types].includes("Files")) {
+          e.preventDefault();
+          setDropping(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        // a drag over a child leaves the panel too: only clear when the pointer really left it
+        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) {
+          setDropping(false);
+        }
+      }}
+      onDrop={(e) => {
+        const list = [...e.dataTransfer.files];
+        setDropping(false);
+        if (!list.length) {
+          return;
+        }
+        e.preventDefault();
+        void addFiles(list);
+      }}
       onDoubleClick={(e) => (e.target as HTMLElement).classList.contains("resize") && setWidth(AGENT_W)}
     >
       <Handle
@@ -1083,10 +1180,10 @@ export function AgentPanel(props: {
           </ul>
         )}
         <div className="agent-box">
-          {images.length > 0 && (
+          {(images.length > 0 || files.length > 0) && (
             <div className="agent-images">
               {images.map((im, n) => (
-                <span key={n} className="agent-image-chip">
+                <span key={`i${n}`} className="agent-image-chip">
                   <img src={`data:${im.mimeType};base64,${im.data}`} alt="pasted" />
                   <button
                     type="button"
@@ -1099,8 +1196,24 @@ export function AgentPanel(props: {
                   </button>
                 </span>
               ))}
+              {files.map((f, n) => (
+                <span key={`f${n}`} className="agent-file-chip" title={f.uri}>
+                  <FileText />
+                  <span>{f.name}</span>
+                  <button
+                    type="button"
+                    title="Drop the file"
+                    aria-label="Drop the file"
+                    tabIndex={-1}
+                    onClick={() => setFiles((l) => l.filter((_, i) => i !== n))}
+                  >
+                    <X />
+                  </button>
+                </span>
+              ))}
             </div>
           )}
+          {attachError && <p className="agent-attach-error">{attachError}</p>}
           <textarea
             ref={props.input}
             rows={2}
@@ -1108,13 +1221,16 @@ export function AgentPanel(props: {
             placeholder={working ? "Answering…" : "Ask about your code, Enter sends"}
             spellCheck={false}
             onPaste={(e) => {
-              // a pasted image goes to the agent, not into the text; text pastes fall through
-              const blob = pastedImage(e.clipboardData?.items);
-              if (!blob || !props.canImage) {
+              // a pasted image or file goes to the agent, not into the text; plain text pastes fall through
+              const list = [...(e.clipboardData?.items ?? [])]
+                .filter((i) => i.kind === "file")
+                .map((i) => i.getAsFile())
+                .filter((f): f is File => !!f);
+              if (!list.length) {
                 return;
               }
               e.preventDefault();
-              void base64(blob).then((data) => setImages((l) => [...l, { mimeType: blob.type, data }]));
+              void addFiles(list);
             }}
             onChange={(e) => {
               setText(e.target.value);

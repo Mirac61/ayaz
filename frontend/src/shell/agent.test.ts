@@ -690,3 +690,30 @@ test("an agent that did not advertise the image capability says so", async () =>
   await s.prepare();
   expect(s.takesImages).toBe(false);
 });
+
+test("a dropped file rides as a resource_link with its path, name, type and size", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ image: true }) });
+  s.attachFiles([
+    { uri: "file:///cfg/attachments/20261212-181500-board.pdf", name: "board.pdf", mimeType: "application/pdf", size: 4021 },
+  ]);
+  const p = s.ask("read this datasheet");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")[0].params.prompt;
+  expect(prompt[1]).toEqual({
+    type: "resource_link",
+    uri: "file:///cfg/attachments/20261212-181500-board.pdf",
+    name: "board.pdf",
+    mimeType: "application/pdf",
+    size: 4021,
+  });
+  // and it belongs to that question only
+  const second = s.ask("thanks");
+  await tick();
+  a.end();
+  await second;
+  expect(a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")[1].params.prompt).toEqual([
+    { type: "text", text: "thanks" },
+  ]);
+});

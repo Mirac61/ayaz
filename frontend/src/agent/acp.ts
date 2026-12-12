@@ -6,7 +6,8 @@ import type { Transport } from "./transport";
 export type ContentBlock =
   | { type: "text"; text: string }
   | { type: "resource"; resource: { uri: string; text: string; mimeType?: string } }
-  | { type: "image"; mimeType: string; data: string };
+  | { type: "image"; mimeType: string; data: string }
+  | { type: "resource_link"; uri: string; name: string; mimeType?: string; size?: number };
 
 export type ToolStatus = "pending" | "in_progress" | "completed" | "failed";
 

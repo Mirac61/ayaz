@@ -3707,13 +3707,94 @@ body.dragging {
   width: 10px;
   height: 10px;
 }
-/* an image the user sent, in its turn above the text */
+/* a file the user dropped (a PDF, a log): a chip with its name, the path in the tooltip */
+.agent-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 6px 3px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.agent-file-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-file-chip svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--fg-4);
+}
+.agent-file-chip button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--fg-4);
+  cursor: pointer;
+}
+.agent-file-chip button:hover {
+  color: var(--fg-1);
+}
+.agent-attach-error {
+  margin: 0 0 6px;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
+/* a file dragged over the panel: the whole panel is the target */
+.agent-panel.dropping::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  z-index: 5;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  pointer-events: none;
+}
+/* an image the user sent: a thumbnail at the start of the question, a click opens it large */
 .agent-sent-image {
+  display: block;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.agent-sent-image img {
   display: block;
   max-width: 100%;
   max-height: 220px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--edge);
+}
+/* the picture again, large: Esc or a click closes it */
+.agent-image-view {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 72%);
+  cursor: zoom-out;
+}
+.agent-image-view img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: var(--radius-sm);
 }
 /* @name: a few matching files above the field, drawn like the pickers */
 .agent-mentions {

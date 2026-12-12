@@ -1,8 +1,10 @@
 package app
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -84,6 +86,29 @@ func TestDocsFolderWritesMarkdownOnly(t *testing.T) {
 		if _, err := (ConfigService{}).DocsFolder(map[string]string{bad: ""}); err == nil {
 			t.Fatalf("DocsFolder accepted %q", bad)
 		}
+	}
+}
+
+func TestAttachmentWritesUnderConfigAndKeepsTheNameClean(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	// "PDF: Übung 1.pdf" as base64
+	data := base64.StdEncoding.EncodeToString([]byte("%PDF-1.4"))
+	got, err := ConfigService{}.Attachment("../../PDF: Übung 1.pdf", data)
+	if err != nil {
+		t.Fatalf("Attachment() = %v", err)
+	}
+	if filepath.Dir(got) != filepath.Join(dir, "attachments") {
+		t.Fatalf("Attachment() wrote to %q", got)
+	}
+	if b, _ := os.ReadFile(got); string(b) != "%PDF-1.4" {
+		t.Fatalf("file = %q", b)
+	}
+	if base := filepath.Base(got); strings.ContainsAny(base, "/\\:") {
+		t.Fatalf("Attachment() kept a bad name: %q", base)
+	}
+	if _, err := (ConfigService{}).Attachment("x.pdf", "not base64"); err == nil {
+		t.Fatal("Attachment accepted bad data")
 	}
 }
 

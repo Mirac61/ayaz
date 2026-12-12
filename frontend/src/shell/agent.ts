@@ -291,9 +291,15 @@ export class AgentSession {
 
   // Images pasted into the question field: the command registry carries strings only, so they wait here for the next ask.
   private images: { mimeType: string; data: string }[] = [];
+  private files: { uri: string; name: string; mimeType?: string; size?: number }[] = [];
 
   attachImages(imgs: readonly { mimeType: string; data: string }[]) {
     this.images.push(...imgs);
+  }
+
+  // Files (a dropped PDF, a screenshot on disk) ride as resource_links: ACP has no binary file block.
+  attachFiles(files: readonly { uri: string; name: string; mimeType?: string; size?: number }[]) {
+    this.files.push(...files);
   }
 
   // Whether the agent takes images in a prompt; before it has said, assume no.
@@ -314,7 +320,8 @@ export class AgentSession {
     this.stopAsked = false;
     const gen = this.gen;
     const images = this.images.splice(0);
-    this.thread.user(text, images);
+    const files = this.files.splice(0);
+    this.thread.user(text, images, files);
     try {
       this.show();
       await this.ensure();
@@ -327,6 +334,9 @@ export class AgentSession {
       const blocks: ContentBlock[] = [{ type: "text", text: text.trim() || "(see the image)" }, ...(await this.mentioned(text))];
       for (const im of images) {
         blocks.push({ type: "image", mimeType: im.mimeType, data: im.data });
+      }
+      for (const f of files) {
+        blocks.push({ type: "resource_link", ...f });
       }
       if (gen !== this.gen) {
         return;

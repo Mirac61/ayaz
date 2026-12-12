@@ -39,9 +39,20 @@ export function saveConversation(
     at: Date.now(),
     entries: structuredClone([...entries]),
   };
+  const list = [one, ...rest].slice(0, KEEP);
+  // Pasted images are megabytes of base64: when they don't fit, the conversations are kept without them.
+  const bare = () =>
+    list.map((s) => ({
+      ...s,
+      entries: s.entries.map((e) => (e.kind === "user" && e.images ? { kind: "user" as const, text: e.text } : e)),
+    }));
   try {
-    store.setItem(key(root), JSON.stringify([one, ...rest].slice(0, KEEP)));
+    store.setItem(key(root), JSON.stringify(list));
   } catch {
-    // storage full: the conversation just isn't kept
+    try {
+      store.setItem(key(root), JSON.stringify(bare()));
+    } catch {
+      // storage full: the conversation just isn't kept
+    }
   }
 }

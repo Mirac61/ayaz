@@ -3,13 +3,16 @@ package app
 import (
 	"context"
 	_ "embed"
+	"encoding/base64"
 	"errors"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/Mirac61/ayaz/internal/watch"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -141,6 +144,41 @@ func (ConfigService) DocsFolder(files map[string]string) (string, error) {
 		}
 	}
 	return dir, nil
+}
+
+// Attachment saves a file the user dropped into the agent's question to <config>/attachments and returns its absolute
+// path, so it can be sent to the agent as a resource_link (ACP carries no binary file block). The name is cleaned; the
+// stamp keeps two drops of the same name apart.
+func (ConfigService) Attachment(name string, base64Data string) (string, error) {
+	dir, err := configDir()
+	if err != nil {
+		return "", err
+	}
+	dir = filepath.Join(dir, "attachments")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	// only the base name, and only plain characters: the name comes from a file dialog or a drop
+	name = filepath.Base(strings.TrimSpace(name))
+	var b strings.Builder
+	for _, r := range name {
+		if r == '.' || r == '-' || r == '_' || r == ' ' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r > 127 {
+			b.WriteRune(r)
+		}
+	}
+	name = strings.TrimSpace(b.String())
+	if name == "" || name == "." || name == ".." {
+		name = "file"
+	}
+	raw, err := base64.StdEncoding.DecodeString(base64Data)
+	if err != nil {
+		return "", errors.New("attachment: bad data")
+	}
+	path := filepath.Join(dir, time.Now().Format("20060102-150405")+"-"+name)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // OpenSettings opens a window on the config folder with settings.json (Cmd+,), or brings the open one to the front.

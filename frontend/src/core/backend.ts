@@ -95,7 +95,9 @@ export interface Backend {
   removeThemePack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
-  docsFolder(files: Record<string, string>): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
+  docsFolder(files: Record<string, string>): Promise<string>;
+  // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
+  attachment(name: string, base64: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
   background(): Promise<string>; // the start page's own picture as a data URL, "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
@@ -250,6 +252,8 @@ export const backend: Backend = {
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
+  // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
+  attachment: (name, data) => ConfigService.Attachment(name, data),
   openSettings: () => ConfigService.OpenSettings(),
   background: () => ConfigService.Background(),
   chooseBackground: () => ConfigService.ChooseBackground(),
