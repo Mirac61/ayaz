@@ -19,6 +19,7 @@ export type {
     OpenEvent,
     RunResult,
     Swap,
+    ThemePack,
     UpdateInfo,
     Version
 } from "./models.js";

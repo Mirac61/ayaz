@@ -417,11 +417,17 @@ export class Editors {
 
   // A commit's diff sides are snapshots: only the pair on screen stays, older ones would keep one buffer per commit.
   dropRevTabs(keep: string[]) {
+    // A side still displayed in another pane (a :vsplit) keeps its tab and buffer; only the other panes forget it.
+    const shown = new Set([...this.panes.values()].map((p) => (p.buf ? p.buf.path : p.title)));
     for (const [id, list] of this.tabs) {
       let removed = false;
-      for (const path of list.filter((p) => p.startsWith("rev://") && !keep.includes(p))) {
+      const pane = this.panes.get(id),
+        displayed = pane ? (pane.buf?.path ?? pane.title) : undefined;
+      for (const path of list.filter((p) => p.startsWith("rev://") && !keep.includes(p) && p !== displayed)) {
         list.splice(list.indexOf(path), 1);
-        this.buffers.drop(path);
+        if (!shown.has(path)) {
+          this.buffers.drop(path);
+        }
         removed = true;
       }
       if (removed) {
@@ -1825,15 +1831,17 @@ export class Editors {
     }
     const buf = this.buffers.get(path);
     const have = this.agentFiles.get(path);
-    // the creation state before the first write: a second write keeps it, or a reject would claim a file that never was
-    const pendingCreate = have ? have.pendingCreate : !!buf?.pendingCreate;
+    // edited since the agent's last write: only what comes now can be undone, the edits stay
+    const reuse = have && view.state.doc.eq(have.after) ? have : undefined;
+    const before = reuse ? reuse.before : view.state.doc;
+    // a reused baseline keeps the creation state from before the first write; a new baseline takes the current one,
+    // so a file created or saved in between is not called pending again
+    const pendingCreate = reuse ? reuse.pendingCreate : !!buf?.pendingCreate;
     if (buf && !buf.mtime) {
       // the file is not on disk yet: an empty write waits for a save too, or :wa would skip it
       buf.pendingCreate = true;
     }
-    // edited since the agent's last write: only what comes now can be undone, the edits stay
-    const before = have && view.state.doc.eq(have.after) ? have.before : view.state.doc;
-    if (have && before !== have.before) {
+    if (have && !reuse) {
       closeDiff(view);
     }
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "agent.write" });

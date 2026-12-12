@@ -11,6 +11,10 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
  * AgentKeyClear removes the key; none stored is fine.
  */
@@ -91,6 +95,13 @@ export function RemoveBackground(): $CancellablePromise<void> {
 }
 
 /**
+ * RemoveThemePack deletes one pack folder. The id must be a folder name; a missing folder is not an error.
+ */
+export function RemoveThemePack(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1672746620, id);
+}
+
+/**
  * SaveSettings replaces settings.json (the Git panel's "Hide history"). The frontend edits and checks the text;
  * was is what it read, so a save made meanwhile is not overwritten.
  */
@@ -110,4 +121,12 @@ export function Settings(): $CancellablePromise<string> {
  */
 export function Snippets(): $CancellablePromise<string> {
     return $Call.ByID(2530698798);
+}
+
+/**
+ * ThemePacks lists <config>/themes/<id>/theme.json. A folder without a file, with broken JSON or with another id in
+ * theme.json stays in the list with Problem set, so Settings can say why it is skipped instead of hiding it.
+ */
+export function ThemePacks(): $CancellablePromise<$models.ThemePack[] | null> {
+    return $Call.ByID(1466551277);
 }

@@ -394,6 +394,66 @@ func TestWatchSeesAFetch(t *testing.T) {
 	}
 }
 
+// A branch switch moves the watched upstream; a fetch of the new branch in a linked worktree must reach Watch.
+func TestWatchFollowsUpstreamAfterBranchSwitch(t *testing.T) {
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	gitIn(t, t.TempDir(), "init", "-q", "--bare", origin)
+	gitIn(t, t.TempDir(), "--git-dir", origin, "symbolic-ref", "HEAD", "refs/heads/main")
+	seed := repo(t)
+	gitIn(t, seed, "remote", "add", "origin", origin)
+	gitIn(t, seed, "push", "-q", "-u", "origin", "main")
+	gitIn(t, seed, "checkout", "-q", "-b", "feature")
+	write(t, filepath.Join(seed, "a.txt"), "feature\n")
+	gitIn(t, seed, "commit", "-q", "-am", "feature")
+	gitIn(t, seed, "push", "-q", "-u", "origin", "feature")
+	gitIn(t, seed, "checkout", "-q", "main")
+
+	root := filepath.Join(t.TempDir(), "clone")
+	if out, err := exec.Command("git", "clone", "-q", origin, root).CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	gitIn(t, root, "worktree", "add", "-q", "--detach", linked)
+
+	seen := make(chan struct{}, 4)
+	go Watch(t.Context(), root, func() {
+		select {
+		case seen <- struct{}{}:
+		default:
+		}
+	})
+	time.Sleep(2 * Poll) // let Watch stamp the files while main is checked out
+	if out, err := exec.Command("git", "-C", root, "checkout", "-q", "feature").CombinedOutput(); err != nil {
+		t.Fatalf("git checkout: %v\n%s", err, out)
+	}
+	select {
+	case <-seen:
+	case <-time.After(3 * Poll):
+		t.Fatal("the branch switch did not reach Watch")
+	}
+	// HEAD and the config change together; let those callbacks settle before the fetch.
+	time.Sleep(2 * Poll)
+drain:
+	for {
+		select {
+		case <-seen:
+		default:
+			break drain
+		}
+	}
+
+	gitIn(t, seed, "checkout", "-q", "feature")
+	write(t, filepath.Join(seed, "a.txt"), "feature two\n")
+	gitIn(t, seed, "commit", "-q", "-am", "feature two")
+	gitIn(t, seed, "push", "-q", "origin", "feature")
+	gitIn(t, linked, "fetch", "-q", "origin")
+	select {
+	case <-seen:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a fetch of the new upstream did not reach Watch")
+	}
+}
+
 // A fetch in another worktree updates the shared upstream ref but not this worktree's FETCH_HEAD or packed-refs.
 func TestWatchSeesUpstreamRefChangeInLinkedWorktree(t *testing.T) {
 	origin := filepath.Join(t.TempDir(), "origin.git")
