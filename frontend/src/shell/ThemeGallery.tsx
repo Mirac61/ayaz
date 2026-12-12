@@ -335,7 +335,8 @@ export function ThemeGallery({
       setQuery(""); // reveal it first: the search or tone filter may have hidden the applied row
       setTone("all");
       if (followsSystem) {
-        setSlot(toneOf(applied) === "light" ? "light" : "dark"); // reveal the applied slot, not the one being edited
+        // The desktop's slot, not the applied theme's tone: a light theme may sit in the dark slot.
+        setSlot(systemIsDark() ? "dark" : "light");
       }
       setFocusTarget(applied);
     }

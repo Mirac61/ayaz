@@ -208,34 +208,34 @@ test("Esc reveals the applied row even when a tone filter hid it", async () => {
   }
 });
 
-test("Esc in system mode switches to the applied slot and focuses its row", async () => {
+test("Esc in system mode selects the desktop's slot, not the applied theme's tone", async () => {
   const media = vi.spyOn(window, "matchMedia").mockReturnValue({
-    matches: true, // a dark desktop, so the applied theme is the dark slot
+    matches: true, // a dark desktop, so the dark slot is active
     addEventListener: () => {},
     removeEventListener: () => {},
   } as unknown as MediaQueryList);
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
-  const { host, root } = render(vi.fn(), vi.fn(), { followsSystem: true, light: "paper", dark: "nord" });
+  loadSettings('{"themeFollowsSystem": true, "themeLight": "nord", "themeDark": "paper"}');
+  const { host, root } = render(vi.fn(), vi.fn(), { followsSystem: true, light: "nord", dark: "paper" });
 
   try {
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
-    // Edit the light slot while the applied theme is the dark slot's Nord.
+    // Edit the light slot, which holds the dark theme Nord, while the active dark slot holds the light theme Paper.
     const light = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Light")!;
     light.click();
-    const paper = await vi.waitFor(() => {
-      const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"));
-      expect(el, "paper row").toBeDefined();
+    const nord = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"));
+      expect(el, "nord row").toBeDefined();
       return el!;
     });
-    paper.focus();
-    await vi.waitFor(() => expect(paper.getAttribute("aria-selected")).toBe("true"));
+    nord.focus();
+    await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
 
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => {
-      const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
-      expect(nord.getAttribute("aria-selected")).toBe("true");
-      expect(document.activeElement).toBe(nord);
+      const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
+      expect(paper.getAttribute("aria-selected")).toBe("true");
+      expect(document.activeElement).toBe(paper);
     });
     const dark = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Dark")!;
     expect(dark.getAttribute("aria-pressed")).toBe("true");
