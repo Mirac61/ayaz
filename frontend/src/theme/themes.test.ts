@@ -255,5 +255,6 @@ test("isLight classifies every colour form the theme validator accepts", () => {
   expect(isLight("hsl(180deg 100% 50%)")).toBe(true);
   expect(isLight("hsl(3.14159rad 100% 50%)")).toBe(true);
   expect(isLight("hsl(200grad 100% 50%)")).toBe(true);
+  expect(isLight("hsl(none 0% 100%)")).toBe(true); // CSS: missing components are zero
   expect(isLight("transparent")).toBe(false);
 });

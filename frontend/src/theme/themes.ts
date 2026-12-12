@@ -1221,7 +1221,7 @@ const colorChannels = (color: string): [number, number, number] | null => {
   const rgb = /^rgba?\(([^)]+)\)$/i.exec(c);
   if (rgb) {
     const parts = rgb[1].split(/[\s,/]+/).filter(Boolean);
-    const num = (s: string) => (s.endsWith("%") ? (parseFloat(s) * 255) / 100 : parseFloat(s));
+    const num = (s: string) => (s === "none" ? 0 : s.endsWith("%") ? (parseFloat(s) * 255) / 100 : parseFloat(s));
     const [r, g, b] = parts.slice(0, 3).map(num);
     if ([r, g, b].every(Number.isFinite)) {
       return [Math.max(0, Math.min(255, r)), Math.max(0, Math.min(255, g)), Math.max(0, Math.min(255, b))];
@@ -1231,8 +1231,9 @@ const colorChannels = (color: string): [number, number, number] | null => {
   const hsl = /^hsla?\(([^)]+)\)$/i.exec(c);
   if (hsl) {
     const parts = hsl[1].split(/[\s,/]+/).filter(Boolean);
+    const num = (raw: string) => (raw === "none" ? 0 : Number.parseFloat(raw)); // CSS: a missing component is zero
     const hue = (raw: string) => {
-      const n = Number.parseFloat(raw);
+      const n = num(raw);
       if (raw.endsWith("turn")) {
         return n * 360;
       }
@@ -1245,8 +1246,8 @@ const colorChannels = (color: string): [number, number, number] | null => {
       return n; // deg, or a unitless number of degrees
     };
     const h = ((hue(parts[0]) % 360) + 360) % 360;
-    const s = Number.parseFloat(parts[1]) / 100;
-    const l = Number.parseFloat(parts[2]) / 100;
+    const s = num(parts[1]) / 100;
+    const l = num(parts[2]) / 100;
     if ([h, s, l].every(Number.isFinite)) {
       const k = (n: number) => (n + h / 30) % 12;
       const a = s * Math.min(l, 1 - l);
