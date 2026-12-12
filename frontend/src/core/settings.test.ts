@@ -269,7 +269,13 @@ test("theme packs: available before settings.json names one, and gone when its f
     expect(settingsError()).toBe("");
     expect(themeName()).toBe("frost");
 
-    // The folder is deleted: the default takes over instead of painting nothing.
+    // A settings theme may extend an installed pack: both validation passes see the same specs.
+    loadSettings('{"theme": "mine", "themes": {"mine": {"extends": "frost", "ui": {"bg0": "#010203"}}}}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("mine");
+
+    // Back to the pack alone, then delete its folder: the default takes over instead of painting nothing.
+    loadSettings('{"theme": "frost"}');
     setThemePacks([]);
     expect(availableThemes()).not.toContain("frost");
     expect(settings().theme).toBe(DEFAULTS.theme);
