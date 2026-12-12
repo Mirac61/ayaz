@@ -1,6 +1,6 @@
 # 04 – Testing
 
-Updated 2026-11-16
+Updated 2026-12-12
 
 ## At a glance
 
@@ -9,11 +9,11 @@ Updated 2026-11-16
 | Go | `go test -race ./...` | yes | `internal/*` and `app/` |
 | Linux installer | `bash build/linux/install-test.sh` | yes | user-scope install/uninstall and the self-extracting `.run` |
 | Frontend, Node | `bun run --cwd frontend test` | yes | pure logic (`*.test.ts`), no DOM |
-| Frontend, browser | `bun run --cwd frontend test:browser` | **no, run it yourself** | anything with a real `EditorView`, xterm or pdf.js (`*.browser.test.ts`, WebKit) |
+| Frontend, browser | `bun run --cwd frontend test:browser` | yes | anything with a real `EditorView`, xterm or pdf.js (`*.browser.test.ts`, WebKit) |
 | E2E | `task build:server`, then `bun run --cwd frontend e2e` | **no, run it yourself** | the whole app against the server build (`frontend/e2e/*.spec.ts`) |
 | Manual | [07 – Manual checks](07-manual-checks.md) | no | native window, dialogs, real clipboard, Hyprland |
 
-`task test` runs Go, typecheck and the Node tests in one go. CI (`ci.yml`, six Ubuntu jobs that run side by side) adds `golangci-lint`, `govulncheck`, the frontend lint and the installer test. Change anything in the UI, CodeMirror or the DOM: run the browser tests before you push.
+`task test` runs Go, typecheck, the Node tests and the browser suite in one go. CI (`ci.yml`, seven Ubuntu jobs that run side by side) adds `golangci-lint`, `govulncheck`, the frontend lint and the installer test. Change anything in the UI, CodeMirror or the DOM: the browser tests run in `task test` and in CI, and are worth running while you iterate.
 
 ## Why these layers
 
@@ -119,6 +119,9 @@ CodeRabbit-Hinweise und jedes Mal meine Nachfragen, also PR-Kommentare, die mit
 kamen. Folge-Fixes gehen durch dieselbe Review-Schleife; der Agent antwortet
 immer mit einem Kommentar, damit die Nachfrage als erledigt gilt.
 
+CodeRabbit reviewt PRs gegen `dev` automatisch (`.coderabbit.yaml`); gestapelte
+PRs erst, wenn sie auf `dev` umgestellt sind, sonst mit `@coderabbitai review`.
+
 **Auto-Merge:** Der Agent mergt nach grüner CI selbst, wenn der PR das Label
 `automerge` hat. Das setzt der Host nur, wenn alles zutrifft: höchstens 100
 Zeilen, nur Pfade aus `AUTOMERGE_PATHS` in `scripts/review-gate.sh` (Docs,
@@ -152,16 +155,18 @@ nicht: Sie bleiben PRs, bis sie von Hand getestet sind.
 
 ## CI
 
-Five jobs in `ci.yml` run side by side on Ubuntu for every pull request and push to `main` or `dev`, plus one on Windows:
+Seven jobs in `ci.yml` run side by side on Ubuntu for every pull request, whatever its base branch, and for pushes to `main` or `dev`, plus one on Windows:
 
 1. **Go Lint & Format:** `golangci-lint`
 2. **Go Tests:** `go test -race ./...`
 3. **Go Vulnerability Check:** `govulncheck`
 4. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`
 5. **Frontend Tests:** `bun install --frozen-lockfile`, Node tests
-6. **Process tests (Windows):** `go test ./internal/proc ./internal/acp` and the PTY environment test (`go test -run StartEnvWindows ./internal/pty`)
+6. **Frontend Browser Tests:** `bun install --frozen-lockfile`, Playwright WebKit, `bun run test:browser`
+7. **Linux installer:** `bash build/linux/install-test.sh`, the user-scope install and the self-extracting `.run`
+8. **Process tests (Windows):** `go test ./internal/proc ./internal/acp` and the PTY environment test (`go test -run StartEnvWindows ./internal/pty`)
 
-A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`; the frontend jobs cache nothing, because restoring Bun's package cache cost ~5 s while `bun install` needs 1 s. The GTK/WebKit packages are installed in all three Go jobs because the Wails cgo build needs the headers; the downloaded `.deb` files are cached too (`APT_ARCHIVES`, see `scripts/ci-apt.sh`), so only the first run pays for them. The installs run in parallel, so they do not add wall-clock time.
+A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`; the frontend jobs cache nothing, because restoring Bun's package cache cost ~5 s while `bun install` needs 1 s. The browser job caches Playwright's WebKit download under `~/.cache/ms-playwright`, keyed on `frontend/bun.lock`. The GTK/WebKit packages are installed in all three Go jobs because the Wails cgo build needs the headers; the downloaded `.deb` files are cached too (`APT_ARCHIVES`, see `scripts/ci-apt.sh`), so only the first run pays for them. The installs run in parallel, so they do not add wall-clock time.
 
 `release.yml` builds the macOS, Windows and Linux archives on `v*` tags, plus the platform installers (`.dmg`, NSIS `.exe`, `.deb` and `.rpm`). The in-app updater only takes the archives; `MatchAsset` skips every other asset.
 

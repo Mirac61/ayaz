@@ -1,0 +1,459 @@
+import { page } from "vitest/browser";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { userEvent } from "vitest/browser";
+import { afterEach, expect, test, vi } from "vitest";
+import "../theme/tokens.css";
+import "./shell.css";
+// Production evaluates ThemeGallery's stylesheet before SettingsPage's own controls.
+import "./themeGallery.css";
+import "./settingsPage.css";
+import { backend } from "../core/backend";
+import { loadSettings, setThemePacks } from "../core/settings";
+import { BUILTIN_THEMES } from "../theme/themes";
+import { ThemeGallery } from "./ThemeGallery";
+
+afterEach(() => {
+  setThemePacks([]);
+  loadSettings("");
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+const pack = {
+  id: "pack",
+  name: "My Pack",
+  version: "1.0.0",
+  author: "Tester",
+  description: "a test theme",
+  problem: "",
+  json: JSON.stringify({
+    id: "pack",
+    name: "My Pack",
+    extends: "nord",
+    ui: { bg0: "#123456" },
+    syntax: { keyword: "#ff00ff" },
+  }),
+};
+
+const mount = (onPick = vi.fn(), onRemoved = vi.fn()) => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(createElement(ThemeGallery, { value: "nord", onPick, onRemoved }));
+  return { host, root, onPick, onRemoved };
+};
+
+test("the gallery previews only its panel, moves with the arrows, and applies with Enter and Use theme", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  const { host, root, onPick } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
+    expect(row).toBeDefined();
+    expect(row.textContent).toContain("Tester · v1.0.0");
+
+    // The preview paints only the panel; the window keeps its own theme.
+    const windowBg = getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim();
+    row.focus();
+    await vi.waitFor(() => {
+      const panel = host.querySelector<HTMLElement>(".tg-preview")!;
+      expect(panel.style.getPropertyValue("--bg-0")).toBe("#123456");
+      expect(panel.style.getPropertyValue("--syn-keyword")).toBe("#ff00ff");
+      expect(panel.style.getPropertyValue("color-scheme")).toBe("dark");
+    });
+    expect(getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim()).toBe(windowBg);
+
+    // A code span really carries a syntax class, and the mounted rules colour exactly that class.
+    await vi.waitFor(
+      () => {
+        const span = host.querySelector<HTMLElement>(".tg-code span[class]");
+        expect(span).not.toBeNull();
+        const rules = document.head.querySelector('style[data-ayaz="theme-preview-syntax"]')!.textContent!;
+        for (const cls of span!.className.split(" ")) {
+          expect(rules).toContain(cls);
+        }
+      },
+      { timeout: 5000 },
+    );
+
+    // A light preview sets color-scheme: light on the panel.
+    const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
+    paper.focus();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("color-scheme")).toBe("light"),
+    );
+
+    // The arrows move the selection from row to row.
+    const rows = [...host.querySelectorAll<HTMLElement>(".tg-row")];
+    rows[0].focus();
+    await vi.waitFor(() => expect(rows[0].getAttribute("aria-selected")).toBe("true"));
+    await userEvent.keyboard("{ArrowDown}");
+    await vi.waitFor(() => expect(rows[1].getAttribute("aria-selected")).toBe("true"));
+
+    // Enter applies the focused row.
+    row.focus();
+    await vi.waitFor(() => expect(row.getAttribute("aria-selected")).toBe("true"));
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledWith("pack");
+
+    // Use theme applies the selected row as well.
+    host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.click();
+    expect(onPick).toHaveBeenCalledWith("pack");
+
+    const md = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
+    md.click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-md")).not.toBeNull());
+    expect(host.querySelector(".tg-entry.active")!.textContent).toContain("README.md");
+
+    // the search narrows the list, the icon tab is an honest empty state
+    const search = host.querySelector<HTMLInputElement>(".tg-search input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "pack");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBe(1));
+
+    host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[1].click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-empty")).not.toBeNull());
+    host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[0].click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-filter")).not.toBeNull());
+
+    // light and dark are separate lists
+    const again = host.querySelector<HTMLInputElement>(".tg-search input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(again, "");
+    again.dispatchEvent(new Event("input", { bubbles: true }));
+    const light = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Light")!;
+    light.click();
+    await vi.waitFor(() =>
+      expect([...host.querySelectorAll(".tg-name")].every((n) => (n.textContent ?? "").trim() !== "Graphite")).toBe(true),
+    );
+    await vi.waitFor(() => expect(host.textContent).toContain("Paper"));
+
+    // the editor's highlight rules are mounted so the sample is coloured in this window too
+    expect(document.head.querySelector('style[data-ayaz="theme-preview-syntax"]')).not.toBeNull();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("Esc restores the selection and the preview to the applied theme", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  loadSettings('{"theme": "nord"}');
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("My Pack"))!;
+    row.focus();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe("#123456"),
+    );
+
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLElement>(".tg-preview")!.style.getPropertyValue("--bg-0")).toBe(BUILTIN_THEMES.nord.ui.bg0),
+    );
+    const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(nord));
+    expect(nord.getAttribute("aria-selected")).toBe("true");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("Esc reveals the applied row even when a tone filter hid it", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  loadSettings('{"theme": "nord"}');
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const light = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "Light")!;
+    light.click();
+    await vi.waitFor(() =>
+      expect([...host.querySelectorAll(".tg-row")].some((r) => r.textContent?.includes("Nord"))).toBe(false),
+    );
+    const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
+    paper.focus();
+    await userEvent.keyboard("{Escape}");
+
+    await vi.waitFor(() => {
+      const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+      expect(nord.getAttribute("aria-selected")).toBe("true");
+      expect(document.activeElement).toBe(nord);
+    });
+    // The tone filter is back to All, so the revealed row is the one that stays.
+    const all = [...host.querySelectorAll<HTMLButtonElement>(".tg-filter button")].find((b) => b.textContent === "All")!;
+    expect(all.getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("removing a pack calls the backend, drops the row and tells the page", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValueOnce([pack]).mockResolvedValue([]);
+  const remove = vi.spyOn(backend, "removeThemePack").mockResolvedValue();
+  const { host, root, onRemoved } = mount();
+
+  const confirmBar = () =>
+    vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>(".tg-confirm");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+  const clickConfirm = (bar: HTMLElement, label: string) =>
+    [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!.click();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-remove")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>(".tg-remove")!.click();
+    // Deleting a hand-built pack is permanent, so a confirmation comes first and nothing is deleted yet.
+    clickConfirm(await confirmBar(), "Cancel");
+    await vi.waitFor(() => expect(host.querySelector(".tg-confirm")).toBeNull());
+    expect(remove).not.toHaveBeenCalled();
+
+    // Ask again and confirm: now the pack goes.
+    host.querySelector<HTMLButtonElement>(".tg-remove")!.click();
+    clickConfirm(await confirmBar(), "Remove");
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("pack"));
+    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledWith("pack"));
+    await vi.waitFor(() => expect(host.textContent).not.toContain("My Pack"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a pack folder named like a built-in keeps the built-in usable and says why the folder was skipped", async () => {
+  const impostor = {
+    id: "nord",
+    name: "Impostor",
+    version: "",
+    author: "",
+    description: "",
+    problem: "",
+    json: JSON.stringify({ id: "nord", extends: "paper" }),
+  };
+  vi.spyOn(backend, "themePacks").mockResolvedValue([impostor]);
+  const { host, root, onPick } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+    expect(nord.className).not.toContain("broken");
+    expect(nord.textContent).toContain("built-in theme");
+    expect(nord.querySelector(".tg-note")).not.toBeNull();
+
+    // The built-in stays usable; only the rejected folder is skipped.
+    nord.focus();
+    await vi.waitFor(() => expect(nord.getAttribute("aria-selected")).toBe("true"));
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledWith("nord");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("removing a pack is refused while a saved settings theme extends it", async () => {
+  setThemePacks([pack]);
+  loadSettings('{"themes": {"mine": {"extends": "pack"}}}');
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  const remove = vi.spyOn(backend, "removeThemePack").mockResolvedValue();
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-remove")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>(".tg-remove")!.click();
+    const bar = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>(".tg-confirm");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-confirm")).toBeNull());
+    expect(remove).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("still extends");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a removal completes even when the refreshed pack list fails", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValueOnce([pack]).mockRejectedValueOnce(new Error("listing failed"));
+  const remove = vi.spyOn(backend, "removeThemePack").mockResolvedValue();
+  const { host, root, onRemoved } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-remove")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>(".tg-remove")!.click();
+    const bar = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>(".tg-confirm");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!.click();
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("pack"));
+    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledWith("pack"));
+    await vi.waitFor(() => expect(host.textContent).not.toContain("My Pack"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("Enter on a pack's Remove button asks instead of applying the theme", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  const { host, root, onPick } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-remove")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>(".tg-remove")!.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(host.querySelector(".tg-confirm")).not.toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a settings theme added while the gallery is open appears without a remount", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    loadSettings('{"themes": {"fresh": {"extends": "nord"}}}');
+    // The parent rerenders with the same props; the list must be derived, not memoized on packs.
+    root.render(createElement(ThemeGallery, { value: "nord", onPick: () => {}, onRemoved: () => {} }));
+    await vi.waitFor(() => expect([...host.querySelectorAll(".tg-name")].map((e) => e.textContent)).toContain("Fresh"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a broken pack is listed with its reason and cannot be applied", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([
+    { id: "broken", name: "", version: "", author: "", description: "", problem: "theme.json is not valid JSON", json: "{" },
+  ]);
+  const { host, root } = mount();
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-problem")).not.toBeNull());
+    expect(host.querySelector(".tg-problem")!.textContent).toContain("not valid JSON");
+    const row = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Broken"))!;
+    row.focus();
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.disabled).toBe(true),
+    );
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the preview keeps the workbench geometry", async () => {
+  await page.viewport(1280, 900);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const host = document.body.appendChild(document.createElement("div"));
+  host.style.cssText = "width:1080px;height:720px;display:flex";
+  const root = createRoot(host);
+  root.render(createElement(ThemeGallery, { value: "nord", onPick: vi.fn(), onRemoved: vi.fn() }));
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    expect(host.querySelector(".tg-preview-head h2")!.textContent).toBe("Nord");
+    expect(host.querySelector(".tg-preview-head .settings-btn.save")!.textContent).toBe("Use theme");
+
+    const height = (selector: string) => host.querySelector(selector)!.getBoundingClientRect().height;
+    expect(height(".tg-titlebar")).toBe(40);
+    expect(height(".tg-row")).toBe(44);
+    expect(height(".tg-entry")).toBe(28);
+    expect(height(".tg-statusbar")).toBe(28);
+    expect(host.querySelector(".tg-sidebar")!.getBoundingClientRect().width).toBe(248);
+    expect(host.querySelector(".tg-mode")!.textContent).toBe("normal");
+
+    const imageTab = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) =>
+      b.textContent?.includes("preview.png"),
+    )!;
+    imageTab.click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-photo")).not.toBeNull());
+    // the wheel stops at the list's end instead of scrolling the settings pane
+    expect(getComputedStyle(host.querySelector(".tg-list")!).overscrollBehaviorY).toBe("contain");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a narrow gallery stacks the list above the preview and keeps the tabs reachable", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  await page.viewport(800, 900); // the settings window width where both responsive rules used to apply
+  const { host, root } = mount();
+  host.style.width = "500px";
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const side = host.querySelector<HTMLElement>(".tg-side")!;
+    const main = host.querySelector<HTMLElement>(".tg-main")!;
+    await vi.waitFor(() => {
+      const s = side.getBoundingClientRect();
+      const m = main.getBoundingClientRect();
+      expect(m.top).toBeGreaterThanOrEqual(s.bottom - 1);
+    });
+    const tabs = host.querySelector<HTMLElement>(".tg-tabs")!;
+    expect(getComputedStyle(tabs).overflowX).toBe("auto");
+
+    // A tab that does not fit is still a real click target, not clipped away.
+    const readme = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
+    await userEvent.click(readme);
+    expect(readme.getAttribute("aria-selected")).toBe("true");
+  } finally {
+    await page.viewport(1280, 900);
+    root.unmount();
+  }
+});
+
+test("the pack tabs move with the arrow keys and announce their panel", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector("#tg-tab-themes")).not.toBeNull());
+    const themes = host.querySelector<HTMLButtonElement>("#tg-tab-themes")!;
+    themes.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    const icons = host.querySelector<HTMLButtonElement>("#tg-tab-icons")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(icons));
+    expect(icons.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector<HTMLElement>("#tg-panel-icons")!.hidden).toBe(false);
+    expect(host.querySelector<HTMLElement>("#tg-panel-themes")!.hidden).toBe(true);
+
+    await userEvent.keyboard("{ArrowLeft}");
+    await vi.waitFor(() => expect(document.activeElement).toBe(themes));
+    expect(host.querySelector<HTMLElement>("#tg-panel-themes")!.hidden).toBe(false);
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the check marks the applied theme, a settings.json theme is not Built-in, and Use theme disarms when filtered out", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  loadSettings('{"theme": "nord", "themes": {"mine": {"extends": "paper"}}}');
+  const { host, root } = mount(); // the draft names nord, which is also the applied theme here
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
+    const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+    await vi.waitFor(() => expect(nord.querySelector(".tg-check")).not.toBeNull());
+
+    const mine = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Mine"))!;
+    expect(mine.textContent).toContain("settings.json");
+    expect(mine.textContent).not.toContain("Built-in");
+
+    // Filter the selected row away: Use theme must not stay armed, but the first visible result stays reachable.
+    const search = host.querySelector<HTMLInputElement>(".tg-search input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "paper");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>(".tg-preview-head .settings-btn.save")!.disabled).toBe(true),
+    );
+    const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
+    expect(paper.tabIndex).toBe(0);
+  } finally {
+    root.unmount();
+  }
+});

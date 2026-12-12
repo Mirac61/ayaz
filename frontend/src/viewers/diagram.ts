@@ -8,8 +8,9 @@ const BLANK = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"/
 export function mountDiagram(el: HTMLElement, ctx: ViewContext): ViewHandle {
   const kind = diagramKind(ctx.url)!;
   let svg = BLANK;
-  // The image viewer shows `.svg` files from their live text: hand it the drawn SVG that way.
-  const image = mountImage(el, { ...ctx, url: ctx.url + ".svg", getContent: () => svg });
+  // The image viewer shows `.svg` files from their live text: hand it the drawn SVG that way. No save tool:
+  // a PNG of the diagram is not the file it came from.
+  const image = mountImage(el, { ...ctx, url: ctx.url + ".svg", getContent: () => svg, saveNew: undefined });
   const box = el.querySelector(".image-viewer");
   box?.classList.add("diagram");
   // the image viewer named it after the made-up ".svg" address

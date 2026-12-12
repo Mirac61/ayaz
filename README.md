@@ -78,8 +78,8 @@ They live in `~/Library/Application Support/ayaz` (macOS), `~/.config/ayaz` (Lin
 
 ```sh
 wails3 dev                            # hot reload
-task test                             # Go, typecheck and Node tests
-bun run --cwd frontend test:browser   # browser tests (WebKit), not run in CI
+task test                             # Go, typecheck, Node and browser tests
+bun run --cwd frontend test:browser   # browser tests (WebKit, also in CI)
 bun run --cwd frontend e2e            # Playwright against the server build, not run in CI
 ```
 
@@ -98,7 +98,7 @@ The code is split into Wails services in `app/`, Go packages in `internal/` and 
 
 ## Contributing
 
-Bug reports and ideas go into [issues](https://github.com/Mirac61/ayaz/issues). A pull request should be one change with a test next to the code it touches; run the checks from [Develop](#develop) first, since CI only covers the Go and Node ones. Reports from Windows are especially welcome: [docs/08-windows.md](docs/08-windows.md) lists what to check first. Forking to prepare a pull request is fine. I decide what gets merged. By sending a pull request you agree that your contribution is licensed under the same terms as Ayaz and that I may relicense it together with the rest of the project.
+Bug reports and ideas go into [issues](https://github.com/Mirac61/ayaz/issues). A pull request should be one change with a test next to the code it touches; run the checks from [Develop](#develop) first, since CI covers the Go, Node and browser suites but not E2E. Reports from Windows are especially welcome: [docs/08-windows.md](docs/08-windows.md) lists what to check first. Forking to prepare a pull request is fine. I decide what gets merged. By sending a pull request you agree that your contribution is licensed under the same terms as Ayaz and that I may relicense it together with the rest of the project.
 
 ## License
 

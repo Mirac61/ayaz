@@ -59,6 +59,28 @@ export interface Swap {
 }
 
 /**
+ * ThemePack is one folder under <config>/themes: theme.json and what Settings needs to list it. The colours and their
+ * names are checked in the frontend, like settings.json; Go only reads the file and the few fields that name a pack.
+ */
+export interface ThemePack {
+    "id": string;
+    "name": string;
+    "version": string;
+    "author": string;
+    "description": string;
+
+    /**
+     * why the pack cannot be used; "" when the file is there and is JSON
+     */
+    "problem": string;
+
+    /**
+     * theme.json as written; "" without a file
+     */
+    "json": string;
+}
+
+/**
  * UpdateInfo holds details about an available update.
  */
 export interface UpdateInfo {

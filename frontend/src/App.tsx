@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { backend } from "./core/backend";
-import { loadSettings } from "./core/settings";
+import { loadSettings, setThemePacks } from "./core/settings";
 import { loadSnippets } from "./core/snippets";
 import { symbolsFont } from "./theme/symbols";
 import { openTerminal } from "./terminal/terminal";
@@ -27,8 +27,11 @@ export default function App() {
     // The symbols font before the first frame: xterm's WebGL atlas would keep the boxes it drew without it.
     const symbols = symbolsFont();
     void backend.snippets().then(loadSnippets, () => {});
+    // The theme packs before settings.json: its "theme" may name one. A pack that cannot be read keeps the defaults.
     backend
-      .settings()
+      .themePacks()
+      .then(setThemePacks, () => {})
+      .then(() => backend.settings())
       .then(loadSettings, () => loadSettings(""))
       .then(() => symbols)
       .then(() => backend.spikeMode())
