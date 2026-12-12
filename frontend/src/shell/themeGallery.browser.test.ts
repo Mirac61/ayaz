@@ -64,6 +64,19 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     });
     expect(getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim()).toBe(windowBg);
 
+    // A code span really carries a syntax class, and the mounted rules colour exactly that class.
+    await vi.waitFor(
+      () => {
+        const span = host.querySelector<HTMLElement>(".tg-code span[class]");
+        expect(span).not.toBeNull();
+        const rules = document.head.querySelector('style[data-ayaz="theme-preview-syntax"]')!.textContent!;
+        for (const cls of span!.className.split(" ")) {
+          expect(rules).toContain(cls);
+        }
+      },
+      { timeout: 5000 },
+    );
+
     // A light preview sets color-scheme: light on the panel.
     const paper = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Paper"))!;
     paper.focus();
@@ -90,7 +103,7 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
 
     const md = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
     md.click();
-    await vi.waitFor(() => expect(md.getAttribute("aria-selected")).toBe("true"));
+    await vi.waitFor(() => expect(host.querySelector(".tg-md")).not.toBeNull());
     expect(host.querySelector(".tg-entry.active")!.textContent).toContain("README.md");
 
     // the search narrows the list, the icon tab is an honest empty state
@@ -98,6 +111,11 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "pack");
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBe(1));
+
+    host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[1].click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-empty")).not.toBeNull());
+    host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[0].click();
+    await vi.waitFor(() => expect(host.querySelector(".tg-filter")).not.toBeNull());
 
     // light and dark are separate lists
     const again = host.querySelector<HTMLInputElement>(".tg-search input")!;
@@ -109,6 +127,9 @@ test("the gallery previews only its panel, moves with the arrows, and applies wi
       expect([...host.querySelectorAll(".tg-name")].every((n) => (n.textContent ?? "").trim() !== "Graphite")).toBe(true),
     );
     await vi.waitFor(() => expect(host.textContent).toContain("Paper"));
+
+    // the editor's highlight rules are mounted so the sample is coloured in this window too
+    expect(document.head.querySelector('style[data-ayaz="theme-preview-syntax"]')).not.toBeNull();
   } finally {
     root.unmount();
   }
@@ -350,7 +371,7 @@ test("the preview keeps the workbench geometry", async () => {
       b.textContent?.includes("preview.png"),
     )!;
     imageTab.click();
-    await vi.waitFor(() => expect(imageTab.getAttribute("aria-selected")).toBe("true"));
+    await vi.waitFor(() => expect(host.querySelector(".tg-photo")).not.toBeNull());
     // the wheel stops at the list's end instead of scrolling the settings pane
     expect(getComputedStyle(host.querySelector(".tg-list")!).overscrollBehaviorY).toBe("contain");
   } finally {
@@ -360,6 +381,7 @@ test("the preview keeps the workbench geometry", async () => {
 
 test("a narrow gallery stacks the list above the preview and keeps the tabs reachable", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  await page.viewport(800, 900); // the settings window width where both responsive rules used to apply
   const { host, root } = mount();
   host.style.width = "500px";
 
@@ -379,6 +401,30 @@ test("a narrow gallery stacks the list above the preview and keeps the tabs reac
     const readme = [...host.querySelectorAll<HTMLButtonElement>(".tg-tab")].find((b) => b.textContent?.includes("README.md"))!;
     await userEvent.click(readme);
     expect(readme.getAttribute("aria-selected")).toBe("true");
+  } finally {
+    await page.viewport(1280, 900);
+    root.unmount();
+  }
+});
+
+test("the pack tabs move with the arrow keys and announce their panel", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = mount();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector("#tg-tab-themes")).not.toBeNull());
+    const themes = host.querySelector<HTMLButtonElement>("#tg-tab-themes")!;
+    themes.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    const icons = host.querySelector<HTMLButtonElement>("#tg-tab-icons")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(icons));
+    expect(icons.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector<HTMLElement>("#tg-panel-icons")!.hidden).toBe(false);
+    expect(host.querySelector<HTMLElement>("#tg-panel-themes")!.hidden).toBe(true);
+
+    await userEvent.keyboard("{ArrowLeft}");
+    await vi.waitFor(() => expect(document.activeElement).toBe(themes));
+    expect(host.querySelector<HTMLElement>("#tg-panel-themes")!.hidden).toBe(false);
   } finally {
     root.unmount();
   }

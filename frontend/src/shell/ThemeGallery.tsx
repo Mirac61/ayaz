@@ -3,8 +3,24 @@ import { Check, Files, GitBranch, Search, Trash2 } from "lucide-react";
 import { backend } from "../core/backend";
 import { availableThemes, setThemePacks, settings, themeList, themeName, themeSpecs, type ThemeEntry } from "../core/settings";
 import { DEFAULT_THEME, installedThemes, isBuiltinTheme, isLight, resolveTheme, themeVars } from "../theme/themes";
+import { highlightStyle } from "../theme/cm-theme";
 import { fileIcon, folderIcon } from "../theme/icons";
+import { colorLines, type Span } from "./preview";
 import "./themeGallery.css";
+
+// A piece of TypeScript whose runs the editor's own highlight style colours, so the preview shows real code colours.
+const CODE = `type Palette = { name: string; colors: string[] };
+
+// the editor paints these runs with the theme's syntax colours
+const rgb = (hex: string) =>
+  Number.parseInt(hex.slice(1), 16);
+
+export function contrast(palette: Palette): number {
+  const [bg, fg] = palette.colors;
+  return Math.abs(rgb(fg) - rgb(bg));
+}
+
+const themes = ["dracula", "nord", "latte"];`;
 
 const TREE = ["src", "main.ts", "README.md", "preview.png"];
 
@@ -22,6 +38,52 @@ const Glyph = ({ icon: [glyph, color] }: { icon: [string, string] }) => (
   </span>
 );
 
+function CodeSample() {
+  const [spans, setSpans] = useState<Span[][] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void colorLines("code.ts", CODE).then((s) => live && setSpans(s));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <pre className="tg-code">
+      {spans
+        ? spans.map((line, i) => (
+            <div key={i}>
+              {line.map(([text, cls], j) => (
+                <span key={j} className={cls || undefined}>
+                  {text}
+                </span>
+              ))}
+              {!line.length && " "}
+            </div>
+          ))
+        : CODE}
+    </pre>
+  );
+}
+
+function MdSample() {
+  return (
+    <div className="tg-md">
+      <h2>A theme, seen through the app</h2>
+      <p>The preview uses the same chrome, tree and editor colours as the window you work in.</p>
+      <ul>
+        <li>headings, lists and quotes</li>
+        <li>
+          <code>inline code</code> and <strong>strong</strong>
+        </li>
+      </ul>
+      <blockquote>One theme for chrome, syntax and terminal.</blockquote>
+      <pre>
+        <code>ayaz ~/code/project</code>
+      </pre>
+    </div>
+  );
+}
+
 export function ThemeGallery({
   value,
   onPick,
@@ -31,9 +93,9 @@ export function ThemeGallery({
   onPick(id: string): void;
   onRemoved(id: string): void; // the pack folder is gone; the caller fixes the draft if it named it
 }) {
+  const [kind, setKind] = useState<"themes" | "icons">("themes");
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
   const [sel, setSel] = useState(value);
-  const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [tone, setTone] = useState<"all" | "dark" | "light">("all");
   const [sample, setSample] = useState<Sample>("ts");
@@ -41,6 +103,21 @@ export function ThemeGallery({
   const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
   const panel = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
+
+  // The editor's highlight style reaches the page only once an EditorView exists. The settings window may never show
+  // one (the JSON page can stay closed), so the code sample mounts its rules itself.
+  useEffect(() => {
+    const rules = highlightStyle.module?.getRules();
+    if (!rules) {
+      return;
+    }
+    const style = document.createElement("style");
+    style.textContent = rules;
+    style.dataset.ayaz = "theme-preview-syntax";
+    document.head.append(style);
+    return () => style.remove();
+  }, []);
 
   // The installed packs are the gallery's data: read once, and again after a removal.
   useEffect(() => {
@@ -166,6 +243,7 @@ export function ThemeGallery({
   };
 
   const use = (id: string) => onPick(id);
+
   const toneOf = (id: string) => (lightTheme(id) ? "light" : "dark");
   const shown = entries.filter((e) => {
     if (!`${e.label} ${e.id}`.toLowerCase().includes(query.trim().toLowerCase())) {
@@ -205,13 +283,66 @@ export function ThemeGallery({
     }
   };
 
+  // The Themes/Icon packs tabs are a real tablist: arrows move the focus, Home/End reach the ends.
+  const kinds = ["themes", "icons"] as const;
+  const onKindKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const tabs = [...(e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])];
+    const i = tabs.indexOf(e.currentTarget);
+    let next = -1;
+    if (e.key === "ArrowRight") {
+      next = (i + 1) % tabs.length;
+    } else if (e.key === "ArrowLeft") {
+      next = (i - 1 + tabs.length) % tabs.length;
+    } else if (e.key === "Home") {
+      next = 0;
+    } else if (e.key === "End") {
+      next = tabs.length - 1;
+    }
+    if (next < 0) {
+      return;
+    }
+    e.preventDefault();
+    setKind(kinds[next]);
+    tabs[next].focus();
+  };
+
   return (
     <div className="tg">
       <div className="tg-head">
-        <span className="tg-count">{entries.length} themes installed</span>
+        <div className="tg-kind" role="tablist" aria-label="Packs">
+          <button
+            type="button"
+            role="tab"
+            id="tg-tab-themes"
+            aria-controls="tg-panel-themes"
+            aria-selected={kind === "themes"}
+            tabIndex={kind === "themes" ? 0 : -1}
+            onClick={() => setKind("themes")}
+            onKeyDown={onKindKey}
+          >
+            Themes
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tg-tab-icons"
+            aria-controls="tg-panel-icons"
+            aria-selected={kind === "icons"}
+            tabIndex={kind === "icons" ? 0 : -1}
+            onClick={() => setKind("icons")}
+            onKeyDown={onKindKey}
+          >
+            Icon packs
+          </button>
+        </div>
+        {kind === "themes" && <span className="tg-count">{entries.length} themes installed</span>}
       </div>
 
-      <div className="tg-body">
+      <div className="tg-empty" role="tabpanel" id="tg-panel-icons" aria-labelledby="tg-tab-icons" hidden={kind !== "icons"}>
+        <p>Icon packs are not here yet.</p>
+        <p>The page, the preview and the pack folder are ready for them; the next step adds the glyph sets.</p>
+      </div>
+      <div className="tg-body" role="tabpanel" id="tg-panel-themes" aria-labelledby="tg-tab-themes" hidden={kind !== "themes"}>
         <aside className="tg-side" aria-label="Installed themes">
           <label className="tg-search">
             <Search aria-hidden />
@@ -363,7 +494,15 @@ export function ThemeGallery({
                 </aside>
 
                 <section className="tg-editor">
-                  <div className="tg-file" />
+                  <div className="tg-file">
+                    {sample === "ts" && <CodeSample />}
+                    {sample === "md" && <MdSample />}
+                    {sample === "img" && (
+                      <div className="tg-photo">
+                        <span>PNG</span>
+                      </div>
+                    )}
+                  </div>
                 </section>
               </div>
 
