@@ -9,6 +9,8 @@ import {
   loadSettings,
   parseSettings,
   settings as currentSettings,
+  systemIsDark,
+  themeList,
   type MdElement,
 } from "../core/settings";
 import {
@@ -32,6 +34,7 @@ import { Handle } from "./parts";
 import { publishedCommands, type CommandInfo } from "./recentCommands";
 import { fallbackCommands } from "./commandCatalogue";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
+import { ThemeGallery } from "./ThemeGallery";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
 
@@ -45,6 +48,7 @@ const SECTIONS = [
   { id: "editor", title: "Editor", hint: "Text, indentation and what the editor does on save." },
   { id: "server", title: "Language server", hint: "What the server shows while you type." },
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
+  { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
@@ -262,11 +266,15 @@ function Select<T extends string>({
   value,
   options,
   onChange,
+  labelFor = (v) => v,
+  disabled = false,
 }: {
   label: string;
   value: T;
   options: readonly T[];
   onChange(v: T): void;
+  labelFor?(v: T): string; // a friendly name for an id; the value itself by default
+  disabled?: boolean; // shown but not editable, e.g. a value another page owns
 }) {
   const [open, setOpen] = useState(false);
   const [cur, setCur] = useState(0);
@@ -288,12 +296,23 @@ function Select<T extends string>({
     };
   }, [open]);
   const show = () => {
+    if (disabled) {
+      return;
+    }
     setCur(Math.max(0, options.indexOf(value)));
     setOpen(true);
   };
+  // A clean external reload can disable this field while its list is open; the list must not stay interactive.
+  useEffect(() => {
+    if (disabled && open) {
+      setOpen(false);
+    }
+  }, [disabled, open]);
   const choose = (o: T) => {
     setOpen(false);
-    onChange(o);
+    if (!disabled) {
+      onChange(o);
+    }
   };
   return (
     <div className="set-select" ref={box}>
@@ -303,6 +322,7 @@ function Select<T extends string>({
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -317,7 +337,7 @@ function Select<T extends string>({
           }
         }}
       >
-        <span>{value}</span>
+        <span>{labelFor(value)}</span>
         <ChevronDown />
       </button>
       {open && (
@@ -339,7 +359,7 @@ function Select<T extends string>({
                 choose(o);
               }}
             >
-              <span>{o}</span>
+              <span>{labelFor(o)}</span>
               {o === value && <Check />}
             </li>
           ))}
@@ -414,10 +434,25 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [keymapMtime, setKeymapMtime] = useState(0);
   const [keymapLoaded, setKeymapLoaded] = useState(false);
   const [panel, setPanel] = useState<Panel>("editor");
+  const [systemDark, setSystemDark] = useState(systemIsDark);
   const [note, setNote] = useState(""); // "Saved", briefly
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const [removingPack, setRemovingPack] = useState(false);
+  const removingPackRef = useRef(false);
   const [loaded, setLoaded] = useState(false);
+  // Follow system is decided outside React (settings.ts also watches it for the paint); subscribe here for the form's
+  // own displays, so the Window selector and the gallery show the new slot after a desktop switch.
+  useEffect(() => {
+    if (!form.themeFollowsSystem || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const on = () => setSystemDark(media.matches);
+    on();
+    media.addEventListener("change", on);
+    return () => media.removeEventListener("change", on);
+  }, [form.themeFollowsSystem]);
   // the agent's API key: whether one is in the keychain, what is being typed, what the keychain answered
   const [hasKey, setHasKey] = useState(false);
   const [keyInput, setKeyInput] = useState("");
@@ -576,6 +611,126 @@ export function SettingsPage({ ws }: { ws: Info }) {
     }
   }, [apply, busy, edits, files, json, keymap, keymapMtime, mtime, raw, text]);
 
+  // The Themes page applies at once, as every editor's theme picker does. Only the fields it moved are written, so
+  // drafts on other pages stay drafts; the form keeps them and the saved baseline follows the file. Writes queue up:
+  // a fast second click is carried out against the file the first one left, never dropped or written from stale text.
+  const fileText = useRef(text);
+  fileText.current = text;
+  const fileJson = useRef(json);
+  fileJson.current = json;
+  const jsonRevision = useRef(0);
+  const fileMtime = useRef(mtime);
+  fileMtime.current = mtime;
+  const savedRef = useRef(savedForm);
+  savedRef.current = savedForm;
+  const draftRef = useRef(form); // the form including clicks that are still queued
+  draftRef.current = form;
+  const writeChain = useRef<Promise<void>>(Promise.resolve());
+  const editJson = (value: string) => {
+    jsonRevision.current += 1;
+    fileJson.current = value;
+    setJson(value);
+  };
+
+  const applyFields = useCallback(
+    (patch: Partial<FormValues>, only: readonly string[]) => {
+      // A raw JSON draft is not in `form`: writing the file from `text` would throw the typed text away. The click
+      // changes nothing, so a choice shown as applied can never be lost when that draft is saved later.
+      if (fileJson.current !== fileText.current) {
+        setProblem("The JSON file has unsaved edits. Save or revert them, then pick a theme.");
+        return;
+      }
+      draftRef.current = { ...draftRef.current, ...patch };
+      setForm(draftRef.current);
+      writeChain.current = writeChain.current
+        .then(async () => {
+          if (fileJson.current !== fileText.current) {
+            setProblem("The JSON file has unsaved edits. Save or revert them, then pick a theme.");
+            return;
+          }
+          // The latest draft, not the click's snapshot: a queued slot change must not be undone by a later remove.
+          const moved = changedValues(toChanges(draftRef.current), toChanges(savedRef.current));
+          const changes = Object.fromEntries(Object.entries(moved).filter(([key]) => only.includes(key)));
+          if (Object.keys(changes).length === 0) {
+            return;
+          }
+          let next: string;
+          let baseline: FormValues;
+          try {
+            next = writeSettings(fileText.current, changes);
+            // Validated against the registry at write start: a removal while the write awaits must not make this throw.
+            baseline = fromSettings(parseSettings(next));
+          } catch (e) {
+            setProblem(e instanceof Error ? e.message : String(e));
+            return;
+          }
+          setBusy(true);
+          setProblem("");
+          const jsonAtWrite = fileJson.current;
+          const revisionAtWrite = jsonRevision.current;
+          try {
+            const stamp = await files.writeText(FILE, next, fileMtime.current);
+            fileText.current = next;
+            fileMtime.current = stamp;
+            savedRef.current = baseline;
+            setText(next);
+            if (jsonRevision.current === revisionAtWrite && fileJson.current === jsonAtWrite) {
+              fileJson.current = next;
+              setJson(next);
+            }
+            setMtime(stamp);
+            setSavedForm(baseline);
+            loadSettings(next);
+            setNote("Saved");
+          } catch (e) {
+            setProblem(`${errText(e)}. Revert to load the file from disk.`);
+          } finally {
+            setBusy(false);
+          }
+        })
+        .catch((e) => setProblem(errText(e))); // keep the chain alive for the next click
+    },
+    [files],
+  );
+
+  const pickTheme = (id: string) => applyFields({ theme: id }, ["theme"]);
+  const followSystem = (on: boolean) => applyFields({ themeFollowsSystem: on }, ["themeFollowsSystem"]);
+  const setSlot = (slot: "light" | "dark", id: string) =>
+    applyFields(slot === "light" ? { themeLight: id } : { themeDark: id }, [slot === "light" ? "themeLight" : "themeDark"]);
+  const pickIconPack = (id: string) => applyFields({ iconPack: id }, ["iconPack"]);
+  const pickThemeAndIcons = (id: string, slot?: "light" | "dark") => {
+    if (slot === "light") {
+      applyFields({ themeLight: id, iconPack: id }, ["themeLight", "iconPack"]);
+    } else if (slot === "dark") {
+      applyFields({ themeDark: id, iconPack: id }, ["themeDark", "iconPack"]);
+    } else {
+      applyFields({ theme: id, iconPack: id }, ["theme", "iconPack"]);
+    }
+  };
+  const setGlass = (on: boolean) => applyFields({ glass: on }, ["glass"]);
+
+  // Remove may not delete a pack while the raw page holds an unsaved draft: the fallback could not be written.
+  const removePack = async (id: string) => {
+    if (fileJson.current !== fileText.current) {
+      setProblem("The JSON file has unsaved edits. Save or revert them before removing a pack.");
+      return false;
+    }
+    if (removingPackRef.current) {
+      return false;
+    }
+    removingPackRef.current = true;
+    setRemovingPack(true);
+    try {
+      await backend.removeThemePack(id);
+      return true;
+    } catch (e) {
+      setProblem(errText(e));
+      removingPackRef.current = false;
+      setRemovingPack(false);
+      return false;
+    }
+  };
+
   // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
   // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
   // one more try before they go, like the workbench's second close.
@@ -638,7 +793,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
 
   const select = (next: Panel) => {
-    if (next === panel) {
+    if (removingPackRef.current || next === panel) {
       return;
     }
     if (next === "json") {
@@ -663,6 +818,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
 
   const themes = availableThemes();
+  const themeLabels = new Map(themeList().map((t) => [t.id, t.label])); // the Window dropdown shows names, not ids
   const footer = busy ? "Saving…" : dirty ? (problem ? "Not saved" : "Unsaved changes") : note;
   const shown = raw || FILE;
   const at = `${shorten(ws.root)}/${shown}`;
@@ -705,6 +861,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
               aria-selected={panel === s.id}
               aria-controls="settings-panel"
               tabIndex={panel === s.id ? 0 : -1}
+              disabled={removingPack}
               onClick={() => select(s.id)}
             >
               {s.title}
@@ -724,7 +881,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         </div>
 
         <section
-          className={raw ? "settings-pane raw" : "settings-pane"}
+          className={raw ? "settings-pane raw" : panel === "themes" ? "settings-pane gallery" : "settings-pane"}
           id="settings-panel"
           role="tabpanel"
           aria-labelledby={`settings-tab-${panel}`}
@@ -792,8 +949,22 @@ export function SettingsPage({ ws }: { ws: Info }) {
 
             {panel === "window" && (
               <div className="settings-group" aria-label="Window">
-                <Row label="Theme" hint="Chrome, syntax and terminal together.">
-                  <Select label="Theme" value={form.theme} options={themes} onChange={(v) => set("theme", v)} />
+                <Row
+                  label="Theme"
+                  hint={
+                    form.themeFollowsSystem
+                      ? "Follow system is on; pick the Light and Dark themes on the Themes page."
+                      : "Chrome, syntax and terminal together."
+                  }
+                >
+                  <Select
+                    label="Theme"
+                    value={form.themeFollowsSystem ? (systemDark ? form.themeDark : form.themeLight) : form.theme}
+                    options={themes}
+                    onChange={(v) => set("theme", v)}
+                    labelFor={(id) => themeLabels.get(id) ?? id}
+                    disabled={form.themeFollowsSystem}
+                  />
                 </Row>
                 <Row label="File tree side">
                   <Select
@@ -831,6 +1002,61 @@ export function SettingsPage({ ws }: { ws: Info }) {
                   />
                 </Row>
               </div>
+            )}
+
+            {panel === "themes" && (
+              <ThemeGallery
+                value={form.themeFollowsSystem ? (systemDark ? form.themeDark : form.themeLight) : form.theme}
+                glass={form.glass}
+                followsSystem={form.themeFollowsSystem}
+                light={form.themeLight}
+                dark={form.themeDark}
+                onPick={pickTheme}
+                onGlass={setGlass}
+                onFollow={followSystem}
+                onLight={(id) => setSlot("light", id)}
+                onDark={(id) => setSlot("dark", id)}
+                iconPack={form.iconPack}
+                onPickIconPack={pickIconPack}
+                onPickThemeAndIcons={pickThemeAndIcons}
+                onRemove={removePack}
+                onRemoved={async (id) => {
+                  try {
+                    // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
+                    // of it (theme and both system slots) to that field's fallback and write it at once. A draft the
+                    // user picked elsewhere is written instead, so closing without Save never leaves a dead theme.
+                    const stillThere = availableThemes().includes(id);
+                    if (!stillThere) {
+                      const now = draftRef.current;
+                      const patch: Partial<FormValues> = {};
+                      if (now.theme === id) {
+                        patch.theme = DEFAULTS.theme;
+                      } else if (savedForm.theme === id) {
+                        patch.theme = now.theme;
+                      }
+                      if (now.themeLight === id) {
+                        patch.themeLight = DEFAULTS.themeLight;
+                      } else if (savedForm.themeLight === id) {
+                        patch.themeLight = now.themeLight;
+                      }
+                      if (now.themeDark === id) {
+                        patch.themeDark = DEFAULTS.themeDark;
+                      } else if (savedForm.themeDark === id) {
+                        patch.themeDark = now.themeDark;
+                      }
+                      const keys = Object.keys(patch);
+                      if (keys.length) {
+                        applyFields(patch, keys);
+                        await writeChain.current;
+                      }
+                    }
+                    setNote("Pack removed.");
+                  } finally {
+                    removingPackRef.current = false;
+                    setRemovingPack(false);
+                  }
+                }}
+              />
             )}
 
             {panel === "markdown" && (
@@ -932,7 +1158,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
             )}
 
             {panel === "commands" && <CommandList keymap={keymapText} />}
-            {panel === "json" && <CodeEditor file={FILE} value={json} onChange={setJson} />}
+            {panel === "json" && <CodeEditor file={FILE} value={json} onChange={editJson} />}
             {panel === "keymaps" && <CodeEditor file={KEYMAP} value={keymap} onChange={setKeymap} />}
           </div>
         </section>

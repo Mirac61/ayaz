@@ -289,6 +289,24 @@ export class AgentSession {
     return this.connecting;
   }
 
+  // Images pasted into the question field: the command registry carries strings only, so they wait here for the next ask.
+  private images: { mimeType: string; data: string }[] = [];
+  private files: { uri: string; name: string; mimeType?: string; size?: number }[] = [];
+
+  attachImages(imgs: readonly { mimeType: string; data: string }[]) {
+    this.images.push(...imgs);
+  }
+
+  // Files (a dropped PDF, a screenshot on disk) ride as resource_links: ACP has no binary file block.
+  attachFiles(files: readonly { uri: string; name: string; mimeType?: string; size?: number }[]) {
+    this.files.push(...files);
+  }
+
+  // Whether the agent takes images in a prompt; before it has said, assume no.
+  get takesImages(): boolean {
+    return this.client?.canImage === true;
+  }
+
   // Sends text (with what the user is looking at) and shows the answer as it streams in.
   async ask(text: string, ctx?: AskContext) {
     if (this.state === "working") {
@@ -301,7 +319,9 @@ export class AgentSession {
     this.set("working"); // before the first await: a second ask in the same tick is refused
     this.stopAsked = false;
     const gen = this.gen;
-    this.thread.user(text);
+    const images = this.images.splice(0);
+    const files = this.files.splice(0);
+    const turn = this.thread.user(text, images, files);
     try {
       this.show();
       await this.ensure();
@@ -311,7 +331,32 @@ export class AgentSession {
       if (this.stopAsked) {
         return this.set("idle"); // stopped while the agent was still starting
       }
-      const blocks: ContentBlock[] = [{ type: "text", text }, ...(await this.mentioned(text))];
+      // The agent can change under a staged image (another command in settings). One that did not advertise image
+      // blocks must not get one: the image is not sent, and the question says so instead of showing it as sent.
+      if (images.length && !this.client?.canImage) {
+        images.length = 0;
+        if (turn.kind === "user") {
+          delete turn.images;
+        }
+        if (!text.trim() && !files.length) {
+          this.thread.entries.splice(this.thread.entries.indexOf(turn), 1);
+          this.show();
+          this.set("idle");
+          return this.say("Agent takes no images in a question: nothing was sent", true);
+        }
+        this.show();
+        this.say("Agent takes no images in a question: the image was not sent", true);
+      }
+      const blocks: ContentBlock[] = [
+        { type: "text", text: text.trim() || (images.length ? "(see the image)" : "(see the attached file)") },
+        ...(await this.mentioned(text)),
+      ];
+      for (const im of images) {
+        blocks.push({ type: "image", mimeType: im.mimeType, data: im.data });
+      }
+      for (const f of files) {
+        blocks.push({ type: "resource_link", ...f });
+      }
       if (gen !== this.gen) {
         return;
       }

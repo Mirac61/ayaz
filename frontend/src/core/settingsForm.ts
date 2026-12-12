@@ -26,6 +26,10 @@ export interface FormValues {
   semanticTokens: boolean;
   stickyScroll: boolean;
   theme: string;
+  iconPack: string;
+  themeFollowsSystem: boolean;
+  themeLight: string;
+  themeDark: string;
   sidebar: "left" | "right";
   gitHistory: boolean;
   glass: boolean;
@@ -54,6 +58,10 @@ export function fromSettings(s: Settings): FormValues {
     semanticTokens: s.semanticTokens,
     stickyScroll: s.stickyScroll,
     theme: s.theme,
+    iconPack: s.iconPack,
+    themeFollowsSystem: s.themeFollowsSystem,
+    themeLight: s.themeLight,
+    themeDark: s.themeDark,
     sidebar: s.sidebar,
     gitHistory: s.gitHistory,
     glass: !!s.glass,
@@ -109,6 +117,10 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
     semanticTokens: f.semanticTokens === DEFAULTS.semanticTokens ? undefined : f.semanticTokens,
     stickyScroll: f.stickyScroll === DEFAULTS.stickyScroll ? undefined : f.stickyScroll,
     theme: f.theme === DEFAULTS.theme ? undefined : f.theme,
+    iconPack: f.iconPack === DEFAULTS.iconPack ? undefined : f.iconPack,
+    themeFollowsSystem: f.themeFollowsSystem ? true : undefined,
+    themeLight: f.themeLight === DEFAULTS.themeLight ? undefined : f.themeLight,
+    themeDark: f.themeDark === DEFAULTS.themeDark ? undefined : f.themeDark,
     sidebar: f.sidebar === DEFAULTS.sidebar ? undefined : f.sidebar,
     gitHistory: f.gitHistory === DEFAULTS.gitHistory ? undefined : f.gitHistory,
     glass: f.glass ? true : undefined, // off is the default, and the default is no line

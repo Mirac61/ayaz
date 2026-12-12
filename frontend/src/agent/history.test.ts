@@ -47,3 +47,32 @@ test("a title written for the conversation replaces the first question", () => {
   saveConversation("/ws", "1", [{ kind: "user", text: "edit story" }], s, "Capitalise two words in story.txt");
   expect(loadHistory("/ws", s)[0].title).toBe("Capitalise two words in story.txt");
 });
+
+test("when storage is full the images go and the file chips stay", () => {
+  const m = new Map<string, string>();
+  const full = {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (v.length > 300) {
+        throw new Error("quota");
+      }
+      m.set(k, v);
+    },
+  };
+  saveConversation(
+    "/ws",
+    "1",
+    [
+      {
+        kind: "user",
+        text: "read the board",
+        images: [{ mimeType: "image/png", data: "x".repeat(400) }],
+        files: [{ uri: "file:///a.pdf", name: "a.pdf" }],
+      },
+    ],
+    full,
+  );
+  const kept = loadHistory("/ws", full);
+  expect(kept).toHaveLength(1);
+  expect(kept[0].entries[0]).toEqual({ kind: "user", text: "read the board", files: [{ uri: "file:///a.pdf", name: "a.pdf" }] });
+});

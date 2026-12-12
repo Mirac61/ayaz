@@ -51,3 +51,22 @@ func TestReadSwapsSkipsBrokenFiles(t *testing.T) {
 		t.Fatalf("readSwaps = %v, %v", got, err)
 	}
 }
+
+func TestWriteAtomicRemovesTemporaryFileWhenRenameFails(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := writeAtomic(target, []byte("replacement")); err == nil {
+		t.Fatal("writeAtomic to a directory = nil; want rename error")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "target" {
+		t.Fatalf("entries after failed rename = %v; want only target and no temp file", entries)
+	}
+}

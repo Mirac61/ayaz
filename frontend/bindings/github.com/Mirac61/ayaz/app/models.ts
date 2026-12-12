@@ -9,6 +9,28 @@ export interface HeadFile {
     "tracked": boolean;
 }
 
+/**
+ * IconPack is one folder under <config>/icons: icons.json and what Settings needs to list it. The glyphs and their
+ * names are checked in the frontend, like settings.json; Go only reads the file and the few fields that name a pack.
+ */
+export interface IconPack {
+    "id": string;
+    "name": string;
+    "version": string;
+    "author": string;
+    "description": string;
+
+    /**
+     * why the pack cannot be used; "" when the file is there and is JSON
+     */
+    "problem": string;
+
+    /**
+     * icons.json as written; "" without a file
+     */
+    "json": string;
+}
+
 export interface Info {
     "id": string;
     "name": string;
@@ -56,6 +78,28 @@ export interface RunResult {
 export interface Swap {
     "path": string;
     "text": string;
+}
+
+/**
+ * ThemePack is one folder under <config>/themes: theme.json and what Settings needs to list it. The colours and their
+ * names are checked in the frontend, like settings.json; Go only reads the file and the few fields that name a pack.
+ */
+export interface ThemePack {
+    "id": string;
+    "name": string;
+    "version": string;
+    "author": string;
+    "description": string;
+
+    /**
+     * why the pack cannot be used; "" when the file is there and is JSON
+     */
+    "problem": string;
+
+    /**
+     * theme.json as written; "" without a file
+     */
+    "json": string;
 }
 
 /**

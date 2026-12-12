@@ -28,11 +28,12 @@ tasks:
       - task: "{{.GOOS}}:package"
 
   test:
-    summary: Runs all Go and frontend unit tests
+    summary: Runs all Go, frontend and browser unit tests
     cmds:
       - go test ./...
       - '{{.PACKAGE_MANAGER}} run --cwd frontend typecheck'
       - '{{.PACKAGE_MANAGER}} run --cwd frontend test'
+      - '{{.PACKAGE_MANAGER}} run --cwd frontend test:browser'
       - bash scripts/review-gate-test.sh
 
   lint:

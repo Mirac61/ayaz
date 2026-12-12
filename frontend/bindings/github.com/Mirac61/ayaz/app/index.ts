@@ -14,11 +14,13 @@ export {
 
 export type {
     HeadFile,
+    IconPack,
     Info,
     Match,
     OpenEvent,
     RunResult,
     Swap,
+    ThemePack,
     UpdateInfo,
     Version
 } from "./models.js";

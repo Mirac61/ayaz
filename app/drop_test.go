@@ -165,3 +165,16 @@ func TestDropProgressDropsFailedItem(t *testing.T) {
 		t.Errorf("app:dropped = %+v, want good.bin copied and the folder failed", done)
 	}
 }
+
+// A drop on the agent panel is a link, not a copy into the tree or an open; its attribute names the workspace.
+func TestAgentDropIsToldByItsWorkspace(t *testing.T) {
+	if ws, ok := agentDropWS(map[string]string{"data-drop-agent": "/ws/one"}); !ok || ws != "/ws/one" {
+		t.Errorf("agentDropWS = %q, %v, want the panel's workspace", ws, ok)
+	}
+	if _, ok := agentDropWS(map[string]string{"data-drop-dir": ""}); ok {
+		t.Error("the tree's attribute is no agent drop")
+	}
+	if _, ok := agentDropWS(nil); ok {
+		t.Error("no target details is no agent drop")
+	}
+}

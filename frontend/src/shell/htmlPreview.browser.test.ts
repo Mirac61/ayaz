@@ -157,6 +157,25 @@ describe("Editors HTML toggle × dirty indicator × split matrix", () => {
     },
   );
 
+  test("clicking the shown preview tab remounts it, unlike a browser tab", async () => {
+    const paneEl = document.createElement("div");
+    paneEl.className = "pane";
+    document.body.append(paneEl);
+    const ed = new Editors(makeFiles({}), "/ws", "", () => {});
+    ed.attach(1, paneEl);
+    cleanup.push(() => {
+      ed.detach(1, true);
+      paneEl.remove();
+    });
+
+    await ed.open("preview://index.html", 1);
+    const frame = paneEl.querySelector(".html-preview iframe");
+    expect(frame).not.toBeNull();
+
+    await ed.open("preview://index.html", 1); // a tab click: the preview refreshes, only browser tabs stay put
+    expect(paneEl.querySelector(".html-preview iframe")).not.toBe(frame);
+  });
+
   test("virtual head://index.html neither shows render-toggle nor toggles into preview://", async () => {
     const paneEl = document.createElement("div");
     paneEl.className = "pane";

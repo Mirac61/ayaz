@@ -13,12 +13,16 @@ Daily-driven on macOS and Arch Linux/Hyprland. Windows builds ship with every re
 
 ## Install
 
-Grab the archive for your system from the [latest release](https://github.com/Mirac61/ayaz/releases/latest) (checksums in `SHA256SUMS`):
+Grab the installer or archive for your system from the [latest release](https://github.com/Mirac61/ayaz/releases/latest) (checksums in `SHA256SUMS`):
 
 | File | Platform | First start |
 |---|---|---|
+| `ayaz-macos-arm64.dmg` | macOS, Apple silicon | Open it and drag `ayaz.app` into `/Applications`. Not notarized either: use the same *Open Anyway* step as the zip. |
 | `ayaz-macos-arm64.zip` | macOS, Apple silicon | Move `ayaz.app` to `/Applications`. It isn't notarized: open it once, then allow it under System Settings → Privacy & Security → *Open Anyway*, or run `xattr -dr com.apple.quarantine /Applications/ayaz.app`. |
-| `ayaz-linux-amd64.tar.gz` | Linux, x64 | Put `ayaz` on your `PATH` and `ayaz.desktop` in `~/.local/share/applications`. Needs `gtk4` and `webkitgtk-6.0`. |
+| `ayaz-windows-amd64-setup.exe` | Windows 10/11, x64 | Guided per-user installer into `%LOCALAPPDATA%\Programs\Ayaz` (no admin prompt), with Start menu and Desktop shortcuts; uninstall under Apps. SmartScreen warns about the unsigned installer: *More info → Run anyway*. Needs WebView2. |
+| `ayaz-linux-amd64.run` | Linux, x64 | `chmod +x ayaz-linux-amd64.run && ./ayaz-linux-amd64.run` installs into `~/.local` without root: binary, app-menu entry and icon. `./ayaz-linux-amd64.run --uninstall` removes them; the in-app updater keeps working. Needs GTK4 and WebKitGTK 6 (`libgtk-4-1` + `libwebkitgtk-6.0-4` on Debian/Ubuntu). |
+| `ayaz-linux-amd64.deb` / `.rpm` | Linux, x64 | System-wide install: `sudo apt install ./ayaz-linux-amd64.deb` or `sudo dnf install ./ayaz-linux-amd64.rpm`; the package pulls `libgtk-4-1` and `libwebkitgtk-6.0-4` (Debian/Ubuntu) or `gtk4` and `webkitgtk6.0` (Fedora). |
+| `ayaz-linux-amd64.tar.gz` | Linux, x64 | Manual install or the in-app updater: put `ayaz` on your `PATH` and `ayaz.desktop` in `~/.local/share/applications`. Needs GTK4 and WebKitGTK 6. |
 | `ayaz-windows-amd64.zip` | Windows 10/11, x64 | Unzip and run `ayaz.exe`. SmartScreen warns about the unsigned exe: *More info → Run anyway*. Needs WebView2. |
 
 Building from source requires Go, Bun, Task and the Wails CLI; then `task install` does the rest. Details, plus the language servers to install, are in [docs/building.md](docs/building.md).
@@ -74,8 +78,8 @@ They live in `~/Library/Application Support/ayaz` (macOS), `~/.config/ayaz` (Lin
 
 ```sh
 wails3 dev                            # hot reload
-task test                             # Go, typecheck and Node tests
-bun run --cwd frontend test:browser   # browser tests (WebKit), not run in CI
+task test                             # Go, typecheck, Node and browser tests
+bun run --cwd frontend test:browser   # browser tests (WebKit, also in CI)
 bun run --cwd frontend e2e            # Playwright against the server build, not run in CI
 ```
 
@@ -94,7 +98,7 @@ The code is split into Wails services in `app/`, Go packages in `internal/` and 
 
 ## Contributing
 
-Bug reports and ideas go into [issues](https://github.com/Mirac61/ayaz/issues). A pull request should be one change with a test next to the code it touches; run the checks from [Develop](#develop) first, since CI only covers the Go and Node ones. Reports from Windows are especially welcome: [docs/08-windows.md](docs/08-windows.md) lists what to check first. Forking to prepare a pull request is fine. I decide what gets merged. By sending a pull request you agree that your contribution is licensed under the same terms as Ayaz and that I may relicense it together with the rest of the project.
+Bug reports and ideas go into [issues](https://github.com/Mirac61/ayaz/issues). A pull request should be one change with a test next to the code it touches; run the checks from [Develop](#develop) first, since CI covers the Go, Node and browser suites but not E2E. Reports from Windows are especially welcome: [docs/08-windows.md](docs/08-windows.md) lists what to check first. Forking to prepare a pull request is fine. I decide what gets merged. By sending a pull request you agree that your contribution is licensed under the same terms as Ayaz and that I may relicense it together with the rest of the project.
 
 ## License
 

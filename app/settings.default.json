@@ -41,9 +41,14 @@
   // How see-through glass is, 0.3 (very) to 1 (as designed). The palette (<Space>fk) has "Toggle transparency", which switches it live.
   // "glassOpacity": 1,
 
-  // The color theme: chrome, editor syntax and terminal together. Built in: "frostnacht", "graphite", "kanagawa",
-  // "tokyo-night", "catppuccin-mocha", "gruvbox-dark", plus every name in "themes" below. <Space>ft switches for this session.
+  // The color theme: chrome, editor syntax and terminal together. Twelve built-ins ("frostnacht", "paper", "nord", …),
+  // every name in "themes" below, and any theme pack under <config>/themes; the Themes page lists them all. <Space>ft
+  // switches for this session.
   "theme": "frostnacht",
+  // Follow the desktop's light or dark appearance and pick one of two themes.
+  // "themeFollowsSystem": false,
+  // "themeLight": "paper",
+  // "themeDark": "frostnacht",
 
   // Your own themes, each on top of another one ("extends", default "frostnacht"): name only what you change.
   // A theme named like a built-in one ("tokyo-night") changes that one.
@@ -61,6 +66,10 @@
     //   "terminal": { "red": "#f7768e" },
     // },
   },
+
+  // An icon pack from <config>/icons: its glyphs for files, folders and symbols go over the editor's own ones.
+  // "" keeps the editor's own glyphs. The Themes page of the settings lists the installed packs.
+  // "iconPack": "",
 
   // Colors of the mode name and the status line counts as hex. They go over the theme. Delete a key to get its default back.
   // Keys: normal, insert, visual, replace, standard, terminal, read, view, warning, error.
@@ -89,7 +98,7 @@
   // <Space>rf the file, <Space>rt repeats the last. Same placeholders as "tasks", plus ${name} for the test at
   // the cursor. A command with ${name} is for <Space>rn only, one without it for <Space>rf. <Space>ra (everything)
   // always uses the built-in command. The output must be "go test -v" style, or no per-test results are kept.
-  // Adapters: "go", "js".
+  // Adapters: "go", "js", "py".
   "tests": {
     // "go": "gotestsum --format standard-verbose -- -run '^${name}$' ./${dir}",
   },

@@ -28,6 +28,6 @@
 - Ändern sich Befehle oder CI, passen `README.md` und `docs/04-testing.md` mit an.
 
 ## Bekannte Fallen
-- `task lint` prüft Go (golangci-lint) und Frontend (prettier, oxlint mit `curly`), `task fmt` formatiert beides. Dazu `bun run --cwd frontend typecheck`. `bun run --cwd frontend lint:css` (stylelint) ist nicht in CI, weil es noch Altlasten meldet.
+- `task lint` prüft Go (golangci-lint) und Frontend (prettier, oxlint mit `curly`), `task fmt` formatiert beides. Dazu `bun run --cwd frontend typecheck`. `bun run --cwd frontend lint:css` (stylelint) läuft in CI.
 - Immer Klammern: `if (x) {\n  return;\n}`, nie `if (x) return;`.
 - `frontend/dist` wird per `//go:embed` in Go eingebunden. Ohne vorhandenen Build schlägt `go test ./...` fehl.

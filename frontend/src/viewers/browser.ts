@@ -1,6 +1,7 @@
 // Browser viewer for local pages (dev servers): an address bar over an <iframe>. Tab path: "browser://localhost:3000/x".
 // A server that isn't up yet gets a waiting screen that retries and offers the dev servers that do answer.
-// shortcut: iframe only, so no devtools, no back/forward (a cross-origin frame hides its history), and the tab keeps the URL it was opened with;
+// shortcut: iframe only, so no devtools, no back/forward (a cross-origin frame hides its history); the tab follows the
+// address bar, so a port changed there stays until the tab is closed;
 // upgrade to a native WKWebView if pages beyond localhost are ever needed.
 import { registerViewer, BROWSER, type ViewContext, type ViewHandle } from "../core/viewers";
 import "./browser.css";
@@ -36,6 +37,9 @@ export function localUrl(text: string): string | null {
   }
 }
 
+// The address as the tab spells it: https keeps its scheme, so reopening the tab does not fall back to http.
+export const tabAddress = (url: string) => (url.startsWith("https://") ? url : url.slice(url.indexOf("//") + 2));
+
 // Whether something answers there. no-cors: any HTTP answer counts, the body stays unreadable; only a refused connection fails.
 const answers = (url: string) =>
   fetch(url, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(PROBE_MS) }).then(
@@ -66,11 +70,15 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   const progress = el("div", "browser-progress");
   const frame = el<HTMLIFrameElement>("iframe", "", { title: "Browser" });
   // Other ports are other origins, so the page can't reach the app; it keeps its own storage and cookies.
-  frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-modals allow-same-origin");
+  // Popups stay blocked: a login or OAuth window belongs in the system browser, not in the app's web view.
+  frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-same-origin");
   const waiting = el("div", "browser-waiting");
   waiting.hidden = true;
 
+  const first = localUrl(ctx.url);
   let current = "",
+    told = first ? tabAddress(first) : ctx.url, // the address the tab already knows, so it is only told about real moves
+    scanned = "", // the dead address whose open ports are already on the waiting screen
     state: "loading" | "up" | "down" | "invalid" = "loading",
     gen = 0,
     timer = 0;
@@ -90,7 +98,7 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   const drawWaiting = (url: string | null, found: [number, string][]) => {
     const host = url ? new URL(url).host : "";
     const title = el("div", "browser-waiting-title", {
-      textContent: url ? `Nothing is listening on ${host}` : "Only local addresses work here",
+      textContent: url ? `No answer from ${host}` : "Only local addresses work here",
     });
     const hint = el("div", "browser-waiting-hint", {
       textContent: url ? "Start the dev server, this page loads by itself." : "localhost, 127.0.0.1 and [::1]",
@@ -101,14 +109,33 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
       c.addEventListener("click", () => load(`localhost:${port}`));
       return c;
     });
+    // The probe can be wrong (a CSP that forbids the fetch, a page that answers slowly): the page decides itself.
+    // Tabbable, unlike the bar's icon buttons: on the waiting screen it is the way forward by keyboard.
+    const anyway = el<HTMLButtonElement>("button", "browser-anyway", {
+      type: "button",
+      textContent: "Load anyway",
+    });
+    anyway.addEventListener("click", () => url && loadAnyway(url));
     waiting.replaceChildren(
       el("span", "browser-waiting-icon"),
       title,
       hint,
       ...(chips.length ? [el("div", "browser-waiting-label", { textContent: "Running now" }), el("div", "browser-chips")] : []),
+      ...(url ? [anyway] : []),
     );
     waiting.querySelector(".browser-chips")?.append(...chips);
   };
+
+  // Points the frame at the address without waiting for the probe; a page that loads shows, a dead one keeps the
+  // browser's own error page.
+  function loadAnyway(url: string) {
+    clearTimeout(timer);
+    gen++;
+    current = url;
+    address.value = url;
+    show("up");
+    frame.src = url;
+  }
 
   const scan = async (host: string, mine: string) => {
     const hits = await Promise.all(
@@ -124,28 +151,42 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
     const my = ++gen;
     const url = localUrl(text);
     if (!url) {
+      scanned = "";
+      address.value = current; // the bar keeps the page that is still there, not the text that was refused
       drawWaiting(null, []);
       return show("invalid");
     }
     current = url;
     address.value = url;
+    // Tell the tab about a move at once, so it carries the new port even while the page is still starting up.
+    const next = tabAddress(url);
+    if (next !== told) {
+      told = next;
+      ctx.onNavigate?.(next);
+    }
     show("loading");
     if (await answers(url)) {
       if (my !== gen) {
         return;
       }
+      scanned = ""; // a server that went away again gets a fresh port scan
       show("up");
-      box.dataset.busy = "";
-      frame.src = url;
+      frame.src = url; // the frame's load event clears the progress line, when the page is there
       return;
     }
     if (my !== gen) {
       return;
     }
-    const u = new URL(url);
-    drawWaiting(url, await scan(u.hostname, u.port));
-    if (my !== gen) {
-      return;
+    // Scan once per dead address: retrying every 2 s needs no new port survey, and a survey of nine ports per
+    // retry would keep knocking on dev servers that were not asked for.
+    if (scanned !== url) {
+      const u = new URL(url);
+      const ports = await scan(u.hostname, u.port);
+      if (my !== gen) {
+        return;
+      }
+      scanned = url;
+      drawWaiting(url, ports);
     }
     show("down");
     timer = window.setTimeout(() => void load(url), RETRY_MS);
@@ -155,7 +196,7 @@ export function mountBrowser(parent: HTMLElement, ctx: ViewContext): ViewHandle 
   bar.append(
     button("Reload", "", reload),
     field,
-    button("Open in the system browser", "", () => {
+    button("Open in the system browser (logins and popups work there)", "", () => {
       if (current) {
         ctx.openURL?.(current);
       }

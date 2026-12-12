@@ -9,6 +9,7 @@ import {
   parseUserKeymap,
   resetOnFocus,
   Sequencer,
+  viewerOwnsKey,
   type Binding,
   withLeader,
 } from "./keymap";
@@ -45,6 +46,32 @@ test("keyName matches parseKeys", () => {
   };
   expect(keyName(altGrEv)).toBe("");
   expect(keyName(ev("}", { ctrlKey: true, altKey: true }, "Digit0"))).toBe("");
+});
+
+test("the image and PDF editors keep the bare brackets from the sequences", () => {
+  // [ and ] really are sequence prefixes in the default keymap: without the pass-through the capture
+  // handler swallows them and the viewer's rotate keys never arrive.
+  const normal = keysFor(withLeader(defaultKeymap(false)), "other");
+  const seq = new Sequencer(() => {});
+  expect(seq.feed("[", normal)).toBe(true);
+  expect(seq.feed("]", normal)).toBe(true);
+
+  // The image viewer only owns them while it edits; in view mode [d and ]q must still start.
+  const image = (editing: boolean) =>
+    ({
+      closest: (sel: string) => (editing && sel.includes('.image-viewer[data-editing="true"]') ? {} : null),
+    }) as unknown as Element;
+  expect(viewerOwnsKey(image(true), "[")).toBe(true);
+  expect(viewerOwnsKey(image(true), "]")).toBe(true);
+  expect(viewerOwnsKey(image(false), "[")).toBe(false);
+  expect(viewerOwnsKey(image(false), "]")).toBe(false);
+  expect(viewerOwnsKey(image(true), "d")).toBe(false); // only the brackets are the viewer's
+  expect(viewerOwnsKey(image(true), "<D-[>")).toBe(false); // chords stay with the global handler
+  const pdfEdit = { closest: (sel: string) => (sel.includes(".pdf-edit") ? {} : null) } as unknown as Element;
+  expect(viewerOwnsKey(pdfEdit, "[")).toBe(true);
+  const outside = { closest: () => null } as unknown as Element;
+  expect(viewerOwnsKey(outside, "[")).toBe(false);
+  expect(viewerOwnsKey(null, "[")).toBe(false);
 });
 
 test("user bindings replace or remove defaults per context and keys", () => {

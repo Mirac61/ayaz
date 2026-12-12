@@ -236,3 +236,48 @@ test("HTML files expose inline browser button, p shortcut, and context menu for 
   root.unmount();
   host.remove();
 });
+
+test("a click on the free space under the rows asks for a new file, a click on a row still only opens the row", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const listed: Record<string, { name: string; dir: boolean }[]> = {
+    "": [
+      { name: "a.go", dir: false },
+      { name: "b.go", dir: false },
+    ],
+  };
+  const files = { list: async (dir: string) => listed[dir] ?? [] } as unknown as Files;
+  const commands: string[] = [];
+  const opened: string[] = [];
+  const root = createRoot(host);
+  root.render(
+    createElement(Tree, {
+      files,
+      onOpen: (p) => opened.push(p),
+      onLeave() {},
+      onCommand: (id) => commands.push(id),
+      git: () => undefined,
+      onShow() {},
+      onCursor() {},
+    }),
+  );
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(2));
+  const tree = host.querySelector<HTMLElement>(".tree")!;
+
+  // The box itself, not a row or the rows' wrapper: the empty stretch under the last row.
+  tree.click();
+  expect(commands).toEqual(["file.new"]);
+  expect(document.activeElement).toBe(tree);
+  expect(opened).toEqual([]);
+
+  // A row keeps its own click; the box's handler must not run a second time on the bubble.
+  host.querySelector<HTMLElement>(".tree-row")!.click();
+  expect(commands).toEqual(["file.new"]);
+  expect(opened).toEqual(["a.go"]);
+
+  // The rows' wrapper is not the box either (the 4/6 px gutters beside a row must not open the prompt).
+  host.querySelector<HTMLElement>(".tree-rows")!.click();
+  expect(commands).toEqual(["file.new"]);
+
+  root.unmount();
+  host.remove();
+});

@@ -1,6 +1,23 @@
 import { expect, test } from "vitest";
 import { serverFor } from "../lang/registry";
-import { DEFAULTS, fileSettings, loadSettings, parseSettings, settings, settingsError } from "./settings";
+import { activeIconPack } from "../theme/iconPacks";
+import {
+  availableThemes,
+  DEFAULTS,
+  fileSettings,
+  loadSettings,
+  parseSettings,
+  restoreThemeOverride,
+  setIconPacks,
+  setThemeOverride,
+  setThemePacks,
+  settings,
+  settingsError,
+  themeList,
+  themeName,
+  themeOverride,
+  themeSpecs,
+} from "./settings";
 import template from "../../../app/settings.default.json?raw";
 
 test("defaults: Go indents with tabs and formats on save, Markdown wraps", () => {
@@ -244,4 +261,291 @@ test("agent.auth: auto by default, login and apikey accepted, anything else refu
   expect(parseSettings('{"agent": {"command": "x", "auth": "apikey"}}').agent.auth).toBe("apikey");
   expect(parseSettings('{"agent": {"command": "x", "auth": "login"}}').agent.auth).toBe("login");
   expect(() => parseSettings('{"agent": {"command": "x", "auth": "password"}}')).toThrow('"agent.auth"');
+});
+
+test("theme packs: available before settings.json names one, and gone when its folder is", () => {
+  const frost = {
+    id: "frost",
+    name: "Frost",
+    json: JSON.stringify({ id: "frost", name: "Frost", extends: "nord", ui: { bg0: "#0b0f14" } }),
+  };
+  try {
+    expect(setThemePacks([frost])).toEqual({});
+    expect(availableThemes()).toContain("frost");
+    loadSettings('{"theme": "frost"}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("frost");
+
+    // A settings theme may extend an installed pack: both validation passes see the same specs.
+    loadSettings('{"theme": "mine", "themes": {"mine": {"extends": "frost", "ui": {"bg0": "#010203"}}}}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("mine");
+
+    // Back to the pack alone, then delete its folder: the default takes over instead of painting nothing.
+    loadSettings('{"theme": "frost"}');
+    setThemePacks([]);
+    expect(availableThemes()).not.toContain("frost");
+    expect(settings().theme).toBe(DEFAULTS.theme);
+
+    // A pack that does not parse is skipped and named to Settings, not silently dropped.
+    expect(setThemePacks([{ id: "broken", json: "{" }])).toHaveProperty("broken");
+    expect(availableThemes()).not.toContain("broken");
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("theme packs: a settings theme that extends a vanished pack keeps the file, and says why it cannot paint", () => {
+  try {
+    setThemePacks([]); // no pack "frost"
+    loadSettings('{"theme": "nord", "fontSize": 20, "themes": {"mine": {"extends": "frost"}}}');
+    expect(settingsError()).toBe("");
+    expect(settings().fontSize).toBe(20);
+    expect(settings().theme).toBe("nord");
+    // The row stays visible with the reason; only a theme in use has to fall back.
+    expect(themeList().find((e) => e.id === "mine")?.problem).toContain("frost");
+  } finally {
+    loadSettings("");
+  }
+});
+
+test("theme packs: a removed pack under a settings theme falls back instead of throwing", () => {
+  const frost = { id: "frost", json: JSON.stringify({ id: "frost", extends: "nord", ui: { bg0: "#0b0f14" } }) };
+  try {
+    setThemePacks([frost]);
+    loadSettings('{"theme": "mine", "themes": {"mine": {"extends": "frost"}}}');
+    expect(settings().theme).toBe("mine");
+    expect(() => setThemePacks([])).not.toThrow();
+    expect(settings().theme).toBe(DEFAULTS.theme);
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("theme packs: a pack gone before the start only resets the theme, the rest of settings.json stays", () => {
+  try {
+    setThemePacks([]); // the folder was deleted outside the app
+    loadSettings('{"theme": "frost", "fontSize": 20, "tasks": {"dev": "bun dev"}}');
+    expect(settingsError()).toBe("");
+    expect(settings().theme).toBe(DEFAULTS.theme);
+    expect(settings().fontSize).toBe(20);
+    expect(settings().tasks).toEqual({ dev: "bun dev" });
+
+    // Another problem still ignores the file: the recovery is only for the theme.
+    loadSettings('{"theme": "frost", "fontSize": "big"}');
+    expect(settingsError()).not.toBe("");
+    expect(settings().fontSize).toBe(20);
+  } finally {
+    loadSettings("");
+  }
+});
+
+test("themeList: built-ins by their names, packs with the name they give themselves, broken packs with the reason", () => {
+  try {
+    setThemePacks([
+      {
+        id: "pack",
+        name: "My Pack",
+        json: JSON.stringify({ id: "pack", name: "My Pack", extends: "nord", ui: { bg0: "#101010" } }),
+      },
+      { id: "broken", json: "{" },
+    ]);
+    const list = themeList();
+    expect(list.find((t) => t.id === "tokyo-night")).toEqual({ id: "tokyo-night", label: "Tokyo Night", pack: false });
+    expect(list.find((t) => t.id === "pack")).toMatchObject({ label: "My Pack", pack: true });
+    expect(list.find((t) => t.id === "pack")?.problem).toBeUndefined();
+    expect(list.find((t) => t.id === "broken")).toMatchObject({ pack: true });
+    expect(list.find((t) => t.id === "broken")?.problem).toBeTruthy();
+    expect(themeSpecs().pack).toMatchObject({ ui: { bg0: "#101010" } });
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("themeList: a settings theme wins over a skipped pack with the same id", () => {
+  try {
+    setThemePacks([{ id: "mine", json: "{" }]);
+    loadSettings('{"themes": {"mine": {"extends": "nord"}}}');
+    const mine = themeList().find((t) => t.id === "mine");
+    expect(mine).toMatchObject({ label: "Mine", pack: false });
+    expect(mine?.problem).toBeUndefined();
+    expect(mine?.note).toContain("Skipped pack folder");
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("themeList: a pack id from Object.prototype is a pack, not a built-in", () => {
+  try {
+    setThemePacks([
+      { id: "constructor", name: "Ctor", json: JSON.stringify({ id: "constructor", name: "Ctor", extends: "nord" }) },
+    ]);
+    const ctor = themeList().find((t) => t.id === "constructor");
+    expect(ctor).toMatchObject({ label: "Ctor", pack: true });
+    expect(ctor?.problem).toBeUndefined();
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("themeList: a pack folder named like a built-in never blocks the built-in", () => {
+  try {
+    // A folder "nord" is rejected as a pack (built-in name), but the built-in Nord must stay a clean, usable row.
+    setThemePacks([{ id: "nord", name: "Impostor", json: JSON.stringify({ id: "nord", extends: "paper" }) }]);
+    const nord = themeList().find((t) => t.id === "nord");
+    expect(nord).toEqual({
+      id: "nord",
+      label: "Nord",
+      pack: false,
+      note: 'Skipped pack folder: "nord" is a built-in theme',
+    });
+    expect(availableThemes()).toContain("nord");
+    expect(themeSpecs().nord).toBeUndefined(); // the impostor never became a spec
+  } finally {
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("themeName: with System on, the desktop's appearance picks the theme", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) };
+    loadSettings('{"theme": "nord", "themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("paper");
+
+    g.window = { matchMedia: () => ({ matches: true }) };
+    expect(themeName()).toBe("nord");
+
+    loadSettings('{"theme": "graphite"}');
+    expect(themeName()).toBe("graphite");
+  } finally {
+    g.window = old;
+    loadSettings("");
+  }
+});
+
+test("themeOverride: restoring cancels a preview and returns to the system slot", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) }; // a light desktop
+    loadSettings('{"themeFollowsSystem": true, "themeLight": "paper", "themeDark": "nord"}');
+    const before = themeOverride();
+    expect(before).toBe("");
+    expect(setThemeOverride("nord")).toBe(true);
+    expect(themeName()).toBe("nord");
+
+    restoreThemeOverride(before);
+    expect(themeName()).toBe("paper"); // the light slot again, not a stored override
+  } finally {
+    g.window = old;
+    restoreThemeOverride("");
+    loadSettings("");
+  }
+});
+
+test("settings: a vanished slot theme falls back to its default, wrong types are still rejected", () => {
+  // A slot naming a gone pack must not discard the file: it takes the default, the valid theme and the rest stay.
+  const s = parseSettings('{"fontSize": 18, "theme": "nord", "themeLight": "nope", "themeDark": "gone"}');
+  expect(s.themeLight).toBe(DEFAULTS.themeLight);
+  expect(s.themeDark).toBe(DEFAULTS.themeDark);
+  expect(s.theme).toBe("nord");
+  expect(s.fontSize).toBe(18);
+  expect(() => parseSettings('{"themeDark": 5}')).toThrow('"themeDark"');
+  expect(parseSettings('{"themeFollowsSystem": true}').themeFollowsSystem).toBe(true);
+  expect(() => parseSettings('{"themeFollowsSystem": "yes"}')).toThrow('"themeFollowsSystem"');
+});
+
+test("setThemePacks: removing a pack that fills a follow-system slot resets both slots without throwing", () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const old = g.window;
+  try {
+    g.window = { matchMedia: () => ({ matches: false }) }; // a light desktop, so themeLight is the active slot
+    const pack = {
+      id: "pack",
+      name: "Pack",
+      json: JSON.stringify({ id: "pack", extends: "nord", ui: { bg0: "#101010" } }),
+    };
+    setThemePacks([pack]);
+    loadSettings('{"themeFollowsSystem": true, "themeLight": "pack", "themeDark": "pack"}');
+    expect(settingsError()).toBe("");
+    expect(themeName()).toBe("pack");
+
+    // The pack goes away: both slots fall back to their defaults, so themeName() stays paintable.
+    expect(() => setThemePacks([])).not.toThrow();
+    expect(settings().themeLight).toBe(DEFAULTS.themeLight);
+    expect(settings().themeDark).toBe(DEFAULTS.themeDark);
+    expect(settings().themeFollowsSystem).toBe(true);
+    expect(themeName()).toBe(DEFAULTS.themeLight);
+    expect(availableThemes()).toContain(themeName());
+  } finally {
+    g.window = old;
+    setThemePacks([]);
+    loadSettings("");
+  }
+});
+
+test("loadSettings: a vanished slot theme on restart keeps the file and defaults the slot", () => {
+  try {
+    // No pack is installed, so "themeLight": "gone" cannot resolve; the rest of the file must survive.
+    loadSettings('{"fontSize": 21, "theme": "nord", "themeFollowsSystem": true, "themeLight": "gone"}');
+    expect(settingsError()).toBe("");
+    expect(settings().fontSize).toBe(21);
+    expect(settings().theme).toBe("nord");
+    expect(settings().themeLight).toBe(DEFAULTS.themeLight);
+  } finally {
+    loadSettings("");
+  }
+});
+
+test("iconPack: the editor's own glyphs by default, a string in settings.json", () => {
+  try {
+    expect(DEFAULTS.iconPack).toBe("");
+    expect(parseSettings("{}").iconPack).toBe("");
+    loadSettings('{"iconPack": "nord"}');
+    expect(settings().iconPack).toBe("nord");
+    expect(() => parseSettings('{"iconPack": 5}')).toThrow('settings.json: "iconPack" must be a string');
+  } finally {
+    loadSettings("");
+  }
+});
+
+test("setIconPacks: the pack the settings name is in use", () => {
+  // The glyph is an escape: a private-use character that no editor shows as itself.
+  const nord = {
+    id: "nord",
+    name: "Nord Icons",
+    json: JSON.stringify({ id: "nord", name: "Nord Icons", file: { ts: ["\ue628", "#81a1c1"] } }),
+  };
+  try {
+    expect(setIconPacks([nord])).toEqual({});
+    loadSettings('{"iconPack": "nord"}');
+    expect(settingsError()).toBe("");
+    expect(settings().iconPack).toBe("nord");
+    expect(activeIconPack()?.id).toBe("nord");
+  } finally {
+    setIconPacks([]);
+    loadSettings("");
+  }
+});
+
+test("iconPack: a pack that is not installed leaves the editor's own glyphs in use", () => {
+  try {
+    setIconPacks([]);
+    loadSettings('{"iconPack": "gone"}');
+    // The pack may have been removed: the file stays valid and only the glyphs fall back.
+    expect(settingsError()).toBe("");
+    expect(settings().iconPack).toBe("gone");
+    expect(activeIconPack()).toBeUndefined();
+  } finally {
+    loadSettings("");
+  }
 });

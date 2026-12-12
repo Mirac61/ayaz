@@ -40,7 +40,7 @@ import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
 import { resolveLink } from "../terminal/links";
 import { openTerminal, setTermZoom, termFontSize, termZoom, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { BROWSER, PREVIEW, fsUrl, viewerFor, type ViewHandle } from "../core/viewers";
+import { BROWSER, PREVIEW, fsUrl, rememberBrowse, viewerFor, type ViewHandle } from "../core/viewers";
 import "../viewers/browser";
 import "../viewers/html";
 import "../viewers/image";
@@ -203,6 +203,7 @@ export class Editors {
   private pairMaps = new WeakMap<EditorView, PairMap>();
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
+  private viewStates = new Map<string, unknown>(); // path → a viewer's zoom, pan or page, so a tab switch returns to it
   private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
   // the sides of the commit diffs opened so far, each mapped to its counterpart: the paths cannot tell them apart
   private revPairs = new Map<string, string>();
@@ -395,6 +396,9 @@ export class Editors {
 
   private pushClosed(...paths: string[]) {
     this.closed = [...this.closed.filter((p) => !paths.includes(p)), ...paths].slice(-50);
+    for (const p of paths) {
+      this.viewStates.delete(p); // a closed tab's zoom and pan go with it; a tab switch keeps them
+    }
     // A closed file keeps its buffer for a quick reopen, but only the last KEEP_CLOSED: every one holds its document, syntax tree and undo history.
     const open = new Set([...this.tabs.values()].flat());
     const shown = new Set([...this.panes.values()].map((p) => p.buf));
@@ -1235,6 +1239,16 @@ export class Editors {
     const current = () => this.opens.get(id) === gen;
     // A commit's side is a snapshot for the diff, never a rendered viewer: a tab click must not turn it into one.
     if (!source && !path.startsWith("rev://") && viewerFor(path)) {
+      // A viewer that holds edits in memory must stay mounted on a tab click (image, PDF); a browser keeps its page.
+      // An HTML preview refreshes by remounting on purpose, so it stays out.
+      const here = this.panes.get(id);
+      const keepsMount = path.startsWith(BROWSER) || ["image", "pdf"].includes(viewerFor(path)!.id);
+      if (here?.viewer && here.title === path && keepsMount) {
+        if (focus) {
+          this.focus(id);
+        }
+        return id;
+      }
       if (path.startsWith(PREVIEW)) {
         const clean = path.slice(PREVIEW.length);
         if (!this.buffers.get(clean)) {
@@ -1333,8 +1347,12 @@ export class Editors {
     p.viewer = viewerFor(path)!.mount(body, {
       url: path.startsWith(BROWSER) ? path.slice(BROWSER.length) : fsUrl(this.wsId, cleanPath),
       onStatus: () => id === this.active && this.emit(),
+      onNavigate: (address) => this.browserNavigated(id, address),
       openURL: (u) => browsable(u) && void backend.openURL(u),
       getContent: () => this.buffers.get(cleanPath)?.state.doc.toString() ?? null,
+      saveNew: (name, base64) => this.saveNew(cleanPath.slice(0, cleanPath.lastIndexOf("/") + 1), name, base64),
+      state: this.viewStates.get(path),
+      remember: (s) => this.viewStates.set(path, s),
     });
     el.addEventListener("focusin", () => this.setActive(id));
     if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW)) {
@@ -1344,6 +1362,57 @@ export class Editors {
     if (focus) {
       this.focus(id);
     }
+  }
+
+  // A browser tab follows the address it navigated to: its path is that address, so a changed port stays in the
+  // tab, the session and the reopened page instead of falling back to the URL the tab was opened with.
+  browserNavigated(id: number, address: string) {
+    const p = this.panes.get(id);
+    const to = BROWSER + address;
+    if (!p?.viewer || !p.title || !p.title.startsWith(BROWSER) || p.title === to) {
+      return;
+    }
+    const from = p.title;
+    p.title = to;
+    rememberBrowse(address);
+    const list = this.tabs.get(id),
+      at = list?.indexOf(from) ?? -1;
+    if (list && at >= 0) {
+      const dup = list.indexOf(to); // the destination may already have its own tab
+      if (dup >= 0) {
+        list.splice(at, 1); // this tab joins it, so the address is listed once
+      } else {
+        list[at] = to;
+      }
+    }
+    // Only the navigating pane's own alternate follows the address: other panes' alternates and the closed
+    // list are independent histories and keep the addresses they had.
+    if (this.alternates.get(id) === from) {
+      this.alternates.set(id, to);
+    }
+    this.renderTabs(id);
+    this.emit();
+  }
+
+  // A viewer's edited copy (an image or a PDF) goes next to the original as a new file: an existing one is never replaced.
+  async saveNew(dir: string, name: string, base64: string): Promise<string> {
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name,
+      ext = dot > 0 ? name.slice(dot) : "";
+    for (let n = 1; n <= 50; n++) {
+      const path = dir + (n === 1 ? name : `${stem}-${n}${ext}`);
+      try {
+        await this.files.writeNew(path, base64);
+        return path;
+      } catch (e) {
+        if (!/exist/i.test(String(e))) {
+          // The status line names the file, not the whole disk path the backend reports.
+          const msg = e instanceof Error ? e.message : String(e);
+          throw new Error(this.root ? msg.split(this.root + "/").join("") : msg);
+        }
+      }
+    }
+    throw new Error(`no free name for ${name}`);
   }
 
   // Opens path with the cursor at line (1-based) and col (UTF-16 units), centered: quickfix jumps.
@@ -1973,11 +2042,14 @@ export class Editors {
         b.mtime = r.mtime;
       }
     }
-    const viewerPath = (title?: string) => (title?.startsWith(PREVIEW) ? title.slice(PREVIEW.length) : (title ?? ""));
+    // A browser tab is a page, not a workspace file: neither a watcher batch nor a rescan may reload it.
+    const viewerPath = (title?: string) =>
+      title?.startsWith(PREVIEW) ? title.slice(PREVIEW.length) : title?.startsWith(BROWSER) ? null : (title ?? "");
     for (const p of this.panes.values()) {
-      if (p.viewer && hit(viewerPath(p.title))) {
+      const file = p.viewer ? viewerPath(p.title) : null;
+      if (file !== null && hit(file)) {
         touched = true;
-        p.viewer.reload?.();
+        p.viewer!.reload?.();
       }
     }
     if (touched) {
@@ -2038,6 +2110,13 @@ export class Editors {
       this.lastEdits.delete(p);
       if (np) {
         this.lastEdits.set(np, t);
+      }
+    }
+    for (const [p, state] of [...this.viewStates]) {
+      const np = map(p);
+      this.viewStates.delete(p);
+      if (np) {
+        this.viewStates.set(np, state);
       }
     }
     for (const [id, p] of this.panes) {

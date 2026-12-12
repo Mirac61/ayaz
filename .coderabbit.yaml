@@ -1,0 +1,7 @@
+# CodeRabbit auto-reviews pull requests that target the default branch only.
+# Work lands on dev first, so add it; entries are regular expressions.
+# Stacked PRs are reviewed once they are retargeted, or with `@coderabbitai review`.
+reviews:
+  auto_review:
+    base_branches:
+      - "^dev$"

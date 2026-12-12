@@ -176,8 +176,9 @@ test("a wrapped Markdown line gets a taller stroke with the same gaps, and hunk 
     selection: { anchor: view.state.doc.line(2).from },
   });
   const sign = view.dom.querySelector<HTMLElement>(".cm-git .cm-git-mod")!;
+  // The editor measures after the dispatch; on a loaded runner this still reads the old height.
+  await vi.waitFor(() => expect(view!.lineBlockAt(view!.state.doc.line(2).from).height).toBeGreaterThan(single * 1.5));
   const wrapped = view.lineBlockAt(view.state.doc.line(2).from).height;
-  expect(wrapped).toBeGreaterThan(single * 1.5);
   // the gutter is re-laid out in a later measure pass
   await vi.waitFor(() => expect(sign.getBoundingClientRect().height).toBeCloseTo(wrapped, 0));
   expect(previewHunk(view)).toBe(true);

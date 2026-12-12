@@ -24,6 +24,7 @@ Each section ends with the decision. The full reasoning behind each decision liv
 | `@codemirror/lang-javascript` / `-html` / `-css` / `-json` / `-yaml` | 6.2.5 / 6.4.12 / 6.3.1 / 6.0.2 / 6.1.3 | |
 | `@codemirror/legacy-modes` | 6.5.5 | |
 | `pdfjs-dist` | 6.5.438 | Apache-2.0, ~37.6 MB unpacked |
+| `pdf-lib` | 1.17.1 | MIT, writes the edited PDF page |
 | `@xterm/xterm` | 6.0.0 | |
 | `creack/pty` (Go) | 1.1.24 | |
 | `fsnotify` (Go) | 1.10.1 | |

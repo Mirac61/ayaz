@@ -1,19 +1,299 @@
-/* Image viewer (viewers/image.ts): the image is positioned by a transform from the top left. */
+/* Image viewer (viewers/image.ts): a header bar with the tools, the picture below, like the browser and PDF
+   viewers. */
 .image-viewer {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size; /* the bar drops the zoom in a very narrow pane */
   outline: none;
-  background: transparent;
 }
-.image-viewer img {
+.image-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+.image-frame img,
+.image-canvas,
+.image-ink {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
   image-rendering: auto;
 }
+/* The stroke in progress lies over the picture but never takes a pointer. */
+.image-ink {
+  pointer-events: none;
+}
+/* The part a crop would keep; everything around it dims. */
+.image-crop {
+  position: absolute;
+  pointer-events: none;
+  outline: 1px solid var(--accent);
+  box-shadow: 0 0 0 9999px color-mix(in srgb, var(--bg-0) 55%, transparent);
+}
 /* A drawn diagram (viewers/diagram.ts): on white, so the black lines show on dark themes. */
 .image-viewer.diagram img {
   background: white;
+}
+
+/* The bar every viewer carries: 36 px, a hairline below, icon buttons from ui/ui.css. */
+.image-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--head);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--bg-tabs);
+}
+/* One row: edit at the left, the tools while editing, the zoom and save at the right. A narrow window scrolls only
+   the tools; edit, zoom and save stay in view. */
+.image-row {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+.image-tools {
+  display: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.image-tools::-webkit-scrollbar {
+  display: none;
+}
+/* A fade at a cut edge shows that more tools wait in a narrow window. */
+.image-tools.more {
+  mask-image: linear-gradient(to right, black calc(100% - 20px), transparent);
+}
+.image-tools.back {
+  mask-image: linear-gradient(to left, black calc(100% - 20px), transparent);
+}
+.image-tools.more.back {
+  mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent);
+}
+.image-bar.editing .image-tools {
+  display: flex;
+}
+/* A tool is a ui-icon button (ui/ui.css), like every icon in the chrome; the row only marks what is on. */
+.image-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Pen and highlighter as line icons of their own: no codepoint the symbol font may lack. */
+.image-pen::before,
+.image-marker::before {
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 15px;
+  background: currentcolor;
+}
+.image-pen::before {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.image-marker::before {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 11-6 6v3h9l3-3'/%3E%3Cpath d='m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+/* The colours a stroke can use, in a small panel under the drawing tool that is on. */
+.image-ink-panel {
+  position: absolute;
+  top: calc(var(--head) + 4px); /* just below the bar */
+  left: 10px; /* moved under the pen or marker when it opens */
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  background: var(--overlay);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4);
+}
+.image-ink-panel[hidden] {
+  display: none;
+}
+.image-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--edge-overlay);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.image-swatch.on {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+/* The thickness choice: three dots of growing size, the active one ringed like a colour. */
+.image-ink-size {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.image-ink-size:hover {
+  color: var(--fg-1);
+}
+.image-ink-size.on {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.image-ink-dot {
+  flex: none;
+  border-radius: 50%;
+  background: currentcolor;
+}
+/* The tool that is on: the edit mode and the open tone panel. The glyph turns accent, without a filled box. */
+.image-tool.on,
+.image-bar.editing .image-edit {
+  color: var(--accent);
+}
+/* A hairline between two groups of tools. */
+.image-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--edge);
+}
+/* The zoom as one small group inside the panel: minus, the number, plus and fit. */
+.image-zoom {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  height: 24px;
+  margin-left: auto;
+}
+.image-zoom .ui-icon {
+  width: 24px;
+  height: 24px;
+  color: var(--fg-2);
+}
+.image-zoom .ui-icon[data-glyph]::before {
+  font-size: 13px;
+}
+.image-zoom .ui-icon:hover {
+  color: var(--fg-1);
+}
+/* The zoom, as text: it is a number, not a glyph. */
+.image-zoom .image-scale {
+  width: 46px;
+  height: 26px;
+  min-width: 0;
+  padding: 0 2px;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-2);
+}
+/* A very narrow pane drops the zoom control; the wheel and the keys still zoom. */
+@container (max-width: 360px) {
+  .image-zoom {
+    display: none;
+  }
+}
+/* Save is the one action that writes: its glyph carries the accent, without a filled box. */
+.image-save,
+.image-save:hover:not(:disabled),
+.image-save:active:not(:disabled) {
+  color: var(--accent);
+}
+
+/* The tone panel under the bar: three sliders, each with its name and its value. */
+.image-adjust {
+  position: absolute;
+  top: calc(var(--head) + 4px); /* just below the bar */
+  left: 10px; /* moved under the adjust tool when it opens */
+  z-index: 3;
+  box-sizing: border-box;
+  width: min(250px, calc(100% - 16px)); /* never wider than the pane */
+  padding: 8px 12px;
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  background: var(--overlay);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4);
+}
+.image-adjust-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+}
+.image-adjust-row label {
+  width: 68px;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-2);
+}
+/* The slider in the app's own hand: a hairline track and a small round thumb, no system chrome. */
+.image-adjust-row input {
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.image-adjust-row input::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--edge);
+}
+.image-adjust-row input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg-2);
+  transition: background-color var(--t-fast);
+}
+.image-adjust-row input:hover::-webkit-slider-thumb {
+  background: var(--accent);
+}
+.image-adjust-row input::-moz-range-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--edge);
+}
+.image-adjust-row input::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg-2);
+}
+.image-adjust-row input:hover::-moz-range-thumb {
+  background: var(--accent);
+}
+.image-adjust-row output {
+  width: 36px;
+  text-align: right;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-2);
 }

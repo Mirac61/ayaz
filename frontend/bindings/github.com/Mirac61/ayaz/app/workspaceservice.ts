@@ -486,10 +486,10 @@ export function RunCommand(ws: string, command: string): $CancellablePromise<$mo
 }
 
 /**
- * SetAppearance makes the calling window's native backdrop light or dark, to match the theme.
- * Without a window (server build) it does nothing.
+ * SetAppearance makes the calling window's native backdrop light or dark, to match the theme; nil follows the system,
+ * so a "follow system" theme keeps receiving prefers-color-scheme changes. Without a window (server build) it does nothing.
  */
-export function SetAppearance(light: boolean): $CancellablePromise<void> {
+export function SetAppearance(light: boolean | null): $CancellablePromise<void> {
     return $Call.ByID(1544543293, light);
 }
 

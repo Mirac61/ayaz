@@ -6,14 +6,15 @@
 name: "ayaz"
 arch: ${GOARCH}
 platform: "linux"
-version: "0.1.0"
+version: "${VERSION}"
 section: "default"
 priority: "extra"
-maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
+maintainer: "Mirac61 <97228434+Mirac61@users.noreply.github.com>"
 description: "Keyboard-first code editor"
 vendor: ""
-homepage: "https://wails.io"
-license: "MIT"
+homepage: "https://github.com/Mirac61/ayaz"
+# PolyForm Shield is not on the SPDX license list, so use the LicenseRef form.
+license: "LicenseRef-PolyForm-Shield-1.0.0"
 release: "1"
 
 contents:
@@ -23,6 +24,9 @@ contents:
     dst: "/usr/share/icons/hicolor/128x128/apps/ayaz.png"
   - src: "./build/linux/ayaz.desktop"
     dst: "/usr/share/applications/ayaz.desktop"
+  # PolyForm Shield asks for the license to travel with every copy; the metadata alone is not enough.
+  - src: "./LICENSE"
+    dst: "/usr/share/doc/ayaz/copyright"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:

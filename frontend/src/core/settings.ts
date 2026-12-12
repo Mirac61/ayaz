@@ -1,7 +1,18 @@
 import { backend } from "./backend";
 import { extOf, setUserServers, type UserServer } from "../lang/registry";
+import { applyIconPack, installIconPacks, type PackIconFile } from "../theme/iconPacks";
 import { adapters } from "./tests";
-import { applyTheme, DEFAULT_THEME, parseThemeSpecs, resolveTheme, themeNames, type ThemeSpec } from "../theme/themes";
+import {
+  applyTheme,
+  DEFAULT_THEME,
+  installedThemes,
+  isBuiltinTheme,
+  parseThemeSpecs,
+  resolveTheme,
+  themeNames,
+  type PackThemeFile,
+  type ThemeSpec,
+} from "../theme/themes";
 
 // settings.json next to keymap.json. Read at start and again whenever it is saved (like the keymap).
 // "languages" is keyed by file extension ("go", "md", "ts") and overrides the global values for those files:
@@ -53,6 +64,10 @@ export interface Settings extends FileSettings {
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
   theme: string; // a built-in theme (see theme/themes.ts) or one of "themes"
+  iconPack: string; // the icon pack in use: "" is the editor's own glyphs, else the id of an installed pack
+  themeFollowsSystem: boolean; // pick themeLight or themeDark by the OS appearance
+  themeLight: string; // the theme while the system is light
+  themeDark: string; // the theme while the system is dark
   themes: Record<string, ThemeSpec>; // your own, each on top of another ("extends"), by name
   statusColors: Partial<Record<StatusColor, string>>; // hex colors over tokens.css --status-*
   tasks: Record<string, string>; // name → shell command, run with <Space>rr in the folder
@@ -96,6 +111,10 @@ export const DEFAULTS: Settings = {
   vim: true,
   glassOpacity: 1,
   theme: DEFAULT_THEME,
+  iconPack: "",
+  themeFollowsSystem: false,
+  themeLight: "paper",
+  themeDark: DEFAULT_THEME,
   themes: {},
   statusColors: {},
   tasks: {},
@@ -224,6 +243,10 @@ export function parseSettings(json: string): Settings {
     glass,
     glassOpacity,
     theme,
+    iconPack,
+    themeFollowsSystem,
+    themeLight,
+    themeDark,
     themes,
     statusColors,
     tasks,
@@ -285,11 +308,39 @@ export function parseSettings(json: string): Settings {
   if (theme !== undefined && typeof theme !== "string") {
     throw new Error('settings.json: "theme" must be a theme name');
   }
-  const specs = themes === undefined ? {} : parseThemeSpecs(themes);
-  resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, specs); // an unknown theme or a circle fails here
-  for (const name of Object.keys(specs)) {
-    resolveTheme(name, specs);
+  if (iconPack !== undefined && typeof iconPack !== "string") {
+    throw new Error('settings.json: "iconPack" must be a string');
   }
+  if (themeFollowsSystem !== undefined && typeof themeFollowsSystem !== "boolean") {
+    throw new Error('settings.json: "themeFollowsSystem" must be true or false');
+  }
+  for (const [key, value] of [
+    ["themeLight", themeLight],
+    ["themeDark", themeDark],
+  ] as const) {
+    if (value !== undefined && typeof value !== "string") {
+      throw new Error(`settings.json: "${key}" must be a theme name`);
+    }
+  }
+  const specs = themes === undefined ? {} : parseThemeSpecs(themes);
+  const known = { ...packSpecs, ...specs };
+  // A pack from <config>/themes, read before settings.json, may be the one "theme" names.
+  resolveTheme((theme as string | undefined) ?? DEFAULT_THEME, known); // an unknown theme or a circle fails here
+  // A follow-system slot whose pack went away falls back to its default instead of discarding the whole file;
+  // a valid "theme" and the other slot stay. (Type errors were already rejected above.)
+  const slotName = (name: string | undefined, fallback: string) => {
+    const wanted = name ?? fallback;
+    try {
+      resolveTheme(wanted, known);
+      return wanted;
+    } catch {
+      return fallback;
+    }
+  };
+  const lightName = slotName(themeLight as string | undefined, DEFAULTS.themeLight);
+  const darkName = slotName(themeDark as string | undefined, DEFAULTS.themeDark);
+  // A settings theme may extend a pack that is gone or misspell it. It stays in "themes" so the Themes page can name
+  // the problem; only the theme in use has to resolve here (a vanished one falls back in parseWithoutTheme).
   if (statusColors !== undefined) {
     if (!statusColors || typeof statusColors !== "object" || Array.isArray(statusColors)) {
       throw new Error('settings.json: "statusColors" must be an object');
@@ -416,6 +467,10 @@ export function parseSettings(json: string): Settings {
     ...(glass !== undefined && { glass: glass as boolean }),
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),
     ...(theme !== undefined && { theme: theme as string }), // checked above
+    ...(iconPack !== undefined && { iconPack: iconPack as string }), // checked above; unknown names fall back later
+    ...(themeFollowsSystem !== undefined && { themeFollowsSystem: themeFollowsSystem as boolean }), // checked above
+    ...(themeLight !== undefined && { themeLight: lightName }), // a vanished pack fell back to the default
+    ...(themeDark !== undefined && { themeDark: darkName }), // a vanished pack fell back to the default
     themes: specs,
     ...(statusColors !== undefined && { statusColors: statusColors as Settings["statusColors"] }), // checked above
     ...(tasks !== undefined && { tasks: tasks as Settings["tasks"] }), // checked above
@@ -433,20 +488,94 @@ export function parseSettings(json: string): Settings {
 
 let current = DEFAULTS;
 let problem = "";
+let packSpecs: Record<string, ThemeSpec> = {}; // the themes installed under <config>/themes
+let packProblems: Record<string, string> = {}; // id → why that pack is skipped
+let packLabels: Record<string, string> = {}; // id → the name a pack gives itself
 let glassOverride: boolean | null = null; // the transparency command
 let proseOverride: boolean | null = null; // the prose check command (<Space>up)
 let vimOverride: boolean | null = null; // the vim mode toggle override
 let override = ""; // a theme picked with the theme command: kept until settings.json names another one
 let fileTheme = DEFAULTS.theme;
 
+// settings.json's own themes win over a pack with the same name (a pack may not use a built-in's name at all).
+const allSpecs = () => ({ ...packSpecs, ...current.themes });
+
 export const settings = () => current;
 export const settingsError = () => problem; // why settings.json was ignored, "" if it wasn't
-export const themeName = () => override || current.theme;
+// The OS appearance: a light or a dark desktop, which the settings may follow with two themes.
+export const systemIsDark = () =>
+  typeof window === "undefined" || typeof window.matchMedia !== "function"
+    ? true
+    : window.matchMedia("(prefers-color-scheme: dark)").matches;
+export const themeName = () =>
+  override || (current.themeFollowsSystem ? (systemIsDark() ? current.themeDark : current.themeLight) : current.theme);
 // Glass is on when the command said so, else as settings.json has it.
 export const glassOn = () => glassOverride ?? !!current.glass;
 // Prose check is on when <Space>up said so for this session, else as settings.json has it.
 export const proseOn = () => proseOverride ?? current.prose;
-export const availableThemes = () => themeNames(current.themes);
+export const availableThemes = () => themeNames(allSpecs());
+export const themeSpecs = () => allSpecs();
+
+// A theme as Settings lists it: the name it shows, whether it came as a pack, and why a pack is unusable.
+export interface ThemeEntry {
+  id: string;
+  label: string;
+  pack: boolean;
+  problem?: string;
+  note?: string; // a usable row's warning, e.g. a pack folder that was skipped under this built-in name
+}
+
+const prettyName = (id: string) =>
+  id
+    .split("-")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(" ");
+
+// Every theme the app can paint, built-ins first and then the packs. A pack that does not parse is in the list too, so
+// the Themes page can say why instead of leaving a folder invisible.
+export function themeList(): ThemeEntry[] {
+  const ids = themeNames(allSpecs());
+  for (const id of Object.keys(packProblems)) {
+    if (!ids.includes(id)) {
+      ids.push(id);
+    }
+  }
+  // A settings.json theme may extend a pack that is gone or misspelt; it stays listed, with the reason it cannot paint.
+  const whyUnresolved = (id: string) => {
+    try {
+      resolveTheme(id, allSpecs());
+      return undefined;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  return ids.map((id) => {
+    const fromSettings = Object.prototype.hasOwnProperty.call(current.themes, id);
+    // A pack folder may not take a built-in's name; its problem never makes the built-in unusable, but its reason
+    // stays next to the row instead of disappearing with the folder.
+    if (isBuiltinTheme(id)) {
+      const why = packProblems[id];
+      return {
+        id,
+        label: prettyName(id),
+        pack: false,
+        ...(why ? { note: `Skipped pack folder: ${why}` } : {}),
+      };
+    }
+    // A settings.json theme wins over a pack with the same id: that theme stays usable, and the skipped folder's
+    // reason is a note, not a blocking problem.
+    const why = packProblems[id];
+    const broken = fromSettings ? whyUnresolved(id) : undefined;
+    return {
+      id,
+      label: fromSettings ? prettyName(id) : (packLabels[id] ?? prettyName(id)),
+      pack: !fromSettings && (id in packSpecs || id in packProblems),
+      ...(broken ? { problem: broken } : {}),
+      ...(why && !fromSettings ? { problem: why } : {}),
+      ...(why && fromSettings ? { note: `Skipped pack folder: ${why}` } : {}),
+    };
+  });
+}
 
 const VIM_KEY = "ayaz.vim";
 const VIM_FILE_KEY = "ayaz.vim.file"; // settings.json's "vim" at the last load
@@ -482,10 +611,16 @@ export function toggleVim(): boolean {
 
 // Puts the theme on the page, then the colors of "statusColors" over it.
 function paintTheme() {
-  applyTheme(resolveTheme(themeName(), current.themes), glassOn());
+  if (typeof document === "undefined") {
+    return;
+  }
+  applyTheme(resolveTheme(themeName(), allSpecs()), glassOn());
   document.documentElement.toggleAttribute("data-glass", glassOn());
   // The glass shows the window's native backdrop, which macOS draws light or dark by the system: make it follow the theme.
-  void backend.setAppearance(document.documentElement.style.colorScheme === "light").catch(() => {});
+  // With Follow system the window appearance is cleared, so WebKit keeps following the desktop's own appearance.
+  void backend
+    .setAppearance(current.themeFollowsSystem ? null : document.documentElement.style.colorScheme === "light")
+    .catch(() => {});
   const root = document.documentElement.style;
   for (const k of STATUS_COLORS) {
     const c = current.statusColors[k];
@@ -510,14 +645,77 @@ export function toggleProse(): boolean {
   return proseOverride;
 }
 
+// Reads the theme packs from <config>/themes (before settings.json, so "theme" may name one). A pack that cannot be
+// used is remembered with its problem; when the active theme was one of them, the default takes over.
+export function setThemePacks(packs: readonly PackThemeFile[]): Record<string, string> {
+  const { specs, labels, problems } = installedThemes(packs);
+  // Null prototypes: a pack id such as "constructor" must not read Object.prototype through a map lookup.
+  packSpecs = Object.assign(Object.create(null), specs);
+  packProblems = Object.assign(Object.create(null), problems);
+  packLabels = Object.assign(
+    Object.create(null),
+    Object.fromEntries(packs.map((p) => [p.id, p.name?.trim() || prettyName(p.id)])),
+  );
+  for (const [id, label] of Object.entries(labels)) {
+    packLabels[id] = label;
+  }
+  const available = availableThemes();
+  if (override && !available.includes(override)) {
+    override = "";
+  }
+  // A removed pack may sit in "theme" or in a follow-system slot: each falls back to its own default, so themeName()
+  // and paintTheme() never resolve a name that is gone (with System on, resetting only "theme" would leave the slots).
+  // A settings.json theme that extends the vanished pack fails the same way.
+  const usable = (name: string, fallback: string) => {
+    try {
+      resolveTheme(name, allSpecs());
+      return name;
+    } catch {
+      return fallback;
+    }
+  };
+  const theme = usable(current.theme, DEFAULT_THEME);
+  const themeLight = usable(current.themeLight, DEFAULTS.themeLight);
+  const themeDark = usable(current.themeDark, DEFAULTS.themeDark);
+  if (theme !== current.theme || themeLight !== current.themeLight || themeDark !== current.themeDark) {
+    current = { ...current, theme, themeLight, themeDark };
+  }
+  if (typeof document !== "undefined") {
+    paintTheme();
+  }
+  return packProblems;
+}
+
+// Reads the icon packs from <config>/icons (before settings.json, so "iconPack" may name one) and puts the one the
+// settings name in use. A pack that cannot be used is remembered with its problem; the settings keep their name, so
+// a removed pack falls back to the editor's own glyphs instead of discarding the file.
+export function setIconPacks(packs: readonly PackIconFile[]): Record<string, string> {
+  const { problems } = installIconPacks(packs);
+  applyIconPack(current.iconPack);
+  return problems;
+}
+
 // The theme command: this theme until settings.json names another one. Returns false for an unknown name.
 export function setThemeOverride(name: string): boolean {
   if (!availableThemes().includes(name)) {
     return false;
   }
+  try {
+    resolveTheme(name, allSpecs()); // a settings theme whose base is gone cannot be painted
+  } catch {
+    return false;
+  }
   override = name;
   paintTheme();
   return true;
+}
+
+// A preview (the theme picker's cursor) keeps the previous override; cancelling restores it, often "" so that a
+// follow-system theme goes back to its slot.
+export const themeOverride = () => override;
+export function restoreThemeOverride(value: string): void {
+  override = value;
+  paintTheme();
 }
 
 // The settings for one file: its language's values over the global ones.
@@ -533,15 +731,53 @@ export function fileSettings(path: string | null, s = current): FileSettings {
   };
 }
 
-// Takes settings.json's text ("" for none); a broken file keeps what was there (the defaults at start) and settingsError says why.
+let watchingSystem = false;
+// A desktop that switches between light and dark mid-session must repaint when the settings follow it.
+function watchSystem() {
+  if (watchingSystem || typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return;
+  }
+  watchingSystem = true;
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (current.themeFollowsSystem) {
+      paintTheme();
+    }
+  });
+}
+
+// Takes settings.json's text ("" for none); a broken file keeps what was there (the defaults at start) and
+// settingsError says why. Only an unknown "theme" (a pack that went away) just falls back to the default theme.
+// A vanished pack (or a typo) in "theme" must not discard the whole file: parse it again without "theme", so only
+// the theme falls back to the default. Returns null when the file has another problem — then it stays ignored.
+function parseWithoutTheme(text: string): Settings | null {
+  try {
+    const data = JSON.parse(stripJsonc(text)) as Record<string, unknown>;
+    if (!data || typeof data !== "object" || Array.isArray(data) || typeof data.theme !== "string") {
+      return null;
+    }
+    delete data.theme;
+    return parseSettings(JSON.stringify(data));
+  } catch {
+    return null;
+  }
+}
+
 export function loadSettings(text: string) {
   try {
     current = text.trim() ? parseSettings(text) : DEFAULTS;
     problem = "";
   } catch (e) {
-    problem = e instanceof Error ? e.message : String(e);
+    const recovered = text.trim() ? parseWithoutTheme(text) : null;
+    if (recovered) {
+      current = recovered;
+      problem = "";
+    } else {
+      problem = e instanceof Error ? e.message : String(e);
+    }
   }
   setUserServers(current.servers);
+  // A changed "iconPack" takes effect at once: the icons on the screen follow the pack.
+  applyIconPack(current.iconPack);
   if (typeof document === "undefined") {
     return;
   }
@@ -571,5 +807,6 @@ export function loadSettings(text: string) {
     override = "";
   }
   fileTheme = current.theme;
+  watchSystem();
   paintTheme();
 }

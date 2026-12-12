@@ -651,3 +651,93 @@ test("a conversation asks for its title once, also when none comes back", async 
   expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(2);
   expect(s.title).toBe("");
 });
+
+test("pasted images ride with the next question as ACP image blocks, and only when the agent takes them", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ image: true }) });
+  await s.prepare();
+  expect(s.takesImages).toBe(true);
+  s.attachImages([{ mimeType: "image/png", data: "iVBORw0KGgo=" }]);
+  const p = s.ask("what is wrong here?");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.find((m) => m.method === "session/prompt")!.params.prompt;
+  expect(prompt[0]).toEqual({ type: "text", text: "what is wrong here?" });
+  expect(prompt[1]).toEqual({ type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" });
+  // the image belongs to that question only
+  const second = s.ask("and now?");
+  await tick();
+  a.end();
+  await second;
+  const asks = a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1");
+  expect(asks[1].params.prompt).toEqual([{ type: "text", text: "and now?" }]);
+});
+
+test("an image with no text still asks, with a placeholder the agent can read", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ image: true }) });
+  s.attachImages([{ mimeType: "image/jpeg", data: "AAAA" }]);
+  const p = s.ask("");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.find((m) => m.method === "session/prompt")!.params.prompt;
+  expect(prompt[0].type).toBe("text");
+  expect(prompt[1].type).toBe("image");
+});
+
+test("an agent that did not advertise the image capability says so", async () => {
+  const { s } = setup({ agent: fakeAgent() });
+  await s.prepare();
+  expect(s.takesImages).toBe(false);
+});
+
+test("an image does not reach an agent that takes none, and the question says so", async () => {
+  const { a, s, said } = setup({ agent: fakeAgent() }); // staged before the connect: the agent may change under it
+  s.attachImages([{ mimeType: "image/png", data: "iVBORw0KGgo=" }]);
+  const p = s.ask("what is this?");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.find((m) => m.method === "session/prompt")!.params.prompt;
+  expect(prompt).toEqual([{ type: "text", text: "what is this?" }]);
+  expect(said.some((t) => t.includes("no images"))).toBe(true);
+  // the turn shows what the agent got, not the image it never saw
+  expect(s.entries.find((e) => e.kind === "user")).toEqual({ kind: "user", text: "what is this?" });
+});
+
+test("an image alone is not asked of an agent that takes none: nothing is sent", async () => {
+  const { a, s, said, status } = setup({ agent: fakeAgent() });
+  s.attachImages([{ mimeType: "image/jpeg", data: "AAAA" }]);
+  await s.ask("");
+  expect(a.got.some((m) => m.method === "session/prompt")).toBe(false);
+  expect(s.entries).toHaveLength(0);
+  expect(status[status.length - 1]).toBe("idle");
+  expect(said.some((t) => t.includes("nothing was sent"))).toBe(true);
+});
+
+test("a dropped file rides as a resource_link with its path, name, type and size", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ image: true }) });
+  s.attachFiles([
+    { uri: "file:///cfg/attachments/20261212-181500-board.pdf", name: "board.pdf", mimeType: "application/pdf", size: 4021 },
+  ]);
+  const p = s.ask("read this datasheet");
+  await tick();
+  a.end();
+  await p;
+  const prompt = a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")[0].params.prompt;
+  expect(prompt[1]).toEqual({
+    type: "resource_link",
+    uri: "file:///cfg/attachments/20261212-181500-board.pdf",
+    name: "board.pdf",
+    mimeType: "application/pdf",
+    size: 4021,
+  });
+  // and it belongs to that question only
+  const second = s.ask("thanks");
+  await tick();
+  a.end();
+  await second;
+  expect(a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")[1].params.prompt).toEqual([
+    { type: "text", text: "thanks" },
+  ]);
+});
