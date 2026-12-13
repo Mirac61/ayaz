@@ -698,11 +698,13 @@ test("a broken pack is listed with its reason and cannot be applied", async () =
   }
 });
 
-test("transparent shows the theme's own wallpaper", async () => {
+test("transparent paints no picture of its own behind the preview", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), true);
   try {
-    await vi.waitFor(() => expect(host.querySelector(".tg-wallpaper")).not.toBeNull());
+    // The app sample is there, but no drawn horizon and no image: only a stored picture may sit behind the glass.
+    await vi.waitFor(() => expect(host.querySelector(".tg-app")).not.toBeNull());
+    expect(host.querySelector(".tg-wallpaper")).toBeNull();
   } finally {
     root.unmount();
   }
@@ -789,8 +791,7 @@ test("the picture is read only when shown, and a broken one falls back to the ho
   try {
     await vi.waitFor(() => expect(bgSpy).toHaveBeenCalled());
     await vi.waitFor(() => {
-      expect(second.host.querySelector("img.tg-wallpaper")).toBeNull(); // the broken picture did not stay
-      expect(second.host.querySelector("svg.tg-wallpaper")).not.toBeNull(); // the horizon took over
+      expect(second.host.querySelector(".tg-wallpaper")).toBeNull(); // the broken picture did not stay, nothing replaces it
     });
     expect(second.host.querySelector('button[aria-label="Remove the picture"]')).not.toBeNull();
 
@@ -799,7 +800,7 @@ test("the picture is read only when shown, and a broken one falls back to the ho
       tab.textContent?.includes("preview.png"),
     )!;
     previewTab.click();
-    await vi.waitFor(() => expect(second.host.querySelector(".tg-photo svg.tg-wallpaper")).not.toBeNull());
+    await vi.waitFor(() => expect(second.host.querySelector(".tg-photo img")).toBeNull());
     const remove = second.host.querySelector<HTMLButtonElement>('button[aria-label="Remove the picture"]');
     expect(remove).not.toBeNull();
     remove!.click();
@@ -859,10 +860,9 @@ test("appearance controls use settings rows and the preview keeps workbench geom
       b.textContent?.includes("preview.png"),
     )!;
     imageTab.click();
-    await vi.waitFor(() => expect(host.querySelector(".tg-photo svg.tg-wallpaper")).not.toBeNull());
-    const gradients = [...host.querySelectorAll("linearGradient")].map((g) => g.id);
-    expect(gradients).toHaveLength(2);
-    expect(new Set(gradients).size).toBe(2);
+    // Without a stored picture the tab stays empty: nothing is drawn behind the app.
+    await vi.waitFor(() => expect(host.querySelector(".tg-photo")?.textContent).toContain("PNG"));
+    expect(host.querySelector(".tg-photo img")).toBeNull();
   } finally {
     root.unmount();
   }

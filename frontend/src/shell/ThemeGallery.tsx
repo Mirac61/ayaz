@@ -335,11 +335,7 @@ function AppPreview({
             {sample === "md" && <MdSample />}
             {sample === "img" && (
               <div className="tg-photo">
-                {picture === undefined ? null : picture ? (
-                  <img src={picture} alt="" onError={onPictureBroken} />
-                ) : (
-                  <Wallpaper id="tg-photo-sky" />
-                )}
+                {picture ? <img src={picture} alt="" onError={onPictureBroken} /> : null}
                 <span>PNG</span>
               </div>
             )}
@@ -355,39 +351,6 @@ function AppPreview({
         </span>
       </div>
     </div>
-  );
-}
-
-// The picture behind a transparent window: a quiet horizon drawn from the theme's own colours, so every theme gets one
-// without shipping artwork (Kanagawa gets its wave, Dracula a violet night).
-function Wallpaper({ id = "tg-sky" }: { id?: string }) {
-  return (
-    <svg className="tg-wallpaper" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice" aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--accent)" stopOpacity="0.22" />
-          <stop offset="0.65" stopColor="var(--bg-0)" stopOpacity="0.4" />
-          <stop offset="1" stopColor="var(--bg-1)" stopOpacity="0.9" />
-        </linearGradient>
-      </defs>
-      <rect width="640" height="400" fill={`url(#${id})`} />
-      <circle cx="512" cy="96" r="22" fill="var(--syn-keyword)" opacity="0.35" />
-      <path
-        d="M0 300 C 90 282, 150 314, 240 300 S 400 276, 480 296 S 600 312, 640 300 L640 400 L0 400 Z"
-        fill="var(--accent)"
-        opacity="0.18"
-      />
-      <path
-        d="M0 330 C 100 312, 180 344, 270 330 S 420 308, 500 326 S 600 340, 640 330 L640 400 L0 400 Z"
-        fill="var(--syn-keyword)"
-        opacity="0.14"
-      />
-      <path
-        d="M0 360 C 120 344, 200 376, 300 362 S 460 340, 540 358 S 620 368, 640 362 L640 400 L0 400 Z"
-        fill="var(--bg-2)"
-        opacity="0.55"
-      />
-    </svg>
   );
 }
 
@@ -1013,7 +976,7 @@ export function ThemeGallery({
           </div>
         </header>
         <div className="tg-preview" ref={panel} aria-label="Theme preview">
-          {glass && (picture ? <img className="tg-wallpaper" src={picture} alt="" onError={() => setBg("")} /> : <Wallpaper />)}
+          {glass && picture ? <img className="tg-wallpaper" src={picture} alt="" onError={() => setBg("")} /> : null}
           <AppPreview
             activeFile={activeFile}
             openFiles={openFiles}
