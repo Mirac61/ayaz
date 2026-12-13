@@ -149,24 +149,29 @@ func (p prefilter) in(b []byte) bool {
 	return bytes.Contains(b, p.lit)
 }
 
-// containsFold reports whether b has lit (lower-case ASCII), ignoring ASCII case. It makes no allocation: the first
-// byte is looked up in both cases with IndexByte, the upper one only up to the next lower-case hit.
+// containsFold reports whether b has lit (lower-case ASCII), ignoring ASCII case. It makes no allocation and passes
+// over b once: the next lower-case and the next upper-case hit of the first byte are each looked up only after the
+// scan has gone past the one before.
 func containsFold(b, lit []byte) bool {
 	lo := lit[0]
 	up := lo
 	if lo >= 'a' && lo <= 'z' {
 		up = lo - 'a' + 'A'
 	}
-	for len(b) >= len(lit) {
-		i := bytes.IndexByte(b, lo)
-		if up != lo {
-			end := len(b)
-			if i >= 0 {
-				end = i
-			}
-			if j := bytes.IndexByte(b[:end], up); j >= 0 {
-				i = j
-			}
+	next := func(from int, c byte) int {
+		if j := bytes.IndexByte(b[from:], c); j >= 0 {
+			return from + j
+		}
+		return -1
+	}
+	iLo, iUp := next(0, lo), -1
+	if up != lo {
+		iUp = next(0, up)
+	}
+	for {
+		i := iLo
+		if iUp >= 0 && (i < 0 || iUp < i) {
+			i = iUp
 		}
 		if i < 0 || len(b)-i < len(lit) {
 			return false
@@ -174,9 +179,12 @@ func containsFold(b, lit []byte) bool {
 		if equalFold(b[i:i+len(lit)], lit) {
 			return true
 		}
-		b = b[i+1:]
+		if i == iLo {
+			iLo = next(i+1, lo)
+		} else {
+			iUp = next(i+1, up)
+		}
 	}
-	return false
 }
 
 func equalFold(b, lit []byte) bool {
@@ -192,29 +200,44 @@ func equalFold(b, lit []byte) bool {
 	return true
 }
 
-// read fills *buf with the file's text, or reports false for a file that is not a regular text file within
-// maxFileSize. *buf is reused by the worker, so the result is only valid until its next call.
+// read puts the file's text in *buf, or reports false for a file that is not a regular file within maxFileSize. *buf is
+// the worker's own and only grows up to maxFileSize, so the result is valid until the worker's next call. The size from
+// Stat is a hint: a file that grew or shrank since is read as it is now, like os.ReadFile does.
 func read(abs string, buf *[]byte) ([]byte, bool) {
+	// Looked at before the open: opening a FIFO without a writer would block this worker for good.
+	st, err := os.Stat(abs)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxFileSize {
+		return nil, false
+	}
 	f, err := os.Open(abs)
 	if err != nil {
 		return nil, false
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() || st.Size() > maxFileSize {
-		return nil, false
+	b := (*buf)[:0]
+	if want := int(st.Size()) + 1; cap(b) < want { // +1: the read that sees EOF needs room too
+		b = make([]byte, 0, min(max(want, 2*cap(b)), maxFileSize+1))
 	}
-	n := int(st.Size())
-	if cap(*buf) < n {
-		*buf = make([]byte, 0, max(n, 2*cap(*buf)))
+	for {
+		if len(b) == cap(b) {
+			if cap(b) > maxFileSize { // grew past the limit while it was read
+				return nil, false
+			}
+			grown := make([]byte, len(b), min(2*cap(b), maxFileSize+1))
+			copy(grown, b)
+			b = grown
+		}
+		n, err := f.Read(b[len(b):cap(b)])
+		b = b[:len(b)+n]
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, false
+		}
 	}
-	b := (*buf)[:n]
-	got, err := io.ReadFull(f, b)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return nil, false
-	}
-	// A file that shrank since Stat is read as far as it goes.
-	return b[:got], true
+	*buf = b
+	return b, true
 }
 
 func file(abs, rel string, re *regexp.Regexp, pre prefilter, buf *[]byte) []Hit {

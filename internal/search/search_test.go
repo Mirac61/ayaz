@@ -1,6 +1,7 @@
 package search
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
@@ -158,55 +159,69 @@ func BenchmarkK15(b *testing.B) {
 }
 
 // The case-insensitive prefilter must never skip a file the regexp matches: 'k' and 's' fold to the Kelvin sign and
-// the long s, and 'ä' to 'Ä', none of which an ASCII compare sees.
+// the long s, and 'ä' to 'Ä', none of which an ASCII compare sees. These files have the letter only in that form.
 func TestFoldPrefilterKeepsUnicodeFoldMatches(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
-		"kelvin.txt": "the K is a Kelvin sign\n",
-		"long-s.txt": "a ſ in the word\n",
-		"umlaut.txt": "ÄPFEL und äpfel\n",
-		"plain.txt":  "Needle in a haystack\n",
-		"none.txt":   "nothing to see\n",
+		"kelvin-only.txt": "only \u212Aelvin here\n",
+		"long-s-only.txt": "the \u017Ftream flows\n",
+		"umlaut.txt":      "ÄPFEL und äpfel\n",
+		"plain.txt":       "Needle in a haystack\n",
+		"none.txt":        "nothing to see\n",
 	}
 	paths := write(t, root, files)
-	cases := map[string][]string{
-		// the Kelvin sign and ASCII k both match; "Needle in a haystack" has a k
-		"k":      {"kelvin.txt", "plain.txt"},
-		"kelvin": {"kelvin.txt"},
-		// the long s matches s and S too
-		"ſ":     {"kelvin.txt", "long-s.txt", "plain.txt", "none.txt"},
-		"s":     {"kelvin.txt", "long-s.txt", "plain.txt", "none.txt"},
-		"äpfel": {"umlaut.txt"},
-		// an upper-case query is case-sensitive
-		"NEEDLE":     nil,
-		"needle":     {"plain.txt"},
-		"haystack":   {"plain.txt"},
-		"a kelvin s": {"kelvin.txt"},
+	cases := []struct{ query, file string }{
+		{"k", "kelvin-only.txt"},
+		{"kelvin", "kelvin-only.txt"},
+		{"stream", "long-s-only.txt"},
+		{"s", "long-s-only.txt"},
+		{"äpfel", "umlaut.txt"},
+		{"needle", "plain.txt"},
+		{"haystack", "plain.txt"},
 	}
-	for q, want := range cases {
-		re, err := Compile(Options{Query: q})
+	for _, c := range cases {
+		re, err := Compile(Options{Query: c.query})
 		if err != nil {
 			t.Fatal(err)
 		}
-		var buf []byte
 		pre := newPrefilter(re)
-		var got []string
+		var buf []byte
 		for _, p := range paths {
-			if len(file(filepath.Join(root, p), p, re, pre, &buf)) > 0 {
-				got = append(got, p)
+			want := re.MatchString(files[p])
+			if got := len(file(filepath.Join(root, p), p, re, pre, &buf)) > 0; got != want {
+				t.Errorf("query %q, %s: hits = %v, the regexp says %v", c.query, p, got, want)
+			}
+			if want && !pre.in([]byte(files[p])) {
+				t.Errorf("query %q: the prefilter rejects %s, which the regexp matches", c.query, p)
 			}
 		}
-		slices.Sort(got)
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Errorf("query %q: files %v, want %v", q, got, want)
+		if re.MatchString(files[c.file]) == false {
+			t.Errorf("query %q: the test file %s should match", c.query, c.file)
 		}
-		// the prefilter alone must agree with the regexp on every file's text
-		for p, text := range files {
-			if re.MatchString(text) && !pre.in([]byte(text)) {
-				t.Errorf("query %q: prefilter rejects %s, which the regexp matches", q, p)
-			}
+	}
+	// an upper-case query is case-sensitive: nothing here
+	re, _ := Compile(Options{Query: "NEEDLE"})
+	for _, p := range paths {
+		if len(file(filepath.Join(root, p), p, re, newPrefilter(re), new([]byte))) > 0 {
+			t.Errorf("NEEDLE found in %s", p)
 		}
+	}
+}
+
+// The scan passes over the text once: a big text of upper-case letters, with the lower-case one missing, must not
+// take quadratic time.
+func TestContainsFoldIsLinear(t *testing.T) {
+	b := bytes.Repeat([]byte("N"), maxFileSize)
+	start := time.Now()
+	if containsFold(b, []byte("needle")) {
+		t.Fatal("found a needle in a haystack of N")
+	}
+	b = append(b[:len(b)-6], "NeEdLe"...)
+	if !containsFold(b, []byte("needle")) {
+		t.Fatal("missed the needle at the end")
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("took %v for 2 MiB", d)
 	}
 }
 
@@ -249,5 +264,30 @@ func TestReusedBufferDoesNotLeakBetweenFiles(t *testing.T) {
 	hits := file(filepath.Join(root, "small.txt"), "small.txt", re, pre, &buf)
 	if len(hits) != 1 || hits[0].Text != "just one needle" {
 		t.Fatalf("small file after big: %+v", hits)
+	}
+}
+
+// A file that grew after the size was read is searched as a whole, and one over the limit is skipped.
+func TestReadFollowsAGrowingFile(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "f.txt")
+	if err := os.WriteFile(path, []byte("prefix\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var buf []byte
+	if b, ok := read(path, &buf); !ok || string(b) != "prefix\n" {
+		t.Fatalf("read = %q, %v", b, ok)
+	}
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), maxFileSize+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := read(path, &buf); ok {
+		t.Fatal("a file over maxFileSize must be skipped")
+	}
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), maxFileSize), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok := read(path, &buf); !ok || len(b) != maxFileSize || cap(buf) > maxFileSize+1 {
+		t.Fatalf("a file of exactly maxFileSize: %d bytes, %v, cap %d", len(b), ok, cap(buf))
 	}
 }
