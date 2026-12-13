@@ -149,14 +149,32 @@ func (p prefilter) in(b []byte) bool {
 	return bytes.Contains(b, p.lit)
 }
 
-// containsFold reports whether b has lit (lower-case ASCII), ignoring ASCII case. It makes no allocation and passes
-// over b once: the next lower-case and the next upper-case hit of the first byte are each looked up only after the
-// scan has gone past the one before.
+// containsFold reports whether b has lit (lower-case ASCII), ignoring ASCII case. It combines IndexByte jumps at the
+// start of lit with KMP fallback links so worst-case time stays linear in len(b)+len(lit).
 func containsFold(b, lit []byte) bool {
+	if len(lit) == 0 {
+		return true
+	}
 	lo := lit[0]
 	up := lo
 	if lo >= 'a' && lo <= 'z' {
 		up = lo - 'a' + 'A'
+	}
+	var stack [64]int
+	var fail []int
+	if len(lit) <= len(stack) {
+		fail = stack[:len(lit)]
+	} else {
+		fail = make([]int, len(lit))
+	}
+	for i, k := 1, 0; i < len(lit); i++ {
+		for k > 0 && lit[k] != lit[i] {
+			k = fail[k-1]
+		}
+		if lit[k] == lit[i] {
+			k++
+		}
+		fail[i] = k
 	}
 	next := func(from int, c byte) int {
 		if j := bytes.IndexByte(b[from:], c); j >= 0 {
@@ -168,36 +186,45 @@ func containsFold(b, lit []byte) bool {
 	if up != lo {
 		iUp = next(0, up)
 	}
-	for {
-		i := iLo
-		if iUp >= 0 && (i < 0 || iUp < i) {
-			i = iUp
+	for pos, j := 0, 0; ; {
+		if j == 0 {
+			if iLo >= 0 && iLo < pos {
+				iLo = next(pos, lo)
+			}
+			if iUp >= 0 && iUp < pos {
+				iUp = next(pos, up)
+			}
+			i := iLo
+			if iUp >= 0 && (i < 0 || iUp < i) {
+				i = iUp
+			}
+			if i < 0 || len(b)-i < len(lit) {
+				return false
+			}
+			pos, j = i+1, 1
+			if len(lit) == 1 {
+				return true
+			}
 		}
-		if i < 0 || len(b)-i < len(lit) {
-			return false
-		}
-		if equalFold(b[i:i+len(lit)], lit) {
-			return true
-		}
-		if i == iLo {
-			iLo = next(i+1, lo)
-		} else {
-			iUp = next(i+1, up)
+		for j > 0 {
+			if pos >= len(b) {
+				return false
+			}
+			x := b[pos]
+			if x >= 'A' && x <= 'Z' {
+				x += 'a' - 'A'
+			}
+			if x == lit[j] {
+				pos++
+				j++
+				if j == len(lit) {
+					return true
+				}
+			} else {
+				j = fail[j-1]
+			}
 		}
 	}
-}
-
-func equalFold(b, lit []byte) bool {
-	for i, c := range lit {
-		x := b[i]
-		if x >= 'A' && x <= 'Z' {
-			x += 'a' - 'A'
-		}
-		if x != c {
-			return false
-		}
-	}
-	return true
 }
 
 // read puts the file's text in *buf, or reports false for a file that is not a regular file within maxFileSize. *buf is

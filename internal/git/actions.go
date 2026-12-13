@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -190,11 +189,12 @@ func DiscardFile(root, rel string) error {
 	}
 
 	// Tracked file: restore both staged and working tree to HEAD
-	_, ok, err := run(root, "restore", "--staged", "--worktree", "--", p)
+	lit := ":(literal)" + p
+	_, ok, err := run(root, "restore", "--staged", "--worktree", "--", lit)
 	if err == nil && ok {
 		return nil
 	}
-	out, ok, err := run(root, "checkout", "HEAD", "--", p)
+	out, ok, err := run(root, "checkout", "HEAD", "--", lit)
 	if err != nil {
 		return err
 	}
@@ -207,17 +207,31 @@ func DiscardFile(root, rel string) error {
 // untracked reports whether the file p (relative to root, with "/") is untracked: one git process for that path,
 // not the status of the whole repository.
 func untracked(root, p string) bool {
+	if p == "" || p == "." {
+		return false
+	}
 	prefix, ok, _ := showPrefix(root)
 	if !ok {
 		return false
 	}
-	out, ok, err := run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", p)
+	out, ok, err := run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(literal)"+p)
 	if err != nil || !ok {
 		return false
 	}
-	// "?? path": porcelain paths start at the repository's top; a folder with untracked files lists each file, so
-	// only an exact match is the file itself.
-	return slices.Contains(strings.Split(string(out), "\x00"), "?? "+prefix+p)
+	// "?? path": porcelain paths start at the repository's top; skip rename source fields that carry no status prefix.
+	want := "?? " + prefix + p
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		if len(f) >= 4 && strings.ContainsAny(f[:2], "RC") {
+			i++
+			continue
+		}
+		if f == want {
+			return true
+		}
+	}
+	return false
 }
 
 // StageAll stages all changes in root.

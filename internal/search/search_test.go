@@ -220,28 +220,24 @@ func TestContainsFoldIsLinear(t *testing.T) {
 	if !containsFold(b, []byte("needle")) {
 		t.Fatal("missed the needle at the end")
 	}
+	long := append(bytes.Repeat([]byte("a"), 4096), 'b')
+	if containsFold(bytes.Repeat([]byte("A"), maxFileSize), long) {
+		t.Fatal("found a^4096 b in a haystack of A")
+	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("took %v for 2 MiB", d)
 	}
 }
 
 func TestContainsFold(t *testing.T) {
-	cases := []struct {
+	for _, c := range []struct {
 		text, lit string
 		want      bool
 	}{
-		{"Hello World", "hello", true},
-		{"xxHELLOxx", "hello", true},
-		// a false start before the real hit
-		{"hexllo hello", "hello", true},
-		{"HeLLo", "hello", true},
-		{"hell", "hello", false},
-		{"", "a", false},
-		{"A", "a", true},
-		{"123 ABC", "3 a", true},
-		{"zzzzzzzzzzzzzz", "zy", false},
-	}
-	for _, c := range cases {
+		{"Hello World", "hello", true}, {"xxHELLOxx", "hello", true}, {"hexllo hello", "hello", true},
+		{"HeLLo", "hello", true}, {"ababac", "abac", true}, {"hell", "hello", false},
+		{"", "a", false}, {"A", "a", true}, {"123 ABC", "3 a", true}, {"zzzzzzzzzzzzzz", "zy", false},
+	} {
 		if got := containsFold([]byte(c.text), []byte(c.lit)); got != c.want {
 			t.Errorf("containsFold(%q, %q) = %v, want %v", c.text, c.lit, got, c.want)
 		}

@@ -340,6 +340,21 @@ func TestDiscardFileInSubfolder(t *testing.T) {
 	if untracked(sub, "dir") {
 		t.Error("a folder is not a single untracked file")
 	}
+	// Literal pathspecs: ":notes.txt" must not match "notes.txt", and rename sources must not spoof "?? ".
+	write(t, filepath.Join(sub, "notes.txt"), "keep\n")
+	gitIn(t, top, "add", "-A")
+	gitIn(t, top, "commit", "-m", "notes")
+	write(t, filepath.Join(sub, "notes.txt"), "dirty\n")
+	write(t, filepath.Join(sub, ":notes.txt"), "colon\n")
+	if err := DiscardFile(sub, ":notes.txt"); err != nil {
+		t.Fatalf("DiscardFile :notes.txt: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sub, ":notes.txt")); !os.IsNotExist(err) {
+		t.Error(":notes.txt should be deleted")
+	}
+	if b, _ := os.ReadFile(filepath.Join(sub, "notes.txt")); string(b) != "dirty\n" {
+		t.Errorf("notes.txt was touched: %q", b)
+	}
 }
 
 func TestShowPrefixIsCachedOnlyForRepositories(t *testing.T) {
@@ -352,17 +367,23 @@ func TestShowPrefixIsCachedOnlyForRepositories(t *testing.T) {
 		t.Fatalf("after git init: %q, %v, %v", p, ok, err)
 	}
 	top := repo(t)
-	nested := filepath.Join(top, "a", "b")
+	mid := filepath.Join(top, "a")
+	nested := filepath.Join(mid, "b")
 	if err := os.MkdirAll(nested, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if p, ok, _ := showPrefix(nested); !ok || p != "a/b/" {
 		t.Fatalf("prefix = %q, %v; want a/b/", p, ok)
 	}
-	if v, hit := prefixCache.Load(nested); !hit || v.(prefixEntry).prefix != "a/b/" {
+	if v, hit := prefixCache.Load(nested); !hit || v.(string) != "a/b/" {
 		t.Fatalf("the prefix was not cached: %v, %v", v, hit)
 	}
-	// the folder becomes a repository of its own: the cached prefix is stale
+	// an intermediate folder becomes a repository: prefix drops from a/b/ to b/
+	gitIn(t, mid, "init", "-q")
+	if p, ok, _ := showPrefix(nested); !ok || p != "b/" {
+		t.Fatalf("after git init in ancestor: %q, %v; want b/", p, ok)
+	}
+	// the folder itself becomes a repository: prefix becomes ""
 	gitIn(t, nested, "init", "-q")
 	if p, ok, _ := showPrefix(nested); !ok || p != "" {
 		t.Fatalf("after git init in the folder: %q, %v; want the top", p, ok)
