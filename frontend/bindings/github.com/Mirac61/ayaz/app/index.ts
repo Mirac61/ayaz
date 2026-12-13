@@ -13,11 +13,14 @@ export {
 };
 
 export type {
+    CatalogPack,
     HeadFile,
     IconPack,
     Info,
     Match,
     OpenEvent,
+    PackCatalog,
+    PackFile,
     RunResult,
     Swap,
     ThemePack,

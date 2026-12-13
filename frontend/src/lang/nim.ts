@@ -103,7 +103,7 @@ export const nim = StreamLanguage.define<NimState>({
       return "number";
     }
     const word = stream.match(/^[A-Za-z_][A-Za-z0-9_]*/);
-    if (word) {
+    if (Array.isArray(word)) {
       const name = word[0];
       if (KEYWORDS.has(name)) {
         state.def = DEFS.has(name);

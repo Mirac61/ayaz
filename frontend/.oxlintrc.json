@@ -1,6 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "categories": { "correctness": "off" },
+  "categories": { "correctness": "error" },
   "ignorePatterns": ["dist", "bindings", "node_modules"],
-  "rules": { "curly": ["error", "all"] }
+  "rules": {
+    "curly": ["error", "all"],
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "no-control-regex": "off",
+    "no-useless-spread": "off",
+    "no-this-alias": "off"
+  }
 }

@@ -20,6 +20,8 @@ const themePacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 const removeThemePack = vi.hoisted(() => vi.fn(async () => {}));
 const iconPacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 const removeIconPack = vi.hoisted(() => vi.fn(async () => {}));
+const packCatalog = vi.hoisted(() => vi.fn(async () => ({ version: 1, themes: [], icons: [] })));
+const onPackProgress = vi.hoisted(() => vi.fn(() => () => {}));
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
 const configHook = vi.hoisted(() => ({ fire: (_file: string) => {} })); // the listener for a save in another window
@@ -42,6 +44,8 @@ vi.mock("../core/backend", () => ({
     removeThemePack,
     iconPacks,
     removeIconPack,
+    packCatalog,
+    onPackProgress,
     themeBackground: async () => "",
     chooseThemeBackground: async () => false,
     removeThemeBackground: async () => {},
@@ -94,6 +98,8 @@ beforeEach(() => {
   removeThemePack.mockReset().mockResolvedValue(undefined);
   iconPacks.mockReset().mockResolvedValue([]);
   removeIconPack.mockReset().mockResolvedValue(undefined);
+  packCatalog.mockReset().mockResolvedValue({ version: 1, themes: [], icons: [] });
+  onPackProgress.mockReset().mockReturnValue(() => {});
   closeWindow.mockClear();
   closeHook.ask = () => {};
   configHook.fire = () => {};

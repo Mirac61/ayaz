@@ -3,7 +3,18 @@ import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
 import type { PackThemeFile } from "../theme/themes";
-import type { HeadFile, Info, Match, OpenEvent, Swap, UpdateInfo, Version } from "../../bindings/github.com/Mirac61/ayaz/app";
+import type {
+  CatalogPack,
+  HeadFile,
+  Info,
+  Match,
+  OpenEvent,
+  PackCatalog,
+  PackFile,
+  Swap,
+  UpdateInfo,
+  Version,
+} from "../../bindings/github.com/Mirac61/ayaz/app";
 import type {
   Blame,
   CommitFile,
@@ -18,6 +29,7 @@ import type { Loc } from "./quickfix";
 
 export type {
   Blame,
+  CatalogPack,
   CommitFile,
   Entry,
   FileMatch,
@@ -27,6 +39,8 @@ export type {
   LogCommit,
   Match,
   OpenEvent,
+  PackCatalog,
+  PackFile,
   Preview,
   StashEntry,
   Summary,
@@ -49,6 +63,21 @@ export interface BranchInfo {
 export interface FsChange {
   paths: string[] | null;
   rescan: boolean;
+}
+
+// index.json as this module hands it out: both kinds always a list, so the caller never checks for null.
+export interface PackCatalogView {
+  version: number;
+  themes: CatalogPack[];
+  icons: CatalogPack[];
+}
+
+// One download step of a pack install: bytes written of the catalogue's size (0 while the size is unknown).
+export interface PackProgress {
+  kind: string;
+  id: string;
+  written: number;
+  total: number;
 }
 
 // A language server's state, only "missing" so far: its command isn't in PATH.
@@ -96,6 +125,12 @@ export interface Backend {
   removeThemePack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   iconPacks(): Promise<PackIconFile[]>; // the icon folders under <config>/icons
   removeIconPack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
+  // The ayaz-packs catalogue, both kinds. Offline it throws: the caller shows the error and its retry.
+  packCatalog(): Promise<PackCatalogView>;
+  // Downloads one catalogue pack, checks its sha256 and writes it into <config>/<kind>/<id>.
+  installPack(kind: "themes" | "icons", id: string): Promise<void>;
+  // While a pack installs: bytes written of the catalogue's size. Returns the unsubscribe function.
+  onPackProgress(fn: (p: PackProgress) => void): () => void;
   themeBackground(id: string): Promise<string>; // the picture of one theme as a data URL, "" if none
   chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
   removeThemeBackground(id: string): Promise<void>;
@@ -262,6 +297,17 @@ export const backend: Backend = {
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),
+  packCatalog: async () => {
+    const catalog = await ConfigService.PackCatalog();
+    return { version: catalog.version, themes: catalog.themes ?? [], icons: catalog.icons ?? [] };
+  },
+  installPack: (kind, id) => ConfigService.InstallPack(kind, id),
+  onPackProgress: (fn) =>
+    Events.On("ayaz:packs:progress", (e: { data: PackProgress }) => {
+      if (e?.data) {
+        fn(e.data);
+      }
+    }),
   themeBackground: (id) => ConfigService.ThemeBackground(id),
   chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
   removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),

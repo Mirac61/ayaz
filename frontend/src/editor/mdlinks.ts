@@ -9,9 +9,9 @@ const LIMIT = 40;
 const POOL = 400;
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|avif)$/i;
 // 1: what is typed of the path
-const TRIGGER = /(?:\]\(|\[\[)([^\]\)\s]*)$/;
+const TRIGGER = /(?:\]\(|\[\[)([^\])\s]*)$/;
 // ![alt](path or ![[path
-const IMAGE_LINK = /!(?:\[[^\]]*\]\(|\[\[)[^\]\)\s]*$/;
+const IMAGE_LINK = /!(?:\[[^\]]*\]\(|\[\[)[^\])\s]*$/;
 
 // The link text from the file `from` to the workspace path `to`: "./assets/a.png", "../b.md".
 export function relPath(from: string, to: string): string {

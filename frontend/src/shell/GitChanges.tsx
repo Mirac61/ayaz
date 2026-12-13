@@ -36,7 +36,6 @@ interface Props {
   onPull?(): Promise<void> | void;
   onFetch?(): Promise<void> | void;
   onBranch?(): void; // the branch picker: lists the branches and offers a new one
-  onRebase?(): Promise<void> | void;
   // the History section: `git log`, and a counter that changes on every `git:changed`
   loadLog?(all: boolean): Promise<LogCommit[]>;
   // y and o on a history row
@@ -116,7 +115,6 @@ export const GitChanges: React.FC<Props> = ({
   onPull,
   onFetch,
   onBranch,
-  onRebase,
   loadLog,
   onCommitAction,
   gitRev = 0,
