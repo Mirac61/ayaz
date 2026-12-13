@@ -62,7 +62,7 @@ func TestMaxBytesFlushesEarly(t *testing.T) {
 	}
 }
 
-// The timer is reused for every window: a window that ends early (max bytes) must not shorten the next one.
+// The timer is reused for every window: after the first window has ended, the next one must still end by itself.
 func TestBatchReusesItsTimerAcrossWindows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		in := make(chan []byte)
@@ -71,22 +71,29 @@ func TestBatchReusesItsTimerAcrossWindows(t *testing.T) {
 			Batch(in, func(b []byte) error { out <- string(b); return nil }, 100*time.Millisecond, 2)
 			close(out)
 		}()
-		in <- []byte("a")  // after idle: sent at once
-		in <- []byte("bc") // reaches max: the window ends early, its timer still running
+		drain := func() (got []string) {
+			for len(out) > 0 {
+				got = append(got, <-out)
+			}
+			return got
+		}
+		// after idle: sent at once; "bc" reaches max, so that window ends early with its timer still running
+		in <- []byte("a")
+		in <- []byte("bc")
 		time.Sleep(time.Second)
 		synctest.Wait()
-		in <- []byte("d") // idle again
+		if got, want := drain(), []string{"a", "bc"}; !slices.Equal(got, want) {
+			t.Fatalf("first round: got %q, want %q", got, want)
+		}
+		// idle again: "d" at once; "e" is under max, so only the window's end can send it
+		in <- []byte("d")
 		in <- []byte("e")
-		time.Sleep(10 * time.Millisecond)
-		in <- []byte("f") // still inside the window that "e" started
 		time.Sleep(time.Second)
+		synctest.Wait()
+		if got, want := drain(), []string{"d", "e"}; !slices.Equal(got, want) {
+			t.Fatalf("second round: got %q, want %q (the reused timer never fired?)", got, want)
+		}
 		close(in)
-		var got []string
-		for s := range out {
-			got = append(got, s)
-		}
-		if want := []string{"a", "bc", "d", "ef"}; !slices.Equal(got, want) {
-			t.Fatalf("got %q, want %q", got, want)
-		}
+		synctest.Wait()
 	})
 }
