@@ -2,7 +2,7 @@ import { page } from "vitest/browser";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { userEvent } from "vitest/browser";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "../theme/tokens.css";
 import "./shell.css";
 // Production evaluates ThemeGallery's stylesheet before SettingsPage's own controls.
@@ -13,6 +13,11 @@ import { loadSettings, setThemePacks } from "../core/settings";
 import { applyIconPack, activeIconPack, installIconPacks } from "../theme/iconPacks";
 import { BUILTIN_THEMES } from "../theme/themes";
 import { ThemeGallery } from "./ThemeGallery";
+
+beforeEach(() => {
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [], icons: [] });
+  vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
+});
 
 afterEach(() => {
   setThemePacks([]);
@@ -1593,88 +1598,106 @@ test("Escape focuses the built-in row when the editor's own glyphs are in use", 
   }
 });
 
-test("the Browse tab lists the catalogue and previews the pack a click selects", async () => {
-  // "pack" is installed (see the pack fixture above), so a click paints the real theme in the preview panel.
+const catalogueTheme = {
+  id: "lotus",
+  name: "Kanagawa Lotus",
+  version: "1.0.0",
+  author: "Mirac61",
+  description: "Kanagawa's light variant",
+  kind: "themes",
+  file: { url: "https://example.test/themes/lotus/theme.json", sha256: "abc", size: 800 },
+  preview: { url: "https://example.test/themes/lotus/preview.png", sha256: "def", size: 1500 },
+};
+
+test("the Themes list appends the catalogue and a click previews what is not installed", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
-  vi.spyOn(backend, "iconPacks").mockResolvedValue([]);
-  vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({
-    version: 1,
-    themes: [
-      {
-        id: "pack",
-        name: "My Pack",
-        version: "1.0.0",
-        author: "Tester",
-        description: "a test theme",
-        kind: "themes",
-        file: { url: "https://example.test/themes/pack/theme.json", sha256: "abc", size: 800 },
-        preview: { url: "https://example.test/themes/pack/preview.png", sha256: "def", size: 1500 },
-      },
-    ],
-    icons: [],
-  });
-  vi.spyOn(backend, "installPack").mockResolvedValue();
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
   const { host, root } = render();
 
   try {
-    await openTab(host, "#tg-tab-browse");
     const row = await vi.waitFor(() => {
-      const el = host.querySelector<HTMLElement>("#tg-panel-browse .pc-row");
+      const el = host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
       expect(el, "catalogue row").not.toBeNull();
       return el!;
     });
-    expect(row.textContent).toContain("My Pack");
+    expect(host.querySelector("#tg-panel-themes .tg-divider")?.textContent).toContain("Available in ayaz-packs");
     row.click();
 
-    // The panel paints the clicked pack, with the app preview both tabs share.
+    // Not installed yet: the panel shows the catalogue picture and the row carries the install button.
     await vi.waitFor(() => {
-      const panel = host.querySelector<HTMLElement>("#tg-panel-browse .tg-preview")!;
-      expect(panel).not.toBeNull();
-      expect(panel.style.getPropertyValue("--bg-0")).toBe("#123456");
-      const head = host.querySelector<HTMLElement>("#tg-panel-browse .tg-preview-head h2");
-      expect(head?.textContent).toBe("My Pack");
+      const pane = host.querySelector<HTMLElement>("#tg-panel-themes .pc-pane");
+      expect(pane).not.toBeNull();
+      expect(pane!.textContent).toContain("Kanagawa Lotus");
     });
+    expect(row.querySelector(".tg-install")).not.toBeNull();
   } finally {
     root.unmount();
   }
 });
 
-test("the Browse tab installs an uninstalled pack from its row", async () => {
-  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  vi.spyOn(backend, "iconPacks").mockResolvedValue([]);
-  vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
+test("an install from the list hands the folders back and the row turns installed", async () => {
+  const lotus = {
+    ...pack,
+    id: "lotus",
+    name: "Kanagawa Lotus",
+    json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord", ui: { bg0: "#f2ecbc" } }),
+  };
+  vi.spyOn(backend, "themePacks").mockResolvedValueOnce([]).mockResolvedValue([lotus]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
   vi.spyOn(backend, "installPack").mockResolvedValue();
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({
-    version: 1,
-    themes: [
-      {
-        id: "nord",
-        name: "Nord",
-        version: "1.0.0",
-        author: "Mirac61",
-        description: "an arctic dark",
-        kind: "themes",
-        file: { url: "https://example.test/themes/nord/theme.json", sha256: "abc", size: 800 },
-        preview: { url: "https://example.test/themes/nord/preview.png", sha256: "def", size: 1500 },
-      },
-    ],
-    icons: [],
-  });
   const { host, root } = render();
 
   try {
-    await openTab(host, "#tg-tab-browse");
     const row = await vi.waitFor(() => {
-      const el = host.querySelector<HTMLElement>("#tg-panel-browse .pc-row");
+      const el = host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
       expect(el, "catalogue row").not.toBeNull();
       return el!;
     });
-    // Not installed yet: the panel shows the catalogue picture, the row carries the Install button.
-    row.click();
-    await vi.waitFor(() => expect(host.querySelector("#tg-panel-browse .pc-pane")).not.toBeNull());
-    row.querySelector<HTMLButtonElement>(".pc-install")!.click();
-    await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "nord"));
+    row.querySelector<HTMLButtonElement>(".tg-install")!.click();
+    await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "lotus"));
+    // The reload lists the pack folder; the catalogue row disappears because its id is installed now.
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the scope filter hides the installed packs or the catalogue", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-scope")).not.toBeNull());
+    const chip = (label: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>(".tg-scope button")].find((b) => b.textContent === label)!;
+
+    chip("Installed").click();
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).toBeNull());
+    expect(host.querySelector("#tg-panel-themes .tg-row")).not.toBeNull();
+
+    chip("Available").click();
+    await vi.waitFor(() =>
+      expect([...host.querySelectorAll("#tg-panel-themes .tg-row")].every((r) => r.getAttribute("data-catalog"))).toBe(true),
+    );
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a catalogue that cannot be read says so in the list and retries", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const read = vi
+    .spyOn(backend, "packCatalog")
+    .mockRejectedValueOnce(new Error("network is unreachable"))
+    .mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-catalog-error")?.textContent).toContain("network is unreachable"));
+    host.querySelector<HTMLButtonElement>(".tg-catalog-error button")!.click();
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull());
+    expect(read).toHaveBeenCalledTimes(2);
   } finally {
     root.unmount();
   }

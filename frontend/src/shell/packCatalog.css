@@ -1,177 +1,5 @@
-/* The Browse tab of Settings > Themes: the ayaz-packs catalogue as a list beside the preview panel. The rows reuse
-   themeGallery.css (.tg-row, .tg-list, .tg-swatch, .tg-text), so only the controls and the state column are here. */
-.pc-side .tg-row {
-  padding-right: 4px;
-}
-
-.pc-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--row);
-}
-
-.pc-kinds {
-  flex: 1;
-  display: flex;
-  align-items: stretch;
-  height: var(--row);
-  overflow: hidden;
-  background: var(--bg-1);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-}
-.pc-kind {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 0;
-  border-right: 1px solid var(--edge);
-  background: none;
-  color: var(--fg-3);
-  font: var(--text-sm) var(--font-ui);
-  cursor: pointer;
-}
-.pc-kind:last-child {
-  border-right: 0;
-}
-.pc-kind[aria-selected="true"] {
-  background: var(--bg-3);
-  color: var(--fg-1);
-}
-.pc-kind-count {
-  color: var(--fg-4);
-  font-variant-numeric: tabular-nums;
-}
-
-.pc-search {
-  flex: none;
-}
-.pc-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: none;
-  color: var(--fg-1);
-  font: var(--text-sm) var(--font-ui);
-  outline: none;
-}
-
-.pc-retry {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--row);
-  height: var(--row);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-  background: var(--bg-1);
-  color: var(--fg-3);
-  cursor: pointer;
-}
-.pc-retry:hover:not(:disabled) {
-  color: var(--fg-1);
-  background: var(--bg-2);
-}
-.pc-retry:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.pc-thumb {
-  object-fit: cover;
-  background: var(--bg-2);
-}
-
-/* The state column: Installed as plain text, so the row's own Install/Remove buttons stay the only controls. */
-.pc-state {
-  flex: none;
-  color: var(--fg-4);
-  font: var(--text-sm) var(--font-ui);
-  white-space: nowrap;
-}
-.pc-state.update {
-  color: var(--warning);
-}
-
-.pc-progress {
-  position: relative;
-  display: block;
-  height: 14px;
-  margin-top: 2px;
-  overflow: hidden;
-  background: var(--bg-2);
-  border-radius: 999px;
-}
-.pc-progress-bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--accent);
-  opacity: 0.35;
-  transition: width var(--t-fast) var(--ease);
-}
-.pc-progress-label {
-  position: relative;
-  display: block;
-  padding: 0 6px;
-  color: var(--fg-2);
-  font: var(--text-sm) var(--font-ui);
-  line-height: 14px;
-}
-
-.pc-install,
-.pc-remove {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--fg-4);
-  cursor: pointer;
-}
-.pc-install:hover:not(:disabled) {
-  color: var(--accent);
-  border-color: var(--edge);
-}
-.pc-remove:hover:not(:disabled) {
-  color: var(--error);
-  border-color: var(--edge);
-}
-.pc-install:disabled,
-.pc-remove:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.pc-note {
-  margin: 0;
-  padding: 4px;
-  color: var(--fg-4);
-  font: var(--text-sm) var(--font-ui);
-}
-.pc-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 8px;
-  background: var(--bg-1);
-  border: 1px solid var(--edge);
-  border-left: 3px solid var(--error);
-  border-radius: var(--radius-sm);
-  color: var(--fg-2);
-  font: var(--text-sm) var(--font-ui);
-}
-
-/* The panel a pack gets until it is installed: the catalogue's picture and what the pack is. */
+/* The catalogue's panel: a pack that is not installed shows its own picture and what it is. The list rows live in
+   themeGallery.css (.tg-row, .tg-divider, .tg-install), because they sit in the same lists as the installed packs. */
 .pc-pane-body {
   flex: 1;
   min-height: 0;
@@ -201,4 +29,30 @@
   margin: 0;
   color: var(--fg-4);
   font: var(--text-sm) var(--font-ui);
+}
+
+/* A download in a list row: bytes written of the catalogue's size. */
+.pc-progress {
+  position: relative;
+  display: block;
+  height: 14px;
+  margin-top: 2px;
+  overflow: hidden;
+  background: var(--bg-2);
+  border-radius: 999px;
+}
+.pc-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  opacity: 0.35;
+  transition: width var(--t-fast) var(--ease);
+}
+.pc-progress-label {
+  position: relative;
+  display: block;
+  padding: 0 6px;
+  color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+  line-height: 14px;
 }
