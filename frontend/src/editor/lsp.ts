@@ -489,6 +489,7 @@ const hoverEsc = EditorView.domEventHandlers({
     return false;
   },
 });
+export const lspHoverExtension: Extension = [hoverField, hoverEsc];
 
 type Marked = string | { language: string; value: string } | { kind: string; value: string };
 
@@ -1137,5 +1138,5 @@ export function lspExtension(ws: string, root: string, path: string): Extension 
     return [];
   }
   const uri = path.startsWith("/") ? fileUri(path) : fileUri(root, path);
-  return [clientFor(ws, root, s[1]).plugin(uri, s[0]), hoverField, hoverEsc, inlayHints, semanticTokens, documentHighlight];
+  return [clientFor(ws, root, s[1]).plugin(uri, s[0]), lspHoverExtension, inlayHints, semanticTokens, documentHighlight];
 }

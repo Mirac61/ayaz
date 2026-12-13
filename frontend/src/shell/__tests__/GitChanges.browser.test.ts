@@ -550,6 +550,16 @@ describe("History page", () => {
     await vi.waitFor(() => expect(both.querySelectorAll(".git-section-header")).toHaveLength(2));
   });
 
+  test("file actions have screen-reader names that include the target path", async () => {
+    const host = mount({ detailedFiles: unstaged });
+    await vi.waitFor(() => expect(host.querySelector(".git-icon-btn")).not.toBeNull());
+    expect(host.querySelector('[aria-label="Stage changes for src/a.ts"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Discard changes for src/a.ts"]')).not.toBeNull();
+
+    const staged = mount({ detailedFiles: [{ ...unstaged[0], staged: true, unstaged: false }] });
+    await vi.waitFor(() => expect(staged.querySelector('[aria-label="Unstage changes for src/a.ts"]')).not.toBeNull());
+  });
+
   test("hidden history: no switcher, no git log, H does nothing", async () => {
     const loadLog = vi.fn(async () => LOG);
     const host = mount({ loadLog, historyHidden: true, detailedFiles: unstaged });

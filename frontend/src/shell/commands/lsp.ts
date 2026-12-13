@@ -37,7 +37,7 @@ const toDiagnostic = (cmd: (v: EditorView) => boolean) => (v: EditorView) => {
 };
 
 export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
-  const { ws, ed, files, say, fail, setPicker, prompt } = c;
+  const { ws, ed, files, say, info, fail, setPicker, prompt } = c;
 
   // Symbols in a picker. rank: fuzzy-rank by name here (a file's symbols); else the server already matched (project).
   // Items map to their symbol, so two symbols with one name (two `init`) both stay pickable.
@@ -122,7 +122,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
         if (r === null) {
           fail(noServer(ws.id, ed.current()?.path));
         } else if (!r) {
-          say("No hover info here");
+          info?.("No hover info here");
         }
       },
     },

@@ -67,6 +67,7 @@ const FILTER_LIMIT = 200;
 
 interface Props {
   files: Files;
+  activePath?: string | null;
   onOpen(path: string): void;
   onLeave(): void; // Esc: back to the editor
   onCommand(id: string, arg?: string): void; // file keys: a new, r rename, d trash, y/Y copy path, s reveal in Finder
@@ -101,7 +102,7 @@ const KEYS: Record<string, string> = {
 
 // Virtualized file tree: folders load when first expanded, only the visible rows are in the DOM.
 export const Tree = forwardRef<TreeHandle, Props>(function Tree(
-  { files, onOpen, onLeave, onCommand, onShow, onCursor, git },
+  { files, activePath, onOpen, onLeave, onCommand, onShow, onCursor, git },
   ref,
 ) {
   const [children, setChildren] = useState(new Map<string, Entry[]>());
@@ -113,6 +114,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
   useIconPack();
   const el = useRef<HTMLDivElement>(null);
   const revealing = useRef<string | null>(null); // reveal's target, until its row exists
+  const revealGeneration = useRef(0); // a slow directory listing must not select a file that is no longer active
   // "/": the project's files matching the text (the same fuzzy search as <Space>ff), shown as a tree. null: off.
   const [filter, setFilter] = useState<string | null>(null);
   const [found, setFound] = useState<string[]>([]);
@@ -125,11 +127,18 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
   const loaded = useRef(children);
   loaded.current = children;
   const current = useRef<Row | undefined>(undefined);
+  const listRequests = useRef(new Map<string, number>());
+  const listRequest = useRef(0);
 
   // A folder that can't be listed (deleted) is forgotten, so it reloads fresh if it comes back.
-  const load = (dir: string) =>
-    files.list(dir).then(
-      (es) =>
+  const load = (dir: string) => {
+    const request = ++listRequest.current;
+    listRequests.current.set(dir, request);
+    return files.list(dir).then(
+      (es) => {
+        if (listRequests.current.get(dir) !== request) {
+          return;
+        }
         setChildren((m) => {
           const next = es.filter((e) => dir !== "" || e.name !== ".git");
           const old = m.get(dir);
@@ -137,14 +146,45 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
           return old && old.length === next.length && old.every((e, i) => e.name === next[i].name && e.dir === next[i].dir)
             ? m
             : new Map(m).set(dir, next);
-        }),
-      () =>
+        });
+      },
+      () => {
+        if (listRequests.current.get(dir) !== request) {
+          return;
+        }
         setChildren((m) => {
           const n = new Map(m);
           n.delete(dir);
           return n;
-        }),
+        });
+      },
     );
+  };
+
+  const revealPath = async (path: string, generation: number) => {
+    path = cleanRel(path);
+    // Already on screen: at once, so a key pressed right after moves on from here and is not jumped back over.
+    const at = filter === null ? rows.findIndex((r) => r.path === path) : -1;
+    if (at >= 0) {
+      cursorPath.current = path;
+      return setCursor(at);
+    }
+    setFilter(null); // the filter's rows may not include the target
+    const dirs = path
+      .split("/")
+      .slice(0, -1)
+      .map((_, i, a) => a.slice(0, i + 1).join("/"));
+    await Promise.all(["", ...dirs].map((d) => load(d))); // fresh lists: the file may be new
+    if (generation !== revealGeneration.current) {
+      return;
+    }
+    setExpanded((s) => new Set([...s, ...dirs]));
+    revealing.current = path;
+  };
+  const reveal = (path: string) => {
+    const generation = ++revealGeneration.current;
+    return revealPath(path, generation);
+  };
 
   useImperativeHandle(ref, () => ({
     focus() {
@@ -161,25 +201,26 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
     },
     collapseAll: () => setExpanded(new Set()),
     selected: () => (current.current ? { path: current.current.path, dir: current.current.dir } : null),
-    async reveal(path) {
-      path = cleanRel(path);
-      // Already on screen: at once, so a key pressed right after moves on from here and is not jumped back over.
-      const at = filter === null ? rows.findIndex((r) => r.path === path) : -1;
-      if (at >= 0) {
-        cursorPath.current = path;
-        return setCursor(at);
-      }
-      setFilter(null); // the filter's rows may not include the target
-      const dirs = path
-        .split("/")
-        .slice(0, -1)
-        .map((_, i, a) => a.slice(0, i + 1).join("/"));
-      await Promise.all(["", ...dirs].map((d) => load(d))); // fresh lists: the file may be new
-      setExpanded((s) => new Set([...s, ...dirs]));
-      revealing.current = path;
-    },
+    reveal,
   }));
-  useEffect(() => void load(""), [files]);
+  useEffect(() => {
+    listRequests.current.clear();
+    void load("");
+  }, [files]);
+  useEffect(() => () => listRequests.current.clear(), []);
+  useEffect(() => {
+    const generation = ++revealGeneration.current;
+    if (!activePath || activePath.startsWith("/") || activePath.includes("://")) {
+      return;
+    }
+    void revealPath(activePath, generation).catch(() => {});
+    return () => {
+      if (revealGeneration.current === generation) {
+        revealGeneration.current++;
+      }
+    };
+  }, [activePath]);
+  useEffect(() => () => void revealGeneration.current++, []);
 
   useEffect(() => {
     if (!filter) {

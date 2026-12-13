@@ -589,6 +589,7 @@ export const GitChanges: React.FC<Props> = ({
                   <button
                     type="button"
                     className="git-icon-btn"
+                    aria-label={`Unstage changes for ${item.path}`}
                     title="Unstage changes (u)"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -602,6 +603,7 @@ export const GitChanges: React.FC<Props> = ({
                     <button
                       type="button"
                       className="git-icon-btn"
+                      aria-label={`Stage changes for ${item.path}`}
                       title="Stage changes (s)"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -613,6 +615,7 @@ export const GitChanges: React.FC<Props> = ({
                     <button
                       type="button"
                       className="git-icon-btn"
+                      aria-label={`Discard changes for ${item.path}`}
                       title="Discard changes (x)"
                       onClick={(e) => {
                         e.stopPropagation();

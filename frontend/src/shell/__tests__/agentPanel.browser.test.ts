@@ -464,3 +464,56 @@ test("an image dropped through the native event becomes a thumbnail, a PDF a chi
     native.drop = null;
   }
 });
+
+test("the agent panel spans the terminal panel and status line", () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  host.style.cssText = "position:fixed;top:0;left:0;width:1000px;height:700px";
+  const workbench = host.appendChild(document.createElement("div"));
+  workbench.className = "workbench with-agent";
+  workbench.style.cssText = "--sidebar-w:200px;--agent-w:300px;--bar:40px;--row:28px";
+  workbench.innerHTML = `
+    <header class="titlebar"></header>
+    <aside class="sidebar"></aside>
+    <div class="stage"><div class="panes"></div></div>
+    <aside class="agent-panel"></aside>
+    <div class="panel" style="width:220px;height:220px"></div>
+    <footer class="statusline"></footer>
+  `;
+
+  const box = workbench.getBoundingClientRect();
+  const stage = workbench.querySelector<HTMLElement>(".stage")!.getBoundingClientRect();
+  const agent = workbench.querySelector<HTMLElement>(".agent-panel")!.getBoundingClientRect();
+  const terminal = workbench.querySelector<HTMLElement>(".panel")!.getBoundingClientRect();
+  expect(agent.top).toBe(stage.top);
+  expect(agent.bottom).toBe(box.bottom);
+  expect(agent.height).toBeGreaterThan(terminal.height);
+
+  workbench.className = "workbench with-agent sidebar-right";
+  const sidebar = workbench.querySelector<HTMLElement>(".sidebar")!.getBoundingClientRect();
+  const rightAgent = workbench.querySelector<HTMLElement>(".agent-panel")!.getBoundingClientRect();
+  expect(rightAgent.right).toBe(sidebar.left);
+  expect(rightAgent.left).toBeGreaterThan(stage.left);
+
+  workbench.querySelector<HTMLElement>(".sidebar")!.hidden = true;
+  workbench.className = "workbench nosidebar with-agent";
+  const noSidebarStage = workbench.querySelector<HTMLElement>(".stage")!.getBoundingClientRect();
+  const noSidebarAgent = workbench.querySelector<HTMLElement>(".agent-panel")!.getBoundingClientRect();
+  expect(noSidebarAgent.left).toBe(noSidebarStage.right);
+
+  workbench.className = "workbench dock-right nosidebar with-agent";
+  const dockedAgent = workbench.querySelector<HTMLElement>(".agent-panel")!.getBoundingClientRect();
+  const rightTerminal = workbench.querySelector<HTMLElement>(".panel")!.getBoundingClientRect();
+  expect(dockedAgent.right).toBe(rightTerminal.left);
+  expect(dockedAgent.top).toBe(noSidebarStage.top);
+
+  workbench.querySelector<HTMLElement>(".sidebar")!.hidden = false;
+  workbench.className = "workbench dock-top with-agent";
+  const topDockStage = workbench.querySelector<HTMLElement>(".stage")!.getBoundingClientRect();
+  const topDockAgent = workbench.querySelector<HTMLElement>(".agent-panel")!.getBoundingClientRect();
+  expect(topDockAgent.top).toBe(topDockStage.top);
+
+  workbench.className = "workbench max with-agent";
+  expect(getComputedStyle(workbench.querySelector<HTMLElement>(".agent-panel")!).display).toBe("none");
+
+  host.remove();
+});
