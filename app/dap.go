@@ -5,8 +5,12 @@ import (
 	"github.com/Mirac61/ayaz/internal/proc"
 	"log"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"runtime"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/Mirac61/ayaz/internal/dap"
 	"github.com/Mirac61/ayaz/internal/lsp"
@@ -38,9 +42,50 @@ var dapAdapters = map[string]dapAdapter{
 	"coreclr": {binary: "netcoredbg", command: "netcoredbg --interpreter=vscode", stdio: true},
 }
 
+// The debug server in front of GDB: OpenOCD, J-Link, pyOCD or QEMU. bin and args go to exec.Command, never a shell.
+type dapServerConfig struct {
+	Bin       string   `json:"bin"`
+	Args      []string `json:"args"`
+	Pattern   string   `json:"pattern"`
+	Port      int      `json:"port"`
+	TimeoutMs int      `json:"timeoutMs"`
+}
+
 type dapConfig struct {
-	WS      string `json:"ws"`
-	Adapter string `json:"adapter"`
+	WS      string           `json:"ws"`
+	Adapter string           `json:"adapter"`
+	Gdb     string           `json:"gdb"`
+	Server  *dapServerConfig `json:"server"`
+}
+
+// The base name decides, so a path with a space is fine, a shell metacharacter is not.
+var gdbName = regexp.MustCompile(`^[A-Za-z0-9._+-]*gdb[A-Za-z0-9._+-]*$`)
+
+func gdbProgramOK(path string) bool {
+	base := filepath.Base(path)
+	return base != "" && base != "." && base != string(filepath.Separator) && gdbName.MatchString(base)
+}
+
+func serverProgramOK(path string) bool {
+	base := strings.TrimSuffix(filepath.Base(path), ".exe")
+	switch base {
+	case "openocd", "JLinkGDBServer", "pyocd":
+		return true
+	}
+	return strings.HasPrefix(base, "qemu-system-")
+}
+
+// GDB's DAP mode is written in Python; a GDB built without Python answers nothing.
+func gdbDapOK(shell, bin string) bool {
+	out, err := exec.Command(shell, "-l", "-c", quoteProgram(bin)+" -batch -ex 'python print(1)'").Output()
+	return err == nil && strings.Contains(string(out), "1")
+}
+
+func quoteProgram(path string) string {
+	if runtime.GOOS == "windows" {
+		return "'" + strings.ReplaceAll(path, "'", "''") + "'"
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
 // HandleDAP serves one debug session per "dap" stream connection: a fresh adapter in the workspace's root, bare JSON
@@ -56,6 +101,18 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 		cfg.Adapter = "go"
 	}
 	spec, ok := dapAdapters[cfg.Adapter]
+	if cfg.Adapter == "gdb" {
+		if !gdbProgramOK(cfg.Gdb) {
+			log.Println("dap: gdb program not allowed:", cfg.Gdb)
+			return
+		}
+		if cfg.Server != nil && !serverProgramOK(cfg.Server.Bin) {
+			log.Println("dap: debug server not allowed:", cfg.Server.Bin)
+			return
+		}
+		spec = dapAdapter{binary: cfg.Gdb, command: quoteProgram(cfg.Gdb) + " --interpreter=dap", stdio: true}
+		ok = true
+	}
 	if !ok {
 		log.Println("dap: unknown adapter", cfg.Adapter)
 		return
@@ -66,7 +123,13 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 	}
 	shell := proc.Shell()
 	available := false
-	if spec.check != "" {
+	if cfg.Adapter == "gdb" {
+		available = lsp.Available(shell, spec.binary)
+		if available && !gdbDapOK(shell, spec.binary) {
+			emitLsp(LspStatus{WS: cfg.WS, Lang: spec.binary, State: "nodap", Command: spec.binary})
+			return
+		}
+	} else if spec.check != "" {
 		available = exec.Command(shell, "-l", "-c", spec.check).Run() == nil
 	} else {
 		available = lsp.Available(shell, spec.binary)
@@ -81,6 +144,25 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 		mu.Lock()
 		defer mu.Unlock()
 		_ = c.Send(ev)
+	}
+	var srv *dap.Server
+	if cfg.Server != nil {
+		srv, err = dap.StartServer(
+			w.Root,
+			cfg.Server.Bin,
+			cfg.Server.Args,
+			dap.ServerReady{Pattern: cfg.Server.Pattern, Port: cfg.Server.Port, Timeout: time.Duration(cfg.Server.TimeoutMs) * time.Millisecond},
+			onOut,
+		)
+		if err != nil {
+			log.Println("dap: server:", err)
+			onOut("stderr", err.Error()+"\n")
+			return
+		}
+		if s.trackServer(srv, cfg.WS, true) {
+			defer s.trackServer(srv, cfg.WS, false)
+		}
+		defer srv.Close()
 	}
 	var a *dap.Adapter
 	if spec.stdio {

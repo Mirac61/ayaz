@@ -1,0 +1,135 @@
+package dap
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func skipWithoutSh(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake servers are POSIX sh scripts")
+	}
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func TestStartServerReadyByPatternAndOutput(t *testing.T) {
+	skipWithoutSh(t)
+	var mu sync.Mutex
+	var lines []string
+	srv, err := StartServer(
+		t.TempDir(),
+		"/bin/sh",
+		[]string{"-c", `echo "starting up" >&2; echo "Info : Listening on port 3333 for gdb connections"; sleep 30`},
+		ServerReady{Pattern: "Listening on port", Timeout: 3 * time.Second},
+		func(category, text string) {
+			mu.Lock()
+			lines = append(lines, category+":"+strings.TrimSpace(text))
+			mu.Unlock()
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	waitFor(t, "both output streams", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Contains(strings.Join(lines, "\n"), "console:starting up") &&
+			strings.Contains(strings.Join(lines, "\n"), "console:Info : Listening on port")
+	})
+}
+
+func TestStartServerReadyByPort(t *testing.T) {
+	skipWithoutSh(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	port := l.Addr().(*net.TCPAddr).Port
+	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", "sleep 30"}, ServerReady{Port: port, Timeout: 3 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+}
+
+func TestStartServerNeedsPatternOrPort(t *testing.T) {
+	if _, err := StartServer(t.TempDir(), "/bin/sh", nil, ServerReady{}, nil); err == nil {
+		t.Fatal("an empty ServerReady was accepted")
+	}
+}
+
+func TestStartServerTimeoutKillsTheProcess(t *testing.T) {
+	skipWithoutSh(t)
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+	srv, err := StartServer(
+		dir,
+		"/bin/sh",
+		[]string{"-c", fmt.Sprintf(`echo $$ > %q; sleep 30`, pidFile)},
+		ServerReady{Pattern: "never", Timeout: 100 * time.Millisecond},
+		nil,
+	)
+	if err == nil || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("err = %v", err)
+	}
+	if srv != nil {
+		t.Fatal("a timed-out server was returned")
+	}
+	pid, readErr := os.ReadFile(pidFile)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if exec.Command("kill", "-0", strings.TrimSpace(string(pid))).Run() == nil {
+		t.Fatal("the server is still running after the timeout")
+	}
+}
+
+func TestStartServerEndsBeforeReady(t *testing.T) {
+	skipWithoutSh(t)
+	_, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", "echo boom >&2"}, ServerReady{Pattern: "never", Timeout: 3 * time.Second}, nil)
+	if err == nil || !strings.Contains(err.Error(), "ended before") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestStartServerInvalidPattern(t *testing.T) {
+	if _, err := StartServer(t.TempDir(), "/bin/sh", nil, ServerReady{Pattern: "("}, nil); err == nil {
+		t.Fatal("an invalid pattern was accepted")
+	}
+}
+
+func TestCloseKillsTheServer(t *testing.T) {
+	skipWithoutSh(t)
+	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", "echo READY; sleep 30"}, ServerReady{Pattern: "READY", Timeout: 3 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := srv.cmd.Process.Pid
+	srv.Close()
+	srv.Close() // twice is fine
+	if exec.Command("kill", "-0", fmt.Sprint(pid)).Run() == nil {
+		t.Fatal("the server is still there after Close")
+	}
+}
