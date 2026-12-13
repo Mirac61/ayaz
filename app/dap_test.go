@@ -110,3 +110,26 @@ func TestGdbDapOKKillsAProbeThatIgnoresSIGTERM(t *testing.T) {
 		t.Fatalf("the probe took %s", took)
 	}
 }
+
+func TestResolveGdb(t *testing.T) {
+	root := t.TempDir()
+	abs := filepath.Join(t.TempDir(), "gdb")
+	for in, want := range map[string]string{
+		"arm-none-eabi-gdb": "arm-none-eabi-gdb",
+		"tools/gdb":         filepath.Join(root, "tools", "gdb"),
+		"./gdb":             filepath.Join(root, "gdb"),
+		abs:                 abs,
+	} {
+		if got := resolveGdb(root, in); got != want {
+			t.Errorf("resolveGdb(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestServerProgramOKJLinkCommandLine(t *testing.T) {
+	for _, path := range []string{"JLinkGDBServerCLExe", "/opt/SEGGER/JLink/JLinkGDBServerCLExe", "JLinkGDBServerCL.exe"} {
+		if !serverProgramOK(path) {
+			t.Errorf("serverProgramOK(%q) = false", path)
+		}
+	}
+}

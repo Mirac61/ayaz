@@ -55,6 +55,14 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 		pattern = re
 	}
 
+	// A port that answers already belongs to another program, often a server left from an earlier session.
+	if ready.Port != 0 {
+		if conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", ready.Port), 200*time.Millisecond); err == nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("dap: port %d is already in use", ready.Port)
+		}
+	}
+
 	cmd := serverCommand(bin, args)
 	cmd.Dir = root
 	// An own pipe, so Wait does not depend on the readers and can run from the start.

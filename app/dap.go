@@ -71,10 +71,18 @@ func gdbProgramOK(path string) bool {
 func serverProgramOK(path string) bool {
 	base := strings.TrimSuffix(filepath.Base(path), ".exe")
 	switch base {
-	case "openocd", "JLinkGDBServer", "pyocd":
+	case "openocd", "JLinkGDBServer", "JLinkGDBServerCL", "JLinkGDBServerCLExe", "pyocd":
 		return true
 	}
 	return strings.HasPrefix(base, "qemu-system-")
+}
+
+// A relative GDB path means relative to the workspace, not to the app's own folder; a bare name is left to PATH.
+func resolveGdb(root, path string) string {
+	if strings.ContainsAny(path, `/\`) && !filepath.IsAbs(path) {
+		return filepath.Join(root, path)
+	}
+	return path
 }
 
 // gdbProbeTimeout bounds the Python probe, so a GDB that waits for input cannot hold the debug session.
@@ -142,7 +150,7 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 			log.Println("dap: gdb program not allowed:", cfg.Gdb)
 			return
 		}
-		spec = dapAdapter{binary: cfg.Gdb, command: quoteProgram(cfg.Gdb) + " --interpreter=dap", stdio: true}
+		spec = dapAdapter{stdio: true} // binary and command follow, once the workspace is known
 		ok = true
 	}
 	if !ok {
@@ -154,6 +162,15 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 		return
 	}
 	shell := proc.Shell()
+	if cfg.Adapter == "gdb" {
+		spec.binary = resolveGdb(w.Root, cfg.Gdb)
+		// again: the workspace folder is now part of the path
+		if !gdbProgramOK(spec.binary) {
+			log.Println("dap: gdb program not allowed:", spec.binary)
+			return
+		}
+		spec.command = quoteProgram(spec.binary) + " --interpreter=dap"
+	}
 	available := false
 	if cfg.Adapter == "gdb" {
 		available = gdbAvailable(shell, spec.binary)

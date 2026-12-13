@@ -59,19 +59,49 @@ func TestStartServerReadyByPatternAndOutput(t *testing.T) {
 	})
 }
 
+// Not a test: the debug server of the port tests, which opens its port only after it was started.
+func TestHelperListen(t *testing.T) {
+	addr := os.Getenv("AYAZ_HELPER_LISTEN")
+	if addr == "" {
+		return
+	}
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	time.Sleep(30 * time.Second)
+}
+
 func TestStartServerReadyByPort(t *testing.T) {
-	skipWithoutSh(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	t.Setenv("AYAZ_HELPER_LISTEN", fmt.Sprintf("127.0.0.1:%d", port))
+	srv, err := StartServer(t.TempDir(), os.Args[0], []string{"-test.run=^TestHelperListen$"}, ServerReady{Port: port, Timeout: 5 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+}
+
+func TestStartServerRefusesABusyPort(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	port := l.Addr().(*net.TCPAddr).Port
-	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", "sleep 30"}, ServerReady{Port: port, Timeout: 3 * time.Second}, nil)
-	if err != nil {
-		t.Fatal(err)
+	srv, err := StartServer(t.TempDir(), os.Args[0], nil, ServerReady{Port: l.Addr().(*net.TCPAddr).Port}, nil)
+	if err == nil {
+		srv.Close()
+		t.Fatal("a server was reported ready on a port another program holds")
 	}
-	srv.Close()
+	if !strings.Contains(err.Error(), "already in use") {
+		t.Fatalf("err = %v", err)
+	}
 }
 
 func TestStartServerNeedsPatternOrPort(t *testing.T) {
