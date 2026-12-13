@@ -176,14 +176,21 @@ test("pdf: the buttons and Ctrl+wheel zoom", async ({ page }) => {
   await page.getByRole("button", { name: "Zoom out" }).click();
   await expect.poll(zoom).toBe(before);
   // A plain wheel only scrolls: the zoom stays.
-  await page.locator(".pdf-viewer").hover();
+  const viewer = page.locator(".pdf-viewer");
+  const scrollTop = () => viewer.evaluate((el) => el.scrollTop);
+  const top = await scrollTop();
+  await viewer.hover();
   await page.mouse.wheel(0, 120);
-  await page.waitForTimeout(300);
+  await expect.poll(scrollTop).toBeGreaterThan(top);
   expect(await zoom()).toBe(before);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -120);
   await page.keyboard.up("Control");
   await expect.poll(zoom).toBe(after);
+  // The page is taller than the pane at the zoomed-in scale and fits it whole afterwards.
+  const overflow = () => viewer.evaluate((el) => el.querySelector(".page")!.getBoundingClientRect().height - el.clientHeight);
+  expect(await overflow()).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Fit the page" }).click();
+  await expect.poll(overflow).toBeLessThanOrEqual(0);
   await expect(status).toContainText("page 1/200");
 });
