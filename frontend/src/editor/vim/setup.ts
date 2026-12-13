@@ -10,6 +10,7 @@ import { installEx } from "./ex";
 import { isError, rewriteEx, vimSearchPattern } from "./pattern";
 import { installStructural } from "./structural";
 import { installChangeJumps } from "./changes";
+import { revealCursor } from "../sticky";
 import { isWrapped, numbers, wrapFor } from "../editor";
 
 // Shows `msg` in red at the bottom, the way the library shows its own ex errors.
@@ -294,6 +295,17 @@ export function installVim(r: Run, normal: Binding[], p: Prime) {
     return mapBindings(normal);
   }
   installed = true;
+  // zt, zz, zb: the library sets scrollTop itself, which goes past the scroll margin of the sticky rows.
+  Vim.defineAction("scrollToCursor", (cm: CodeMirror, args) => {
+    const view = cm.cm6!;
+    const y = args.position === "top" ? "start" : args.position === "bottom" ? "end" : "center";
+    // later: after z<CR> moved the cursor, the library scrolls to it once the key is done, which would win
+    queueMicrotask(() =>
+      view.dispatch({
+        effects: [EditorView.scrollIntoView(view.state.selection.main.head, { y, yMargin: 0 }), revealCursor.of(null)],
+      }),
+    );
+  });
   Vim.map("jk", "<Esc>", "insert");
   Vim.map(";", ":", "normal");
 

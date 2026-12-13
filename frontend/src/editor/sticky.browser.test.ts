@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "vitest";
-import { EditorState } from "@codemirror/state";
+import { EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { Vim, getCM } from "@replit/codemirror-vim";
 import { go } from "@codemirror/lang-go";
-import { editorExtensions } from "./editor";
+import { editorExtensions, vimExtensions } from "./editor";
+import { installVim } from "./vim/setup";
 
 let view: EditorView | null = null;
 afterEach(() => {
@@ -106,4 +108,29 @@ test("a jump up from a spot with no rows keeps the cursor below the new ones", a
   await expect.poll(() => rows(el).length).toBe(1);
   const under = () => el.querySelector(".cm-sticky")!.getBoundingClientRect().bottom;
   await expect.poll(() => view!.coordsAtPos(at)!.top).toBeGreaterThanOrEqual(under() - 1);
+});
+
+test("zt and z<CR> put the cursor line below the pinned rows", async () => {
+  installVim(
+    () => {},
+    [],
+    () => {},
+  );
+  const el = mount();
+  view!.dispatch({ effects: StateEffect.appendConfig.of(vimExtensions(true)) });
+  const under = () => el.querySelector(".cm-sticky")!.getBoundingClientRect().bottom;
+  const at = view!.state.doc.line(30).from;
+  for (const key of ["t", "<CR>"]) {
+    view!.scrollDOM.scrollTop = 0;
+    await expect.poll(() => rows(el).length).toBe(0);
+    view!.dispatch({ selection: { anchor: at } });
+    // let that selection be drawn first, or its own check would cover for the key
+    await new Promise((done) => setTimeout(done, 100));
+    Vim.handleKey(getCM(view!)!, "z", "user");
+    Vim.handleKey(getCM(view!)!, key, "user");
+    await expect.poll(() => rows(el).length).toBe(1);
+    await expect.poll(() => view!.coordsAtPos(view!.state.selection.main.head)!.top).toBeGreaterThanOrEqual(under() - 1);
+    // and it did scroll to the top, not just somewhere into view
+    expect(view!.coordsAtPos(at)!.top).toBeLessThan(under() + 30);
+  }
 });
