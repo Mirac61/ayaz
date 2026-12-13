@@ -336,6 +336,7 @@
   height: 24px;
   border-radius: var(--radius-sm);
 }
+
 @keyframes tg-pulse {
   0%,
   100% {
