@@ -250,6 +250,8 @@ jobs:
       # Server mode has no native GUI dependencies, so this needs no GTK or WebKitGTK headers.
       - name: Build server
         working-directory: .
+        env:
+          CGO_ENABLED: "0"
         run: go build -tags server,production -o bin/ayaz-server .
 
       - name: Cache Playwright
