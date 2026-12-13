@@ -64,7 +64,8 @@ var gdbName = regexp.MustCompile(`^[A-Za-z0-9._+-]*gdb[A-Za-z0-9._+-]*$`)
 
 func gdbProgramOK(path string) bool {
 	base := filepath.Base(path)
-	return base != "" && base != "." && base != string(filepath.Separator) && gdbName.MatchString(base)
+	// cmd.exe expands %VAR% inside quotes, and a quote would end them.
+	return !strings.ContainsAny(path, `"%`) && base != "" && base != "." && base != string(filepath.Separator) && gdbName.MatchString(base)
 }
 
 func serverProgramOK(path string) bool {
@@ -123,14 +124,15 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 	if cfg.Adapter == "" {
 		cfg.Adapter = "go"
 	}
+	// Checked for every adapter: the server is started below whichever one was asked for.
+	if cfg.Server != nil && !serverProgramOK(cfg.Server.Bin) {
+		log.Println("dap: debug server not allowed:", cfg.Server.Bin)
+		return
+	}
 	spec, ok := dapAdapters[cfg.Adapter]
 	if cfg.Adapter == "gdb" {
 		if !gdbProgramOK(cfg.Gdb) {
 			log.Println("dap: gdb program not allowed:", cfg.Gdb)
-			return
-		}
-		if cfg.Server != nil && !serverProgramOK(cfg.Server.Bin) {
-			log.Println("dap: debug server not allowed:", cfg.Server.Bin)
 			return
 		}
 		spec = dapAdapter{binary: cfg.Gdb, command: quoteProgram(cfg.Gdb) + " --interpreter=dap", stdio: true}

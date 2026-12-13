@@ -13,7 +13,7 @@ func TestGdbProgramOK(t *testing.T) {
 			t.Errorf("gdbProgramOK(%q) = false", path)
 		}
 	}
-	for _, path := range []string{"", "bash", "gdb; rm -rf x", "gdb$(id)", "/usr/bin/python3"} {
+	for _, path := range []string{"", "bash", "gdb; rm -rf x", "gdb$(id)", "/usr/bin/python3", `C:\%X%\gdb.exe`, `/a"b/gdb`} {
 		if gdbProgramOK(path) {
 			t.Errorf("gdbProgramOK(%q) = true", path)
 		}
