@@ -57,3 +57,33 @@ test("a click on a row jumps to the function", async () => {
   el.querySelector(".cm-sticky-row")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   expect(view!.state.doc.lineAt(view!.state.selection.main.head).text).toBe("func (t T) long(a int) int {");
 });
+
+test("pinned rows lie over the code instead of pushing it down", async () => {
+  const el = mount();
+  const top = () => view!.scrollDOM.getBoundingClientRect().top;
+  const before = top();
+  scrollTo(view!, 30);
+  await expect.poll(() => rows(el).length).toBe(1);
+  expect(top()).toBe(before);
+});
+
+test("a line scrolled into view lands below the pinned rows", async () => {
+  const el = mount();
+  scrollTo(view!, 30);
+  await expect.poll(() => rows(el).length).toBe(1);
+  const at = view!.state.doc.line(20).from;
+  view!.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at) });
+  const under = () => el.querySelector(".cm-sticky")!.getBoundingClientRect().bottom;
+  await expect.poll(() => view!.coordsAtPos(at)!.top).toBeGreaterThanOrEqual(under() - 1);
+});
+
+test("the pinned rows hide the code under them, also with a see-through theme, without clipping the scroller", async () => {
+  const el = mount();
+  el.style.setProperty("--bg-1", "color-mix(in srgb, #202020 60%, transparent)");
+  scrollTo(view!, 30);
+  await expect.poll(() => rows(el).length).toBe(1);
+  // a clip-path on the scroller changed how the glass window looked while scrolling
+  expect(getComputedStyle(view!.scrollDOM).clipPath).toBe("none");
+  const bg = getComputedStyle(el.querySelector(".cm-sticky")!).backgroundColor;
+  expect(bg).not.toMatch(/transparent|\/|rgba/);
+});
