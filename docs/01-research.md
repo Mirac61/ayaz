@@ -402,7 +402,7 @@ For M11's 120 fps on PDFs: can pdf.js draw pages off the main thread? `frontend/
 
 ## Vim core list results (M1)
 
-Test: `frontend/src/editor/vim/core.browser.test.ts`, real key presses in WebKit against our editor setup (`@replit/codemirror-vim` 6.4.0). 100 checks pass, 8 are known gaps (`test.fails`, so a fix upstream shows up as a red test).
+Test: `frontend/src/editor/vim/__tests__/core.browser.test.ts`, real key presses in WebKit against our editor setup (`@replit/codemirror-vim` 6.4.0). 100 checks pass, 8 are known gaps (`test.fails`, so a fix upstream shows up as a red test).
 
 What we had to add ourselves:
 - **Folds** `za zc zo zR zM`: codemirror-vim has none. Mapped to CM6's `toggleFold/foldCode/unfoldCode/foldAll/unfoldAll` in `editor/vim/setup.ts`.
