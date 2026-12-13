@@ -46,6 +46,7 @@ ayaz/
       theme/              # tokens (CSS variables, CM6, xterm)
       docs/               # in-app docs, opened as `docs://` tabs
       spikes/             # M0 measurements (latency, fps, PDF RAM)
+      */__tests__/        # each folder's Vitest tests (*.test.ts, *.browser.test.ts)
   build/                  # per-platform packaging
   docs/
 ```
