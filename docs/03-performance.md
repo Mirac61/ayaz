@@ -45,6 +45,7 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 
 ### Cold start (K1)
 - Minimal entry point: shell + tree + basic editor. Everything else (pdf.js, xterm.js, languages, preview, palette, LSP) via `import()`.
+- Small helpers the shell needs (a path's extension, the user's language servers, the platform) live in import-free modules. Importing the language registry for them would pull CodeMirror into the start chunk; the editor itself loads with the folder.
 - Go starts indexing, watching and LSP only after `app:ready`, asynchronously.
 - The tree only loads the first level; each folder lists lazily when opened.
 - No web fonts from the network. One local monospace font.

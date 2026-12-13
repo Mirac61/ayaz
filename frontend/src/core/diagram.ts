@@ -1,5 +1,5 @@
 import { backend } from "./backend";
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
 
 // Mermaid and PlantUML text → SVG, for the diagram viewer and the ```mermaid / ```plantuml blocks of the reading view.
 // Mermaid renders in the page (loaded on first use, it is large); PlantUML runs the installed `plantuml` through Go.

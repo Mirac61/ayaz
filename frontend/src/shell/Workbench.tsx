@@ -46,7 +46,8 @@ import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyLabel, copyProgress, type DropCopies } from "./dropCopies";
 import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
-import { extOf, serverFor } from "../lang/registry";
+import { extOf } from "../lang/ext";
+import { serverFor } from "../lang/registry";
 import { errText, inTree, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
@@ -378,6 +379,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       saveTimer.current = undefined;
       saveNow();
       ed.dropHidden();
+      ed.dispose();
     },
     [ed],
   );

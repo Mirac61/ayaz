@@ -4,7 +4,7 @@ import App from "./App";
 import "./theme/tokens.css";
 import { isMac } from "./core/keymap";
 import { backend } from "./core/backend";
-import { setPlatform } from "./editor/lsp";
+import { setPlatform } from "./editor/platform";
 
 void backend
   .platform()
