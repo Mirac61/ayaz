@@ -7,6 +7,7 @@ import { Picker, type PickerSource } from "./Picker";
 import { setZoom, zoomLevel } from "./zoom";
 import { Deferred } from "./Deferred";
 import { ago, sky } from "./startPage";
+import { resetStatus } from "./status";
 import { availableThemes, setThemeOverride, themeName } from "../core/settings";
 
 // The start page does not need the editor: its chunk (CodeMirror, LSP, languages) loads when a folder opens.
@@ -55,6 +56,7 @@ export function Shell() {
       void backend.setTitle("Ayaz").catch(() => {});
     }
     setInitial(undefined);
+    resetStatus();
     setWs(w);
   };
 
