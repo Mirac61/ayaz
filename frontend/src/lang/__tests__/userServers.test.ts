@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { setUserServers, userServerCommand, userServerFor } from "./userServers";
+import { setUserServers, userServerCommand, userServerFor } from "../userServers";
 
 test("setUserServers maps extensions, defaults the language id and can be reset", () => {
   setUserServers({ zls: { command: "zls", extensions: ["zig"] } });

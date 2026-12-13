@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { resetStatus, setStatus, statusNow } from "./status";
+import { resetStatus, setStatus, statusNow } from "../status";
 
 test("setStatus holds the latest status and reset returns the empty one", () => {
   resetStatus();

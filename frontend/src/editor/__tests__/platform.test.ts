@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { currentPlatform, detectFrontendPlatform, setPlatform } from "./platform";
+import { currentPlatform, detectFrontendPlatform, setPlatform } from "../platform";
 
 afterEach(() => vi.unstubAllGlobals());
 

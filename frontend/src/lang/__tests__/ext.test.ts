@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { extOf } from "./ext";
+import { extOf } from "../ext";
 
 test("extOf: the lower-case extension after the last dot", () => {
   expect(extOf("a/b/main.GO")).toBe("go");
