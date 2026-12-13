@@ -161,3 +161,29 @@ test.describe("retina", () => {
     await expect.poll(renders).toBeGreaterThan(settled);
   });
 });
+
+// The buttons in the top right zoom, and Ctrl with the wheel zooms too (a trackpad pinch arrives that way).
+test("pdf: the buttons and Ctrl+wheel zoom", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "big.pdf" }).click();
+  const status = page.locator(".statusline");
+  await expect(status).toContainText("page 1/200");
+  const zoom = async () => (await status.textContent())?.match(/\d+%/)?.[0];
+  const before = await zoom();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(zoom).not.toBe(before);
+  const after = await zoom();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(zoom).toBe(before);
+  // A plain wheel only scrolls: the zoom stays.
+  await page.locator(".pdf-viewer").hover();
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(300);
+  expect(await zoom()).toBe(before);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -120);
+  await page.keyboard.up("Control");
+  await expect.poll(zoom).toBe(after);
+  await page.getByRole("button", { name: "Fit the page" }).click();
+  await expect(status).toContainText("page 1/200");
+});
