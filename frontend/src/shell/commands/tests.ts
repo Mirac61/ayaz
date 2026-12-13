@@ -4,6 +4,7 @@ import { settings } from "../../core/settings";
 import { testResults, type TestResults } from "../../core/testResults";
 import { adapterFor, NOT_BUILT, testCommand, usesBuiltin, type Scope, type TestAt, type TestResult } from "../../core/tests";
 import { testAt, testsIn } from "../../editor/tests";
+import type { ProblemBase } from "../../core/tasks";
 import type { Ctx } from "./context";
 
 // The active workspace file, its view and the test at its cursor (if any); null outside the folder or in a head:// view.
@@ -50,6 +51,15 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
         return c.fail((e as Error).message);
       }
       const label = scope === "nearest" ? `Test ${name}` : scope === "file" ? `Test ${path}` : "Test all";
+      // A Go test that fails at runtime prints `p_test.go:12`, not its folder; a JavaScript runner prints its paths
+      // from the package folder it was started in. The quickfix list needs the workspace-relative path.
+      const slash = path.lastIndexOf("/");
+      const problemBase: ProblemBase =
+        adapter.id === "js"
+          ? { cwd: found.pkgDir ?? "" }
+          : adapter.id === "go" && scope !== "all" && slash >= 0
+            ? { bare: path.slice(0, slash) }
+            : {};
       const run = () => {
         const id = ++runs;
         owner.set(path, id);
@@ -63,6 +73,7 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
           {
             // <Space>rl starts over: its own owner id and nothing left from this run
             replay: run,
+            problemBase,
             onText: (text, done) => {
               if (owner.get(path) !== id) {
                 return; // a newer run of this file took over
