@@ -184,6 +184,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
     revealing.current = path;
   };
   const reveal = (path: string) => {
+    follow.current = null; // a command asked for this file, not the active-file follow
     const generation = ++revealGeneration.current;
     return revealPath(path, generation);
   };
@@ -213,8 +214,10 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
   useEffect(() => {
     const generation = ++revealGeneration.current;
     if (!activePath || activePath.startsWith("/") || activePath.includes("://")) {
+      follow.current = null;
       return;
     }
+    follow.current = activePath;
     void revealPath(activePath, generation).catch(() => {});
     return () => {
       if (revealGeneration.current === generation) {
@@ -273,7 +276,15 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
     return out;
   }, [children, expanded, filter, found]);
 
-  const cur = Math.min(cursor, Math.max(rows.length - 1, 0));
+  // New rows (a save's temp file, a refresh) keep the cursor on its file, not on its row number; reveal moves it.
+  const cursorPath = useRef<string | undefined>(undefined);
+  // The active file the tree follows: a rows shift that only changes its index (a rename, a refresh) must not move
+  // the cursor off it. The user moving the cursor (moveTo) ends the follow.
+  const follow = useRef<string | null>(null);
+  // The path is the truth: a row that shifts between two renders must not carry the cursor to whatever file now
+  // sits on that index.
+  const atPath = rows.findIndex((r) => r.path === (follow.current ?? cursorPath.current));
+  const cur = atPath >= 0 ? atPath : Math.min(cursor, Math.max(rows.length - 1, 0));
   const curFile = rows[cur] && !rows[cur].dir ? rows[cur].path : null;
   useEffect(() => {
     // not for rows that shift under a cursor nobody is moving, e.g. after files changed on disk
@@ -283,8 +294,13 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
   }, [curFile]);
   current.current = rows[cur];
 
-  // New rows (a save's temp file, a refresh) keep the cursor on its file, not on its row number; reveal moves it.
-  const cursorPath = useRef<string | undefined>(undefined);
+  // Every move sets the path at once, so the next render cannot resolve the cursor against a stale path.
+  const moveTo = (i: number) => {
+    follow.current = null;
+    cursorPath.current = rows[i]?.path;
+    setCursor(i);
+  };
+
   useEffect(() => {
     const i = rows.findIndex((r) => r.path === (revealing.current ?? cursorPath.current));
     if (i >= 0 && revealing.current) {
@@ -367,7 +383,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const r = rows[cur];
-    const go = (i: number) => setCursor(Math.max(0, Math.min(rows.length - 1, i)));
+    const go = (i: number) => moveTo(Math.max(0, Math.min(rows.length - 1, i)));
     switch (e.key) {
       case "j":
       case "ArrowDown":
@@ -437,7 +453,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
   const openMenu = (e: React.MouseEvent, i: number) => {
     e.preventDefault();
     const r = rows[i];
-    setCursor(i);
+    moveTo(i);
     el.current?.focus(); // the file commands act on the tree's cursor row while the tree has the focus
     const isHtml = !r.dir && isHtmlPath(r.path);
     setMenu({
@@ -495,7 +511,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
     if (filter && !early.current && a.paths !== found) {
       revealing.current = filterRows(a.paths).find((r) => !r.dir)?.path ?? null;
     } else {
-      setCursor(
+      moveTo(
         Math.max(
           rows.findIndex((r) => !r.dir),
           0,
@@ -572,7 +588,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
                   !(e.target as HTMLElement).closest("button") && startDrag(e, r.path, -1, undefined, r.dir, true)
                 }
                 onClick={() => {
-                  setCursor(i);
+                  moveTo(i);
                   activate(i, true);
                 }}
                 onContextMenu={(e) => openMenu(e, i)}

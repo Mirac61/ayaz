@@ -130,6 +130,60 @@ test("a slow reveal cannot select an active file that has since changed", async 
   host.remove();
 });
 
+test("the active file stays the cursor when a row above it disappears", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const listed: Record<string, { name: string; dir: boolean }[]> = {
+    "": [{ name: "src", dir: true }],
+    src: [
+      { name: "notes", dir: true },
+      { name: "done.txt", dir: false },
+      { name: "greet.go", dir: false },
+    ],
+    "src/notes": [{ name: "todo.txt", dir: false }],
+  };
+  const files = { list: async (dir: string) => listed[dir] ?? [] } as unknown as Files;
+  const ref = createRef<TreeHandle>();
+  const root = createRoot(host);
+  const render = (activePath: string | null) =>
+    root.render(
+      createElement(Tree, {
+        ref,
+        files,
+        activePath,
+        onOpen() {},
+        onLeave() {},
+        onCommand() {},
+        git: () => undefined,
+        onShow() {},
+        onCursor() {},
+      }),
+    );
+
+  render("src/notes/todo.txt");
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row")).toHaveLength(5));
+  render("src/done.txt"); // cursor row 3, below the folder
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("done.txt"));
+
+  // The file above is renamed away: the rows below move up by one. The cursor must stay on its file, not on row 3.
+  const wrongly: string[] = [];
+  const observer = new MutationObserver(() => {
+    const row = host.querySelector(".tree-row.cursor .tree-name")?.textContent;
+    if (row && row !== "done.txt") {
+      wrongly.push(row);
+    }
+  });
+  observer.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  listed["src/notes"] = [];
+  await ref.current!.refresh(["src/notes/todo.txt"]);
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row")).toHaveLength(4));
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("done.txt"));
+  observer.disconnect();
+  expect(wrongly).toEqual([]);
+
+  root.unmount();
+  host.remove();
+});
+
 test("a stale directory listing cannot replace the newest contents", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   let resolveOld: ((entries: { name: string; dir: boolean }[]) => void) | null = null;
