@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -25,13 +26,12 @@ type FileStatus struct {
 
 // StatusDetailed returns each changed, untracked, or conflicted file with staged/unstaged breakdown.
 func StatusDetailed(root string) ([]FileStatus, error) {
-	out, ok, err := run(root, "rev-parse", "--show-prefix")
+	prefix, ok, err := showPrefix(root)
 	if !ok {
 		return nil, err
 	}
-	prefix := strings.TrimSpace(string(out))
 
-	out, ok, err = run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".")
+	out, ok, err := run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".")
 	if !ok {
 		return nil, err
 	}
@@ -185,15 +185,8 @@ func UnstageFile(root, rel string) error {
 // DiscardFile restores the file at rel to HEAD (or deletes it if untracked).
 func DiscardFile(root, rel string) error {
 	p := filepath.ToSlash(rel)
-	// Check if file is untracked
-	st, err := StatusDetailed(root)
-	if err == nil {
-		for _, s := range st {
-			if s.Path == p && s.Status == "?" {
-				full := filepath.Join(root, filepath.FromSlash(rel))
-				return os.RemoveAll(full)
-			}
-		}
+	if untracked(root, p) {
+		return os.RemoveAll(filepath.Join(root, filepath.FromSlash(rel)))
 	}
 
 	// Tracked file: restore both staged and working tree to HEAD
@@ -209,6 +202,22 @@ func DiscardFile(root, rel string) error {
 		return fmt.Errorf("git discard %q failed: %s", p, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// untracked reports whether the file p (relative to root, with "/") is untracked: one git process for that path,
+// not the status of the whole repository.
+func untracked(root, p string) bool {
+	prefix, ok, _ := showPrefix(root)
+	if !ok {
+		return false
+	}
+	out, ok, err := run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", p)
+	if err != nil || !ok {
+		return false
+	}
+	// "?? path": porcelain paths start at the repository's top; a folder with untracked files lists each file, so
+	// only an exact match is the file itself.
+	return slices.Contains(strings.Split(string(out), "\x00"), "?? "+prefix+p)
 }
 
 // StageAll stages all changes in root.
