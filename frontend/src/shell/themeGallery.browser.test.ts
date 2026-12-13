@@ -567,16 +567,18 @@ test("a pack folder named like a built-in keeps the built-in usable and says why
     problem: "",
     json: JSON.stringify({ id: "nord", extends: "paper" }),
   };
-  vi.spyOn(backend, "themePacks").mockResolvedValue([impostor]);
+  // Answers late, as a loaded runner does: the built-in rows are on screen before the note.
+  vi.spyOn(backend, "themePacks").mockImplementation(() => new Promise((done) => setTimeout(done, 100, [impostor])));
   const { host, root, onPick } = render();
 
   try {
-    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
-    const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
-    // the built-in rows are there before the packs are read, the note comes with the read
-    await vi.waitFor(() => expect(nord.textContent).toContain("built-in theme"));
+    const nord = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"));
+      expect(el?.querySelector(".tg-note"), "the skipped-folder note").toBeTruthy();
+      return el!;
+    });
     expect(nord.className).not.toContain("broken");
-    expect(nord.querySelector(".tg-note")).not.toBeNull();
+    expect(nord.textContent).toContain("built-in theme");
 
     // The built-in stays usable; only the rejected folder is skipped.
     nord.focus();
