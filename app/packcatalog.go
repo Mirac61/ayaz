@@ -201,9 +201,12 @@ func (ConfigService) InstallPack(kind, id string) error {
 			return err
 		}
 	}
-	if err := os.Rename(stage, dest); err != nil {
+	if err := renamePack(stage, dest); err != nil {
 		if aside != "" {
-			_ = os.Rename(aside, dest)
+			// The backup is only dropped once the old pack is back; otherwise it is the sole copy left.
+			if back := renamePack(aside, dest); back != nil {
+				return fmt.Errorf("%w; the old pack is kept at %s", err, aside)
+			}
 			_ = removeTree(filepath.Dir(aside))
 		}
 		return err
@@ -213,6 +216,9 @@ func (ConfigService) InstallPack(kind, id string) error {
 	}
 	return nil
 }
+
+// renamePack moves a pack folder into place; a variable so a test can make that step fail.
+var renamePack = os.Rename
 
 // removeTree deletes a folder that may hold a read-only one: a hand-built pack can, and RemoveAll would stop at it.
 func removeTree(path string) error {

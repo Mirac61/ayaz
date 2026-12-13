@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -313,5 +314,40 @@ func TestInstallPackReportsADownloadThatIsNotThere(t *testing.T) {
 	fmtErr = fmt.Sprint(err)
 	if !strings.Contains(fmtErr, "404") {
 		t.Fatalf("error = %q; want the HTTP status", fmtErr)
+	}
+}
+
+func TestInstallPackKeepsTheOldPackWhenTheSwapFails(t *testing.T) {
+	for _, restores := range []bool{true, false} {
+		dir := packDir(t)
+		writePack(t, dir, "nord", `{"id":"nord","name":"old"}`)
+		s, srv := newCatalogServer(t)
+		s.index = map[string]any{
+			"version": 1,
+			"themes": []any{map[string]any{
+				"id": "nord", "name": "Nord", "theme": s.add(srv, "/themes/nord/theme.json", themeBody("nord")),
+			}},
+		}
+		calls := 0
+		renamePack = func(from, to string) error {
+			calls++
+			if calls == 1 || !restores {
+				return errors.New("disk full")
+			}
+			return os.Rename(from, to)
+		}
+		t.Cleanup(func() { renamePack = os.Rename })
+
+		if err := (ConfigService{}).InstallPack("themes", "nord"); err == nil {
+			t.Fatal("the install succeeded")
+		}
+		pattern := filepath.Join(dir, "themes", "nord", "theme.json")
+		if !restores {
+			pattern = filepath.Join(dir, "themes", ".old-nord-*", "nord", "theme.json")
+		}
+		kept, _ := filepath.Glob(pattern)
+		if len(kept) != 1 {
+			t.Fatalf("restores=%v: the old pack is gone", restores)
+		}
 	}
 }
