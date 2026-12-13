@@ -76,7 +76,7 @@ ayaz/
 |---|---|
 | `core/commands` | `register(id, handler, meta)`, `run(id, args)`, list for the palette |
 | `core/keymap` | key → command ID, per context (`editor`, `terminal`, `pdf`, `image`, `tree`, `picker`) |
-| `core/backend.ts` | the only import of bindings/runtime; knows its workspace ID and adds it to every call |
+| `core/backend.ts` | the only import of bindings/runtime; knows its workspace ID and adds it to every call. Without a native bridge (`core/nativeBridge.ts`, the server build in a browser) streams open as WebSockets, so a closed tab ends its agent, terminals and servers at once |
 | `core/viewers` | provider registry, picks a provider per file |
 | `core/buffers` | buffer store (EditorState, path, mtime, dirty) |
 | `core/gitGraph` | `layout(commits)`: lane per commit and line segments per row for the history graph (pure) |
