@@ -573,8 +573,9 @@ test("a pack folder named like a built-in keeps the built-in usable and says why
   try {
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
     const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+    // the built-in rows are there before the packs are read, the note comes with the read
+    await vi.waitFor(() => expect(nord.textContent).toContain("built-in theme"));
     expect(nord.className).not.toContain("broken");
-    expect(nord.textContent).toContain("built-in theme");
     expect(nord.querySelector(".tg-note")).not.toBeNull();
 
     // The built-in stays usable; only the rejected folder is skipped.
