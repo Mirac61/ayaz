@@ -22,6 +22,8 @@ func End(cmd *exec.Cmd, grace time.Duration) {
 // Reap waits for cmd and ends what is left of its group right away. Later the group ID may belong to another program.
 func Reap(cmd *exec.Cmd, grace time.Duration) error {
 	err := cmd.Wait()
+	// shortcut: between Wait and this signal an empty group's ID is free and could be reused. Closing that needs a
+	// wait that does not reap (waitid WNOWAIT, kqueue NOTE_EXIT) and a reaped flag that every signal checks.
 	endSurvivors(cmd, grace)
 	return err
 }
