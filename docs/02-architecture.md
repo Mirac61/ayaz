@@ -1,6 +1,6 @@
 # 02 – Architecture
 
-Updated 2026-11-28 · Based on [01-research.md](01-research.md)
+Updated 2026-12-13 · Based on [01-research.md](01-research.md)
 
 ## Principles
 
@@ -46,7 +46,7 @@ ayaz/
       theme/              # tokens (CSS variables, CM6, xterm)
       docs/               # in-app docs, opened as `docs://` tabs
       spikes/             # M0 measurements (latency, fps, PDF RAM)
-      */__tests__/        # each folder's Vitest tests (*.test.ts, *.browser.test.ts)
+      **/__tests__/       # each folder's Vitest tests (*.test.ts, *.browser.test.ts)
   build/                  # per-platform packaging
   docs/
 ```
