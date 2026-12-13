@@ -1987,3 +1987,74 @@ test("a search without a match does not claim that everything is installed", asy
     root.unmount();
   }
 });
+
+const press = (el: HTMLElement, key: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+const find = (host: HTMLElement, query: string) =>
+  vi.waitFor(() => {
+    const el = host.querySelector<HTMLElement>(query);
+    expect(el, query).not.toBeNull();
+    return el!;
+  });
+
+test("Esc on a catalogue row goes back to the pack in use of that list, even under Available", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [catalogueIcon] });
+  const { host, root } = render();
+  try {
+    for (const [tab, panel, installed] of [
+      ["#tg-tab-themes", "#tg-panel-themes", "[data-theme]"],
+      ["#tg-tab-icons", "#tg-panel-icons", "[data-icon]"],
+    ]) {
+      (await find(host, tab)).click();
+      [...(await find(host, `${panel} .tg-scope`)).querySelectorAll("button")]
+        .find((b) => b.textContent === "Available")!
+        .click();
+      const row = await find(host, `${panel} .tg-row[data-catalog]`);
+      row.focus();
+      press(row, "Escape");
+      await vi.waitFor(() => expect(document.activeElement?.matches(`${panel} ${installed}`)).toBe(true));
+    }
+  } finally {
+    root.unmount();
+  }
+});
+
+test("changing the tab with the keyboard drops the catalogue selection", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+  try {
+    (await find(host, "#tg-panel-themes .tg-row[data-catalog]")).click();
+    press(await find(host, "#tg-tab-themes"), "ArrowRight");
+    await find(host, '#tg-tab-icons[aria-selected="true"]');
+    expect(host.textContent).not.toContain("Install it, then pick it");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a pack list that cannot be read after an install can be read again", async () => {
+  const lotus = {
+    ...pack,
+    id: "lotus",
+    name: "Kanagawa Lotus",
+    json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord" }),
+  };
+  vi.spyOn(backend, "themePacks")
+    .mockResolvedValueOnce([])
+    .mockRejectedValueOnce(new Error("permission denied"))
+    .mockResolvedValue([lotus]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const install = vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+  try {
+    (await find(host, "#tg-panel-themes .tg-row[data-catalog] .tg-install")).click();
+    (await find(host, "#tg-panel-themes .tg-unread button")).click();
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes [data-theme="lotus"]')).not.toBeNull());
+    expect(host.querySelector(".tg-unread")).toBeNull();
+    expect(install).toHaveBeenCalledTimes(1);
+  } finally {
+    root.unmount();
+  }
+});

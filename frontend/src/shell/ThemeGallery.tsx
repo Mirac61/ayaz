@@ -471,6 +471,8 @@ export function ThemeGallery({
   // each list counts its own and only the newest answer lands; an older one must not put back a pack that a newer read
   // already lists, or drop the one that was just installed. installIconPacks hands the packs to the glyph tables.
   const packRead = useRef({ themes: 0, icons: 0 });
+  // The pack is installed but its list could not be read: the list says so and offers to read it again.
+  const [unread, setUnread] = useState<Partial<Record<"themes" | "icons", { row: CatalogPack; why: string }>>>({});
   const readPacks = (which: "themes" | "icons"): Promise<void> => {
     const id = ++packRead.current[which];
     if (which === "themes") {
@@ -698,13 +700,7 @@ export function ThemeGallery({
         setSel(still.includes(value) ? value : DEFAULT_THEME);
       }
       await onRemoved(id);
-      try {
-        const next = await backend.themePacks();
-        setThemePacks(next);
-        setPacks(next);
-      } catch {
-        /* the folder is gone; the next start lists it anew */
-      }
+      await readPacks("themes").catch(() => {}); // the folder is gone; the next start lists it anew
       listRef.current?.focus(); // the removed row is gone; the list keeps the keyboard in place
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -754,13 +750,7 @@ export function ThemeGallery({
       // The folder is gone: complete the local removal and hand the rest to the glyph tables before any refresh fails.
       setIproblems(installIconPacks(remaining).problems);
       setIpack(remaining);
-      try {
-        const next = await backend.iconPacks();
-        setIproblems(installIconPacks(next).problems);
-        setIpack(next);
-      } catch {
-        /* the folder is gone; the next start lists it anew */
-      }
+      await readPacks("icons").catch(() => {}); // the folder is gone; the next start lists it anew
       if (wasInUse) {
         onPickIconPack("");
       }
@@ -890,6 +880,7 @@ export function ThemeGallery({
     }
     e.preventDefault();
     setKind(kinds[next]);
+    setPick(null);
     tabs[next].focus();
   };
 
@@ -962,6 +953,14 @@ export function ThemeGallery({
     );
   };
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   // One install for the row's button and its double click: the folders are read again and the new pack is selected, so
   // the preview turns from the catalogue picture into the real theme.
   const installRow = (row: CatalogPack) => {
@@ -969,20 +968,24 @@ export function ThemeGallery({
       return;
     }
     cat.install(kind, row.id, () => {
-      setPick(null);
-      // The pack is in; only the list read can still fail. Say that then, instead of selecting an id the list lacks.
-      void readPacks(kind).then(
-        () => (kind === "themes" ? setSel(row.id) : setIsel(row.id)),
-        (e: unknown) => {
-          const why = `Installed ${row.name || row.id}, but the pack list could not be read: ${e instanceof Error ? e.message : String(e)}`;
-          if (kind === "themes") {
-            setError(why);
-          } else {
-            setIerror(why);
-          }
-        },
-      );
+      // A gallery that was left meanwhile does nothing: the one mounted now reads the lists itself.
+      if (mounted.current) {
+        setPick(null);
+        showInstalled(kind, row);
+      }
     });
+  };
+
+  // Selects the installed pack once its list is read; a failed read must not select an id the list lacks.
+  const showInstalled = (which: "themes" | "icons", row: CatalogPack) => {
+    setUnread((m) => ({ ...m, [which]: undefined }));
+    void readPacks(which).then(
+      () => (which === "themes" ? setSel(row.id) : setIsel(row.id)),
+      (e: unknown) => {
+        const why = `Installed ${row.name || row.id}, but the pack list could not be read: ${e instanceof Error ? e.message : String(e)}`;
+        setUnread((m) => ({ ...m, [which]: { row, why } }));
+      },
+    );
   };
 
   // One catalogue row, in both lists: a click shows it (its own pane until it is installed), the download button
@@ -1014,10 +1017,19 @@ export function ThemeGallery({
           if (e.key === "Escape") {
             e.preventDefault();
             setPick(null);
-            setSel(applied);
-            setQuery("");
-            setTone("all");
-            setFocusTarget(applied);
+            setScope("all"); // "Available" hides the installed row the focus goes back to
+            if (kind === "icons") {
+              setIsel(iconPack);
+              setIconFocus(iconPack);
+            } else {
+              setSel(applied);
+              setQuery("");
+              setTone("all");
+              if (followsSystem) {
+                setSlot(systemIsDark() ? "dark" : "light");
+              }
+              setFocusTarget(applied);
+            }
           }
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
@@ -1087,6 +1099,14 @@ export function ThemeGallery({
   // What both lists append below the installed packs: the catalogue's state, and the packs that are not in yet.
   const catalogueBlock = (
     <>
+      {unread[kind] && (
+        <p className="tg-catalog-error tg-unread" role="alert">
+          {unread[kind].why}
+          <button type="button" className="settings-btn" onClick={() => showInstalled(kind, unread[kind]!.row)}>
+            Retry
+          </button>
+        </p>
+      )}
       {cat.error && (
         <p className="tg-catalog-error" role="alert">
           Catalogue: {cat.error}
