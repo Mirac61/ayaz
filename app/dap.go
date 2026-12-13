@@ -78,7 +78,15 @@ func serverProgramOK(path string) bool {
 }
 
 // gdbProbeTimeout bounds the Python probe, so a GDB that waits for input cannot hold the debug session.
-const gdbProbeTimeout = 10 * time.Second
+var gdbProbeTimeout = 10 * time.Second
+
+// gdbProbeGrace is how long a timed-out probe gets to end after SIGTERM before it is killed.
+const gdbProbeGrace = time.Second
+
+// The quotes keep a path with a space one word for the availability check; gdbProgramOK has rejected a `"` in it.
+func gdbAvailable(shell, bin string) bool {
+	return lsp.Available(shell, `"`+bin+`"`)
+}
 
 // GDB's DAP mode is written in Python; a GDB built without Python answers nothing.
 func gdbDapOK(shell, bin string) bool {
@@ -98,8 +106,7 @@ func gdbDapOK(shell, bin string) bool {
 	case <-done:
 		return waitErr == nil && strings.Contains(out.String(), "1")
 	case <-time.After(gdbProbeTimeout):
-		proc.Terminate(cmd)
-		<-done // a killed probe's exit status says nothing here
+		proc.EndWaited(cmd, done, gdbProbeGrace)
 		return false
 	}
 }
@@ -149,7 +156,7 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 	shell := proc.Shell()
 	available := false
 	if cfg.Adapter == "gdb" {
-		available = lsp.Available(shell, spec.binary)
+		available = gdbAvailable(shell, spec.binary)
 		if available && !gdbDapOK(shell, spec.binary) {
 			emitLsp(LspStatus{WS: cfg.WS, Lang: spec.binary, State: "nodap", Command: spec.binary})
 			return
@@ -184,9 +191,11 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 			onOut("stderr", err.Error()+"\n")
 			return
 		}
-		if s.trackServer(srv, cfg.WS, true) {
-			defer s.trackServer(srv, cfg.WS, false)
+		if !s.trackServer(srv, cfg.WS, true) {
+			srv.Close() // the workspace closed while the server started
+			return
 		}
+		defer s.trackServer(srv, cfg.WS, false)
 		defer srv.Close()
 	}
 	var a *dap.Adapter

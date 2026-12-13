@@ -133,3 +133,48 @@ func TestCloseKillsTheServer(t *testing.T) {
 		t.Fatal("the server is still there after Close")
 	}
 }
+
+func TestStartServerReadsPastALongLine(t *testing.T) {
+	skipWithoutSh(t)
+	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", `head -c 200000 /dev/zero | tr '\0' x; echo; echo READY; sleep 30`},
+		ServerReady{Pattern: "READY", Timeout: 3 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+}
+
+func TestServerIsReapedWhenItEndsAfterReady(t *testing.T) {
+	skipWithoutSh(t)
+	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", "echo READY"}, ServerReady{Pattern: "READY", Timeout: 3 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	select {
+	case <-srv.exited:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the ended server was not reaped")
+	}
+}
+
+func TestCloseKillsAChildThatIgnoresSIGTERM(t *testing.T) {
+	skipWithoutSh(t)
+	old := closeGrace
+	closeGrace = 200 * time.Millisecond
+	defer func() { closeGrace = old }()
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	script := fmt.Sprintf(`(trap '' TERM; exec sleep 30) & echo $! > %q; echo READY; wait`, pidFile)
+	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", script}, ServerReady{Pattern: "READY", Timeout: 3 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+	waitFor(t, "the child to die", func() bool {
+		return exec.Command("kill", "-0", strings.TrimSpace(string(pid))).Run() != nil
+	})
+}

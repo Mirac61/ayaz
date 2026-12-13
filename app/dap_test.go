@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func TestGdbProgramOK(t *testing.T) {
@@ -70,5 +71,42 @@ func TestGdbDapOK(t *testing.T) {
 	}
 	if !gdbDapOK("/bin/sh", write("my gdb/gdb-python", "#!/bin/sh\nprintf '1\\n'\n")) {
 		t.Error("a GDB below a path with a space was rejected")
+	}
+}
+
+func TestGdbAvailableWithASpaceInThePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake GDB is a POSIX sh script")
+	}
+	dir := filepath.Join(t.TempDir(), "my gdb's")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gdb := filepath.Join(dir, "gdb")
+	if err := os.WriteFile(gdb, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !gdbAvailable("/bin/sh", gdb) {
+		t.Fatal("a GDB below a path with a space was not found")
+	}
+}
+
+func TestGdbDapOKKillsAProbeThatIgnoresSIGTERM(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake GDB is a POSIX sh script")
+	}
+	old := gdbProbeTimeout
+	gdbProbeTimeout = 200 * time.Millisecond
+	defer func() { gdbProbeTimeout = old }()
+	gdb := filepath.Join(t.TempDir(), "gdb")
+	if err := os.WriteFile(gdb, []byte("#!/bin/sh\ntrap '' TERM\nsleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if gdbDapOK("/bin/sh", gdb) {
+		t.Fatal("a hanging probe was accepted")
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Fatalf("the probe took %s", took)
 	}
 }

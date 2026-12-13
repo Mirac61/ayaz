@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -28,8 +30,9 @@ type ServerReady struct {
 
 // Server is one running debug server. Close ends its process group and waits.
 type Server struct {
-	cmd   *exec.Cmd
-	close sync.Once
+	cmd    *exec.Cmd
+	exited <-chan struct{} // closed once the server is reaped
+	close  sync.Once
 }
 
 // StartServer runs bin with args in dir, without a shell, and waits until it is ready. Every line it writes on stdout
@@ -54,50 +57,61 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 
 	cmd := serverCommand(bin, args)
 	cmd.Dir = root
-	stdout, err := cmd.StdoutPipe()
+	// An own pipe, so Wait does not depend on the readers and can run from the start.
+	out, in, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, err
-	}
+	cmd.Stdout = in
+	cmd.Stderr = in
 	if err := cmd.Start(); err != nil {
+		_ = out.Close()
+		_ = in.Close()
 		return nil, err
 	}
+	_ = in.Close() // the server holds its own copy
+
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
 
 	readyCh := make(chan struct{}, 1)
-	done := make(chan struct{})
+	done := make(chan struct{}) // closed at the end of the output
 	var lastMu sync.Mutex
 	last := ""
-	var readers sync.WaitGroup
-	readers.Add(2)
-	scan := func(r io.Reader) {
-		defer readers.Done()
-		scanner := bufio.NewScanner(r)
-		for scanner.Scan() {
-			line := scanner.Text()
-			if strings.TrimSpace(line) != "" {
-				lastMu.Lock()
-				last = line
-				lastMu.Unlock()
-			}
-			if onOut != nil {
-				onOut("console", line+"\n")
-			}
-			if pattern != nil && pattern.MatchString(line) {
-				select {
-				case readyCh <- struct{}{}:
-				default:
+	go func() {
+		defer close(done)
+		defer out.Close()
+		// shortcut: a line over 64 KiB arrives in pieces, a pattern across two pieces is missed
+		r := bufio.NewReaderSize(out, 64*1024)
+		for {
+			chunk, err := r.ReadSlice('\n')
+			if len(chunk) > 0 {
+				line := strings.TrimRight(string(chunk), "\r\n")
+				if strings.TrimSpace(line) != "" {
+					lastMu.Lock()
+					last = line
+					lastMu.Unlock()
+				}
+				if onOut != nil {
+					onOut("console", line+"\n")
+				}
+				if pattern != nil && pattern.MatchString(line) {
+					select {
+					case readyCh <- struct{}{}:
+					default:
+					}
 				}
 			}
+			if err != nil && !errors.Is(err, bufio.ErrBufferFull) {
+				if !errors.Is(err, io.EOF) {
+					log.Println("dap: server output:", err)
+				}
+				return
+			}
 		}
-	}
-	go scan(stdout)
-	go scan(stderr)
-	go func() {
-		readers.Wait()
-		close(done)
 	}()
 	if ready.Port != 0 {
 		go pollPort(ready.Port, done, readyCh)
@@ -110,12 +124,17 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 	}
 	select {
 	case <-readyCh:
-		return &Server{cmd: cmd}, nil
+		return &Server{cmd: cmd, exited: exited}, nil
 	case <-done:
-		proc.End(cmd, closeGrace)
+		select {
+		case <-readyCh: // the ready line was the last output
+			return &Server{cmd: cmd, exited: exited}, nil
+		default:
+		}
+		proc.EndWaited(cmd, exited, closeGrace)
 		return nil, fmt.Errorf("dap: the server ended before it was ready: %s", lastLine())
 	case <-time.After(timeout):
-		proc.End(cmd, closeGrace)
+		proc.EndWaited(cmd, exited, closeGrace)
 		return nil, fmt.Errorf("dap: server not ready: %s", lastLine())
 	}
 }
@@ -145,6 +164,6 @@ func pollPort(port int, done <-chan struct{}, ready chan<- struct{}) {
 // Close ends the server's process group (the programs it started go with it) and waits. Safe to call more than once.
 func (s *Server) Close() {
 	s.close.Do(func() {
-		proc.End(s.cmd, closeGrace)
+		proc.EndWaited(s.cmd, s.exited, closeGrace)
 	})
 }
