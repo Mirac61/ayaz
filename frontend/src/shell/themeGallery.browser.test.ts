@@ -1702,3 +1702,50 @@ test("a catalogue that cannot be read says so in the list and retries", async ()
     root.unmount();
   }
 });
+
+test("the preview shows a code sample for the language of the file clicked", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render();
+
+  try {
+    // The tree starts open, so every file row is there; its text carries the glyph before the name.
+    const treeRow = async (name: string) =>
+      vi.waitFor(() => {
+        const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-themes .tg-entry")].find((r) =>
+          r.textContent?.includes(name),
+        );
+        expect(el, `tree row ${name}`).toBeDefined();
+        return el!;
+      });
+    const code = () => host.querySelector("#tg-panel-themes .tg-code")?.textContent ?? "";
+
+    await vi.waitFor(() => expect(code()).toContain("function contrast"));
+    (await treeRow("repository.rs")).click();
+    await vi.waitFor(() => expect(code()).toContain("fn contrast"));
+    (await treeRow("router.js")).click();
+    await vi.waitFor(() => expect(code()).toContain("const rgb"));
+    // The highlighting of the new file arrives too: a span of the Rust sample carries a syntax class.
+    (await treeRow("repository.rs")).click();
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-themes .tg-code span[class]")).not.toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("an installed pack carries a quiet check", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  const { host, root } = render();
+
+  try {
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-themes .tg-row")].find((r) =>
+        r.textContent?.includes("My Pack"),
+      );
+      expect(el, "pack row").toBeDefined();
+      return el!;
+    });
+    expect(row.querySelector(".tg-installed")).not.toBeNull();
+  } finally {
+    root.unmount();
+  }
+});

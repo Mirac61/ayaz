@@ -65,18 +65,21 @@
   border-right: 0;
 }
 .tg-kind button:hover,
-.tg-filter button:hover {
+.tg-filter button:hover,
+.tg-scope button:hover {
   background: var(--hover);
   color: var(--fg-1);
 }
 .tg-kind button[aria-selected="true"],
-.tg-filter button[aria-pressed="true"] {
+.tg-filter button[aria-pressed="true"],
+.tg-scope button[aria-pressed="true"] {
   background: var(--hover);
   color: var(--accent);
   font-weight: 500;
 }
 .tg-kind button:focus-visible,
-.tg-filter button:focus-visible {
+.tg-filter button:focus-visible,
+.tg-scope button:focus-visible {
   position: relative;
   z-index: 1;
   outline: 1px solid var(--accent);
@@ -403,6 +406,13 @@
 }
 .tg-note {
   color: var(--status-warning);
+}
+.tg-installed {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--insert);
+  opacity: 0.7;
 }
 .tg-check {
   flex: none;

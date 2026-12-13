@@ -45,8 +45,10 @@ import { rowKey, usePackCatalog } from "./usePackCatalog";
 import { colorLines, type Span } from "./preview";
 import "./themeGallery.css";
 
-// A piece of TypeScript whose runs the editor's own highlight style colours, so the preview shows real code colours.
-const CODE = `type Palette = { name: string; colors: string[] };
+// One sample per language the tree shows, each coloured with the theme's own syntax palette through loadLanguage. The
+// lines stay short: the preview pane is a third of a settings window, and code scrolls rather than wraps.
+const SAMPLES: Record<string, string> = {
+  ts: `type Palette = { name: string; colors: string[] };
 
 // the editor paints these runs with the theme's syntax colours
 const rgb = (hex: string) =>
@@ -57,7 +59,65 @@ export function contrast(palette: Palette): number {
   return Math.abs(rgb(fg) - rgb(bg));
 }
 
-const themes = ["dracula", "nord", "latte"];`;
+const themes = ["dracula", "nord", "latte"];`,
+  js: `// the editor paints these runs with the theme's colours
+const rgb = (hex) =>
+  Number.parseInt(hex.slice(1), 16);
+
+export function contrast(palette) {
+  const [bg, fg] = palette.colors;
+  return Math.abs(rgb(fg) - rgb(bg));
+}`,
+  go: `package palette
+
+// contrast is the distance between two theme colours
+func contrast(p Palette) int {
+	bg, fg := p.Colors[0], p.Colors[1]
+	return abs(rgb(fg) - rgb(bg))
+}`,
+  rs: `struct Palette {
+    name: String,
+    colors: Vec<&'static str>,
+}
+
+// the editor paints these runs
+fn contrast(p: &Palette) -> i32 {
+    let bg = rgb(p.colors[0]);
+    (rgb(p.colors[1]) - bg).abs()
+}`,
+  py: `# the editor paints these runs
+def rgb(hex_color: str) -> int:
+    return int(hex_color[1:], 16)
+
+
+def contrast(palette) -> int:
+    bg, fg = palette["colors"]
+    return abs(rgb(fg) - rgb(bg))`,
+  c: `/* the editor paints these runs */
+static int rgb(const char *hex) {
+	return (int)strtol(hex + 1, NULL, 16);
+}
+
+int contrast(struct palette p) {
+	return abs(rgb(p.fg) - rgb(p.bg));
+}`,
+  sh: `# the editor paints these runs
+rgb() {
+  printf '%d' "0x\${1#\\#}"
+}
+
+contrast() {
+  echo $(( $(rgb "$2") - $(rgb "$1") ))
+}`,
+  css: `:root {
+  /* the editor paints these runs */
+  --bg-0: #181616;
+  --accent: #8ba4b0;
+}`,
+};
+
+// The sample for a file: its extension, else TypeScript, so a preview never shows an empty editor.
+const sampleText = (path: string) => SAMPLES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? SAMPLES.ts;
 
 // A deliberately mixed, open project tree. Its rows mirror Tree.tsx, including the fixed row height and depth guides.
 const TREE_ROW = 28;
@@ -89,7 +149,7 @@ const TREE: PreviewRow[] = [
   { path: "package.json", name: "package.json", dir: false, depth: 0 },
 ];
 
-type Sample = "ts" | "md" | "img";
+type Sample = "code" | "md" | "img";
 
 const INITIAL_OPEN_FILES = ["src/main.ts", "README.md", "preview.png"];
 const sampleKind = (path: string): Sample => {
@@ -99,7 +159,7 @@ const sampleKind = (path: string): Sample => {
   if (path.endsWith(".png")) {
     return "img";
   }
-  return "ts";
+  return "code";
 };
 
 const Glyph = ({ icon: [glyph, color] }: { icon: [string, string] }) => (
@@ -108,15 +168,17 @@ const Glyph = ({ icon: [glyph, color] }: { icon: [string, string] }) => (
   </span>
 );
 
-function CodeSample() {
+function CodeSample({ path }: { path: string }) {
+  const code = sampleText(path);
   const [spans, setSpans] = useState<Span[][] | null>(null);
   useEffect(() => {
     let live = true;
-    void colorLines("code.ts", CODE).then((s) => live && setSpans(s));
+    setSpans(null);
+    void colorLines(path, code).then((s) => live && setSpans(s));
     return () => {
       live = false;
     };
-  }, []);
+  }, [path, code]);
   return (
     <pre className="tg-code">
       {spans
@@ -130,7 +192,7 @@ function CodeSample() {
               {!line.length && " "}
             </div>
           ))
-        : CODE}
+        : code}
     </pre>
   );
 }
@@ -269,7 +331,7 @@ function AppPreview({
 
         <section className="tg-editor">
           <div className="tg-file">
-            {sample === "ts" && <CodeSample />}
+            {sample === "code" && <CodeSample path={activeFile} />}
             {sample === "md" && <MdSample />}
             {sample === "img" && (
               <div className="tg-photo">
@@ -1223,6 +1285,7 @@ export function ThemeGallery({
                         <span className={r.problem ? "tg-problem" : "tg-meta"}>{r.problem ?? r.meta}</span>
                       </span>
                       {r.id === iconPack && <Check className="tg-check" aria-label="In use" />}
+                      {r.id !== "" && r.id !== iconPack && <Check className="tg-installed" aria-label="Installed" />}
                       {r.id !== "" && (
                         <button
                           type="button"
@@ -1371,6 +1434,9 @@ export function ThemeGallery({
                   </span>
                   {(t.id === applied || (followsSystem && (t.id === light || t.id === dark))) && (
                     <Check className="tg-check" aria-label={checkLabel(t.id)} />
+                  )}
+                  {t.pack && t.id !== applied && !(followsSystem && (t.id === light || t.id === dark)) && (
+                    <Check className="tg-installed" aria-label="Installed" />
                   )}
                   {t.pack && (
                     <button
