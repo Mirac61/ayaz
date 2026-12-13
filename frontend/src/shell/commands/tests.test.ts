@@ -3,6 +3,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { EditorState } from "@codemirror/state";
 import { expect, test, vi } from "vitest";
 import type { Command } from "../../core/commands";
+import type { ProblemBase } from "../../core/tasks";
 import { TestResults } from "../../core/testResults";
 import type { Ctx } from "./context";
 import { testCommands } from "./tests";
@@ -23,14 +24,14 @@ function setup(path: string, at: string, tests: Record<string, string> = {}) {
   const doc = SRC;
   const state = EditorState.create({ doc, extensions: [go()], selection: { anchor: doc.indexOf(at) } });
   const ran: { name: string; cmd: string }[] = [];
-  const bases: (string | undefined)[] = [];
+  const bases: ({ bare?: string; cwd?: string } | undefined)[] = [];
   const failed: string[] = [];
   let onText: ((text: string, done: boolean) => void) | undefined;
   const sinks: NonNullable<typeof onText>[] = []; // every run's callback, oldest first
   let replay: (() => void) | undefined;
   const c = {
     ed: { activePath: () => path, activeView: () => ({ state }) },
-    task: (t: { name: string; cmd: string }, o?: { onText?: typeof onText; replay?: () => void; problemBase?: string }) => {
+    task: (t: { name: string; cmd: string }, o?: { onText?: typeof onText; replay?: () => void; problemBase?: ProblemBase }) => {
       ran.push(t);
       bases.push(o?.problemBase);
       replay = o?.replay;
@@ -58,7 +59,7 @@ test("test.nearest runs the test under the cursor and stores what the terminal p
   const w = setup("internal/p_test.go", 't.Log("a")');
   w.run("test.nearest");
   expect(w.ran).toEqual([{ name: "Test TestA", cmd: "go test -v -run '^TestA$' ./internal" }]);
-  expect(w.bases).toEqual(["internal"]);
+  expect(w.bases).toEqual([{ bare: "internal" }]);
   w.text("=== RUN   TestA\n--- PASS: TestA (0.00s)\n");
   expect(w.results.get("internal/p_test.go")?.byName.get("TestA")?.status).toBe("pass");
   w.text("--- FAIL: TestA (0.00s)\n", true);
@@ -71,14 +72,14 @@ test("test.file and test.all run without a test at the cursor", () => {
   w.run("test.all");
   expect(w.ran.map((t) => t.cmd)).toEqual(["go test -v -run '^(TestA)$' .", "go test -v ./..."]);
   // `./...` runs many packages, so its bare failure lines cannot be resolved against one folder.
-  expect(w.bases).toEqual(["", ""]);
+  expect(w.bases).toEqual([{}, {}]);
   expect(w.failed).toEqual([]);
 });
 
 test("a test in a subfolder resolves bare failure lines against that folder", () => {
   const w = setup("internal/git/git_test.go", 't.Log("a")');
   w.run("test.nearest");
-  expect(w.bases).toEqual(["internal/git"]);
+  expect(w.bases).toEqual([{ bare: "internal/git" }]);
 });
 
 test("test.file runs the package when the file declares no test the editor recognises", () => {
@@ -144,7 +145,7 @@ test("test.nearest in a TS file detects the runner first, then runs the test fro
     selection: { anchor: doc.indexOf("expect") },
   });
   const ran: { name: string; cmd: string }[] = [];
-  const bases: (string | undefined)[] = [];
+  const bases: ({ bare?: string; cwd?: string } | undefined)[] = [];
   const c = {
     ed: { activePath: () => "web/src/a.test.ts", activeView: () => ({ state }) },
     files: {
@@ -157,7 +158,7 @@ test("test.nearest in a TS file detects the runner first, then runs the test fro
           : [],
       readText: async () => ({ content: '{"devDependencies":{"vitest":"1"}}' }),
     },
-    task: (t: { name: string; cmd: string }, o?: { problemBase?: string }) => {
+    task: (t: { name: string; cmd: string }, o?: { problemBase?: ProblemBase }) => {
       ran.push(t);
       bases.push(o?.problemBase);
     },
@@ -167,7 +168,7 @@ test("test.nearest in a TS file detects the runner first, then runs the test fro
   cmds.get("test.nearest")!.run();
   await vi.waitFor(() => expect(ran).toHaveLength(1));
   expect(ran[0]).toEqual({ name: "Test adds", cmd: "cd web && pnpm exec vitest run --reporter=verbose -t 'adds' src/a.test.ts" });
-  expect(bases).toEqual(["web"]);
+  expect(bases).toEqual([{ cwd: "web" }]);
   cmds.get("test.last")!.run();
   expect(ran.map((t) => t.cmd)).toEqual(Array(2).fill(ran[0].cmd));
 });

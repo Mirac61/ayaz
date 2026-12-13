@@ -24,7 +24,7 @@ import {
 import { diff, lf, diffSide, parseRev, revSides } from "../core/buffers";
 import { AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
-import { expandTask, parseWatcherProblems, runInTerminalOptions } from "../core/tasks";
+import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
 import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
@@ -997,7 +997,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       expand = true,
       onText?: (text: string, done: boolean) => void,
       replay?: () => void,
-      problemBase = "",
+      problemBase: ProblemBase = {},
     ) => {
       lastTask.current = replay ?? (() => runTask({ name, cmd: raw }, expand, onText)); // unexpanded, so <Space>rl uses the file that is active then
       const path = ed.current()?.path;

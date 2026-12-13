@@ -21,10 +21,20 @@ test("go build, vet and test lines", () => {
 
 test("parseProblems: a bare test file name resolves against the package folder", () => {
   const bare = ["--- FAIL: TestX (0.00s)", "    git_test.go:12: got 1, want 2", "FAIL"].join("\n");
-  expect(parseProblems(bare, "/ws", "internal/git")).toEqual([loc("internal/git/git_test.go", 12, 0, "got 1, want 2")]);
+  expect(parseProblems(bare, "/ws", { bare: "internal/git" })).toEqual([loc("internal/git/git_test.go", 12, 0, "got 1, want 2")]);
   // a compiler error already names the folder; prefixing again would duplicate it
   const named = "internal/git/git_test.go:12:2: undefined: missing";
-  expect(parseProblems(named, "/ws", "internal/git")).toEqual([loc("internal/git/git_test.go", 12, 1, "undefined: missing")]);
+  expect(parseProblems(named, "/ws", { bare: "internal/git" })).toEqual([
+    loc("internal/git/git_test.go", 12, 1, "undefined: missing"),
+  ]);
+});
+
+test("parseProblems: a JS runner's paths resolve against the folder it ran in", () => {
+  const out = " ❯ src/a.test.ts:5:20: expected 1 to be 2";
+  expect(parseProblems(out, "/ws", { cwd: "web" })).toEqual([loc("web/src/a.test.ts", 5, 19, "expected 1 to be 2")]);
+  // a path that already names the folder, or one inside the workspace root, is left alone
+  expect(parseProblems("web/src/a.test.ts:5:20: boom", "/ws", { cwd: "web" })).toEqual([loc("web/src/a.test.ts", 5, 19, "boom")]);
+  expect(parseProblems("/ws/src/a.test.ts:5:20: boom", "/ws", { cwd: "web" })).toEqual([loc("src/a.test.ts", 5, 19, "boom")]);
 });
 
 test("gcc/clang with absolute paths inside the folder, and tsc in both styles", () => {
