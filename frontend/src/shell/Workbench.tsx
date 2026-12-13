@@ -1867,7 +1867,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             onPull={() => run("git.pull")}
             onFetch={() => run("git.fetch")}
             onBranch={() => run("git.branch")}
-            onRebase={() => run("git.rebase")}
             loadLog={files.gitLog}
             onCommitAction={(action, commit) => void commitAction(files, say, fail, action, commit)}
             loadStashes={files.gitStashes}

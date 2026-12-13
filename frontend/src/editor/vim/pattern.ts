@@ -77,7 +77,7 @@ export function vimPattern(src: string): Result<{ pattern: string; flags: string
   let atStart = true;
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
-    const wasStart = atStart;
+    const wasStart: boolean = atStart;
     atStart = false;
     if (c === "\\") {
       const n = src[++i] ?? "";

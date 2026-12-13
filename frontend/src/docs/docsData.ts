@@ -1,3 +1,5 @@
+// The settings table keeps `\|` inside a Markdown table cell; oxlint reads it as a useless escape.
+// oxlint-disable no-useless-escape
 import type { LucideIcon } from "lucide-react";
 import { DOCS } from "../core/buffers";
 import { Compass, Key, Code, FileText, Terminal, GitBranch, Bug, Cpu, Layers, CheckCircle, Map, Sliders } from "lucide-react";

@@ -137,7 +137,10 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
     {
       id: "find.toggleIgnored",
       title: "Toggle ignored files in Find files",
-      run: () => say((showIgnored = !showIgnored) ? "Find files: showing ignored files" : "Find files: hiding ignored files"),
+      run: () => {
+        showIgnored = !showIgnored;
+        say(showIgnored ? "Find files: showing ignored files" : "Find files: hiding ignored files");
+      },
     },
     { id: "find.grep", title: "Search in files", run: () => setPicker(grepPicker()) },
     {
@@ -151,7 +154,10 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
     {
       id: "find.toggleRegex",
       title: "Toggle regex in Search in files",
-      run: () => say((grepRegex = !grepRegex) ? "Search in files: regex (Go RE2)" : "Search in files: literal"),
+      run: () => {
+        grepRegex = !grepRegex;
+        say(grepRegex ? "Search in files: regex (Go RE2)" : "Search in files: literal");
+      },
     },
     {
       id: "find.resume",

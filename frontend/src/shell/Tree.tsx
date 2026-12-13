@@ -301,7 +301,11 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
     }
     setExpanded((s) => {
       const n = new Set(s);
-      open ? n.add(path) : n.delete(path);
+      if (open) {
+        n.add(path);
+      } else {
+        n.delete(path);
+      }
       return n;
     });
   };
