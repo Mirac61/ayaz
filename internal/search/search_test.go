@@ -268,7 +268,7 @@ func TestReusedBufferDoesNotLeakBetweenFiles(t *testing.T) {
 }
 
 // A file that grew after the size was read is searched as a whole, and one over the limit is skipped.
-func TestReadFollowsAGrowingFile(t *testing.T) {
+func TestReadSkipsAndAcceptsAtTheSizeLimit(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "f.txt")
 	if err := os.WriteFile(path, []byte("prefix\n"), 0o644); err != nil {
@@ -289,5 +289,23 @@ func TestReadFollowsAGrowingFile(t *testing.T) {
 	}
 	if b, ok := read(path, &buf); !ok || len(b) != maxFileSize || cap(buf) > maxFileSize+1 {
 		t.Fatalf("a file of exactly maxFileSize: %d bytes, %v, cap %d", len(b), ok, cap(buf))
+	}
+}
+
+// A reader that is longer than the size the file claimed at Stat: the loop must grow the buffer and stop at the limit.
+func TestReadAllGrowsPastItsHintAndStopsAtTheLimit(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		size int
+		ok   bool
+	}{
+		{"longer than the hint", 100 << 10, true},
+		{"exactly the limit", maxFileSize, true},
+		{"one byte over", maxFileSize + 1, false},
+	} {
+		b, ok := readAll(bytes.NewReader(bytes.Repeat([]byte("x"), c.size)), 10, nil)
+		if ok != c.ok || ok && len(b) != c.size {
+			t.Errorf("%s: %d bytes, %v", c.name, len(b), ok)
+		}
 	}
 }

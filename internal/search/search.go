@@ -201,8 +201,8 @@ func equalFold(b, lit []byte) bool {
 }
 
 // read puts the file's text in *buf, or reports false for a file that is not a regular file within maxFileSize. *buf is
-// the worker's own and only grows up to maxFileSize, so the result is valid until the worker's next call. The size from
-// Stat is a hint: a file that grew or shrank since is read as it is now, like os.ReadFile does.
+// the worker's own and only grows up to maxFileSize+1, so the result is valid until the worker's next call. The size
+// from Stat is a hint: a file that grew or shrank since is read as it is now, like os.ReadFile does.
 func read(abs string, buf *[]byte) ([]byte, bool) {
 	// Looked at before the open: opening a FIFO without a writer would block this worker for good.
 	st, err := os.Stat(abs)
@@ -214,30 +214,39 @@ func read(abs string, buf *[]byte) ([]byte, bool) {
 		return nil, false
 	}
 	defer f.Close()
-	b := (*buf)[:0]
-	if want := int(st.Size()) + 1; cap(b) < want { // +1: the read that sees EOF needs room too
+	b, ok := readAll(f, int(st.Size()), (*buf)[:0])
+	if ok {
+		*buf = b
+	}
+	return b, ok
+}
+
+// readAll reads r to its end into b, growing it as needed; false when r holds more than maxFileSize bytes or fails.
+// hint is the expected size.
+func readAll(r io.Reader, hint int, b []byte) ([]byte, bool) {
+	// +1: the read that sees EOF needs room too
+	if want := hint + 1; cap(b) < want {
 		b = make([]byte, 0, min(max(want, 2*cap(b)), maxFileSize+1))
 	}
 	for {
 		if len(b) == cap(b) {
-			if cap(b) > maxFileSize { // grew past the limit while it was read
+			// the file grew past the limit while it was read
+			if cap(b) > maxFileSize {
 				return nil, false
 			}
 			grown := make([]byte, len(b), min(2*cap(b), maxFileSize+1))
 			copy(grown, b)
 			b = grown
 		}
-		n, err := f.Read(b[len(b):cap(b)])
+		n, err := r.Read(b[len(b):cap(b)])
 		b = b[:len(b)+n]
 		if err == io.EOF {
-			break
+			return b, true
 		}
 		if err != nil {
 			return nil, false
 		}
 	}
-	*buf = b
-	return b, true
 }
 
 func file(abs, rel string, re *regexp.Regexp, pre prefilter, buf *[]byte) []Hit {
