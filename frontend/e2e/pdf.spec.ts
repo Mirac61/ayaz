@@ -161,3 +161,41 @@ test.describe("retina", () => {
     await expect.poll(renders).toBeGreaterThan(settled);
   });
 });
+
+// The buttons in the top right zoom, and Ctrl with the wheel zooms too (a trackpad pinch arrives that way).
+test("pdf: the buttons and Ctrl+wheel zoom", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "big.pdf" }).click();
+  const status = page.locator(".statusline");
+  await expect(status).toContainText("page 1/200");
+  const zoom = async () => (await status.textContent())?.match(/\d+%/)?.[0];
+  const before = await zoom();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(zoom).not.toBe(before);
+  const after = await zoom();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(zoom).toBe(before);
+  // A plain wheel only scrolls: the zoom stays.
+  const viewer = page.locator(".pdf-viewer");
+  const scrollTop = () => viewer.evaluate((el) => el.scrollTop);
+  const top = await scrollTop();
+  await viewer.hover();
+  await page.mouse.wheel(0, 120);
+  await expect.poll(scrollTop).toBeGreaterThan(top);
+  expect(await zoom()).toBe(before);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -120);
+  await page.keyboard.up("Control");
+  await expect.poll(zoom).toBe(after);
+  // The page is taller than the pane at the zoomed-in scale and fits it whole afterwards.
+  // The larger of the two overflows, so a page too wide for the pane counts as well.
+  const overflow = () =>
+    viewer.evaluate((el) => {
+      const page = el.querySelector(".page")!.getBoundingClientRect();
+      return Math.max(page.height - el.clientHeight, page.width - el.clientWidth);
+    });
+  expect(await overflow()).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Fit the page" }).click();
+  await expect.poll(overflow).toBeLessThanOrEqual(0);
+  await expect(status).toContainText("page 1/200");
+});
