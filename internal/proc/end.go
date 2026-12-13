@@ -13,28 +13,35 @@ func End(cmd *exec.Cmd, grace time.Duration) {
 	Terminate(cmd)
 	done := make(chan struct{})
 	go func() {
-		_ = cmd.Wait()
+		_ = Reap(cmd, grace)
 		close(done)
 	}()
 	await(cmd, done, grace)
 }
 
-// EndWaited is End for a command whose Wait another goroutine owns; done closes once that Wait returned.
+// Reap waits for cmd and ends what is left of its group right away. Later the group ID may belong to another program.
+func Reap(cmd *exec.Cmd, grace time.Duration) error {
+	err := cmd.Wait()
+	endSurvivors(cmd, grace)
+	return err
+}
+
+// EndWaited is End for a command whose Reap another goroutine owns; done closes once that Reap returned.
 func EndWaited(cmd *exec.Cmd, done <-chan struct{}, grace time.Duration) {
 	select {
 	case <-done:
-		// taskkill must not run on a reaped PID, so only the survivors are ended here
+		// nothing is signalled: the PID and the group ID may belong to another program by now
+		return
 	default:
-		Terminate(cmd)
 	}
+	Terminate(cmd)
 	await(cmd, done, grace)
 }
 
-// await gives the terminated command grace to exit, then kills it. Programs it started that outlive it are ended too.
+// await gives the terminated command grace to exit, then kills it.
 func await(cmd *exec.Cmd, done <-chan struct{}, grace time.Duration) {
 	select {
 	case <-done:
-		endSurvivors(cmd, grace)
 		return
 	case <-time.After(grace):
 	}

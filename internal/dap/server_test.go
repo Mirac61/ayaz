@@ -65,6 +65,11 @@ func TestHelperListen(t *testing.T) {
 	if addr == "" {
 		return
 	}
+	if os.Getenv("AYAZ_HELPER_CLOSE_OUTPUT") != "" {
+		_ = os.Stdout.Close()
+		_ = os.Stderr.Close()
+		time.Sleep(300 * time.Millisecond)
+	}
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +87,32 @@ func TestStartServerReadyByPort(t *testing.T) {
 	l.Close()
 	t.Setenv("AYAZ_HELPER_LISTEN", fmt.Sprintf("127.0.0.1:%d", port))
 	srv, err := StartServer(t.TempDir(), os.Args[0], []string{"-test.run=^TestHelperListen$"}, ServerReady{Port: port, Timeout: 5 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+}
+
+func TestStartServerReadyByPortAfterTheOutputClosed(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	t.Setenv("AYAZ_HELPER_LISTEN", fmt.Sprintf("127.0.0.1:%d", port))
+	t.Setenv("AYAZ_HELPER_CLOSE_OUTPUT", "1")
+	srv, err := StartServer(t.TempDir(), os.Args[0], []string{"-test.run=^TestHelperListen$"}, ServerReady{Port: port, Timeout: 5 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+}
+
+func TestStartServerKeepsTheStreamsApart(t *testing.T) {
+	skipWithoutSh(t)
+	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", `printf 'Starting ...'; sleep 0.1; echo READY >&2; sleep 30`},
+		ServerReady{Pattern: "^READY$", Timeout: 3 * time.Second}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,13 +219,40 @@ func TestServerIsReapedWhenItEndsAfterReady(t *testing.T) {
 	}
 }
 
+// A background child that ignores SIGTERM. It writes its PID after the trap is set and the script waits for that.
+func termProofChild(pidFile string) string {
+	return fmt.Sprintf(`sh -c 'trap "" TERM; echo $$ > "$0"; exec sleep 30' %q & while [ ! -s %[1]q ]; do sleep 0.01; done`, pidFile)
+}
+
+func TestSurvivorsAreEndedWhenTheServerExitsAfterReady(t *testing.T) {
+	skipWithoutSh(t)
+	old := closeGrace
+	closeGrace = 200 * time.Millisecond
+	defer func() { closeGrace = old }()
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	script := termProofChild(pidFile) + "; echo READY"
+	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", script}, ServerReady{Pattern: "READY", Timeout: 3 * time.Second}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	pid, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// no Close yet: the survivors are ended while the group ID is still the server's
+	waitFor(t, "the child to die", func() bool {
+		return exec.Command("kill", "-0", strings.TrimSpace(string(pid))).Run() != nil
+	})
+}
+
 func TestCloseKillsAChildThatIgnoresSIGTERM(t *testing.T) {
 	skipWithoutSh(t)
 	old := closeGrace
 	closeGrace = 200 * time.Millisecond
 	defer func() { closeGrace = old }()
 	pidFile := filepath.Join(t.TempDir(), "pid")
-	script := fmt.Sprintf(`(trap '' TERM; exec sleep 30) & echo $! > %q; echo READY; wait`, pidFile)
+	script := termProofChild(pidFile) + "; echo READY; wait"
 	srv, err := StartServer(t.TempDir(), "/bin/sh", []string{"-c", script}, ServerReady{Pattern: "READY", Timeout: 3 * time.Second}, nil)
 	if err != nil {
 		t.Fatal(err)

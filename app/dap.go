@@ -107,7 +107,7 @@ func gdbDapOK(shell, bin string) bool {
 	var waitErr error
 	done := make(chan struct{})
 	go func() {
-		waitErr = cmd.Wait()
+		waitErr = proc.Reap(cmd, gdbProbeGrace)
 		close(done)
 	}()
 	select {

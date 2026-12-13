@@ -1,9 +1,12 @@
 package app
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -99,7 +102,8 @@ func TestGdbDapOKKillsAProbeThatIgnoresSIGTERM(t *testing.T) {
 	gdbProbeTimeout = 200 * time.Millisecond
 	defer func() { gdbProbeTimeout = old }()
 	gdb := filepath.Join(t.TempDir(), "gdb")
-	if err := os.WriteFile(gdb, []byte("#!/bin/sh\ntrap '' TERM\nsleep 30\n"), 0o755); err != nil {
+	pidFile := gdb + ".pid"
+	if err := os.WriteFile(gdb, fmt.Appendf(nil, "#!/bin/sh\ntrap '' TERM\nsleep 30 &\necho $! > %q\nwait\n", pidFile), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
@@ -108,6 +112,15 @@ func TestGdbDapOKKillsAProbeThatIgnoresSIGTERM(t *testing.T) {
 	}
 	if took := time.Since(start); took > 10*time.Second {
 		t.Fatalf("the probe took %s", took)
+	}
+	pid, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(3 * time.Second); exec.Command("kill", "-0", strings.TrimSpace(string(pid))).Run() == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the probe's child is still running")
+		}
 	}
 }
 

@@ -30,8 +30,9 @@ type ServerReady struct {
 
 // Server is one running debug server. Close ends its process group and waits.
 type Server struct {
-	cmd    *exec.Cmd
-	exited <-chan struct{} // closed once the server is reaped
+	cmd *exec.Cmd
+	// closed once the server is reaped and its group ended
+	exited <-chan struct{}
 	close  sync.Once
 }
 
@@ -65,32 +66,44 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 
 	cmd := serverCommand(bin, args)
 	cmd.Dir = root
-	// An own pipe, so Wait does not depend on the readers and can run from the start.
-	out, in, err := os.Pipe()
+	// Own pipes, so Wait does not depend on the readers and can run from the start. There are two, so a half line on
+	// one stream is not glued to the next line of the other.
+	outR, outW, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	cmd.Stdout = in
-	cmd.Stderr = in
-	if err := cmd.Start(); err != nil {
-		_ = out.Close()
-		_ = in.Close()
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		_ = outR.Close()
+		_ = outW.Close()
 		return nil, err
 	}
-	_ = in.Close() // the server holds its own copy
+	cmd.Stdout = outW
+	cmd.Stderr = errW
+	err = cmd.Start()
+	// the server holds its own copies
+	_ = outW.Close()
+	_ = errW.Close()
+	if err != nil {
+		_ = outR.Close()
+		_ = errR.Close()
+		return nil, err
+	}
 
 	exited := make(chan struct{})
+	grace := closeGrace
 	go func() {
-		_ = cmd.Wait()
+		_ = proc.Reap(cmd, grace)
 		close(exited)
 	}()
 
 	readyCh := make(chan struct{}, 1)
-	done := make(chan struct{}) // closed at the end of the output
-	var lastMu sync.Mutex
+	// guards last and onOut, both readers use them
+	var mu sync.Mutex
 	last := ""
-	go func() {
-		defer close(done)
+	var readers sync.WaitGroup
+	read := func(out *os.File) {
+		defer readers.Done()
 		defer out.Close()
 		// shortcut: a line over 64 KiB arrives in pieces, a pattern across two pieces is missed
 		r := bufio.NewReaderSize(out, 64*1024)
@@ -98,14 +111,14 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 			chunk, err := r.ReadSlice('\n')
 			if len(chunk) > 0 {
 				line := strings.TrimRight(string(chunk), "\r\n")
+				mu.Lock()
 				if strings.TrimSpace(line) != "" {
-					lastMu.Lock()
 					last = line
-					lastMu.Unlock()
 				}
 				if onOut != nil {
 					onOut("console", line+"\n")
 				}
+				mu.Unlock()
 				if pattern != nil && pattern.MatchString(line) {
 					select {
 					case readyCh <- struct{}{}:
@@ -120,26 +133,42 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 				return
 			}
 		}
+	}
+	readers.Add(2)
+	go read(outR)
+	go read(errR)
+	// closed at the end of the output
+	done := make(chan struct{})
+	go func() {
+		readers.Wait()
+		close(done)
 	}()
+	stopPoll := make(chan struct{})
+	defer close(stopPoll)
 	if ready.Port != 0 {
-		go pollPort(ready.Port, done, readyCh)
+		go pollPort(ready.Port, stopPoll, readyCh)
 	}
 
 	lastLine := func() string {
-		lastMu.Lock()
-		defer lastMu.Unlock()
+		mu.Lock()
+		defer mu.Unlock()
 		return last
 	}
 	select {
 	case <-readyCh:
 		return &Server{cmd: cmd, exited: exited}, nil
-	case <-done:
+	case <-exited:
+		// the last lines may still be in the pipes; a program that left the group can hold them open
 		select {
-		case <-readyCh: // the ready line was the last output
+		case <-done:
+		case <-time.After(grace):
+		}
+		select {
+		// the ready line was the last output
+		case <-readyCh:
 			return &Server{cmd: cmd, exited: exited}, nil
 		default:
 		}
-		proc.EndWaited(cmd, exited, closeGrace)
 		return nil, fmt.Errorf("dap: the server ended before it was ready: %s", lastLine())
 	case <-time.After(timeout):
 		proc.EndWaited(cmd, exited, closeGrace)
@@ -147,8 +176,8 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 	}
 }
 
-// pollPort signals ready once 127.0.0.1:port accepts a connection, or stops when the server ends.
-func pollPort(port int, done <-chan struct{}, ready chan<- struct{}) {
+// pollPort signals ready once 127.0.0.1:port accepts a connection, or stops when stop closes.
+func pollPort(port int, stop <-chan struct{}, ready chan<- struct{}) {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
@@ -162,7 +191,7 @@ func pollPort(port int, done <-chan struct{}, ready chan<- struct{}) {
 			return
 		}
 		select {
-		case <-done:
+		case <-stop:
 			return
 		case <-ticker.C:
 		}
