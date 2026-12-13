@@ -3,10 +3,14 @@ package proc
 import (
 	"os/exec"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// endSurvivors does nothing on Windows: taskkill cannot find the children of a parent that has exited.
+func endSurvivors(*exec.Cmd, time.Duration) {}
 
 // Group is a started command with every process it started, held in a job object: taskkill cannot find the children
 // of a parent that has exited.
