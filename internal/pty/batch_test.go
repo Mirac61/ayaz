@@ -1,7 +1,9 @@
 package pty
 
 import (
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -58,4 +60,33 @@ func TestMaxBytesFlushesEarly(t *testing.T) {
 	if len(got) != 3 || got[0] != "x" || got[1] != "aabb" || got[2] != "cc" {
 		t.Fatalf("got %q, want [x aabb cc]", got)
 	}
+}
+
+// The timer is reused for every window: a window that ends early (max bytes) must not shorten the next one.
+func TestBatchReusesItsTimerAcrossWindows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in := make(chan []byte)
+		out := make(chan string, 16)
+		go func() {
+			Batch(in, func(b []byte) error { out <- string(b); return nil }, 100*time.Millisecond, 2)
+			close(out)
+		}()
+		in <- []byte("a")  // after idle: sent at once
+		in <- []byte("bc") // reaches max: the window ends early, its timer still running
+		time.Sleep(time.Second)
+		synctest.Wait()
+		in <- []byte("d") // idle again
+		in <- []byte("e")
+		time.Sleep(10 * time.Millisecond)
+		in <- []byte("f") // still inside the window that "e" started
+		time.Sleep(time.Second)
+		close(in)
+		var got []string
+		for s := range out {
+			got = append(got, s)
+		}
+		if want := []string{"a", "bc", "d", "ef"}; !slices.Equal(got, want) {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
 }

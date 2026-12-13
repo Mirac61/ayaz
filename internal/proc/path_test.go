@@ -275,6 +275,35 @@ func TestLookInKeepsPathOrder(t *testing.T) {
 	}
 }
 
+// The developer directories come before the app's own PATH, and a child gets them in its environment.
+func TestLookPathAndToolPreferDeveloperDirs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	dev, app := t.TempDir(), t.TempDir()
+	for _, d := range []string{dev, app} {
+		if err := os.WriteFile(filepath.Join(d, "ayaz-twin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", app)
+	oldStart, oldEnriched := startPath, enrichedPath
+	startPath = app
+	enrichedPath = func() string { return dev + string(os.PathListSeparator) + app }
+	t.Cleanup(func() { startPath, enrichedPath = oldStart, oldEnriched })
+
+	if p, err := LookPath("ayaz-twin"); err != nil || p != filepath.Join(dev, "ayaz-twin") {
+		t.Fatalf("LookPath = %q, %v; want the developer directory's", p, err)
+	}
+	cmd := Tool("ayaz-twin")
+	if cmd.Path != filepath.Join(dev, "ayaz-twin") {
+		t.Fatalf("Tool Path = %q", cmd.Path)
+	}
+	if got, want := cmd.Env[len(cmd.Env)-1], "PATH="+dev+string(os.PathListSeparator)+app; got != want {
+		t.Fatalf("Tool env ends with %q, want %q", got, want)
+	}
+}
+
 func TestToolFindsTheProgramAndHandsOnPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script")

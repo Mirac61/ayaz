@@ -36,10 +36,12 @@ func Env() []string { return append(os.Environ(), "PATH="+Path()) }
 
 // WarmPath works out the enriched PATH in the background, so the first terminal or language server does not wait for it.
 func WarmPath() {
+	// On Windows init already wrote it into PATH.
 	if runtime.GOOS == "windows" {
-		return // init already wrote it into PATH there
+		return
 	}
-	go func() { _ = enrichedPath() }()
+	warm := enrichedPath
+	go func() { _ = warm() }()
 }
 
 // LookPath is exec.LookPath on Path(): the developer directories come before the app's own PATH, as they did when they

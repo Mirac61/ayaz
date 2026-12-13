@@ -187,8 +187,9 @@ func TestTerminalEnv(t *testing.T) {
 func TestWithPath(t *testing.T) {
 	home, other := "/home", "/x"
 	cases := map[string]struct {
-		env  map[string]*string
-		want string // "" means PATH is not set or removed
+		env map[string]*string
+		// "" means PATH is not set or removed
+		want string
 	}{
 		"nil env":               {nil, "/enriched"},
 		"other variable":        {map[string]*string{"FOO": &other}, "/enriched"},
