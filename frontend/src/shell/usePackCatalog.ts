@@ -8,6 +8,9 @@ export type PackKind = "themes" | "icons";
 
 export const rowKey = (kind: string, id: string) => `${kind}/${id}`;
 
+// An install outlives the page that started it: a gallery mounted meanwhile picks it up from here.
+const running = new Map<string, Promise<void>>();
+
 export interface PackCatalogState {
   themes: CatalogPack[];
   icons: CatalogPack[];
@@ -18,6 +21,7 @@ export interface PackCatalogState {
   busy: Record<string, true>; // rowKey -> downloading
   progress: Record<string, { written: number; total: number }>;
   failed: Record<string, string>; // rowKey -> why that install failed
+  resumed: number; // counts installs from an earlier mount that finished; the pack lists are stale then
 }
 
 export function usePackCatalog(): PackCatalogState {
@@ -27,8 +31,11 @@ export function usePackCatalog(): PackCatalogState {
   const [progress, setProgress] = useState<Record<string, { written: number; total: number }>>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
 
+  const [resumed, setResumed] = useState(0);
+
   const reload = useCallback(() => {
     setError("");
+    setCatalog(null); // loading again, not "nothing to offer"
     void backend.packCatalog().then(
       (c) => setCatalog({ themes: c.themes, icons: c.icons }),
       (e: unknown) => {
@@ -48,33 +55,46 @@ export function usePackCatalog(): PackCatalogState {
     [],
   );
 
-  const install = useCallback((kind: PackKind, id: string, done: () => void) => {
-    const k = rowKey(kind, id);
-    setFailed((m) => (m[k] ? { ...m, [k]: "" } : m));
+  const follow = useCallback((k: string, job: Promise<void>, done: () => void) => {
     setBusy((m) => ({ ...m, [k]: true }));
-    void backend.installPack(kind, id).then(
-      () => {
-        clear(k);
-        done();
-      },
-      (e: unknown) => {
-        clear(k);
-        setFailed((m) => ({ ...m, [k]: e instanceof Error ? e.message : String(e) }));
-      },
-    );
-    function clear(key: string) {
+    const clear = () => {
       setBusy((m) => {
         const next = { ...m };
-        delete next[key];
+        delete next[k];
         return next;
       });
       setProgress((m) => {
         const next = { ...m };
-        delete next[key];
+        delete next[k];
         return next;
       });
-    }
+    };
+    void job.then(
+      () => {
+        clear();
+        done();
+      },
+      (e: unknown) => {
+        clear();
+        setFailed((m) => ({ ...m, [k]: e instanceof Error ? e.message : String(e) }));
+      },
+    );
   }, []);
+
+  useEffect(() => running.forEach((job, k) => follow(k, job, () => setResumed((n) => n + 1))), [follow]);
+
+  const install = useCallback(
+    (kind: PackKind, id: string, done: () => void) => {
+      const k = rowKey(kind, id);
+      setFailed((m) => (m[k] ? { ...m, [k]: "" } : m));
+      const job = backend.installPack(kind, id);
+      running.set(k, job);
+      const forget = () => void running.delete(k);
+      void job.then(forget, forget);
+      follow(k, job, done);
+    },
+    [follow],
+  );
 
   return useMemo(
     () => ({
@@ -87,7 +107,8 @@ export function usePackCatalog(): PackCatalogState {
       busy,
       progress,
       failed,
+      resumed,
     }),
-    [catalog, error, reload, install, busy, progress, failed],
+    [catalog, error, reload, install, busy, progress, failed, resumed],
   );
 }

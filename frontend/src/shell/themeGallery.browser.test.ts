@@ -1944,3 +1944,46 @@ test("a double click on a catalogue row installs it", async () => {
     root.unmount();
   }
 });
+
+test("an install that outlives the gallery shows as busy and lands in the next one", async () => {
+  const lotus = {
+    ...pack,
+    id: "lotus",
+    name: "Kanagawa Lotus",
+    json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord" }),
+  };
+  const installed = vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  let finish = () => {};
+  vi.spyOn(backend, "installPack").mockReturnValue(new Promise<void>((r) => (finish = r)));
+  const row = (host: HTMLElement) => host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
+  const first = render();
+  await vi.waitFor(() => expect(row(first.host)).not.toBeNull());
+  row(first.host)!.querySelector<HTMLButtonElement>(".tg-install")!.click();
+  first.root.unmount();
+  first.host.remove();
+
+  const { host, root } = render();
+  try {
+    await vi.waitFor(() => expect(row(host)?.querySelector<HTMLButtonElement>(".tg-install")?.disabled).toBe(true));
+    installed.mockResolvedValue([lotus]);
+    finish();
+    await vi.waitFor(() => expect(row(host)).toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a search without a match does not claim that everything is installed", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+  try {
+    await vi.waitFor(() => expect(host.querySelector('[data-catalog="lotus"]')).not.toBeNull());
+    await userEvent.fill(host.querySelector<HTMLInputElement>("#tg-panel-themes input")!, "zzz");
+    await vi.waitFor(() => expect(host.textContent).toContain("No pack in the catalogue matches this search"));
+    expect(host.textContent).not.toContain("Everything the catalogue lists");
+  } finally {
+    root.unmount();
+  }
+});

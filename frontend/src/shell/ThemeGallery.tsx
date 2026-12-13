@@ -492,7 +492,7 @@ export function ThemeGallery({
   useEffect(() => {
     void readPacks("themes").catch(() => {});
     void readPacks("icons").catch(() => {});
-  }, []);
+  }, [cat.resumed]);
 
   // The preview follows the tab: Icon packs shows the pack the list has selected, Themes the one settings.json names,
   // so selecting a pack here never changes the themes preview. It runs again after anything else applied a pack.
@@ -1112,7 +1112,11 @@ export function ThemeGallery({
       {scope !== "installed" && !cat.loading && available.length > 0 && <div className="tg-divider">Available in ayaz-packs</div>}
       {scope !== "installed" && available.map(catalogueRow)}
       {scope !== "installed" && !cat.loading && !cat.error && available.length === 0 && (
-        <p className="tg-none">Everything the catalogue lists is installed.</p>
+        <p className="tg-none">
+          {(kind === "themes" ? cat.themes : cat.icons).every((r) => installedIDs.has(r.id))
+            ? "Everything the catalogue lists is installed."
+            : "No pack in the catalogue matches this search"}
+        </p>
       )}
     </>
   );
