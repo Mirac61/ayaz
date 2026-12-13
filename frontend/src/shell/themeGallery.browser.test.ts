@@ -2058,3 +2058,29 @@ test("a pack list that cannot be read after an install can be read again", async
     root.unmount();
   }
 });
+
+test("a pack read of a gallery that was left does not overwrite the next one's", async () => {
+  let answer = (_: (typeof iconPackFile)[]) => {};
+  const read = vi
+    .spyOn(backend, "iconPacks")
+    .mockReturnValueOnce(new Promise((r) => (answer = r)))
+    .mockResolvedValue([iconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const first = render();
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  first.root.unmount();
+  first.host.remove();
+
+  const { host, root } = render();
+  try {
+    (await find(host, "#tg-tab-icons")).click();
+    await find(host, '[data-icon="glyphs"]');
+    answer([]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.querySelector('[data-icon="glyphs"]')).not.toBeNull();
+    applyIconPack("glyphs");
+    expect(activeIconPack()?.id).toBe("glyphs");
+  } finally {
+    root.unmount();
+  }
+});

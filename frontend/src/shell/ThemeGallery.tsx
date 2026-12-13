@@ -357,6 +357,10 @@ function AppPreview({
 // One row of the Icon packs list: the pack's id, what to call it, and what to say under the name.
 type IconRow = { id: string; label: string; meta: string; problem?: string };
 
+// Reads can finish out of order, so each list counts its own and only the newest answer lands. The count outlives a
+// gallery: a read started by one that was left must not overwrite what the next one read.
+const packRead = { themes: 0, icons: 0 };
+
 export function ThemeGallery({
   value,
   glass,
@@ -467,24 +471,22 @@ export function ThemeGallery({
     return () => style.remove();
   }, []);
 
-  // Both lists are read here: once on mount and again after an install or a removal. Reads can finish out of order, so
-  // each list counts its own and only the newest answer lands; an older one must not put back a pack that a newer read
-  // already lists, or drop the one that was just installed. installIconPacks hands the packs to the glyph tables.
-  const packRead = useRef({ themes: 0, icons: 0 });
   // The pack is installed but its list could not be read: the list says so and offers to read it again.
   const [unread, setUnread] = useState<Partial<Record<"themes" | "icons", { row: CatalogPack; why: string }>>>({});
+  // Both lists are read here: once on mount and again after an install or a removal. Only the newest read of a list
+  // lands (packRead). installIconPacks hands the packs to the glyph tables.
   const readPacks = (which: "themes" | "icons"): Promise<void> => {
-    const id = ++packRead.current[which];
+    const id = ++packRead[which];
     if (which === "themes") {
       return backend.themePacks().then((p) => {
-        if (packRead.current.themes === id) {
+        if (packRead.themes === id) {
           setThemePacks(p);
           setPacks(p);
         }
       });
     }
     return backend.iconPacks().then((p) => {
-      if (packRead.current.icons === id) {
+      if (packRead.icons === id) {
         setIproblems(installIconPacks(p).problems);
         setIpack(p);
         setIloaded(true);
