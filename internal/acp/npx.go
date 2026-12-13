@@ -64,7 +64,7 @@ func Direct(ctx context.Context, dir, shell, command string) string {
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	script := binScript(strings.TrimSpace(lines[len(lines)-1]), pkgName(spec))
 	quoted, ok := quotePath(script)
-	if script == "" || !ok {
+	if !ok {
 		log.Println("acp: npx lookup found no script for", spec)
 		return command
 	}
