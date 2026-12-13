@@ -20,7 +20,7 @@ const ZIG_TYPES = new Set(
   ).split(" "),
 );
 
-const GLEAM_KEYWORDS = new Set("as assert case const fn if import let opaque panic pub todo type use".split(" "));
+const GLEAM_KEYWORDS = new Set("as assert case const echo fn if import let opaque panic pub todo type use".split(" "));
 
 // `0x`, `0b`, `0o`, decimals with `_`, and a fractional/exponent part. Zig and Gleam share the shape.
 const NUMBER = /^(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)/;
@@ -29,6 +29,8 @@ const OPERATOR = /^[+\-*/%<>=!|&^~?:.]+/;
 const BRACKET = /^[()[\]{},;]/;
 
 const isZigType = (name: string) => ZIG_TYPES.has(name) || /^[iu]\d+$/.test(name);
+// Types and constructors start with a capital. `_` does not (a Zig discard is not a type), and neither does `anytype`.
+const startsUpper = (name: string) => /^[A-Z]/.test(name);
 
 export const zig: StreamParser<Record<string, never>> = {
   name: "zig",
@@ -68,7 +70,7 @@ export const zig: StreamParser<Record<string, never>> = {
       if (ZIG_KEYWORDS.has(word[0])) {
         return "keyword";
       }
-      return isZigType(word[0]) || word[0][0] === word[0][0].toUpperCase() ? "type" : "variableName";
+      return isZigType(word[0]) || startsUpper(word[0]) ? "type" : "variableName";
     }
     if (stream.match(OPERATOR)) {
       return "operator";
@@ -134,7 +136,7 @@ export const gleam: StreamParser<GleamState> = {
       if (GLEAM_KEYWORDS.has(word[0])) {
         return "keyword";
       }
-      return word[0][0] === word[0][0].toUpperCase() ? "type" : "variableName";
+      return startsUpper(word[0]) ? "type" : "variableName";
     }
     if (stream.match(OPERATOR)) {
       return "operator";

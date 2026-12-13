@@ -27,6 +27,8 @@ test("zig: comments, strings, numbers, keywords, builtins and types", () => {
   expect(out).toContainEqual(["typeName", "void"]);
   expect(out).toContainEqual(["keyword", "@import"]);
   expect(out).toContainEqual(["string", `"std"`]);
+  // a discard is not a type, though it starts like an uppercase name
+  expect(out).toContainEqual(["variableName", "_"]);
 });
 
 test("zig: a multiline string runs to the end of the line", () => {
@@ -41,11 +43,12 @@ test("zig: a quote in a comment does not open a string", () => {
 });
 
 test("gleam: comments, strings, numbers, keywords and types", () => {
-  const out = tokens(gleam, `pub fn main() {\n  // "not a string"\n  let x = 1\n  io.println("hi \\"x\\"")\n}\n`);
+  const out = tokens(gleam, `pub fn main() {\n  // "not a string"\n  echo x\n  let x = 1\n  io.println("hi \\"x\\"")\n}\n`);
   expect(out).toContainEqual(["comment", `// "not a string"`]);
   expect(out).toContainEqual(["keyword", "pub"]);
   expect(out).toContainEqual(["keyword", "fn"]);
   expect(out).toContainEqual(["keyword", "let"]);
+  expect(out).toContainEqual(["keyword", "echo"]);
   expect(out).toContainEqual(["number", "1"]);
   expect(out).toContainEqual(["string", `"hi \\"x\\""`]);
 });
