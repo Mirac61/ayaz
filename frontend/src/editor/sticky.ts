@@ -76,7 +76,8 @@ const overlay = ViewPlugin.fromClass(
     // Scopes that start above the first line the rows leave visible and still reach it are the sticky ones.
     scopes() {
       const { state, scrollDOM } = this.view;
-      const rowHeight = parseFloat(getComputedStyle(scrollDOM).fontSize) * 1.6;
+      // no font size to read while the editor is out of the document: 0, not NaN
+      const rowHeight = parseFloat(getComputedStyle(scrollDOM).fontSize) * 1.6 || 0;
       // More rows cover more code, which can bring in one more scope: grow until it settles.
       for (let n = 0; ;) {
         const top = this.view.lineBlockAtHeight(scrollDOM.scrollTop + n * rowHeight);

@@ -87,3 +87,10 @@ test("the pinned rows hide the code under them, also with a see-through theme, w
   const bg = getComputedStyle(el.querySelector(".cm-sticky")!).backgroundColor;
   expect(bg).not.toMatch(/transparent|\/|rgba/);
 });
+
+// Out of the document there is no font size to read, so the row height must not become NaN.
+test("an editor outside the document renders without errors", async () => {
+  view = new EditorView({ state: EditorState.create({ doc: SRC, extensions: [editorExtensions(), go()] }) });
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  expect(view.dom.querySelector(".cm-sticky-row")).toBeNull();
+});
