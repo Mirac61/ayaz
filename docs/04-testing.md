@@ -86,12 +86,11 @@ Not needed for v1: `:g`, `:normal`, `gv`, `Ctrl-a/Ctrl-x`, `gq`, spell checking.
 
 `bun run --cwd frontend lint` runs Prettier and oxlint; `typecheck` runs `tsc --noEmit`. oxlint has the `correctness` category on, plus `curly: all`. `tsconfig.json` has `strict` and `noImplicitAny` on.
 
-Four rules are off, each for a reason:
+Three rules are off, each for a reason:
 
 - `no-control-regex`: the terminal and agent match ANSI escapes and control characters on purpose.
 - `no-useless-spread`: `[...map.keys()]` snapshots a map before the loop deletes from it.
 - `no-this-alias`: the Vim `open` override keeps `const cm = this` for its callback.
-- `no-useless-escape` in `src/docs/docsData.ts` only: the settings table needs `\|` inside Markdown table cells.
 
 ## E2E
 
