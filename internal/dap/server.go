@@ -98,8 +98,8 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 	}()
 
 	readyCh := make(chan struct{}, 1)
-	// guards last and onOut, both readers use them
-	var mu sync.Mutex
+	// two locks: a slow onOut must not hold up lastLine, and with it the timeout
+	var lastMu, outMu sync.Mutex
 	last := ""
 	var readers sync.WaitGroup
 	read := func(out *os.File) {
@@ -111,14 +111,16 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 			chunk, err := r.ReadSlice('\n')
 			if len(chunk) > 0 {
 				line := strings.TrimRight(string(chunk), "\r\n")
-				mu.Lock()
 				if strings.TrimSpace(line) != "" {
+					lastMu.Lock()
 					last = line
+					lastMu.Unlock()
 				}
 				if onOut != nil {
+					outMu.Lock()
 					onOut("console", line+"\n")
+					outMu.Unlock()
 				}
-				mu.Unlock()
 				if pattern != nil && pattern.MatchString(line) {
 					select {
 					case readyCh <- struct{}{}:
@@ -150,8 +152,8 @@ func StartServer(root, bin string, args []string, ready ServerReady, onOut func(
 	}
 
 	lastLine := func() string {
-		mu.Lock()
-		defer mu.Unlock()
+		lastMu.Lock()
+		defer lastMu.Unlock()
 		return last
 	}
 	select {
