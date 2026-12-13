@@ -231,6 +231,24 @@ test("js parse: jest verbose output, ANSI colours first", () => {
   ]);
 });
 
+// Node's spec reporter (the default of `node --test`) marks results with ✔ and ✖, unlike vitest and jest.
+const NODE_OUT = `
+▶ adds
+  ✔ adds (0.5ms)
+▶ group
+  ✖ fails here (1.2ms)
+ℹ tests 2
+ℹ pass 1
+ℹ fail 1
+`;
+
+test("js parse: node --test markers", () => {
+  expect(jsAdapter.parse(NODE_OUT)).toEqual([
+    { name: "adds", status: "pass", ms: 1 },
+    { name: "fails here", status: "fail", ms: 1 },
+  ]);
+});
+
 test("js parse: noise gives nothing", () => {
   expect(jsAdapter.parse("")).toEqual([]);
   expect(jsAdapter.parse("Tests  1 failed\n → expected 1\n")).toEqual([]);
@@ -362,4 +380,18 @@ test("go problem: a broken build, an empty run, and silence on green", () => {
 test("go problem: ./... reports one broken package, and an unmatched package beside results is fine", () => {
   expect(goAdapter.problem!(GO_ALL)).toBe("Tests did not build");
   expect(goAdapter.problem!(GO_NONE + GO_GREEN)).toBeNull();
+});
+
+test("js parse: node --test skip and todo lines", () => {
+  const out = `﹣ skipped one (0.02ms) # SKIP
+﹣ skipped why (0.01ms) # no net
+✔ todo one (0.02ms) # TODO
+⚠ todo failing (0.05ms) # later
+`;
+  expect(jsAdapter.parse(out).map((r) => [r.name, r.status])).toEqual([
+    ["skipped one", "skip"],
+    ["skipped why", "skip"],
+    ["todo one", "pass"],
+    ["todo failing", "skip"],
+  ]);
 });

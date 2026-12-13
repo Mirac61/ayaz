@@ -1,5 +1,5 @@
-import { showPanel, EditorView, type Panel } from "@codemirror/view";
-import type { EditorState, Extension, Line } from "@codemirror/state";
+import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { StateEffect, type EditorState, type Extension, type Line } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { highlightTree } from "@lezer/highlight";
 import { highlightStyle } from "../theme/cm-theme";
@@ -10,6 +10,9 @@ import { scopesAt } from "./vim/structure";
 // so you see where you are in a long function. A click on one jumps to it. "stickyScroll": false in settings.json.
 
 const MAX = 3; // rows; deeper scopes keep only the innermost ones
+
+// Sent by a scroll that leaves the selection alone (Vim's zt), so the cursor is checked against the new rows too.
+export const revealCursor = StateEffect.define<null>();
 
 // The header of a scope: its first line without the opening brace, the way you'd read it as a signature.
 export const header = (line: string) => line.trim().replace(/\s*\{\s*$/, "");
@@ -36,66 +39,122 @@ function colored(state: EditorState, line: Line, text: string): (string | Node)[
   return parts;
 }
 
-// The panel does it all: rendering waits for an animation frame because layout can't be read during an update.
-function panel(view: EditorView): Panel {
-  const dom = document.createElement("div");
-  dom.className = "cm-sticky";
-  let frame = 0,
-    shown: string | null = null; // null: nothing rendered yet, so the first render also hides an empty panel
-  let parsed: unknown;
+// An overlay, not a panel: a panel takes height from the scroller, so the code jumped each time a row came or went.
+// The rows paint the pane's colour, solid: the code under them must not show, and clipping the scroller instead changed
+// how the glass window looked while scrolling.
+// Rendering waits for an animation frame because layout can't be read during an update.
+const overlay = ViewPlugin.fromClass(
+  class {
+    dom = document.createElement("div");
+    // px of code the rows cover
+    height = 0;
+    frame = 0;
+    // null: nothing rendered yet, so the first render also hides an empty box
+    shown: string | null = null;
+    parsed: unknown;
+    moved = false;
 
-  const render = () => {
-    const state = view.state;
-    // The first line at the top of the scroller; scopes that start above it and still reach it are the sticky ones.
-    const top = view.lineBlockAtHeight(view.scrollDOM.scrollTop);
-    const rows = settings().stickyScroll
-      ? scopesAt(state, top.from).filter((s) => state.doc.lineAt(s.from).from < top.from && s.to > top.from)
-      : [];
-    const lines = rows.slice(-MAX).map((s) => ({ at: s.from, text: header(state.doc.lineAt(s.from).text) }));
-    const key = lines.map((l) => `${l.at}:${l.text}`).join("\n");
-    // a parse that got further brings colors the rows did not have yet
-    const tree = syntaxTree(state);
-    if (key === shown && tree === parsed) {
-      return;
+    constructor(readonly view: EditorView) {
+      this.dom.className = "cm-sticky";
+      view.dom.append(this.dom);
+      view.scrollDOM.addEventListener("scroll", this.schedule, { passive: true });
+      this.schedule();
     }
-    shown = key;
-    parsed = tree;
-    dom.style.display = lines.length ? "" : "none";
-    dom.replaceChildren(
-      ...lines.map((l) => {
-        const row = document.createElement("div");
-        row.className = "cm-sticky-row";
-        row.append(...colored(state, state.doc.lineAt(l.at), l.text));
-        row.onmousedown = (e) => {
-          e.preventDefault();
-          view.dispatch({ selection: { anchor: l.at }, effects: EditorView.scrollIntoView(l.at, { y: "start" }) });
-          view.focus();
-        };
-        return row;
-      }),
-    );
-  };
-  const schedule = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(render);
-  };
 
-  view.scrollDOM.addEventListener("scroll", schedule, { passive: true });
-  schedule();
-  return {
-    dom,
-    top: true,
-    update: schedule, // a change can move the scopes, a reconfigure turns the setting on or off
+    schedule = () => {
+      cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(this.render);
+    };
+
+    // a change can move the scopes, a reconfigure turns the setting on or off
+    update(u: ViewUpdate) {
+      this.moved ||= u.selectionSet || u.transactions.some((tr) => tr.effects.some((e) => e.is(revealCursor)));
+      this.schedule();
+    }
+
     destroy() {
-      cancelAnimationFrame(frame);
-      view.scrollDOM.removeEventListener("scroll", schedule);
-    },
-  };
-}
+      cancelAnimationFrame(this.frame);
+      this.view.scrollDOM.removeEventListener("scroll", this.schedule);
+      this.dom.remove();
+    }
+
+    // Scopes that start above the first line the rows leave visible and still reach it are the sticky ones.
+    scopes() {
+      const { state, scrollDOM } = this.view;
+      // no font size to read while the editor is out of the document: 0, not NaN
+      const rowHeight = parseFloat(getComputedStyle(scrollDOM).fontSize) * 1.6 || 0;
+      // More rows cover more code, which can bring in one more scope: grow until it settles.
+      for (let n = 0; ;) {
+        const top = this.view.lineBlockAtHeight(scrollDOM.scrollTop + n * rowHeight);
+        const found = scopesAt(state, top.from)
+          .filter((s) => state.doc.lineAt(s.from).from < top.from && s.to > top.from)
+          .slice(-MAX);
+        if (found.length <= n) {
+          return found;
+        }
+        n = found.length;
+      }
+    }
+
+    render = () => {
+      const view = this.view,
+        state = view.state;
+      const rows = settings().stickyScroll ? this.scopes() : [];
+      const lines = rows.map((s) => ({ at: s.from, text: header(state.doc.lineAt(s.from).text) }));
+      const key = lines.map((l) => `${l.at}:${l.text}`).join("\n");
+      // a parse that got further brings colors the rows did not have yet
+      const tree = syntaxTree(state);
+      if (key !== this.shown || tree !== this.parsed) {
+        this.shown = key;
+        this.parsed = tree;
+        this.dom.style.display = lines.length ? "" : "none";
+        this.dom.replaceChildren(
+          ...lines.map((l) => {
+            const row = document.createElement("div");
+            row.className = "cm-sticky-row";
+            row.append(...colored(state, state.doc.lineAt(l.at), l.text));
+            row.onmousedown = (e) => {
+              e.preventDefault();
+              view.dispatch({ selection: { anchor: l.at }, effects: EditorView.scrollIntoView(l.at, { y: "start" }) });
+              view.focus();
+            };
+            return row;
+          }),
+        );
+      }
+      // panels above (breadcrumb, search) move the scroller, the font size changes the rows: both checked every time
+      const top = `${view.scrollDOM.offsetTop}px`;
+      this.height = this.dom.offsetHeight;
+      // written only on a change, this runs on every scroll frame
+      if (this.dom.style.top !== top) {
+        this.dom.style.top = top;
+      }
+      // a jump was scrolled with the old height: rows that only came now must not lie over the cursor
+      if (this.moved) {
+        this.moved = false;
+        const c = view.coordsAtPos(state.selection.main.head);
+        const under = this.dom.getBoundingClientRect().bottom;
+        if (this.height && c && c.top < under && c.bottom > view.scrollDOM.getBoundingClientRect().top) {
+          view.scrollDOM.scrollTop -= under - c.top;
+        }
+      }
+    };
+  },
+  // the cursor and jump targets stay clear of the rows
+  { provide: (p) => EditorView.scrollMargins.of((view) => ({ top: view.plugin(p)?.height ?? 0 })) },
+);
 
 const theme = EditorView.baseTheme({
   // on the code's own ground, a hairline says where the pinned lines end
-  ".cm-sticky": { borderBottom: "1px solid var(--edge)", padding: "2px 0" },
+  ".cm-sticky": {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    zIndex: 5,
+    background: "rgb(from var(--bg-1, #0c0f14) r g b / 1)",
+    borderBottom: "1px solid var(--edge)",
+    padding: "2px 0",
+  },
   ".cm-sticky-row": {
     padding: "0 16px",
     whiteSpace: "pre",
@@ -110,4 +169,4 @@ const theme = EditorView.baseTheme({
   ".cm-sticky-row:hover": { backgroundColor: "var(--hover)" },
 });
 
-export const stickyScroll: Extension = [showPanel.of(panel), theme];
+export const stickyScroll: Extension = [overlay, theme];
