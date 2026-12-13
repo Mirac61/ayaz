@@ -163,6 +163,8 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
 
   const revealPath = async (path: string, generation: number) => {
     path = cleanRel(path);
+    // an older reveal's target must not win a later refresh
+    revealing.current = null;
     // Already on screen: at once, so a key pressed right after moves on from here and is not jumped back over.
     const at = filter === null ? rows.findIndex((r) => r.path === path) : -1;
     if (at >= 0) {

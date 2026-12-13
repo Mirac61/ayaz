@@ -281,6 +281,9 @@
 .workbench.with-agent.max.sidebar-right {
   grid-template-columns: minmax(0, 1fr) var(--sidebar-w, 248px);
 }
+.workbench.with-agent.max.sidebar-right .sidebar {
+  grid-column: 2;
+}
 .workbench.with-agent.max.nosidebar {
   grid-template-columns: minmax(0, 1fr);
 }

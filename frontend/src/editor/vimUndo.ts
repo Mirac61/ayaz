@@ -38,7 +38,14 @@ const session = StateField.define<Session>({
         s = { ...s, insert: e.value.insert, joinFirst: e.value.joinFirst, started: false };
       }
     }
-    return tr.docChanged ? { ...s, started: s.insert, last: taskStamp() } : s;
+    if (!tr.docChanged) {
+      return s;
+    }
+    // a change outside this history (another pane's edit) ends the insert's step; the next text starts a new one
+    if (tr.annotation(Transaction.addToHistory) === false) {
+      return { ...s, started: false, joinFirst: false };
+    }
+    return { ...s, started: s.insert, last: taskStamp() };
   },
 });
 
@@ -68,6 +75,15 @@ const modes = ViewPlugin.define((view) => {
     });
   };
   cm?.on("vim-mode-change", onMode);
+  // A restored state may still hold the insert of a buffer left in insert mode; this new Vim starts in its own mode.
+  const insert = !!(cm?.state.vim as { insertMode?: boolean } | undefined)?.insertMode;
+  if (view.state.field(session).insert !== insert) {
+    queueMicrotask(() => {
+      if (!gone) {
+        view.dispatch({ effects: setInsert.of({ insert, joinFirst: false }) });
+      }
+    });
+  }
   return {
     destroy() {
       gone = true;
