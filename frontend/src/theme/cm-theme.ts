@@ -89,7 +89,12 @@ const theme = EditorView.theme(
       fontSize: "12.5px",
       lineHeight: "18px",
     },
-    ".cm-lsp-documentation": { padding: "8px 12px", maxWidth: "36em", maxHeight: "20em", overflowY: "auto" },
+    ".cm-lsp-documentation": {
+      padding: "8px 12px",
+      maxWidth: "min(70ch, calc(100vw - 32px))",
+      maxHeight: "20em",
+      overflowY: "auto",
+    },
     ".cm-lsp-documentation h1, .cm-lsp-documentation h2, .cm-lsp-documentation h3": {
       margin: "0 0 4px",
       fontSize: "12.5px",
@@ -98,7 +103,13 @@ const theme = EditorView.theme(
     },
     ".cm-lsp-documentation hr": { margin: "6px 0", border: "none", borderTop: "1px solid var(--edge-overlay)" },
     ".cm-lsp-documentation ul": { margin: "2px 0", paddingLeft: "18px" },
-    ".cm-lsp-documentation code, .cm-lsp-documentation pre": { fontFamily: "var(--font-mono)", fontSize: "12px", color: c.fg },
+    ".cm-lsp-documentation code, .cm-lsp-documentation pre": {
+      fontFamily: "var(--font-mono)",
+      fontSize: "12px",
+      color: c.fg,
+    },
+    ".cm-lsp-documentation pre": { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+    ".cm-lsp-documentation code": { overflowWrap: "anywhere" },
     ".cm-lsp-documentation a": { color: "var(--accent)", textDecoration: "none" },
     // LSP errors and other dialogs: one flat line over the code, parted by a hairline like the rest of the chrome.
     ".cm-panels-top": { backgroundColor: "transparent", borderBottom: "none" },

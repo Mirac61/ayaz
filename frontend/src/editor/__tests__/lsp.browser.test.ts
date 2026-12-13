@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from "@codemirror/lsp-client";
@@ -11,8 +11,10 @@ import {
   documentSymbols,
   formatBeforeSave,
   formatDocument,
+  lspHoverExtension,
   newLspClient,
   resolveAction,
+  showHover,
   workspaceSymbols,
 } from "../lsp";
 import { diagnosticsFor } from "../diagnostics";
@@ -32,6 +34,11 @@ function fakeServer(): Transport {
         reply({ id: m.id, result: { capabilities: { textDocumentSync: 1, completionProvider: {} } } });
       } else if (m.method === "textDocument/completion") {
         reply({ id: m.id, result: [{ label: "fmt.Println" }] });
+      } else if (m.method === "textDocument/hover") {
+        reply({
+          id: m.id,
+          result: { contents: { language: "go", value: `func ${"LongSignature".repeat(14)}() tailToken` } },
+        });
       } else if (m.method === "textDocument/didOpen") {
         reply({
           method: "textDocument/publishDiagnostics",
@@ -71,6 +78,32 @@ test("markdown from the server is sanitized before it becomes tooltip HTML", asy
   const html = LSPPlugin.get(view)!.docToHTML('<img src=x onerror="alert(1)"><b>bold</b>', "markdown");
   expect(html).not.toContain("onerror");
   expect(html).toContain("<b>bold</b>");
+});
+
+test("long hover signatures wrap instead of being clipped", async () => {
+  const client = newLspClient("/r", { workspace: (c) => new Files(c, "w", "/r") });
+  client.connect(fakeServer());
+  await client.initializing;
+  const el = document.body.appendChild(document.createElement("div"));
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "abc",
+      extensions: [editorExtensions(), client.plugin("file:///r/a.go", "go"), lspHoverExtension],
+    }),
+  });
+
+  expect(await showHover(view)).toBe(true);
+  const tip = await vi.waitFor(() => {
+    const node = el.querySelector<HTMLElement>(".cm-lsp-hover-tooltip");
+    expect(node).not.toBeNull();
+    return node!;
+  });
+  const pre = tip.querySelector<HTMLElement>("pre")!;
+  expect(tip.textContent).toContain("tailToken");
+  expect(getComputedStyle(pre).whiteSpace).toBe("pre-wrap");
+  expect(getComputedStyle(pre).overflowWrap).toBe("anywhere");
+  expect(pre.scrollWidth).toBeLessThanOrEqual(pre.clientWidth + 1);
 });
 
 test("a server diagnostic shows as a lint marker", async () => {

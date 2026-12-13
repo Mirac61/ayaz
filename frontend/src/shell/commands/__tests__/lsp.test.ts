@@ -1,6 +1,12 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { showHover } from "../../../editor/lsp";
 import type { Ctx } from "../context";
 import { lspCommands } from "../lsp";
+
+vi.mock("../../../editor/lsp", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../editor/lsp")>()),
+  showHover: vi.fn(),
+}));
 
 async function runLspFormat(formatImpl: (force: boolean) => Promise<string>) {
   const log: string[] = [];
@@ -31,4 +37,25 @@ test("lsp.format reports success, skipped, none, and errors accurately", async (
       throw new Error("formatter not found: clang-format");
     }),
   ).toEqual(["fail formatter not found: clang-format"]);
+});
+
+test("lsp.hover reports missing info neutrally", async () => {
+  const info = vi.fn();
+  const say = vi.fn();
+  const fail = vi.fn();
+  vi.mocked(showHover).mockResolvedValue(false);
+  const c = {
+    ws: { id: "w" },
+    ed: { activeView: () => ({}), current: () => ({ path: "src/a.go" }) },
+    info,
+    say,
+    fail,
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.hover")!;
+
+  await cmd.run("");
+
+  expect(info).toHaveBeenCalledWith("No hover info here");
+  expect(say).not.toHaveBeenCalled();
+  expect(fail).not.toHaveBeenCalled();
 });

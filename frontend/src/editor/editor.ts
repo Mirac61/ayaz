@@ -42,6 +42,7 @@ import { detectIndent, INDENT_SAMPLE } from "../core/indent";
 import { diffSide, hasLongLine, isVirtual, LONG_LINE, parseRev } from "../core/buffers";
 import { fileSettings, isVim, proseOn, settings, type MdElement } from "../core/settings";
 import { changeList } from "./vim/changes";
+import { vimHistory, vimUndo } from "./vimUndo";
 
 class Num extends GutterMarker {
   constructor(readonly text: string) {
@@ -71,9 +72,12 @@ const relativeGutter = (absolute: boolean) =>
   });
 
 export const vimCompartment = new Compartment();
+const historyCompartment = new Compartment();
 export const lineNumbersCompartment = new Compartment();
 
-export const vimExtensions = (on = isVim()): Extension => (on ? [vim(), EditorState.allowMultipleSelections.of(true)] : []);
+export const vimExtensions = (on = isVim()): Extension =>
+  on ? [vim(), EditorState.allowMultipleSelections.of(true), vimUndo()] : [];
+const historyExtensions = () => (isVim() ? vimHistory() : history());
 
 // :set nu / rnu, like Vim's: both is the hybrid default. Standard mode has no relative numbers.
 const NUMBERS = { number: "ayaz.number", relative: "ayaz.relativenumber" };
@@ -126,6 +130,7 @@ export const INDENT_ACTIVE_COLOR = "color-mix(in srgb, var(--fg-3, #939db0) 55%,
 // vim() goes first so its keymap wins over the defaults when enabled.
 export const editorExtensions = (): Extension[] => [
   vimCompartment.of(vimExtensions()),
+  historyCompartment.of(historyExtensions()),
   lineNumbersCompartment.of(lineNumbersExtension()),
   changeList,
   breakpointGutter,
@@ -133,7 +138,6 @@ export const editorExtensions = (): Extension[] => [
   highlightActiveLineGutter(),
   highlightActiveLine(),
   highlightSpecialChars(),
-  history(),
   drawSelection(),
   codeFolding(),
   bracketMatching(),
@@ -210,6 +214,7 @@ export const settingsEffects = (path: string | null, doc?: Text) => [
   indenting.reconfigure(indentFor(path, doc?.sliceString(0, INDENT_SAMPLE))),
   wrapping.reconfigure(wrapFor(path) ? EditorView.lineWrapping : []),
   vimCompartment.reconfigure(vimExtensions()),
+  historyCompartment.reconfigure(historyExtensions()),
   lineNumbersCompartment.reconfigure(lineNumbersExtension()),
   recheckProse.of(null),
 ];

@@ -41,6 +41,198 @@ test('reveal of "./b.go" from a filtered tree leaves the filter and selects b.go
   expect(onOpen).not.toHaveBeenCalled();
 });
 
+test("the active file is revealed and selected when the tree is mounted or the file changes", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const listed: Record<string, { name: string; dir: boolean }[]> = {
+    "": [
+      { name: "src", dir: true },
+      { name: "README.md", dir: false },
+    ],
+    src: [
+      { name: "a.go", dir: false },
+      { name: "b.go", dir: false },
+    ],
+  };
+  const files = { list: async (dir: string) => listed[dir] ?? [] } as unknown as Files;
+  const ref = createRef<TreeHandle>();
+  const root = createRoot(host);
+  const render = (activePath: string | null) =>
+    root.render(
+      createElement(Tree, {
+        ref,
+        files,
+        activePath,
+        onOpen() {},
+        onLeave() {},
+        onCommand() {},
+        git: () => undefined,
+        onShow() {},
+        onCursor() {},
+      }),
+    );
+
+  render(null);
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row")).toHaveLength(2));
+  render("src/a.go");
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("a.go"));
+  expect(host.querySelectorAll(".tree-row")).toHaveLength(4);
+  render("src/b.go");
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("b.go"));
+
+  root.unmount();
+  host.remove();
+});
+
+test("a slow reveal cannot select an active file that has since changed", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const listed: Record<string, { name: string; dir: boolean }[]> = {
+    "": [
+      { name: "src", dir: true },
+      { name: "other", dir: true },
+    ],
+    other: [{ name: "b.go", dir: false }],
+  };
+  let resolveSrc: ((entries: { name: string; dir: boolean }[]) => void) | null = null;
+  const files = {
+    list: (dir: string) =>
+      dir === "src"
+        ? new Promise<{ name: string; dir: boolean }[]>((resolve) => (resolveSrc = resolve))
+        : Promise.resolve(listed[dir] ?? []),
+  } as unknown as Files;
+  const ref = createRef<TreeHandle>();
+  const root = createRoot(host);
+  const render = (activePath: string | null) =>
+    root.render(
+      createElement(Tree, {
+        ref,
+        files,
+        activePath,
+        onOpen() {},
+        onLeave() {},
+        onCommand() {},
+        git: () => undefined,
+        onShow() {},
+        onCursor() {},
+      }),
+    );
+
+  render(null);
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row")).toHaveLength(2));
+  render("src/a.go");
+  await vi.waitFor(() => expect(resolveSrc).not.toBeNull());
+  render("other/b.go");
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("b.go"));
+
+  resolveSrc!([{ name: "a.go", dir: false }]);
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("b.go"));
+
+  root.unmount();
+  host.remove();
+});
+
+test("the active file stays the cursor when a row above it disappears", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const listed: Record<string, { name: string; dir: boolean }[]> = {
+    "": [{ name: "src", dir: true }],
+    src: [
+      { name: "notes", dir: true },
+      { name: "done.txt", dir: false },
+      { name: "greet.go", dir: false },
+    ],
+    "src/notes": [{ name: "todo.txt", dir: false }],
+  };
+  const files = { list: async (dir: string) => listed[dir] ?? [] } as unknown as Files;
+  const ref = createRef<TreeHandle>();
+  const root = createRoot(host);
+  const render = (activePath: string | null) =>
+    root.render(
+      createElement(Tree, {
+        ref,
+        files,
+        activePath,
+        onOpen() {},
+        onLeave() {},
+        onCommand() {},
+        git: () => undefined,
+        onShow() {},
+        onCursor() {},
+      }),
+    );
+
+  render("src/notes/todo.txt");
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row")).toHaveLength(5));
+  render("src/done.txt"); // cursor row 3, below the folder
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("done.txt"));
+
+  // The file above is renamed away: the rows below move up by one. The cursor must stay on its file, not on row 3.
+  const wrongly: string[] = [];
+  const observer = new MutationObserver(() => {
+    const row = host.querySelector(".tree-row.cursor .tree-name")?.textContent;
+    if (row && row !== "done.txt") {
+      wrongly.push(row);
+    }
+  });
+  observer.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  listed["src/notes"] = [];
+  await ref.current!.refresh(["src/notes/todo.txt"]);
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row")).toHaveLength(4));
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("done.txt"));
+  observer.disconnect();
+  expect(wrongly).toEqual([]);
+
+  root.unmount();
+  host.remove();
+});
+
+test("a stale directory listing cannot replace the newest contents", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  let resolveOld: ((entries: { name: string; dir: boolean }[]) => void) | null = null;
+  let srcRequests = 0;
+  const files = {
+    list: (dir: string) => {
+      if (dir !== "src") {
+        return Promise.resolve(dir === "" ? [{ name: "src", dir: true }] : []);
+      }
+      srcRequests++;
+      if (srcRequests === 1) {
+        return new Promise<{ name: string; dir: boolean }[]>((resolve) => (resolveOld = resolve));
+      }
+      return Promise.resolve([{ name: "b.go", dir: false }]);
+    },
+  } as unknown as Files;
+  const ref = createRef<TreeHandle>();
+  const root = createRoot(host);
+  root.render(
+    createElement(Tree, {
+      ref,
+      files,
+      activePath: null,
+      onOpen() {},
+      onLeave() {},
+      onCommand() {},
+      git: () => undefined,
+      onShow() {},
+      onCursor() {},
+    }),
+  );
+
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row")).toHaveLength(1));
+  const oldReveal = ref.current!.reveal("src/a.go");
+  await vi.waitFor(() => expect(resolveOld).not.toBeNull());
+  await ref.current!.reveal("src/b.go");
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("b.go"));
+
+  resolveOld!([{ name: "a.go", dir: false }]);
+  await oldReveal;
+  await vi.waitFor(() => expect(host.querySelector(".tree-row.cursor .tree-name")?.textContent).toBe("b.go"));
+  const names = [...host.querySelectorAll(".tree-name")].map((node) => node.textContent);
+  expect(names).toContain("b.go");
+  expect(names).not.toContain("a.go");
+
+  root.unmount();
+  host.remove();
+});
+
 test("Finder drops land in the folder under the pointer: a folder row is itself, a file row its folder, the tree the root", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const listed: Record<string, { name: string; dir: boolean }[]> = {
