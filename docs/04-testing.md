@@ -1,6 +1,6 @@
 # 04 – Testing
 
-Updated 2026-12-12
+Updated 2026-12-13
 
 ## At a glance
 
@@ -12,6 +12,8 @@ Updated 2026-12-12
 | Frontend, browser | `bun run --cwd frontend test:browser` | yes | anything with a real `EditorView`, xterm or pdf.js (`*.browser.test.ts`, WebKit) |
 | E2E | `task build:server`, then `bun run --cwd frontend e2e` | **smoke set**, the rest locally | the whole app against the server build (`frontend/e2e/*.spec.ts`) |
 | Manual | [07 – Manual checks](07-manual-checks.md) | no | native window, dialogs, real clipboard, Hyprland |
+
+Frontend tests live in a `__tests__/` folder next to the code they cover (`src/core/keymap.ts` → `src/core/__tests__/keymap.test.ts`); Go tests stay beside their package as usual.
 
 `task test` runs Go, typecheck, the Node tests and the browser suite in one go. CI (`ci.yml`, eight Ubuntu jobs plus Windows and ARM jobs that run side by side) adds `golangci-lint`, `govulncheck`, the frontend lint, the installer test and the E2E smoke set (`editor`, `tree`, `search`, `git`). Change anything in the UI, CodeMirror or the DOM: the browser tests run in `task test` and in CI, and are worth running while you iterate. Run the full E2E suite yourself before a release.
 

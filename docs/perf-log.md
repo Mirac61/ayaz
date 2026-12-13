@@ -69,7 +69,7 @@ Notes:
 
 ## 2026-11-09 – K3/K5 on `big.md`, coarse (headless WebKit, not the app)
 
-`frontend/src/editor/big.browser.test.ts` opens `testdata/big.md` (5,000 lines, 20 tables, 30 code blocks, 50 image references, made by `scripts/gen-bigmd.mjs`) with mdlive and scrolls to the end in 300 px steps. Three runs, M5 + M6 blocks (no images yet):
+`frontend/src/editor/__tests__/big.browser.test.ts` opens `testdata/big.md` (5,000 lines, 20 tables, 30 code blocks, 50 image references, made by `scripts/gen-bigmd.mjs`) with mdlive and scrolls to the end in 300 px steps. Three runs, M5 + M6 blocks (no images yet):
 
 | | Value | How |
 |---|---|---|
@@ -170,7 +170,7 @@ Notes:
 
 ## 2026-11-10 – Big files and a big repository (M51)
 
-Files: `frontend/src/editor/large.browser.test.ts`, headless WebKit (rAF at 60 Hz, so frames read 17–18 ms; "per key" is the transaction, DOM update and a forced layout, measured synchronously). Pane 800×600.
+Files: `frontend/src/editor/__tests__/large.browser.test.ts`, headless WebKit (rAF at 60 Hz, so frames read 17–18 ms; "per key" is the transaction, DOM update and a forced layout, measured synchronously). Pane 800×600.
 
 | File | Open | Git HEAD set | Per key (start of line 1) | Scroll frames p95 / max |
 |---|---|---|---|---|

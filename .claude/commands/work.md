@@ -15,7 +15,7 @@ Du bist der Umsetzer, der `reviewer` ist die Gegenprüfung.
    widersprechen, eine Voraussetzung fehlt oder der Task > 450 Zeilen braucht.
    Alles andere entscheidest du selbst und notierst es unter „Entscheidungen“.
    Sicherheit und Robustheit werden nie stillschweigend aufgeweicht.
-4. **Umsetzen.** Kleinste saubere Lösung. Tests direkt neben dem Code. Danach
+4. **Umsetzen.** Kleinste saubere Lösung. Tests im `__tests__/`-Ordner neben dem Code. Danach
    `task test`; bei UI/CodeMirror/DOM zusätzlich
    `bun run --cwd frontend test:browser`.
 5. **Review.** Erzeuge `git status --short`, `git diff HEAD` (nicht `git diff`,
