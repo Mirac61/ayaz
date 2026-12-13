@@ -1749,3 +1749,68 @@ test("an installed pack carries a quiet check", async () => {
     root.unmount();
   }
 });
+
+test("the catalogue's rows start as skeletons while index.json is on its way", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  let arrive: (v: { version: number; themes: (typeof catalogueTheme)[]; icons: never[] }) => void = () => {};
+  vi.spyOn(backend, "packCatalog").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+  );
+  const { host, root } = render();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-themes .tg-skeleton").length).toBe(3));
+    arrive({ version: 1, themes: [catalogueTheme], icons: [] });
+    await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-themes .tg-skeleton").length).toBe(0));
+    expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a picked catalogue row takes the selection from the installed list", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+
+  try {
+    const rowWith = (text: string) =>
+      vi.waitFor(() => {
+        const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-themes .tg-row")].find((r) => r.textContent?.includes(text));
+        expect(el, `row ${text}`).toBeDefined();
+        return el!;
+      });
+    const installed = await rowWith("My Pack");
+    installed.click();
+    await vi.waitFor(() => expect(installed.getAttribute("aria-selected")).toBe("true"));
+
+    const catalogue = host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]')!;
+    catalogue.click();
+    await vi.waitFor(() => expect(catalogue.getAttribute("aria-selected")).toBe("true"));
+    expect(installed.getAttribute("aria-selected")).toBe("false");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a double click on a catalogue row installs it", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+
+  try {
+    const row = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
+      expect(el, "catalogue row").not.toBeNull();
+      return el!;
+    });
+    row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "lotus"));
+  } finally {
+    root.unmount();
+  }
+});

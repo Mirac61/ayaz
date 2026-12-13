@@ -1028,6 +1028,18 @@ export function ThemeGallery({
     );
   };
 
+  // One install for the row's button and its double click: the folders are read again and the new pack is selected, so
+  // the preview turns from the catalogue picture into the real theme.
+  const installRow = (row: CatalogPack) => {
+    if (cat.busy[rowKey(kind, row.id)]) {
+      return;
+    }
+    cat.install(kind, row.id, () => {
+      setPick(null);
+      void reloadPacks(kind).then(() => (kind === "themes" ? setSel(row.id) : setIsel(row.id)));
+    });
+  };
+
   // One catalogue row, in both lists: a click shows it (its own pane until it is installed), the download button
   // installs it and hands the folder list back, so the row turns into an installed one.
   const catalogueRow = (row: CatalogPack) => {
@@ -1044,6 +1056,7 @@ export function ThemeGallery({
         className="tg-row tg-available"
         tabIndex={0}
         onClick={() => setPick(row)}
+        onDoubleClick={() => installRow(row)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -1083,10 +1096,7 @@ export function ThemeGallery({
           disabled={!!cat.busy[k]}
           onClick={(e) => {
             e.stopPropagation();
-            cat.install(kind, row.id, () => {
-              setPick(null);
-              void reloadPacks(kind).then(() => (kind === "themes" ? setSel(row.id) : setIsel(row.id)));
-            });
+            installRow(row);
           }}
         >
           <Download />
@@ -1122,8 +1132,25 @@ export function ThemeGallery({
           </button>
         </p>
       )}
-      {scope !== "installed" && available.length > 0 && <div className="tg-divider">Available in ayaz-packs</div>}
+      {scope !== "installed" && cat.loading && (
+        <>
+          <div className="tg-divider">Available in ayaz-packs</div>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="tg-skeleton" aria-hidden>
+              <span className="tg-swatch tg-skel" />
+              <span className="tg-text">
+                <span className="tg-skel tg-skel-line" style={{ width: `${52 - i * 8}%` }} />
+                <span className="tg-skel tg-skel-line short" style={{ width: `${34 + i * 6}%` }} />
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+      {scope !== "installed" && !cat.loading && available.length > 0 && <div className="tg-divider">Available in ayaz-packs</div>}
       {scope !== "installed" && available.map(catalogueRow)}
+      {scope !== "installed" && !cat.loading && !cat.error && available.length === 0 && (
+        <p className="tg-none">Everything the catalogue lists is installed.</p>
+      )}
     </>
   );
 
@@ -1138,7 +1165,10 @@ export function ThemeGallery({
             aria-controls="tg-panel-themes"
             aria-selected={kind === "themes"}
             tabIndex={kind === "themes" ? 0 : -1}
-            onClick={() => setKind("themes")}
+            onClick={() => {
+              setKind("themes");
+              setPick(null);
+            }}
             onKeyDown={onKindKey}
           >
             Themes
@@ -1150,14 +1180,25 @@ export function ThemeGallery({
             aria-controls="tg-panel-icons"
             aria-selected={kind === "icons"}
             tabIndex={kind === "icons" ? 0 : -1}
-            onClick={() => setKind("icons")}
+            onClick={() => {
+              setKind("icons");
+              setPick(null);
+            }}
             onKeyDown={onKindKey}
           >
             Icon packs
           </button>
         </div>
-        {kind === "themes" && <span className="tg-count">{entries.length} themes installed</span>}
-        {kind === "icons" && <span className="tg-count">{ipacks.length} icon packs installed</span>}
+        {kind === "themes" && (
+          <span className="tg-count">
+            {entries.length} themes installed{available.length > 0 ? ` · ${available.length} available` : ""}
+          </span>
+        )}
+        {kind === "icons" && (
+          <span className="tg-count">
+            {ipacks.length} icon packs installed{available.length > 0 ? ` · ${available.length} available` : ""}
+          </span>
+        )}
       </div>
 
       {kind === "themes" && (
@@ -1266,7 +1307,7 @@ export function ThemeGallery({
                       key={r.id || "default"}
                       data-icon={r.id}
                       role="option"
-                      aria-selected={isel === r.id}
+                      aria-selected={!pick && isel === r.id}
                       tabIndex={r.id === isel || (!chosenIcon && iconRows[0] === r) ? 0 : -1}
                       className={r.problem ? "tg-row broken" : "tg-row"}
                       onFocus={() => {
@@ -1411,7 +1452,7 @@ export function ThemeGallery({
                   key={t.id}
                   data-theme={t.id}
                   role="option"
-                  aria-selected={sel === t.id}
+                  aria-selected={!pick && sel === t.id}
                   tabIndex={t.id === tabStop ? 0 : -1}
                   className={t.problem ? "tg-row broken" : "tg-row"}
                   onFocus={() => {

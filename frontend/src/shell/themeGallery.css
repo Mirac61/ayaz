@@ -309,6 +309,49 @@
   width: 14px;
   height: 14px;
 }
+/* The catalogue's rows while index.json is on its way: three quiet bars in the list's own rhythm. */
+.tg-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px;
+}
+.tg-skel {
+  display: block;
+  background: var(--bg-2);
+  animation: tg-pulse 1.4s var(--ease) infinite;
+}
+.tg-skel-line {
+  height: 8px;
+  border-radius: 3px;
+}
+.tg-skel-line.short {
+  margin-top: 6px;
+  height: 6px;
+}
+.tg-swatch.tg-skel {
+  flex: none;
+  width: 32px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+}
+@keyframes tg-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+/* A quiet page stays quiet for whoever asked the system for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .tg-skel {
+    animation: none;
+    opacity: 0.6;
+  }
+}
 .tg-catalog-error {
   margin: 4px 8px 6px;
   color: var(--fg-4);
