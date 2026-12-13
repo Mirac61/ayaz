@@ -33,6 +33,16 @@ func TestServerProgramOK(t *testing.T) {
 	}
 }
 
+func TestQuoteProgram(t *testing.T) {
+	want := "'/opt/my gdb/gdb'"
+	if runtime.GOOS == "windows" {
+		want = `"/opt/my gdb/gdb"`
+	}
+	if got := quoteProgram("/opt/my gdb/gdb"); got != want {
+		t.Fatalf("quoteProgram = %q; want %q", got, want)
+	}
+}
+
 func TestGdbDapOK(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake GDB is a POSIX sh script")
@@ -53,5 +63,12 @@ func TestGdbDapOK(t *testing.T) {
 	}
 	if gdbDapOK("/bin/sh", filepath.Join(dir, "missing-gdb")) {
 		t.Error("a missing GDB was accepted")
+	}
+	// A path with a space stays one word for the shell.
+	if err := os.Mkdir(filepath.Join(dir, "my gdb"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !gdbDapOK("/bin/sh", write("my gdb/gdb-python", "#!/bin/sh\nprintf '1\\n'\n")) {
+		t.Error("a GDB below a path with a space was rejected")
 	}
 }

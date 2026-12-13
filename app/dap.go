@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"github.com/Mirac61/ayaz/internal/proc"
 	"log"
@@ -75,15 +76,37 @@ func serverProgramOK(path string) bool {
 	return strings.HasPrefix(base, "qemu-system-")
 }
 
+// gdbProbeTimeout bounds the Python probe, so a GDB that waits for input cannot hold the debug session.
+const gdbProbeTimeout = 10 * time.Second
+
 // GDB's DAP mode is written in Python; a GDB built without Python answers nothing.
 func gdbDapOK(shell, bin string) bool {
-	out, err := exec.Command(shell, "-l", "-c", quoteProgram(bin)+" -batch -ex 'python print(1)'").Output()
-	return err == nil && strings.Contains(string(out), "1")
+	cmd := proc.Command(shell, quoteProgram(bin)+` -batch -ex "python print(1)"`)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Start(); err != nil {
+		return false
+	}
+	var waitErr error
+	done := make(chan struct{})
+	go func() {
+		waitErr = cmd.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return waitErr == nil && strings.Contains(out.String(), "1")
+	case <-time.After(gdbProbeTimeout):
+		proc.Terminate(cmd)
+		<-done // a killed probe's exit status says nothing here
+		return false
+	}
 }
 
+// A program path with a space stays one word: the login shell takes single quotes, cmd.exe takes double ones.
 func quoteProgram(path string) string {
 	if runtime.GOOS == "windows" {
-		return "'" + strings.ReplaceAll(path, "'", "''") + "'"
+		return `"` + path + `"`
 	}
 	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
