@@ -1,4 +1,4 @@
-import { EditorView, ViewPlugin } from "@codemirror/view";
+import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import type { EditorState, Extension, Line } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { highlightTree } from "@lezer/highlight";
@@ -49,6 +49,7 @@ const overlay = ViewPlugin.fromClass(
     // null: nothing rendered yet, so the first render also hides an empty box
     shown: string | null = null;
     parsed: unknown;
+    moved = false;
 
     constructor(readonly view: EditorView) {
       this.dom.className = "cm-sticky";
@@ -63,7 +64,8 @@ const overlay = ViewPlugin.fromClass(
     };
 
     // a change can move the scopes, a reconfigure turns the setting on or off
-    update() {
+    update(u: ViewUpdate) {
+      this.moved ||= u.selectionSet;
       this.schedule();
     }
 
@@ -123,6 +125,15 @@ const overlay = ViewPlugin.fromClass(
       // written only on a change, this runs on every scroll frame
       if (this.dom.style.top !== top) {
         this.dom.style.top = top;
+      }
+      // a jump was scrolled with the old height: rows that only came now must not lie over the cursor
+      if (this.moved) {
+        this.moved = false;
+        const c = view.coordsAtPos(state.selection.main.head);
+        const under = this.dom.getBoundingClientRect().bottom;
+        if (this.height && c && c.top < under && c.bottom > view.scrollDOM.getBoundingClientRect().top) {
+          view.scrollDOM.scrollTop -= under - c.top;
+        }
       }
     };
   },

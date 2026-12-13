@@ -94,3 +94,16 @@ test("an editor outside the document renders without errors", async () => {
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   expect(view.dom.querySelector(".cm-sticky-row")).toBeNull();
 });
+
+test("a jump up from a spot with no rows keeps the cursor below the new ones", async () => {
+  const el = mount();
+  const vars = Array.from({ length: 40 }, (_, i) => `var v${i} = ${i}`).join("\n");
+  view!.dispatch({ changes: { from: view!.state.doc.length, insert: vars } });
+  view!.scrollDOM.scrollTop = view!.scrollDOM.scrollHeight;
+  await expect.poll(() => rows(el).length).toBe(0);
+  const at = view!.state.doc.line(30).from;
+  view!.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+  await expect.poll(() => rows(el).length).toBe(1);
+  const under = () => el.querySelector(".cm-sticky")!.getBoundingClientRect().bottom;
+  await expect.poll(() => view!.coordsAtPos(at)!.top).toBeGreaterThanOrEqual(under() - 1);
+});
