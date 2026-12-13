@@ -74,7 +74,8 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 - Renderer per platform after measuring. WebGL contexts only for visible terminals: a hidden terminal and the closed scratch terminal drop their WebGL addon (`TermHandle.gpu(false)`) and get it back when shown.
 - Limit scrollback: 3,000 lines per shell (10,000 lines cost ~15 MB of WebView RAM each), 10,000 for tasks, whose output is read back at exit.
 - Hidden terminals don't render but keep buffering.
-- A closed file keeps its buffer (document, syntax tree, undo history) for a quick reopen, but only the last 15 closed files do. Dirty buffers and files with breakpoints stay.
+- A closed file keeps its buffer (document, syntax tree, undo history) for a quick reopen, but only the last 15 closed files do; from 1 MB of text on it goes at once and a reopen reads it again. Dirty buffers and files with breakpoints stay.
+- The git gutter's HEAD and index texts share one `Text` when their content is equal; a clean buffer reuses its own document, so an open file is not held two or three times.
 
 ### Languages and LSP (K3, K16)
 - Language packages via `import()` on the first file of that language.
