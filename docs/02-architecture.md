@@ -64,7 +64,7 @@ ayaz/
 | `pty` | start a shell session (from settings, default `$SHELL -l`, cwd = root), I/O, resize, batch output, report exit | `creack/pty` |
 | `lsp` | start/stop a server per (workspace, language), framing, restart with backoff, find servers via `PATH`/config | stdlib |
 | `dap` | start a debug adapter, framing, stream, output events | stdlib |
-| `acp` | start a coding agent (Agent Client Protocol) as a child process, one JSON message per line, stream, environment for its sign-in | `proc` |
+| `acp` | start a coding agent (Agent Client Protocol) as a child process, one JSON message per line, stream, environment for its sign-in; the Claude adapter runs as `node <its script>` instead of under `npx` (saves an npm process of about 100 MB) | `proc` |
 | `git` | status, blame, diff against HEAD, stage/reset hunks, branch (runs `git`) | stdlib |
 | `proc` | find tools through the login shell's `PATH`, platform process flags | stdlib |
 | `app` | Wails services, stream handlers, event names, windows, settings/keymap/snippets files | Wails + all of the above |
