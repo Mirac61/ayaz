@@ -640,7 +640,9 @@ export class Editors {
       this.stripRO.observe(host);
       for (const id of this.strips.map((x) => x.id)) {
         const parent = this.panes.get(id)?.el.parentElement;
-        parent && this.stripRO.observe(parent);
+        if (parent) {
+          this.stripRO.observe(parent);
+        }
       }
     }
   }
@@ -740,7 +742,9 @@ export class Editors {
     const own = this.panes.get(lower)?.el;
     if (own) {
       const bar = this.renderBar(own, lower, [...own.querySelectorAll<HTMLElement>(":scope > .tabbar.pane-bar")], false, true);
-      bar.parentElement !== own && own.prepend(bar);
+      if (bar.parentElement !== own) {
+        own.prepend(bar);
+      }
     }
     this.placeBars();
   }

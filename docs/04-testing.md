@@ -82,6 +82,16 @@ The basics that must feel exactly like nvim:
 
 Not needed for v1: `:g`, `:normal`, `gv`, `Ctrl-a/Ctrl-x`, `gq`, spell checking.
 
+## Frontend lint
+
+`bun run --cwd frontend lint` runs Prettier and oxlint; `typecheck` runs `tsc --noEmit`. oxlint has the `correctness` category on, plus `curly: all`. `tsconfig.json` has `strict` and `noImplicitAny` on.
+
+Three rules are off, each for a reason:
+
+- `no-control-regex`: the terminal and agent match ANSI escapes and control characters on purpose.
+- `no-useless-spread`: `[...map.keys()]` snapshots a map before the loop deletes from it.
+- `no-this-alias`: the Vim `open` override keeps `const cm = this` for its callback.
+
 ## E2E
 
 The specs in `frontend/e2e/` are grouped by feature: editor, tree, search, terminal, LSP, debugger, git, PDF and images, sessions and hot exit, config, windows. Each one drives a real page against the server build. Some need a tool on the machine (`gopls`, `clangd`, Delve, `clang`) and skip with a message when it is missing. The debugger spec also needs `AYAZ_DEBUG_E2E=1` (on macOS it needs developer tools access).
