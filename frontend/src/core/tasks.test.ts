@@ -19,6 +19,14 @@ test("go build, vet and test lines", () => {
   ]);
 });
 
+test("parseProblems: a bare test file name resolves against the package folder", () => {
+  const bare = ["--- FAIL: TestX (0.00s)", "    git_test.go:12: got 1, want 2", "FAIL"].join("\n");
+  expect(parseProblems(bare, "/ws", "internal/git")).toEqual([loc("internal/git/git_test.go", 12, 0, "got 1, want 2")]);
+  // a compiler error already names the folder; prefixing again would duplicate it
+  const named = "internal/git/git_test.go:12:2: undefined: missing";
+  expect(parseProblems(named, "/ws", "internal/git")).toEqual([loc("internal/git/git_test.go", 12, 1, "undefined: missing")]);
+});
+
 test("gcc/clang with absolute paths inside the folder, and tsc in both styles", () => {
   const out = [
     "/ws/src/a.c:3:5: error: use of undeclared identifier 'y'",

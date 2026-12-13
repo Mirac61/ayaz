@@ -50,6 +50,15 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
         return c.fail((e as Error).message);
       }
       const label = scope === "nearest" ? `Test ${name}` : scope === "file" ? `Test ${path}` : "Test all";
+      // A Go test that fails at runtime prints `p_test.go:12`, not its folder; a JavaScript runner prints from the
+      // package folder it was started in. The quickfix list needs the workspace-relative path.
+      const slash = path.lastIndexOf("/");
+      const problemBase =
+        adapter.id === "js"
+          ? (found.pkgDir ?? "")
+          : adapter.id === "go" && scope !== "all" && slash >= 0
+            ? path.slice(0, slash)
+            : "";
       const run = () => {
         const id = ++runs;
         owner.set(path, id);
@@ -63,6 +72,7 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
           {
             // <Space>rl starts over: its own owner id and nothing left from this run
             replay: run,
+            problemBase,
             onText: (text, done) => {
               if (owner.get(path) !== id) {
                 return; // a newer run of this file took over

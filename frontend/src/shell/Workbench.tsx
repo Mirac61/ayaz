@@ -978,7 +978,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       prompt,
       closePane,
       showFileCard: () => setCard(true),
-      task: (t, o) => runTask(t, false, o?.onText, o?.replay),
+      task: (t, o) => runTask(t, false, o?.onText, o?.replay, o?.problemBase),
       tasks: () => loadTasks(),
     };
     const q = quickfixTools(c);
@@ -997,6 +997,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       expand = true,
       onText?: (text: string, done: boolean) => void,
       replay?: () => void,
+      problemBase = "",
     ) => {
       lastTask.current = replay ?? (() => runTask({ name, cmd: raw }, expand, onText)); // unexpanded, so <Space>rl uses the file that is active then
       const path = ed.current()?.path;
@@ -1016,7 +1017,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         onExit: () => {}, // keep the pane and its output
         onLiveOutput(text) {
           onText?.(text, false);
-          const locs = parseWatcherProblems(text, ws.root);
+          const locs = parseWatcherProblems(text, ws.root, problemBase);
           if (locs.length) {
             hadLiveProblems = true;
             q.set(`Task "${name}"`, locs, false, false);
@@ -1028,7 +1029,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
         onOutput(text) {
           onText?.(text, true);
-          const locs = parseWatcherProblems(text, ws.root);
+          const locs = parseWatcherProblems(text, ws.root, problemBase);
           if (locs.length) {
             q.set(`Task "${name}"`, locs, false, false);
           } else if (!hadLiveProblems) {
