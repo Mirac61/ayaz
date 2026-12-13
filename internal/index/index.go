@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Mirac61/ayaz/internal/proc"
 )
@@ -44,9 +45,32 @@ func New(paths []string) *Index {
 	sort.Strings(paths)
 	lower := make([]string, len(paths))
 	for i, p := range paths {
-		lower[i] = strings.Map(unicode.ToLower, p)
+		lower[i] = lowerPath(p)
 	}
 	return &Index{paths: paths, lower: lower}
+}
+
+// lowerPath is strings.Map(unicode.ToLower, p) without the per-rune call for the usual ASCII path, and without a copy
+// when it has no upper-case letter.
+func lowerPath(p string) string {
+	upper := false
+	for i := range len(p) {
+		c := p[i]
+		if c >= utf8.RuneSelf {
+			return strings.Map(unicode.ToLower, p)
+		}
+		upper = upper || c >= 'A' && c <= 'Z'
+	}
+	if !upper {
+		return p
+	}
+	b := []byte(p)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 func (ix *Index) Len() int { return len(ix.paths) }

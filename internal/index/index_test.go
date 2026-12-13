@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"unicode"
 )
@@ -211,5 +212,16 @@ func BenchmarkBuildWalk(b *testing.B) {
 		if _, err := Build(root, true); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestLowerPathMatchesUnicodeLower(t *testing.T) {
+	for _, p := range []string{"", "a/b.go", "Src/Main.GO", "ÄÖÜ/straße.txt", "dir/İstanbul.md", "README", "日本語/Foo.txt", "a\x00B"} {
+		if got, want := lowerPath(p), strings.Map(unicode.ToLower, p); got != want {
+			t.Errorf("lowerPath(%q) = %q, want %q", p, got, want)
+		}
+	}
+	if lower := "already/lower.go"; lowerPath(lower) != lower {
+		t.Error("an all-lower-case ASCII path must come back as is")
 	}
 }

@@ -156,3 +156,98 @@ func BenchmarkK15(b *testing.B) {
 		b.ReportMetric(float64(time.Since(t0).Microseconds())/1000, "done-ms")
 	}
 }
+
+// The case-insensitive prefilter must never skip a file the regexp matches: 'k' and 's' fold to the Kelvin sign and
+// the long s, and 'ä' to 'Ä', none of which an ASCII compare sees.
+func TestFoldPrefilterKeepsUnicodeFoldMatches(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"kelvin.txt": "the K is a Kelvin sign\n",
+		"long-s.txt": "a ſ in the word\n",
+		"umlaut.txt": "ÄPFEL und äpfel\n",
+		"plain.txt":  "Needle in a haystack\n",
+		"none.txt":   "nothing to see\n",
+	}
+	paths := write(t, root, files)
+	cases := map[string][]string{
+		// the Kelvin sign and ASCII k both match; "Needle in a haystack" has a k
+		"k":      {"kelvin.txt", "plain.txt"},
+		"kelvin": {"kelvin.txt"},
+		// the long s matches s and S too
+		"ſ":     {"kelvin.txt", "long-s.txt", "plain.txt", "none.txt"},
+		"s":     {"kelvin.txt", "long-s.txt", "plain.txt", "none.txt"},
+		"äpfel": {"umlaut.txt"},
+		// an upper-case query is case-sensitive
+		"NEEDLE":     nil,
+		"needle":     {"plain.txt"},
+		"haystack":   {"plain.txt"},
+		"a kelvin s": {"kelvin.txt"},
+	}
+	for q, want := range cases {
+		re, err := Compile(Options{Query: q})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf []byte
+		pre := newPrefilter(re)
+		var got []string
+		for _, p := range paths {
+			if len(file(filepath.Join(root, p), p, re, pre, &buf)) > 0 {
+				got = append(got, p)
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("query %q: files %v, want %v", q, got, want)
+		}
+		// the prefilter alone must agree with the regexp on every file's text
+		for p, text := range files {
+			if re.MatchString(text) && !pre.in([]byte(text)) {
+				t.Errorf("query %q: prefilter rejects %s, which the regexp matches", q, p)
+			}
+		}
+	}
+}
+
+func TestContainsFold(t *testing.T) {
+	cases := []struct {
+		text, lit string
+		want      bool
+	}{
+		{"Hello World", "hello", true},
+		{"xxHELLOxx", "hello", true},
+		// a false start before the real hit
+		{"hexllo hello", "hello", true},
+		{"HeLLo", "hello", true},
+		{"hell", "hello", false},
+		{"", "a", false},
+		{"A", "a", true},
+		{"123 ABC", "3 a", true},
+		{"zzzzzzzzzzzzzz", "zy", false},
+	}
+	for _, c := range cases {
+		if got := containsFold([]byte(c.text), []byte(c.lit)); got != c.want {
+			t.Errorf("containsFold(%q, %q) = %v, want %v", c.text, c.lit, got, c.want)
+		}
+	}
+}
+
+// Workers reuse one read buffer: a big file followed by a small one must not leak the big one's tail into it.
+func TestReusedBufferDoesNotLeakBetweenFiles(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"big.txt":   strings.Repeat("needle\n", 20000),
+		"small.txt": "just one needle\n",
+	})
+	var buf []byte
+	re, _ := Compile(Options{Query: "needle"})
+	pre := newPrefilter(re)
+	if n := len(file(filepath.Join(root, "big.txt"), "big.txt", re, pre, &buf)); n != 20000 {
+		t.Fatalf("big file: %d hits", n)
+	}
+	hits := file(filepath.Join(root, "small.txt"), "small.txt", re, pre, &buf)
+	if len(hits) != 1 || hits[0].Text != "just one needle" {
+		t.Fatalf("small file after big: %+v", hits)
+	}
+}
