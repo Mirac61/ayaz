@@ -96,6 +96,6 @@ Throwaway repository: commit a file with three lines, change the first line, sta
 
 ## Before a release
 
-- [ ] `task test` and `bun run --cwd frontend test:browser` are green, and `bun run --cwd frontend e2e` against `task build:server` (the last two don't run in CI).
+- [ ] `task test` and `bun run --cwd frontend test:browser` are green, and the full `bun run --cwd frontend e2e` against `task build:server` is green (CI runs the browser suite and the E2E smoke set; the full E2E run is still manual).
 - [ ] CI is green on the release pull request.
 - [ ] The two lists above are ticked off.

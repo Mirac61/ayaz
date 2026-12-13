@@ -222,6 +222,62 @@ jobs:
       - name: Browser Tests
         run: bun run test:browser
 
+  frontend-e2e:
+    name: Frontend E2E (server build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Build frontend
+        run: bun run build
+
+      # Server mode has no native GUI dependencies, so this needs no GTK or WebKitGTK headers.
+      - name: Build server
+        working-directory: .
+        run: go build -tags server,production -o bin/ayaz-server .
+
+      - name: Cache Playwright
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/bun.lock') }}
+
+      - name: Install WebKit
+        run: |
+          # Playwright's --with-deps runs apt-get update itself; the runner's
+          # Microsoft repo can answer 403 and abort it, so drop it first.
+          ../scripts/ci-apt.sh
+          bunx playwright install --with-deps webkit
+
+      # A smoke set first: these four need no language server or debugger on PATH. The rest stays local until the job
+      # has proven stable; see docs/04-testing.md.
+      - name: Smoke specs
+        run: bunx playwright test --project=main --trace=on-first-retry editor.spec.ts tree.spec.ts search.spec.ts git.spec.ts
+
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: frontend/test-results
+          if-no-files-found: ignore
+
   windows:
     name: Process tests (Windows)
     runs-on: windows-2025
