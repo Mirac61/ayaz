@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 import { mountImage } from "../image";
 import { viewerFor, type ViewContext } from "../../core/viewers";
 import { defaultKeymap, keyName, keysFor, Sequencer, viewerOwnsKey, withLeader } from "../../core/keymap";
-import { draw, drawOps, withTone, type Op } from "../imageEdit";
+import { base64Of, draw, drawOps, withTone, type Op } from "../imageEdit";
 // The tool row takes its 36 px from the viewer and its buttons from ui.css, as in the app.
 import "../../theme/tokens.css";
 import "../../ui/ui.css";
@@ -804,4 +804,54 @@ test("a broken image says so and hides the tools", async () => {
   const h = mount("data:image/png;base64,AAAA");
   await vi.waitFor(() => expect(h.status()).toBe("can't show this image"));
   expect(el.querySelector<HTMLElement>(".image-bar")!.hidden).toBe(true);
+});
+
+test("drawOps gives back the canvases of the steps before the result", () => {
+  const src = document.createElement("canvas");
+  src.width = 40;
+  src.height = 20;
+  const made: HTMLCanvasElement[] = [];
+  const create = document.createElement.bind(document);
+  const spy = vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+    const e = create(tag);
+    if (tag === "canvas") {
+      made.push(e as HTMLCanvasElement);
+    }
+    return e;
+  }) as typeof document.createElement);
+  const out = drawOps(src, { w: 40, h: 20 }, [
+    { k: "rot", d: 1 },
+    { k: "flip", h: true },
+    { k: "scale", f: 0.5 },
+  ]);
+  spy.mockRestore();
+  expect(made.length).toBe(4);
+  expect(out).toBe(made[3]);
+  expect([out.width, out.height]).toEqual([10, 20]);
+  // the first three were the base and two intermediate steps: nothing is left in them
+  expect(made.slice(0, 3).map((c) => c.width * c.height)).toEqual([0, 0, 0]);
+});
+
+test("base64Of is the blob's bytes in base64", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 0, 255, 1]);
+  expect(await base64Of(new Blob([bytes]))).toBe(btoa(String.fromCharCode(...bytes)));
+  expect(await base64Of(new Blob([]))).toBe("");
+});
+
+test("a save the canvas cannot encode says so and writes nothing", async () => {
+  const saved: string[] = [];
+  const h = mount(svg(80, 80), {
+    saveNew: async (name) => {
+      saved.push(name);
+      return name;
+    },
+  });
+  await vi.waitFor(() => expect(h.status()).toBe("100% fit  80×80"));
+  btn("Rotate, flip and crop").click();
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => cb(null));
+  btn("Save a PNG copy next to the file").click();
+  await vi.waitFor(() => expect(h.status()).toContain("can't save: the picture is too large for the canvas"));
+  spy.mockRestore();
+  expect(saved).toEqual([]);
+  expect(btn("Save a PNG copy next to the file").disabled).toBe(false);
 });
