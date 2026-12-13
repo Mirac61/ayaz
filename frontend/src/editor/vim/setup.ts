@@ -306,6 +306,34 @@ export function installVim(r: Run, normal: Binding[], p: Prime) {
       }),
     );
   });
+  // <C-e> and <C-y>: the library puts the cursor on the very first line, under the sticky rows, and the scroll margin
+  // then pulls the view back. Here the cursor stays below them, and one line down while there are none yet.
+  Vim.defineAction("scroll", (cm: CodeMirror, args, vim) => {
+    if (vim.visualMode) {
+      return;
+    }
+    const view = cm.cm6!,
+      scroller = view.scrollDOM;
+    scroller.scrollTop += (args.forward ? 1 : -1) * view.defaultLineHeight * (args.repeat || 1);
+    const rows = Math.max(0, ...view.state.facet(EditorView.scrollMargins).map((f) => f(view)?.top ?? 0));
+    const box = scroller.getBoundingClientRect();
+    // in document heights; 5 is CodeMirror's own margin around the cursor
+    const top = box.top + (rows || view.defaultLineHeight) + 5 - view.documentTop,
+      bottom = box.top + scroller.clientHeight - 5 - view.documentTop;
+    const { doc, selection } = view.state;
+    const at = view.lineBlockAt(selection.main.head);
+    let line: number;
+    if (at.top < top) {
+      const first = view.lineBlockAtHeight(top);
+      line = doc.lineAt(first.from).number + (first.top < top ? 1 : 0);
+    } else if (at.bottom > bottom) {
+      const last = view.lineBlockAtHeight(bottom);
+      line = doc.lineAt(last.from).number - (last.bottom > bottom ? 1 : 0);
+    } else {
+      return;
+    }
+    cm.setCursor(Math.max(1, Math.min(doc.lines, line)) - 1, cm.getCursor().ch);
+  });
   Vim.map("jk", "<Esc>", "insert");
   Vim.map(";", ":", "normal");
 

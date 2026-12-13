@@ -134,3 +134,31 @@ test("zt and z<CR> put the cursor line below the pinned rows", async () => {
     expect(view!.coordsAtPos(at)!.top).toBeLessThan(under() + 30);
   }
 });
+
+test("<C-e> and <C-y> scroll a line each time and keep the cursor below the pinned rows", async () => {
+  installVim(
+    () => {},
+    [],
+    () => {},
+  );
+  const el = mount();
+  view!.dispatch({ effects: StateEffect.appendConfig.of(vimExtensions(true)) });
+  const scroller = view!.scrollDOM;
+  const pause = () => new Promise((done) => setTimeout(done, 50));
+  for (const [key, from, cursor, sign] of [
+    ["<C-e>", 1, 2, 1],
+    ["<C-y>", 30, 37, -1],
+  ] as const) {
+    scrollTo(view!, from);
+    view!.dispatch({ selection: { anchor: view!.state.doc.line(cursor).from } });
+    await pause();
+    const start = scroller.scrollTop;
+    for (let i = 0; i < 12; i++) {
+      Vim.handleKey(getCM(view!)!, key, "user");
+      await pause();
+      const under = el.querySelector(".cm-sticky")!.getBoundingClientRect().bottom;
+      expect(view!.coordsAtPos(view!.state.selection.main.head)!.top).toBeGreaterThanOrEqual(under - 1);
+    }
+    expect((scroller.scrollTop - start) * sign).toBeGreaterThan(11 * view!.defaultLineHeight);
+  }
+});
