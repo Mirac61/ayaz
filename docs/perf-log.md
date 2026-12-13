@@ -2,6 +2,17 @@
 
 Measurements against the budgets in [00-vision.md](00-vision.md#performance-budgets). Newest first. Machine: M-series MacBook (ProMotion), macOS 27.2.
 
+## 2026-12-13 · PDF page cache (macOS, experiment, not shipped)
+
+K8 with `AYAZ_SPIKE=k8 scripts/ram.sh bin/ayaz <fresh copy of testdata/e2e-ws>`, production build, pane 485×828, one run each, other WebKit processes that appeared during a run ignored. pdf.js' `DEFAULT_CACHE_SIZE` was patched at build time from 10 to 4.
+
+| Page cache | Canvases after scrolling | WebContent before → after | K8 extra |
+|---|---|---|---|
+| 10 (pdf.js default) | 10 | 93 → 294 MB | +201 MB |
+| 4 | 5 | 98 → 307 MB | +209 MB |
+
+The patch halves the live page canvases but does not lower the process footprint: WebKit keeps the freed canvas memory (or the cost is the 200-page DOM and its layers, not the canvases). Not shipped; the build-time patch of a third-party module is not worth it without a measured win. A wide-pane run (the earlier 1237×875 measurement) may weight canvases more; it was not repeated here.
+
 ## 2026-11-25 · Start chunk (macOS)
 
 xterm, the docs text and the rarely opened dialogs moved out of the start chunk (`import()`), the spikes too. `AYAZ_EXIT_ON_READY=1 ./bin/ayaz testdata/e2e-ws`, 40 runs each, `origin/dev` against the change, taken one after the other on a busy machine (load ~4.7).
