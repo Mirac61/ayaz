@@ -10,10 +10,10 @@ Updated 2026-12-12
 | Linux installer | `bash build/linux/install-test.sh` | yes | user-scope install/uninstall and the self-extracting `.run` |
 | Frontend, Node | `bun run --cwd frontend test` | yes | pure logic (`*.test.ts`), no DOM |
 | Frontend, browser | `bun run --cwd frontend test:browser` | yes | anything with a real `EditorView`, xterm or pdf.js (`*.browser.test.ts`, WebKit) |
-| E2E | `task build:server`, then `bun run --cwd frontend e2e` | **no, run it yourself** | the whole app against the server build (`frontend/e2e/*.spec.ts`) |
+| E2E | `task build:server`, then `bun run --cwd frontend e2e` | **smoke set**, the rest locally | the whole app against the server build (`frontend/e2e/*.spec.ts`) |
 | Manual | [07 – Manual checks](07-manual-checks.md) | no | native window, dialogs, real clipboard, Hyprland |
 
-`task test` runs Go, typecheck, the Node tests and the browser suite in one go. CI (`ci.yml`, seven Ubuntu jobs that run side by side) adds `golangci-lint`, `govulncheck`, the frontend lint and the installer test. Change anything in the UI, CodeMirror or the DOM: the browser tests run in `task test` and in CI, and are worth running while you iterate.
+`task test` runs Go, typecheck, the Node tests and the browser suite in one go. CI (`ci.yml`, eight Ubuntu jobs plus Windows and ARM jobs that run side by side) adds `golangci-lint`, `govulncheck`, the frontend lint, the installer test and the E2E smoke set (`editor`, `tree`, `search`, `git`). Change anything in the UI, CodeMirror or the DOM: the browser tests run in `task test` and in CI, and are worth running while you iterate. Run the full E2E suite yourself before a release.
 
 ## Why these layers
 
@@ -86,6 +86,8 @@ Not needed for v1: `:g`, `:normal`, `gv`, `Ctrl-a/Ctrl-x`, `gq`, spell checking.
 
 The specs in `frontend/e2e/` are grouped by feature: editor, tree, search, terminal, LSP, debugger, git, PDF and images, sessions and hot exit, config, windows. Each one drives a real page against the server build. Some need a tool on the machine (`gopls`, `clangd`, Delve, `clang`) and skip with a message when it is missing. The debugger spec also needs `AYAZ_DEBUG_E2E=1` (on macOS it needs developer tools access).
 
+CI runs a smoke set that needs no extra tool on `PATH`: `editor`, `tree`, `search` and `git`. The rest stays local until that job has proven stable; run the whole suite yourself before a release.
+
 Not reachable here: native windows, OS menus, native file dialogs. The server build also serves files through the browser's network path, not the app's custom scheme, so scheme bugs (Range, caching) only show in the real app.
 
 ## Manual checks
@@ -155,7 +157,7 @@ nicht: Sie bleiben PRs, bis sie von Hand getestet sind.
 
 ## CI
 
-Seven jobs in `ci.yml` run side by side on Ubuntu for every pull request, whatever its base branch, and for pushes to `main` or `dev`, plus one on Windows:
+Eleven jobs in `ci.yml` run side by side for every pull request, whatever its base branch, and for pushes to `main` or `dev`: eight on Ubuntu, one on Windows, one on Windows ARM64 and one on Linux ARM64.
 
 1. **Go Lint & Format:** `golangci-lint`
 2. **Go Tests:** `go test -race ./...`
@@ -163,10 +165,13 @@ Seven jobs in `ci.yml` run side by side on Ubuntu for every pull request, whatev
 4. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`
 5. **Frontend Tests:** `bun install --frozen-lockfile`, Node tests
 6. **Frontend Browser Tests:** `bun install --frozen-lockfile`, Playwright WebKit, `bun run test:browser`
-7. **Linux installer:** `bash build/linux/install-test.sh`, the user-scope install and the self-extracting `.run`, plus `scripts/review-gate-test.sh` for the merge gate
-8. **Process tests (Windows):** `go test ./internal/proc ./internal/acp` and the PTY environment test (`go test -run StartEnvWindows ./internal/pty`)
+7. **Frontend E2E:** build frontend and server, Playwright WebKit, the smoke specs (`editor`, `tree`, `search`, `git`); traces are uploaded on failure
+8. **Linux installer:** `bash build/linux/install-test.sh`, the user-scope install and the self-extracting `.run`, plus `scripts/review-gate-test.sh` for the merge gate
+9. **Process tests (Windows):** `go test ./internal/proc ./internal/acp` and the PTY environment test (`go test -run StartEnvWindows ./internal/pty`)
+10. **Build & process tests (Windows ARM64):** production build, process tests and the PTY environment test
+11. **Build & tests (Linux ARM64):** production build and `go test -race ./...`
 
-A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`; the frontend jobs cache nothing, because restoring Bun's package cache cost ~5 s while `bun install` needs 1 s. The browser job caches Playwright's WebKit download under `~/.cache/ms-playwright`, keyed on `frontend/bun.lock`. The GTK/WebKit packages are installed in all three Go jobs because the Wails cgo build needs the headers; the downloaded `.deb` files are cached too (`APT_ARCHIVES`, see `scripts/ci-apt.sh`), so only the first run pays for them. The installs run in parallel, so they do not add wall-clock time.
+A job only fails where the problem is, and the frontend no longer waits behind apt and the Go steps. Caches: `setup-go` keeps the Go module and build cache keyed on `go.sum`; the frontend jobs cache nothing, because restoring Bun's package cache cost ~5 s while `bun install` needs 1 s. The browser and E2E jobs cache Playwright's WebKit download under `~/.cache/ms-playwright`, keyed on `frontend/bun.lock`. The GTK/WebKit packages are installed in the Go jobs that need the Wails cgo build; the downloaded `.deb` files are cached too (`APT_ARCHIVES`, see `scripts/ci-apt.sh`), so only the first run pays for them. The installs run in parallel, so they do not add wall-clock time.
 
 `release.yml` builds the macOS, Windows and Linux archives when release-please publishes a release on `main`, plus the platform installers (`.dmg`, NSIS `.exe`, `.deb` and `.rpm`). The in-app updater only takes the archives; `MatchAsset` skips every other asset.
 
