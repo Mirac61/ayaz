@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -92,6 +93,14 @@ func startTerm(dir, shell string, cfg termConfig) (*pty.Session, error) {
 	cmd, env := cfg.Cmd, cfg.Env
 	if cmd != "" && len(env) > 0 {
 		cmd, env = proc.AfterProfiles(cmd, env, runtime.GOOS == "windows")
+	}
+	if _, set := env["PATH"]; !set && runtime.GOOS != "windows" {
+		p := proc.Path()
+		env = maps.Clone(env)
+		if env == nil {
+			env = map[string]*string{}
+		}
+		env["PATH"] = &p
 	}
 	return pty.StartEnv(dir, cfg.Cols, cfg.Rows, env, shell, proc.ShellArgs(cmd)...)
 }

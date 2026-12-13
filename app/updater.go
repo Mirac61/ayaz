@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Mirac61/ayaz/internal/proc"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/github"
@@ -47,8 +48,11 @@ func ResolveGitHubToken() string {
 		return strings.TrimSpace(t)
 	}
 	// Try gh CLI if installed and authenticated
-	cmd := exec.Command("gh", "auth", "token")
-	out, err := cmd.Output()
+	gh, err := proc.LookPath("gh")
+	if err != nil {
+		return ""
+	}
+	out, err := exec.Command(gh, "auth", "token").Output()
 	if err == nil {
 		tok := strings.TrimSpace(string(out))
 		if tok != "" {

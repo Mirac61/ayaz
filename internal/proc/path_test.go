@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -188,5 +190,61 @@ func TestDiscoverDeveloperPathsDotnetTools(t *testing.T) {
 	}
 	if !has() {
 		t.Fatal(".dotnet/tools not discovered")
+	}
+}
+
+func TestLookPathSearchesDeveloperDirs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ayaz-fake-tool"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ayaz-not-exec"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "/nonexistent")
+	oldStart, oldEnriched := startPath, enrichedPath
+	startPath = "/nonexistent"
+	enrichedPath = func() string { return "/nonexistent" + string(os.PathListSeparator) + dir }
+	t.Cleanup(func() { startPath, enrichedPath = oldStart, oldEnriched })
+
+	if p, err := LookPath("ayaz-fake-tool"); err != nil || p != filepath.Join(dir, "ayaz-fake-tool") {
+		t.Fatalf("LookPath = %q, %v", p, err)
+	}
+	for _, name := range []string{"ayaz-not-exec", "ayaz-missing", "../ayaz-fake-tool"} {
+		if p, err := LookPath(name); err == nil {
+			t.Errorf("LookPath(%q) = %q, want an error", name, p)
+		}
+	}
+}
+
+func TestPathFollowsAChangedProcessPath(t *testing.T) {
+	t.Setenv("PATH", "/only/this")
+	if got := Path(); got != "/only/this" {
+		t.Fatalf("Path = %q, want the changed PATH untouched", got)
+	}
+}
+
+func TestWarmPathIsSafeToRaceWithReaders(t *testing.T) {
+	WarmPath()
+	want := Path()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if got := Path(); got != want {
+				t.Errorf("Path changed between calls: %q vs %q", got, want)
+			}
+		}()
+	}
+	wg.Wait()
+	have := filepath.SplitList(want)
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir != "" && !slices.Contains(have, filepath.Clean(dir)) {
+			t.Errorf("enriched PATH lost the app's own %q", dir)
+		}
 	}
 }

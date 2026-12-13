@@ -10,8 +10,48 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
+
+// startPath is the PATH the app started with. enrichedPath adds the developer bin directories to it, worked out once
+// on first use instead of before main. It is not written back with os.Setenv: a late Setenv would race with children
+// that read the environment.
+var (
+	startPath    = os.Getenv("PATH")
+	enrichedPath = sync.OnceValue(func() string { return EnrichPath(startPath) })
+)
+
+// Path is the PATH child processes should get: the enriched start PATH, or the process PATH if that was changed since.
+func Path() string {
+	if cur := os.Getenv("PATH"); cur != startPath {
+		return cur
+	}
+	return enrichedPath()
+}
+
+// WarmPath works out the enriched PATH in the background, so the first terminal or language server does not wait for it.
+func WarmPath() {
+	go func() { _ = enrichedPath() }()
+}
+
+// LookPath is exec.LookPath that also searches the developer bin directories, for a program a Finder-started app
+// would not find on its bare PATH. The result is a path, so exec.Command does not look it up again.
+func LookPath(name string) (string, error) {
+	if p, err := exec.LookPath(name); err == nil {
+		return p, nil
+	}
+	if strings.ContainsRune(name, filepath.Separator) {
+		return "", exec.ErrNotFound
+	}
+	for _, dir := range filepath.SplitList(Path()) {
+		p := filepath.Join(dir, name)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+			return p, nil
+		}
+	}
+	return "", exec.ErrNotFound
+}
 
 // ProgramOf returns the first shell word of command with its quotes removed: `'/a b/agent' --stdio` gives `/a b/agent`.
 func ProgramOf(command string) string {
@@ -141,8 +181,8 @@ func detectBrewPaths(home string) []string {
 	return filterExistingDirs(paths)
 }
 
-// detectZshrcPaths attempts to run zsh interactively to resolve the user's complete PATH from .zshrc,
-// falling back to static parsing of ~/.zshrc if zsh fails or times out.
+// detectZshrcPaths resolves the user's PATH from the login shell (.zprofile, /etc/paths) and from a static read of
+// ~/.zshrc, which a login shell does not run.
 func detectZshrcPaths(home string) []string {
 	if home == "" {
 		return nil
@@ -152,25 +192,20 @@ func detectZshrcPaths(home string) []string {
 		return nil
 	}
 
-	// Method A: Run zsh -i -c 'printf ...' with timeout
 	paths := queryShellPath("zsh")
-	if len(paths) > 0 {
-		return filterExistingDirs(paths)
-	}
-
-	// Method B: Static parsing fallback
 	if data, err := os.ReadFile(zshrcFile); err == nil {
-		return filterExistingDirs(parseZshrcPaths(string(data), home))
+		paths = append(paths, parseZshrcPaths(string(data), home)...)
 	}
-	return nil
+	return filterExistingDirs(paths)
 }
 
-// queryShellPath runs the specified shell in interactive mode to get $PATH.
+// queryShellPath runs the specified shell as a login shell to get $PATH. An interactive one would run the whole .zshrc
+// (plugin managers, prompts) before the app starts.
 func queryShellPath(shell string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 1200*time.Millisecond)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, shell, "-i", "-c", `printf "__AYAZ_PATH__%s__AYAZ_PATH__" "$PATH"`)
+	cmd := exec.CommandContext(ctx, shell, "-l", "-c", `printf "__AYAZ_PATH__%s__AYAZ_PATH__" "$PATH"`)
 	cmd.Stdin = nil
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
