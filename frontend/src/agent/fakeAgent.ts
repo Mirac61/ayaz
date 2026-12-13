@@ -13,6 +13,8 @@ interface FakeOptions {
   partial?: boolean;
   // the initialize answer advertises the image prompt capability
   image?: boolean;
+  // the initialize answer advertises session/close
+  close?: boolean;
 }
 
 // A scripted ACP agent: answers initialize, session/new and session/prompt (chunks, a tool call, a permission request,
@@ -87,7 +89,10 @@ export function fakeAgent(opts: FakeOptions = {}) {
           id: m.id,
           result: {
             protocolVersion: 1,
-            agentCapabilities: { promptCapabilities: { image: opts.image === true } },
+            agentCapabilities: {
+              promptCapabilities: { image: opts.image === true },
+              ...(opts.close && { sessionCapabilities: { close: {} } }),
+            },
           },
         });
       } else if (m.method === "session/new") {
@@ -126,7 +131,7 @@ export function fakeAgent(opts: FakeOptions = {}) {
       } else if (m.method === "session/set_config_option") {
         current[m.params.configId] = m.params.value;
         out({ id: m.id, result: { configOptions: opts.partial ? options().filter((o) => o.id !== "mode") : options() } });
-      } else if (m.method === "session/set_model" || m.method === "session/set_mode") {
+      } else if (m.method === "session/set_model" || m.method === "session/set_mode" || m.method === "session/close") {
         out({ id: m.id, result: {} });
       } else if (m.method === "session/cancel") {
         if (prompting) {

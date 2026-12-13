@@ -244,8 +244,9 @@ export class AgentSession {
         if (this.client !== c) {
           return; // a session that was dropped
         }
-        if (sid === this.titling) {
-          if (u.sessionUpdate === "agent_message_chunk") {
+        // a title session keeps sending after its answer (Claude's adapter titles it too): none of that is the chat's
+        if (this.sideSessions.has(sid)) {
+          if (sid === this.titling && u.sessionUpdate === "agent_message_chunk") {
             const b = (u as { content?: { type?: string; text?: string } }).content;
             this.titleText += b?.type === "text" ? (b.text ?? "") : "";
           }
@@ -387,8 +388,13 @@ export class AgentSession {
   private titleAsked = false;
   private titling = "";
   private titleText = "";
+  // how long writeTitle waits for the agent's own title; ends early when it comes
+  titleWait = 3000;
+  private titleCame?: () => void;
+  private sideSessions = new Set<string>();
 
   private setTitle(t: string) {
+    this.titleCame?.();
     this.titled = t
       .replace(/["'`]/g, "")
       .replace(/\s+/g, " ")
@@ -411,8 +417,26 @@ export class AgentSession {
     const c = this.client;
     // once per conversation, also when no title comes back
     this.titleAsked = true;
+    // Claude's adapter sends its own title (session_info_update) about 1.5 s after the answer; a side session would cost
+    // a second CLI process, so give the agent's title a moment first.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const came = new Promise<void>((r) => {
+      timer = setTimeout(r, this.titleWait);
+      this.titleCame = r;
+    });
+    const mine = this.titleCame;
+    await came;
+    clearTimeout(timer);
+    if (this.titleCame === mine) {
+      this.titleCame = undefined;
+    }
+    if (this.titled || gen !== this.gen || this.client !== c) {
+      return;
+    }
+    let sessionId = "";
     try {
-      const { sessionId } = await c.openSession(this.root);
+      sessionId = (await c.openSession(this.root)).sessionId;
+      this.sideSessions.add(sessionId);
       this.titling = sessionId;
       this.titleText = "";
       await c.prompt(sessionId, [
@@ -428,6 +452,9 @@ export class AgentSession {
       // the question stays the title
     } finally {
       this.titling = "";
+      if (sessionId) {
+        c.closeSession(sessionId).catch(() => {});
+      }
     }
   }
 

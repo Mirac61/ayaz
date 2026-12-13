@@ -52,6 +52,8 @@ function setup(
       },
     },
   );
+  // no wait for an own title from the agent, unless a test sets one
+  s.titleWait = 0;
   return { a, s, thread, status, said, writes, kept, picks, asked, connects: () => connects };
 }
 
@@ -259,6 +261,7 @@ test("setOption changes the choice, the next question uses the same session", as
   await tick();
   a.end();
   await p;
+  await tick();
   // the chat and the one that writes the title
   expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(2);
 });
@@ -637,6 +640,59 @@ test("picking the mode in the options list decides what the next conversation st
   await s.reset();
   await tick();
   expect(s.mode).toBe("ask");
+});
+
+test("the title session is closed after its answer when the agent offers session/close", async () => {
+  for (const close of [true, false]) {
+    const { a, s } = setup({ agent: fakeAgent({ close }) });
+    const q = s.ask("edit story");
+    await tick();
+    a.end();
+    await q;
+    await tick();
+    expect(s.title).toBe("A short title");
+    const closes = a.got.filter((m) => m.method === "session/close").map((m) => m.params.sessionId);
+    // the chat session s1 stays open
+    expect(closes).toEqual(close ? ["t2"] : []);
+  }
+});
+
+test("what the title session sends after its answer never renames the conversation", async () => {
+  const { a, s } = setup();
+  const q = s.ask("edit story");
+  await tick();
+  a.end();
+  await q;
+  await tick();
+  expect(s.title).toBe("A short title");
+  a.raw(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: { sessionId: "t2", update: { sessionUpdate: "session_info_update", title: "Six word title request" } },
+    }),
+  );
+  await tick();
+  expect(s.title).toBe("A short title");
+});
+
+test("a title the agent sends itself shortly after the answer saves the extra session", async () => {
+  const { a, s } = setup();
+  s.titleWait = 1000;
+  const q = s.ask("edit story");
+  await tick();
+  a.end();
+  await q;
+  a.raw(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: { sessionId: "s1", update: { sessionUpdate: "session_info_update", title: "Story edits" } },
+    }),
+  );
+  await tick();
+  expect(s.title).toBe("Story edits");
+  expect(a.got.filter((m) => m.method === "session/new")).toHaveLength(1);
 });
 
 test("a conversation asks for its title once, also when none comes back", async () => {
