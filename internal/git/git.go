@@ -23,8 +23,7 @@ func run(dir string, args ...string) (out []byte, ok bool, err error) {
 
 // runStdin is run with text on git's standard input.
 func runStdin(dir, stdin string, args ...string) (out []byte, ok bool, err error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = proc.Env()
+	cmd := proc.Tool("git", append([]string{"-C", dir}, args...)...)
 	proc.SetHideWindow(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

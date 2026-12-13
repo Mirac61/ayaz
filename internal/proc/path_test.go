@@ -258,3 +258,64 @@ func TestStaticPathsNeedNoShell(t *testing.T) {
 		t.Errorf("staticPaths(%q) = %v, want it to include %q", home, staticPaths(home), bin)
 	}
 }
+
+func TestLookInKeepsPathOrder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	first, second := t.TempDir(), t.TempDir()
+	for _, d := range []string{first, second} {
+		if err := os.WriteFile(filepath.Join(d, "ayaz-twin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirs := strings.Join([]string{first, second}, string(os.PathListSeparator))
+	if p, _ := lookIn("ayaz-twin", dirs); p != filepath.Join(first, "ayaz-twin") {
+		t.Fatalf("lookIn = %q, want the first directory's", p)
+	}
+}
+
+func TestToolFindsTheProgramAndHandsOnPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ayaz-echo-path"), []byte("#!/bin/sh\nprintf %s \"$PATH\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin")
+	cmd := Tool("ayaz-echo-path")
+	if cmd.Path != filepath.Join(dir, "ayaz-echo-path") {
+		t.Fatalf("Path = %q", cmd.Path)
+	}
+	out, err := cmd.Output()
+	if err != nil || string(out) != os.Getenv("PATH") {
+		t.Fatalf("the program saw PATH %q (%v), want %q", out, err, os.Getenv("PATH"))
+	}
+	if cmd := ToolContext(t.Context(), "ayaz-echo-path"); cmd.Path != filepath.Join(dir, "ayaz-echo-path") {
+		t.Fatalf("ToolContext Path = %q", cmd.Path)
+	}
+	// a program that is nowhere stays a plain name: Start reports it
+	if cmd := Tool("ayaz-no-such-program"); cmd.Start() == nil {
+		t.Fatal("a missing program must not start")
+	}
+}
+
+func TestLookPathFastNeedsNoShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	home := t.TempDir()
+	bin := filepath.Join(home, "go", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ayaz-fast-tool"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "/nonexistent")
+	if p, err := LookPathFast("ayaz-fast-tool"); err != nil || p != filepath.Join(bin, "ayaz-fast-tool") {
+		t.Fatalf("LookPathFast = %q, %v", p, err)
+	}
+}

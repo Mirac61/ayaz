@@ -47,8 +47,7 @@ func ApplyHunk(root, rel, hunk string, reverse bool) error {
 	if reverse {
 		args = append(args, "--reverse")
 	}
-	cmd := exec.Command("git", append(args, "-")...)
-	cmd.Env = proc.Env()
+	cmd := proc.Tool("git", append(args, "-")...)
 	proc.SetHideWindow(cmd)
 	cmd.Stdin = strings.NewReader(patch)
 	var stderr bytes.Buffer

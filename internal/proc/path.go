@@ -36,27 +36,53 @@ func Env() []string { return append(os.Environ(), "PATH="+Path()) }
 
 // WarmPath works out the enriched PATH in the background, so the first terminal or language server does not wait for it.
 func WarmPath() {
+	if runtime.GOOS == "windows" {
+		return // init already wrote it into PATH there
+	}
 	go func() { _ = enrichedPath() }()
 }
 
-// LookPath is exec.LookPath that also searches the developer bin directories, for a program a Finder-started app
-// would not find on its bare PATH. The result is a path, so exec.Command does not look it up again.
+// LookPath is exec.LookPath on Path(): the developer directories come before the app's own PATH, as they did when they
+// were written into it at start, so a Finder-started app finds Homebrew's git before /usr/bin/git. The result is a path,
+// so exec.Command does not look it up again.
 func LookPath(name string) (string, error) {
+	if runtime.GOOS == "windows" || strings.ContainsRune(name, filepath.Separator) {
+		return exec.LookPath(name)
+	}
 	return lookIn(name, Path())
 }
 
 // LookPathFast is LookPath without the shell query for the PATH, for callers on the startup path: it only checks
-// directories that need a stat, not a shell start.
+// directories that need a stat, then the app's own PATH.
 func LookPathFast(name string) (string, error) {
-	return lookIn(name, strings.Join(staticPaths(homeDir()), string(os.PathListSeparator)))
+	dirs := append(staticPaths(homeDir()), filepath.SplitList(os.Getenv("PATH"))...)
+	return lookIn(name, strings.Join(dirs, string(os.PathListSeparator)))
 }
 
-// lookIn is exec.LookPath, then the absolute directories of the PATH list dirs.
-func lookIn(name, dirs string) (string, error) {
-	if p, err := exec.LookPath(name); err == nil {
-		return p, nil
+// Tool is exec.Command for a program on the developer PATH (git, a debug server), with that PATH in its environment,
+// so the tools it starts itself (git hooks, filters, `env node`) are found too.
+func Tool(name string, args ...string) *exec.Cmd {
+	return toolCommand(exec.Command, name, args)
+}
+
+// ToolContext is Tool that ends with ctx.
+func ToolContext(ctx context.Context, name string, args ...string) *exec.Cmd {
+	return toolCommand(func(name string, args ...string) *exec.Cmd { return exec.CommandContext(ctx, name, args...) }, name, args)
+}
+
+func toolCommand(command func(string, ...string) *exec.Cmd, name string, args []string) *exec.Cmd {
+	if p, err := LookPath(name); err == nil {
+		name = p
 	}
-	if runtime.GOOS == "windows" || strings.ContainsRune(name, filepath.Separator) {
+	cmd := command(name, args...)
+	cmd.Env = Env()
+	return cmd
+}
+
+// lookIn finds the executable name in the absolute directories of the PATH list dirs, in order. A relative or empty
+// entry is skipped: it would run a program from the current folder.
+func lookIn(name, dirs string) (string, error) {
+	if name == "" || strings.ContainsRune(name, filepath.Separator) {
 		return "", exec.ErrNotFound
 	}
 	for _, dir := range filepath.SplitList(dirs) {
