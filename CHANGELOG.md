@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.25.0](https://github.com/Mirac61/ayaz/compare/v0.24.1...v0.25.0) (2026-12-13)
+
+
+### Features
+
+* **debug:** start a GDB debug server and run GDB over DAP ([650e9d6](https://github.com/Mirac61/ayaz/commit/650e9d6f96e1d91640795aea655077404019338f))
+* **debug:** start a GDB debug server and run GDB over DAP ([d6db570](https://github.com/Mirac61/ayaz/commit/d6db5701b6dd5f54aa064550f19f848447cbfb99))
+* **lang:** highlight Zig and Gleam ([bb4cb5e](https://github.com/Mirac61/ayaz/commit/bb4cb5e895558c065f47ee0d7a3054a7942a3db2))
+* **lang:** highlight Zig and Gleam ([19ca9e5](https://github.com/Mirac61/ayaz/commit/19ca9e5f04b53dd9970a511df53f895c3549a323))
+* **packs:** install themes and icon packs from the catalogue ([7ba3b2e](https://github.com/Mirac61/ayaz/commit/7ba3b2ebe209f53eb53ae48ed6bff54d20b4e7eb))
+* **packs:** install themes and icon packs from the catalogue ([cc099ed](https://github.com/Mirac61/ayaz/commit/cc099ed75021e98166699a60803cb8056579d62d))
+* **packs:** one Packs list with the catalogue under the installed packs ([9cfe243](https://github.com/Mirac61/ayaz/commit/9cfe2430c6c5751710001ec0b32050584e143c6f))
+* **packs:** preview the catalogue pack a row selects ([f3453c8](https://github.com/Mirac61/ayaz/commit/f3453c870f15db6f6e4dcdc7957beed7fd08eee5))
+
+
+### Bug Fixes
+
+* **debug:** busy ports, relative GDB paths and the J-Link command line server ([1ff2160](https://github.com/Mirac61/ayaz/commit/1ff2160add4b923b326e73ff4a01911e3d9faa36))
+* **debug:** check the debug server for every adapter ([5f58e0a](https://github.com/Mirac61/ayaz/commit/5f58e0ad597185678c6f2899f9eb9a37c004afea))
+* **debug:** do not hold the last-line lock while output is sent ([cd681af](https://github.com/Mirac61/ayaz/commit/cd681af767530f7c030183bd557098acec00bcb0))
+* **debug:** end, reap and find the debug server and GDB reliably ([54c5fa9](https://github.com/Mirac61/ayaz/commit/54c5fa90d05ca62d0ec88828c90123728555f50f))
+* **debug:** quote the GDB path for cmd.exe and bound the probe ([f6d95b7](https://github.com/Mirac61/ayaz/commit/f6d95b7733bf68f0c3b4b76694756f7173bc219f))
+* **debug:** split server output, follow process exit and never signal a reaped group ([bd2247f](https://github.com/Mirac61/ayaz/commit/bd2247ff7635afa3b1c6d18739b1046915a7f20f))
+* **docs:** escape the pipes in the settings table ([d1a48ca](https://github.com/Mirac61/ayaz/commit/d1a48ca7904583fb8fe07dedb3f3a5bbb411537e))
+* **editor:** no error from sticky scroll in an editor outside the document ([70fdef2](https://github.com/Mirac61/ayaz/commit/70fdef2ca4ffb80b487b57f1517be99853912e87))
+* **editor:** sticky scroll no longer shifts the code ([e8bb212](https://github.com/Mirac61/ayaz/commit/e8bb21225b79931ea90401343b7bf335a03eecb6))
+* **editor:** sticky scroll no longer shifts the code ([ad61b4f](https://github.com/Mirac61/ayaz/commit/ad61b4f6a8c9ab45eb99c1a3e4c78bbf77212411))
+* **lang:** a Zig character escape is one string ([69db2dd](https://github.com/Mirac61/ayaz/commit/69db2ddb33166e671673cf41f46ef0c3d08d2e11))
+* **lang:** a Zig discard is not a type, and echo is a Gleam keyword ([ed81134](https://github.com/Mirac61/ayaz/commit/ed8113420960afc7b2f8385c68d5cc3f34697aeb))
+* **packs:** finish the gallery's keyboard and list-refresh paths ([1a24acd](https://github.com/Mirac61/ayaz/commit/1a24acddeea39639d4e4c852546e5dc9d58882a6))
+* **packs:** keep installs across remounts and show the catalogue's real state ([bb40da9](https://github.com/Mirac61/ayaz/commit/bb40da9f6433cf92f394ad5ff1a532261a65fee8))
+* **packs:** keep the backup when the old pack cannot be restored ([74db1fe](https://github.com/Mirac61/ayaz/commit/74db1fecd16c652a60fba1a529a6d3a120cc019a))
+* **packs:** keep the old pack and let the newest list read win ([056085f](https://github.com/Mirac61/ayaz/commit/056085f2d337db3a3258c0dbf1cbc4980bd19b25))
+* **packs:** scope chips react, code sample per language, quiet installed check ([d4f8045](https://github.com/Mirac61/ayaz/commit/d4f80458bacf6040e9b67c9cfa138a30d58e91e0))
+* **packs:** share the pack-read count between galleries ([8198ced](https://github.com/Mirac61/ayaz/commit/8198ced0ad3d1fdbcb3d4ea57add32c13f8ecdcc))
+* **packs:** skeleton rows, one selection at a time, install on double click ([c7c9c0c](https://github.com/Mirac61/ayaz/commit/c7c9c0c44eabd79d774ad66e7c522117cf0884d6))
+* **sticky:** a jump that brings the rows keeps the cursor below them ([1ab7301](https://github.com/Mirac61/ayaz/commit/1ab73017e8007c304295c72d42a622e35ebbd23d))
+* **sticky:** Ctrl-e scrolls a full line again with pinned rows ([e6173e0](https://github.com/Mirac61/ayaz/commit/e6173e00eb717510b4f2261979677762cd50a2d2))
+* **sticky:** Vim's zt keeps the cursor line below the pinned rows ([3c7c5e4](https://github.com/Mirac61/ayaz/commit/3c7c5e486e1d05dcf20e7748caa58892ed9dc163))
+* **tests:** open a failing test in its subfolder from the quickfix list ([a05258c](https://github.com/Mirac61/ayaz/commit/a05258cbe76c246d6c68e84e6973d1c6ecf07344))
+* **tests:** open a failing test in its subfolder from the quickfix list ([2c3b90c](https://github.com/Mirac61/ayaz/commit/2c3b90c04cba51e8b3049b96ff7b34ef9b9cce69))
+* **tests:** read node --test skip and todo lines ([8c8d962](https://github.com/Mirac61/ayaz/commit/8c8d962fec9d9cff18fde9f198d83319d5caf29d))
+* **tests:** read the node --test result markers ([aa4d2ba](https://github.com/Mirac61/ayaz/commit/aa4d2bac477e67921d1f34bdb01970d70404bfdc))
+* **tests:** read the node --test result markers ([32f7ad0](https://github.com/Mirac61/ayaz/commit/32f7ad0c715a480fbbf8195ad861b19604f72796))
+* **tests:** resolve a JavaScript runner's paths from its folder ([a309401](https://github.com/Mirac61/ayaz/commit/a3094019379627f9773068b6717228c31c4fa032))
+* **themes:** no drawn horizon behind a transparent preview ([7ca37c1](https://github.com/Mirac61/ayaz/commit/7ca37c14a135693044bc2bd5fc122d8845f100a6))
+
 ## [0.24.1](https://github.com/Mirac61/ayaz/compare/v0.24.0...v0.24.1) (2026-12-12)
 
 
