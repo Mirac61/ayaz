@@ -55,7 +55,7 @@ export const zig: StreamParser<Record<string, never>> = {
       stream.skipToEnd();
       return "string";
     }
-    if (stream.match(/^'(?:\\.|[^'\\])'/)) {
+    if (stream.match(/^'(?:\\(?:x[\da-fA-F]{2}|u\{[\da-fA-F]+\}|.)|[^'\\])'/u)) {
       return "string";
     }
     if (stream.match(NUMBER)) {

@@ -42,6 +42,12 @@ test("zig: a quote in a comment does not open a string", () => {
   expect(out.find(([, text]) => text === "fine")).toBeUndefined();
 });
 
+test("zig: character literals with escapes are one string", () => {
+  for (const c of [String.raw`'a'`, String.raw`'\''`, String.raw`'\x41'`, String.raw`'\u{1F600}'`, `'😀'`]) {
+    expect(tokens(zig, `const c = ${c};`)).toContainEqual(["string", c]);
+  }
+});
+
 test("gleam: comments, strings, numbers, keywords and types", () => {
   const out = tokens(gleam, `pub fn main() {\n  // "not a string"\n  echo x\n  let x = 1\n  io.println("hi \\"x\\"")\n}\n`);
   expect(out).toContainEqual(["comment", `// "not a string"`]);
