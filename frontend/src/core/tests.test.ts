@@ -381,3 +381,17 @@ test("go problem: ./... reports one broken package, and an unmatched package bes
   expect(goAdapter.problem!(GO_ALL)).toBe("Tests did not build");
   expect(goAdapter.problem!(GO_NONE + GO_GREEN)).toBeNull();
 });
+
+test("js parse: node --test skip and todo lines", () => {
+  const out = `﹣ skipped one (0.02ms) # SKIP
+﹣ skipped why (0.01ms) # no net
+✔ todo one (0.02ms) # TODO
+⚠ todo failing (0.05ms) # later
+`;
+  expect(jsAdapter.parse(out).map((r) => [r.name, r.status])).toEqual([
+    ["skipped one", "skip"],
+    ["skipped why", "skip"],
+    ["todo one", "pass"],
+    ["todo failing", "skip"],
+  ]);
+});
