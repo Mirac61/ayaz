@@ -17,6 +17,7 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [x] Quality of Life (8 Features, M82)
 - [x] Formatter: shfmt, ruff, stylua (#188), prettier per `formatter` in den Einstellungen (#192)
 - [x] C#/.NET: Roslyn, dotnet-Tasks, Debugging mit netcoredbg (#195–#198)
+- [x] Zig und Gleam: Stream-Tokenizer, Farben ohne LSP (M95)
 
 ## Roadmap: geplant (docs/05-roadmap.md, Plan-Dokumente in `docs/plans/`)
 
@@ -33,4 +34,3 @@ Kurz und von Hand pflegen: erledigt `[x]`, offen `[ ]`.
 - [ ] E6 Scrollen: Smooth Scrolling, animierter Einrückungs-Scope
 - [ ] E9 Theme folgt dem Desktop (caelestia)
 - [ ] M84 Prose-Check: eigener Client, kein Wörterbuch, kein LaTeX
-- [ ] M85 Sprachen: Zig und Gleam ohne Farben
