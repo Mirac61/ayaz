@@ -73,11 +73,11 @@ func AvailableContext(ctx context.Context, dir, shell, command string) (bool, er
 	if _, err := exec.LookPath(bin); err == nil {
 		return true, nil
 	}
-	if _, err := LookPath(bin); err == nil {
-		return true, nil
-	}
 	if err := ctx.Err(); err != nil {
 		return false, err
+	}
+	if _, err := lookIn(bin, Path()); err == nil {
+		return true, nil
 	}
 	curPath := Path()
 	cmdStr := "command -v " + quoteShell(bin)

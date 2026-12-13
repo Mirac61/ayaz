@@ -183,3 +183,26 @@ func TestTerminalEnv(t *testing.T) {
 		t.Error("a value got into a command line")
 	}
 }
+
+func TestWithPath(t *testing.T) {
+	home, other := "/home", "/x"
+	cases := map[string]struct {
+		env  map[string]*string
+		want string // "" means PATH is not set or removed
+	}{
+		"nil env":               {nil, "/enriched"},
+		"other variable":        {map[string]*string{"FOO": &other}, "/enriched"},
+		"explicit PATH wins":    {map[string]*string{"PATH": &home}, "/home"},
+		"explicit removal wins": {map[string]*string{"PATH": nil}, ""},
+	}
+	for name, c := range cases {
+		before := len(c.env)
+		got := withPath(c.env, "/enriched")
+		if v, ok := got["PATH"]; (v != nil) != (c.want != "") || (v != nil && *v != c.want) {
+			t.Errorf("%s: PATH = %v (%v), want %q", name, v, ok, c.want)
+		}
+		if len(c.env) != before {
+			t.Errorf("%s: the caller's env map was changed", name)
+		}
+	}
+}

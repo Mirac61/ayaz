@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -30,6 +31,9 @@ func Path() string {
 	return enrichedPath()
 }
 
+// Env is the environment for a child process that starts user tools itself (git hooks, filters, signing).
+func Env() []string { return append(os.Environ(), "PATH="+Path()) }
+
 // WarmPath works out the enriched PATH in the background, so the first terminal or language server does not wait for it.
 func WarmPath() {
 	go func() { _ = enrichedPath() }()
@@ -38,19 +42,38 @@ func WarmPath() {
 // LookPath is exec.LookPath that also searches the developer bin directories, for a program a Finder-started app
 // would not find on its bare PATH. The result is a path, so exec.Command does not look it up again.
 func LookPath(name string) (string, error) {
+	return lookIn(name, Path())
+}
+
+// LookPathFast is LookPath without the shell query for the PATH, for callers on the startup path: it only checks
+// directories that need a stat, not a shell start.
+func LookPathFast(name string) (string, error) {
+	return lookIn(name, strings.Join(staticPaths(homeDir()), string(os.PathListSeparator)))
+}
+
+// lookIn is exec.LookPath, then the absolute directories of the PATH list dirs.
+func lookIn(name, dirs string) (string, error) {
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	if strings.ContainsRune(name, filepath.Separator) {
+	if runtime.GOOS == "windows" || strings.ContainsRune(name, filepath.Separator) {
 		return "", exec.ErrNotFound
 	}
-	for _, dir := range filepath.SplitList(Path()) {
+	for _, dir := range filepath.SplitList(dirs) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
 		p := filepath.Join(dir, name)
 		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
 			return p, nil
 		}
 	}
 	return "", exec.ErrNotFound
+}
+
+func homeDir() string {
+	home, _ := os.UserHomeDir()
+	return home
 }
 
 // ProgramOf returns the first shell word of command with its quotes removed: `'/a b/agent' --stdio` gives `/a b/agent`.
@@ -181,8 +204,8 @@ func detectBrewPaths(home string) []string {
 	return filterExistingDirs(paths)
 }
 
-// detectZshrcPaths resolves the user's PATH from the login shell (.zprofile, /etc/paths) and from a static read of
-// ~/.zshrc, which a login shell does not run.
+// detectZshrcPaths attempts to run zsh interactively to resolve the user's complete PATH from .zshrc,
+// falling back to static parsing of ~/.zshrc if zsh fails or times out.
 func detectZshrcPaths(home string) []string {
 	if home == "" {
 		return nil
@@ -192,20 +215,25 @@ func detectZshrcPaths(home string) []string {
 		return nil
 	}
 
+	// Method A: Run zsh -i -c 'printf ...' with timeout
 	paths := queryShellPath("zsh")
-	if data, err := os.ReadFile(zshrcFile); err == nil {
-		paths = append(paths, parseZshrcPaths(string(data), home)...)
+	if len(paths) > 0 {
+		return filterExistingDirs(paths)
 	}
-	return filterExistingDirs(paths)
+
+	// Method B: Static parsing fallback
+	if data, err := os.ReadFile(zshrcFile); err == nil {
+		return filterExistingDirs(parseZshrcPaths(string(data), home))
+	}
+	return nil
 }
 
-// queryShellPath runs the specified shell as a login shell to get $PATH. An interactive one would run the whole .zshrc
-// (plugin managers, prompts) before the app starts.
+// queryShellPath runs the specified shell in interactive mode to get $PATH.
 func queryShellPath(shell string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 1200*time.Millisecond)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, shell, "-l", "-c", `printf "__AYAZ_PATH__%s__AYAZ_PATH__" "$PATH"`)
+	cmd := exec.CommandContext(ctx, shell, "-i", "-c", `printf "__AYAZ_PATH__%s__AYAZ_PATH__" "$PATH"`)
 	cmd.Stdin = nil
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
@@ -320,10 +348,13 @@ func filterExistingDirs(paths []string) []string {
 // DiscoverDeveloperPaths collects binary directories from .zshrc, Mason, mise, nvm, brew and standard tool paths.
 func DiscoverDeveloperPaths() []string {
 	home, _ := os.UserHomeDir()
-	var candidates []string
+	// .zshrc paths first (highest priority: user's personal shell configuration)
+	return filterExistingDirs(append(detectZshrcPaths(home), staticPaths(home)...))
+}
 
-	// 1. Zshrc paths (highest priority: user's personal shell configuration)
-	candidates = append(candidates, detectZshrcPaths(home)...)
+// staticPaths are the developer directories that need no shell to find: Mason, mise, nvm, brew and standard tool paths.
+func staticPaths(home string) []string {
+	var candidates []string
 
 	// 2. Mason paths (~/.local/share/nvim/mason/bin)
 	candidates = append(candidates, detectMasonPaths(home)...)

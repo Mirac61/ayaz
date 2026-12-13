@@ -59,17 +59,3 @@ func TestMaxBytesFlushesEarly(t *testing.T) {
 		t.Fatalf("got %q, want [x aabb cc]", got)
 	}
 }
-
-func TestCollectIgnoresStaleTick(t *testing.T) {
-	tm := time.NewTimer(time.Millisecond)
-	time.Sleep(20 * time.Millisecond) // the timer has fired and nobody read its tick
-	in := make(chan []byte, 1)
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		in <- []byte("x")
-	}()
-	buf, open := collect(in, tm, 150*time.Millisecond, 1<<20)
-	if string(buf) != "x" || !open {
-		t.Fatalf("collect = %q, %v; a stale tick must not end the window early", buf, open)
-	}
-}

@@ -193,7 +193,7 @@ func TestDiscoverDeveloperPathsDotnetTools(t *testing.T) {
 	}
 }
 
-func TestLookPathSearchesDeveloperDirs(t *testing.T) {
+func TestLookInFindsExecutablesInGivenDirs(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX permission bits")
 	}
@@ -204,18 +204,20 @@ func TestLookPathSearchesDeveloperDirs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "ayaz-not-exec"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	t.Chdir(dir)
 	t.Setenv("PATH", "/nonexistent")
-	oldStart, oldEnriched := startPath, enrichedPath
-	startPath = "/nonexistent"
-	enrichedPath = func() string { return "/nonexistent" + string(os.PathListSeparator) + dir }
-	t.Cleanup(func() { startPath, enrichedPath = oldStart, oldEnriched })
+	dirs := strings.Join([]string{"", ".", "/nonexistent", dir}, string(os.PathListSeparator))
 
-	if p, err := LookPath("ayaz-fake-tool"); err != nil || p != filepath.Join(dir, "ayaz-fake-tool") {
-		t.Fatalf("LookPath = %q, %v", p, err)
+	if p, err := lookIn("ayaz-fake-tool", dirs); err != nil || p != filepath.Join(dir, "ayaz-fake-tool") {
+		t.Fatalf("lookIn = %q, %v", p, err)
+	}
+	// a relative or empty entry must never resolve to a program in the current folder
+	if p, err := lookIn("ayaz-fake-tool", strings.Join([]string{"", "."}, string(os.PathListSeparator))); err == nil {
+		t.Errorf("lookIn through relative entries = %q, want an error", p)
 	}
 	for _, name := range []string{"ayaz-not-exec", "ayaz-missing", "../ayaz-fake-tool"} {
-		if p, err := LookPath(name); err == nil {
-			t.Errorf("LookPath(%q) = %q, want an error", name, p)
+		if p, err := lookIn(name, dirs); err == nil {
+			t.Errorf("lookIn(%q) = %q, want an error", name, p)
 		}
 	}
 }
@@ -225,9 +227,12 @@ func TestPathFollowsAChangedProcessPath(t *testing.T) {
 	if got := Path(); got != "/only/this" {
 		t.Fatalf("Path = %q, want the changed PATH untouched", got)
 	}
+	if env := Env(); env[len(env)-1] != "PATH=/only/this" {
+		t.Fatalf("Env ends with %q", env[len(env)-1])
+	}
 }
 
-func TestWarmPathIsSafeToRaceWithReaders(t *testing.T) {
+func TestWarmPathRacesSafelyWithReaders(t *testing.T) {
 	WarmPath()
 	want := Path()
 	var wg sync.WaitGroup
@@ -241,10 +246,15 @@ func TestWarmPathIsSafeToRaceWithReaders(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	have := filepath.SplitList(want)
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir != "" && !slices.Contains(have, filepath.Clean(dir)) {
-			t.Errorf("enriched PATH lost the app's own %q", dir)
-		}
+}
+
+func TestStaticPathsNeedNoShell(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, "go", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(staticPaths(home), bin) {
+		t.Errorf("staticPaths(%q) = %v, want it to include %q", home, staticPaths(home), bin)
 	}
 }

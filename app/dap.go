@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"github.com/Mirac61/ayaz/internal/proc"
 	"log"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -179,7 +178,7 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 			return
 		}
 	} else if spec.check != "" {
-		available = exec.Command(shell, "-l", "-c", spec.check).Run() == nil
+		available = proc.ShellCommand(shell, spec.check).Run() == nil
 	} else {
 		available = lsp.Available(shell, spec.binary)
 	}

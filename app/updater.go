@@ -47,8 +47,8 @@ func ResolveGitHubToken() string {
 	if t := os.Getenv("GITHUB_TOKEN"); t != "" {
 		return strings.TrimSpace(t)
 	}
-	// Try gh CLI if installed and authenticated
-	gh, err := proc.LookPath("gh")
+	// Try gh CLI if installed and authenticated. This runs before the first window, so no shell start to find gh.
+	gh, err := proc.LookPathFast("gh")
 	if err != nil {
 		return ""
 	}

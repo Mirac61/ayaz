@@ -133,6 +133,7 @@ func (s *WorkspaceService) Clone(ctx context.Context, repoURL string) (*Info, er
 
 	targetDir := filepath.Join(parentDir, base)
 	cmd := exec.CommandContext(ctx, "git", "clone", repoURL, targetDir)
+	cmd.Env = proc.Env()
 	proc.SetHideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

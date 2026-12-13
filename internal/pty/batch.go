@@ -38,14 +38,8 @@ func Batch(in <-chan []byte, send func([]byte) error, window time.Duration, max 
 }
 
 // collect gathers chunks until window ends or max bytes are waiting. open is false once in is closed. t is reused
-// across calls: it is stopped and drained before each Reset, so a stale tick never ends the next window early.
+// across calls; since Go 1.23 Reset leaves no stale tick behind.
 func collect(in <-chan []byte, t *time.Timer, window time.Duration, max int) (buf []byte, open bool) {
-	if !t.Stop() {
-		select {
-		case <-t.C:
-		default:
-		}
-	}
 	t.Reset(window)
 	for len(buf) < max {
 		select {

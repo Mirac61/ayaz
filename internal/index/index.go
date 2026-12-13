@@ -58,6 +58,7 @@ func (ix *Index) Paths() []string { return ix.paths }
 // Tracked files deleted from disk still show up until the next commit; opening one gives an empty buffer.
 func gitFiles(root string) []string {
 	cmd := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	cmd.Env = proc.Env()
 	proc.SetHideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {

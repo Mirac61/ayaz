@@ -94,15 +94,23 @@ func startTerm(dir, shell string, cfg termConfig) (*pty.Session, error) {
 	if cmd != "" && len(env) > 0 {
 		cmd, env = proc.AfterProfiles(cmd, env, runtime.GOOS == "windows")
 	}
-	if _, set := env["PATH"]; !set && runtime.GOOS != "windows" {
-		p := proc.Path()
-		env = maps.Clone(env)
-		if env == nil {
-			env = map[string]*string{}
-		}
-		env["PATH"] = &p
+	if runtime.GOOS != "windows" {
+		env = withPath(env, proc.Path())
 	}
 	return pty.StartEnv(dir, cfg.Cols, cfg.Rows, env, shell, proc.ShellArgs(cmd)...)
+}
+
+// withPath is env with PATH set to path, unless env already sets or removes PATH. env itself is not changed.
+func withPath(env map[string]*string, path string) map[string]*string {
+	if _, set := env["PATH"]; set {
+		return env
+	}
+	out := maps.Clone(env)
+	if out == nil {
+		out = map[string]*string{}
+	}
+	out["PATH"] = &path
+	return out
 }
 
 // startDir is want if it is an existing absolute folder (where another shell had cd'ed to), else the default.
