@@ -1,0 +1,58 @@
+/* The catalogue's panel: a pack that is not installed shows its own picture and what it is. The list rows live in
+   themeGallery.css (.tg-row, .tg-divider, .tg-install), because they sit in the same lists as the installed packs. */
+.pc-pane-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  overflow: auto;
+  padding: 4px;
+}
+.pc-pane-picture {
+  max-width: 100%;
+  max-height: 55%;
+  object-fit: contain;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.pc-pane-text {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+  line-height: 1.5;
+}
+.pc-pane-note {
+  margin: 0;
+  color: var(--fg-4);
+  font: var(--text-sm) var(--font-ui);
+}
+
+/* A download in a list row: bytes written of the catalogue's size. */
+.pc-progress {
+  position: relative;
+  display: block;
+  height: 14px;
+  margin-top: 2px;
+  overflow: hidden;
+  background: var(--bg-2);
+  border-radius: 999px;
+}
+.pc-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  opacity: 0.35;
+  transition: width var(--t-fast) var(--ease);
+}
+.pc-progress-label {
+  position: relative;
+  display: block;
+  padding: 0 6px;
+  color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+  line-height: 14px;
+}
