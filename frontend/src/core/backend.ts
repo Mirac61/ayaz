@@ -2,6 +2,7 @@
 import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
+import { hasNativeBridge } from "./nativeBridge";
 import type { PackThemeFile } from "../theme/themes";
 import type {
   CatalogPack,
@@ -256,13 +257,26 @@ export interface Files {
   format?(path: string, content: string): Promise<string>;
 }
 
+// Wails switches the server build's streams to WebSockets only in a prelude of its own /wails/runtime.js, which the
+// bundled runtime never loads. Without it streams poll, and Go notices a closed tab only after Wails' 10-minute grace:
+// its agent (one Claude CLI with its MCP servers), terminals and language servers ran on until then.
+function openStream(name: string): WebSocket {
+  if (hasNativeBridge(window)) {
+    // WailsSocket implements the WebSocket subset we use.
+    return Stream(name) as WebSocket;
+  }
+  const p = location.protocol === "https:" ? "wss:" : "ws:";
+  const sock = new WebSocket(`${p}//${location.host}/wails/stream/ws?name=${encodeURIComponent(name)}`);
+  sock.binaryType = "arraybuffer";
+  return sock;
+}
+
 export const backend: Backend = {
   ping: () => PingService.Ping(),
   matches: async (n) => (await PingService.Matches(n)) ?? [], // Go nil slice arrives as null
   report: (line) => PingService.Report(line),
   spikeMode: () => PingService.SpikeMode(),
-  // WailsSocket implements the WebSocket subset we use.
-  stream: (name) => Stream(name) as WebSocket,
+  stream: openStream,
   ready: () => void Events.Emit("app:ready"),
   quit: () => Application.Quit(),
   initialWorkspace: () => WorkspaceService.Initial(),
@@ -449,7 +463,7 @@ export const backend: Backend = {
     historyText: (path, time) => WorkspaceService.HistoryText(ws, path, time),
     format: (path, content) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Format", ws, path, content),
     grep(query, opts, onHits) {
-      const sock = Stream("search") as WebSocket;
+      const sock = openStream("search");
       sock.binaryType = "arraybuffer";
       const dec = new TextDecoder();
       let error: string | null = null;
