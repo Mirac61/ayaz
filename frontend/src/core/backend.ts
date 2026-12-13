@@ -464,7 +464,6 @@ export const backend: Backend = {
     format: (path, content) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Format", ws, path, content),
     grep(query, opts, onHits) {
       const sock = openStream("search");
-      sock.binaryType = "arraybuffer";
       const dec = new TextDecoder();
       let error: string | null = null;
       const done = new Promise<string | null>((resolve) => {
