@@ -104,10 +104,13 @@ const dirOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
 // One line of vitest (`✓ a.test.ts > group > title 3ms`, maybe `|project|` after the mark), jest (`✓ title (3 ms)`, `○ skipped title`)
 // or bun (`(pass) group > title [0.5ms]`).
 const JS_LINE =
-  /^\s*(?:([✓✕×↓○])\s+(?:\|[^|]*\|\s+)?|\((pass|fail|skip|todo)\)\s+)(.*?)(\s+(?:\[(\d+(?:\.\d+)?)ms\]|\((\d+(?:\.\d+)?) ms\)|(\d+(?:\.\d+)?)ms))?\s*$/;
+  /^\s*(?:([✓✕×↓○✔✖✗])\s+(?:\|[^|]*\|\s+)?|\((pass|fail|skip|todo)\)\s+)(.*?)(\s+(?:\[(\d+(?:\.\d+)?)ms\]|\((\d+(?:\.\d+)?)\s?ms\)|(\d+(?:\.\d+)?)ms))?\s*$/;
 const JS_STATUS: Record<string, TestResult["status"]> = {
   "✓": "pass",
+  "✔": "pass",
   "✕": "fail",
+  "✖": "fail",
+  "✗": "fail",
   "×": "fail",
   "↓": "skip",
   "○": "skip",
