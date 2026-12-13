@@ -188,7 +188,12 @@ test("pdf: the buttons and Ctrl+wheel zoom", async ({ page }) => {
   await page.keyboard.up("Control");
   await expect.poll(zoom).toBe(after);
   // The page is taller than the pane at the zoomed-in scale and fits it whole afterwards.
-  const overflow = () => viewer.evaluate((el) => el.querySelector(".page")!.getBoundingClientRect().height - el.clientHeight);
+  // The larger of the two overflows, so a page too wide for the pane counts as well.
+  const overflow = () =>
+    viewer.evaluate((el) => {
+      const page = el.querySelector(".page")!.getBoundingClientRect();
+      return Math.max(page.height - el.clientHeight, page.width - el.clientWidth);
+    });
   expect(await overflow()).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Fit the page" }).click();
   await expect.poll(overflow).toBeLessThanOrEqual(0);
