@@ -36,6 +36,9 @@ test("every listed extension loads a parser that parses a line", async () => {
     "a.tf",
     "a.tfvars",
     "a.hcl",
+    "a.zig",
+    "a.zon",
+    "a.gleam",
   ];
   for (const f of files) {
     const lang = await loadLanguage(f);

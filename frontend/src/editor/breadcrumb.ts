@@ -206,5 +206,5 @@ const theme = EditorView.baseTheme({
   ".cm-breadcrumb-scope:hover": { textDecoration: "underline" },
 });
 
-// Put it before stickyScroll in the extensions, so it stands above that panel.
+// The sticky scroll rows lie below the panels, so this one stands above them.
 export const breadcrumb = (path: string): Extension => [showPanel.of((view) => panel(view, path)), theme];

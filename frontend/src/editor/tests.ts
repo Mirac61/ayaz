@@ -108,7 +108,7 @@ function pyTests(state: EditorState, path: string, tree: Tree): Span[] {
   const add = (stmt: SyntaxNode, prefix: string) => {
     const fn = stmt.name === "DecoratedStatement" ? stmt.getChild("FunctionDefinition") : stmt;
     const id = fn?.name === "FunctionDefinition" ? fn.getChild("VariableName") : null;
-    if (fn && id && /^test_/.test(text(id))) {
+    if (fn && id && text(id).startsWith("test_")) {
       out.push({ name: prefix + text(id), line: state.doc.lineAt(fn.from).number, from: stmt.from, to: stmt.to });
     }
   };
@@ -117,7 +117,7 @@ function pyTests(state: EditorState, path: string, tree: Tree): Span[] {
     const cls = stmt.name === "ClassDefinition" ? stmt.getChild("VariableName") : null;
     if (!cls) {
       add(n, "");
-    } else if (/^Test/.test(text(cls))) {
+    } else if (text(cls).startsWith("Test")) {
       for (let m = stmt.getChild("Body")?.firstChild; m; m = m.nextSibling) {
         add(m, `${text(cls)}::`);
       }

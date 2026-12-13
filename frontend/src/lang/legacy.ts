@@ -3,12 +3,22 @@ import { LanguageSupport, StreamLanguage, type StreamParser } from "@codemirror/
 export type Loader = () => Promise<LanguageSupport>;
 
 export const legacy =
-  (mode: () => Promise<StreamParser<unknown>>): Loader =>
+  <S>(mode: () => Promise<StreamParser<S>>): Loader =>
   async () =>
     new LanguageSupport(StreamLanguage.define(await mode()));
 
 // shortcut: highlighting only, no LSP, no indent rules; a language that needs more gets a curated row in registry.ts
 export const legacyLanguages: { name: string; keys: string[]; load: Loader }[] = [
+  {
+    name: "zig",
+    keys: ["zig", "zon"],
+    load: legacy(() => import("./streams").then((m) => m.zig)),
+  },
+  {
+    name: "gleam",
+    keys: ["gleam"],
+    load: legacy(() => import("./streams").then((m) => m.gleam)),
+  },
   {
     name: "ruby",
     keys: ["rb", "gemspec", "rake", "gemfile", "rakefile"],

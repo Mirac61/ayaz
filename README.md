@@ -54,7 +54,7 @@ Everything is a command with an ID. The leader key is `Space`; `⌘K` (`Alt+K` o
 | Area | What you get |
 |---|---|
 | Vim | An emulation, not Neovim: [`@replit/codemirror-vim`](https://github.com/replit/codemirror-vim) plus Ayaz's own extensions. Supported: motions, text objects (also structural ones such as functions and arguments), operators, `.`, registers, macros, visual and block mode, `:` commands, surround, and Vim patterns in `/`, `?`, `:s`, `:g` and `:v`. Not supported: Vimscript, Lua config, plugins, and 100 % compatibility with Vim |
-| Languages | language servers for Go, C/C++, TypeScript/JavaScript, HTML/CSS/JSON, Java, Python, Rust, Lua, YAML, TOML, Dockerfile, LaTeX, Typst, Vue, Svelte, Elixir, Nim and Terraform: diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server shows an install hint instead of failing |
+| Languages | language servers for Go, C/C++, TypeScript/JavaScript, HTML/CSS/JSON, Java, Python, Rust, Lua, YAML, TOML, Dockerfile, LaTeX, Typst, Vue, Svelte, Elixir, Nim and Terraform: diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server shows an install hint instead of failing. Zig and Gleam are highlighted without a server |
 | Debugging | Go (Delve), Python (debugpy), C, C++ and Rust (lldb-dap): breakpoints, stepping, variables |
 | Documents | Markdown renders while you type, with a reading view and a side-by-side preview. PDFs and images (PNG, JPG, GIF, WebP, SVG) open in the same panes as text |
 | Terminal | a real PTY (xterm.js), so `htop`, `lazygit` and `nvim` work; `file:line:col` in the output opens the file |
@@ -80,7 +80,7 @@ They live in `~/Library/Application Support/ayaz` (macOS), `~/.config/ayaz` (Lin
 wails3 dev                            # hot reload
 task test                             # Go, typecheck, Node and browser tests
 bun run --cwd frontend test:browser   # browser tests (WebKit, also in CI)
-bun run --cwd frontend e2e            # Playwright against the server build, not run in CI
+bun run --cwd frontend e2e            # Playwright against the server build; CI runs the editor/tree/search/git smoke set
 ```
 
 The code is split into Wails services in `app/`, Go packages in `internal/` and the React and CodeMirror frontend in `frontend/src/`. Where to read on:
@@ -98,7 +98,7 @@ The code is split into Wails services in `app/`, Go packages in `internal/` and 
 
 ## Contributing
 
-Bug reports and ideas go into [issues](https://github.com/Mirac61/ayaz/issues). A pull request should be one change with a test next to the code it touches; run the checks from [Develop](#develop) first, since CI covers the Go, Node and browser suites but not E2E. Reports from Windows are especially welcome: [docs/08-windows.md](docs/08-windows.md) lists what to check first. Forking to prepare a pull request is fine. I decide what gets merged. By sending a pull request you agree that your contribution is licensed under the same terms as Ayaz and that I may relicense it together with the rest of the project.
+Bug reports and ideas go into [issues](https://github.com/Mirac61/ayaz/issues). A pull request should be one change with a test next to the code it touches; run the checks from [Develop](#develop) first, since CI covers the Go, Node, browser and E2E smoke suites but not the full E2E run. Reports from Windows are especially welcome: [docs/08-windows.md](docs/08-windows.md) lists what to check first. Forking to prepare a pull request is fine. I decide what gets merged. By sending a pull request you agree that your contribution is licensed under the same terms as Ayaz and that I may relicense it together with the rest of the project.
 
 ## License
 

@@ -8,9 +8,16 @@ const PATH = String.raw`(?:^|\s)((?:[a-zA-Z]:[\\/])?[^\s:()]*[\w-]\.[A-Za-z0-9]+
 const colon = new RegExp(PATH + String.raw`:(\d+)(?::(\d+))?(?::| -)\s*(.*)$`); // Go, gcc/clang, tsc --pretty
 const paren = new RegExp(PATH + String.raw`\((\d+),(\d+)\):\s*(.*)$`); // tsc
 
+// Where a run started, so the paths it prints resolve: `bare` is the folder a Go test binary ran in (a runtime failure
+// names only its file), `cwd` the folder a JavaScript runner changed into before it printed its output.
+export interface ProblemBase {
+  bare?: string;
+  cwd?: string;
+}
+
 // The locations in a task's output: `file:line:col: text`, `file:line: text` and tsc's `file(line,col): text`.
 // Paths inside root become workspace-relative; columns turn 0-based like the rest of the quickfix list.
-export function parseProblems(output: string, root: string): Loc[] {
+export function parseProblems(output: string, root: string, base: ProblemBase = {}): Loc[] {
   const normRoot = root.replace(/\\/g, "/").replace(/\/$/, "");
   const out: Loc[] = [];
   const seen = new Set<string>();
@@ -28,11 +35,22 @@ export function parseProblems(output: string, root: string): Loc[] {
       continue;
     }
     let path = m[1].replace(/\\/g, "/").replace(/^\.\//, "");
+    const absolute = /^([a-zA-Z]:)?\//.test(path); // named from the root already, not from a runner's folder
     if (dir && !/^([a-zA-Z]:)?\//.test(path)) {
       path = `${dir}/${path}`;
     }
     if (normRoot && path.toLowerCase().startsWith(normRoot.toLowerCase() + "/")) {
       path = path.slice(normRoot.length + 1);
+    }
+    // A test that fails at runtime prints only the file name (`git_test.go:12`), because the test binary runs in the
+    // package folder. Prefix the folder the run started in; paths with a slash are already relative to the workspace.
+    if (base.bare && !path.includes("/")) {
+      path = `${base.bare}/${path}`;
+    }
+    // A JavaScript runner prints from the folder it changed into (`src/a.test.ts`), so that folder comes first unless
+    // the path already names it.
+    if (base.cwd && !absolute && path !== base.cwd && !path.startsWith(base.cwd + "/")) {
+      path = `${base.cwd}/${path}`;
     }
     // MSBuild appends the project, "... [/root/Web/Web.csproj]", and repeats every error in its summary
     const msg = m[4].trim();
@@ -122,7 +140,7 @@ export function expandTask(cmd: string, at: { file?: string; line?: number; name
 
 // parseWatcherProblems parses problem locations from long-running watcher output (typst watch, tectonic loops, etc.).
 // It extracts problems from the latest compilation cycle and returns an empty list if the latest compile succeeded.
-export function parseWatcherProblems(output: string, root: string): Loc[] {
+export function parseWatcherProblems(output: string, root: string, base: ProblemBase = {}): Loc[] {
   // 1. Typst watch: cycles start with "compiling ..." or "[..:..:..] compiling ..."
   const typstIdx = Math.max(output.lastIndexOf("compiling ..."), output.lastIndexOf("compiling"));
   if (typstIdx !== -1) {
@@ -130,7 +148,7 @@ export function parseWatcherProblems(output: string, root: string): Loc[] {
     if (after.includes("compiled successfully")) {
       return [];
     }
-    return parseProblems(after, root);
+    return parseProblems(after, root, base);
   }
 
   // 2. Explicit loop delimiters (e.g. LaTeX watcher in docBuild)
@@ -140,7 +158,7 @@ export function parseWatcherProblems(output: string, root: string): Loc[] {
     if (after.includes("--- success ---")) {
       return [];
     }
-    return parseProblems(after, root);
+    return parseProblems(after, root, base);
   }
 
   // 3. TypeScript watch mode (tsc --watch)
@@ -154,10 +172,10 @@ export function parseWatcherProblems(output: string, root: string): Loc[] {
     if (after.includes("Found 0 errors")) {
       return [];
     }
-    return parseProblems(after, root);
+    return parseProblems(after, root, base);
   }
 
-  return parseProblems(output, root);
+  return parseProblems(output, root, base);
 }
 
 // What a debug adapter's runInTerminal asks for, as the terminal takes it.

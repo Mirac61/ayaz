@@ -39,6 +39,7 @@ test("tree: new file, rename with the open buffer, trash prompt cancels", async 
   expect(readFileSync(join(ws, "src", "done.txt"), "utf8")).toBe("hello\n"); // :w adds the final newline (M22)
   expect(existsSync(join(ws, "src", "notes", "todo.txt"))).toBe(false);
   await expect(tree).toBeFocused();
+  await expect(tree.getByRole("treeitem", { name: "done.txt" })).toHaveAttribute("aria-selected", "true");
 
   await page.keyboard.press("d");
   await expect(page.getByRole("dialog")).toContainText('Move "src/done.txt" to the trash?');

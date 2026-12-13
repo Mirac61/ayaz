@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   FilePlus,
@@ -8,9 +8,10 @@ import {
   Image as ImageIcon,
   ListChevronsDownUp,
   Search,
+  Download,
   Trash2,
 } from "lucide-react";
-import { backend } from "../core/backend";
+import { backend, type CatalogPack } from "../core/backend";
 import {
   availableThemes,
   setThemePacks,
@@ -39,11 +40,15 @@ import {
   useIconPack,
   type PackIconFile,
 } from "../theme/iconPacks";
+import { CataloguePane } from "./CataloguePane";
+import { rowKey, usePackCatalog } from "./usePackCatalog";
 import { colorLines, type Span } from "./preview";
 import "./themeGallery.css";
 
-// A piece of TypeScript whose runs the editor's own highlight style colours, so the preview shows real code colours.
-const CODE = `type Palette = { name: string; colors: string[] };
+// One sample per language the tree shows, each coloured with the theme's own syntax palette through loadLanguage. The
+// lines stay short: the preview pane is a third of a settings window, and code scrolls rather than wraps.
+const SAMPLES: Record<string, string> = {
+  ts: `type Palette = { name: string; colors: string[] };
 
 // the editor paints these runs with the theme's syntax colours
 const rgb = (hex: string) =>
@@ -54,7 +59,65 @@ export function contrast(palette: Palette): number {
   return Math.abs(rgb(fg) - rgb(bg));
 }
 
-const themes = ["dracula", "nord", "latte"];`;
+const themes = ["dracula", "nord", "latte"];`,
+  js: `// the editor paints these runs with the theme's colours
+const rgb = (hex) =>
+  Number.parseInt(hex.slice(1), 16);
+
+export function contrast(palette) {
+  const [bg, fg] = palette.colors;
+  return Math.abs(rgb(fg) - rgb(bg));
+}`,
+  go: `package palette
+
+// contrast is the distance between two theme colours
+func contrast(p Palette) int {
+	bg, fg := p.Colors[0], p.Colors[1]
+	return abs(rgb(fg) - rgb(bg))
+}`,
+  rs: `struct Palette {
+    name: String,
+    colors: Vec<&'static str>,
+}
+
+// the editor paints these runs
+fn contrast(p: &Palette) -> i32 {
+    let bg = rgb(p.colors[0]);
+    (rgb(p.colors[1]) - bg).abs()
+}`,
+  py: `# the editor paints these runs
+def rgb(hex_color: str) -> int:
+    return int(hex_color[1:], 16)
+
+
+def contrast(palette) -> int:
+    bg, fg = palette["colors"]
+    return abs(rgb(fg) - rgb(bg))`,
+  c: `/* the editor paints these runs */
+static int rgb(const char *hex) {
+	return (int)strtol(hex + 1, NULL, 16);
+}
+
+int contrast(struct palette p) {
+	return abs(rgb(p.fg) - rgb(p.bg));
+}`,
+  sh: `# the editor paints these runs
+rgb() {
+  printf '%d' "0x\${1#\\#}"
+}
+
+contrast() {
+  echo $(( $(rgb "$2") - $(rgb "$1") ))
+}`,
+  css: `:root {
+  /* the editor paints these runs */
+  --bg-0: #181616;
+  --accent: #8ba4b0;
+}`,
+};
+
+// The sample for a file: its extension, else TypeScript, so a preview never shows an empty editor.
+const sampleText = (path: string) => SAMPLES[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? SAMPLES.ts;
 
 // A deliberately mixed, open project tree. Its rows mirror Tree.tsx, including the fixed row height and depth guides.
 const TREE_ROW = 28;
@@ -86,7 +149,7 @@ const TREE: PreviewRow[] = [
   { path: "package.json", name: "package.json", dir: false, depth: 0 },
 ];
 
-type Sample = "ts" | "md" | "img";
+type Sample = "code" | "md" | "img";
 
 const INITIAL_OPEN_FILES = ["src/main.ts", "README.md", "preview.png"];
 const sampleKind = (path: string): Sample => {
@@ -96,7 +159,7 @@ const sampleKind = (path: string): Sample => {
   if (path.endsWith(".png")) {
     return "img";
   }
-  return "ts";
+  return "code";
 };
 
 const Glyph = ({ icon: [glyph, color] }: { icon: [string, string] }) => (
@@ -105,15 +168,17 @@ const Glyph = ({ icon: [glyph, color] }: { icon: [string, string] }) => (
   </span>
 );
 
-function CodeSample() {
+function CodeSample({ path }: { path: string }) {
+  const code = sampleText(path);
   const [spans, setSpans] = useState<Span[][] | null>(null);
   useEffect(() => {
     let live = true;
-    void colorLines("code.ts", CODE).then((s) => live && setSpans(s));
+    setSpans(null);
+    void colorLines(path, code).then((s) => live && setSpans(s));
     return () => {
       live = false;
     };
-  }, []);
+  }, [path, code]);
   return (
     <pre className="tg-code">
       {spans
@@ -127,7 +192,7 @@ function CodeSample() {
               {!line.length && " "}
             </div>
           ))
-        : CODE}
+        : code}
     </pre>
   );
 }
@@ -166,7 +231,7 @@ function AppPreview({
   collapsedFolders: ReadonlySet<string>;
   onOpenFile(path: string): void;
   onToggleFolder(path: string): void;
-  picture?: string; // the selected theme's stored picture; without it the preview.png tab shows the drawn horizon
+  picture?: string; // the selected theme's stored picture; without it the preview.png tab stays empty
   onPictureBroken?(): void;
 }) {
   const sampleName = TREE.find((row) => row.path === activeFile)?.name ?? activeFile;
@@ -266,15 +331,11 @@ function AppPreview({
 
         <section className="tg-editor">
           <div className="tg-file">
-            {sample === "ts" && <CodeSample />}
+            {sample === "code" && <CodeSample path={activeFile} />}
             {sample === "md" && <MdSample />}
             {sample === "img" && (
               <div className="tg-photo">
-                {picture === undefined ? null : picture ? (
-                  <img src={picture} alt="" onError={onPictureBroken} />
-                ) : (
-                  <Wallpaper id="tg-photo-sky" />
-                )}
+                {picture ? <img src={picture} alt="" onError={onPictureBroken} /> : null}
                 <span>PNG</span>
               </div>
             )}
@@ -293,41 +354,12 @@ function AppPreview({
   );
 }
 
-// The picture behind a transparent window: a quiet horizon drawn from the theme's own colours, so every theme gets one
-// without shipping artwork (Kanagawa gets its wave, Dracula a violet night).
-function Wallpaper({ id = "tg-sky" }: { id?: string }) {
-  return (
-    <svg className="tg-wallpaper" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice" aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--accent)" stopOpacity="0.22" />
-          <stop offset="0.65" stopColor="var(--bg-0)" stopOpacity="0.4" />
-          <stop offset="1" stopColor="var(--bg-1)" stopOpacity="0.9" />
-        </linearGradient>
-      </defs>
-      <rect width="640" height="400" fill={`url(#${id})`} />
-      <circle cx="512" cy="96" r="22" fill="var(--syn-keyword)" opacity="0.35" />
-      <path
-        d="M0 300 C 90 282, 150 314, 240 300 S 400 276, 480 296 S 600 312, 640 300 L640 400 L0 400 Z"
-        fill="var(--accent)"
-        opacity="0.18"
-      />
-      <path
-        d="M0 330 C 100 312, 180 344, 270 330 S 420 308, 500 326 S 600 340, 640 330 L640 400 L0 400 Z"
-        fill="var(--syn-keyword)"
-        opacity="0.14"
-      />
-      <path
-        d="M0 360 C 120 344, 200 376, 300 362 S 460 340, 540 358 S 620 368, 640 362 L640 400 L0 400 Z"
-        fill="var(--bg-2)"
-        opacity="0.55"
-      />
-    </svg>
-  );
-}
-
 // One row of the Icon packs list: the pack's id, what to call it, and what to say under the name.
 type IconRow = { id: string; label: string; meta: string; problem?: string };
+
+// Reads can finish out of order, so each list counts its own and only the newest answer lands. The count outlives a
+// gallery: a read started by one that was left must not overwrite what the next one read.
+const packRead = { themes: 0, icons: 0 };
 
 export function ThemeGallery({
   value,
@@ -363,6 +395,9 @@ export function ThemeGallery({
   onPickThemeAndIcons(id: string, slot?: "light" | "dark"): void; // one atomic write; slot is the current System appearance
 }) {
   const [kind, setKind] = useState<"themes" | "icons">("themes");
+  const [scope, setScope] = useState<"all" | "installed" | "available">("all"); // installed packs, catalogue, or both
+  const [pick, setPick] = useState<CatalogPack | null>(null); // the catalogue row in the list that is selected
+  const cat = usePackCatalog();
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
   const [sel, setSel] = useState(value);
   const [query, setQuery] = useState("");
@@ -436,41 +471,32 @@ export function ThemeGallery({
     return () => style.remove();
   }, []);
 
-  // The installed packs are the gallery's data: read once, and again after a removal.
-  useEffect(() => {
-    let live = true;
-    void backend.themePacks().then(
-      (p) => {
-        if (live) {
+  // The pack is installed but its list could not be read: the list says so and offers to read it again.
+  const [unread, setUnread] = useState<Partial<Record<"themes" | "icons", { row: CatalogPack; why: string }>>>({});
+  // Both lists are read here: once on mount and again after an install or a removal. Only the newest read of a list
+  // lands (packRead). installIconPacks hands the packs to the glyph tables.
+  const readPacks = (which: "themes" | "icons"): Promise<void> => {
+    const id = ++packRead[which];
+    if (which === "themes") {
+      return backend.themePacks().then((p) => {
+        if (packRead.themes === id) {
           setThemePacks(p);
           setPacks(p);
         }
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  // The icon packs are read the same way, after a removal too. installIconPacks hands them to the glyph tables, so
-  // applyIconPack can put one in use and the preview can draw it.
+      });
+    }
+    return backend.iconPacks().then((p) => {
+      if (packRead.icons === id) {
+        setIproblems(installIconPacks(p).problems);
+        setIpack(p);
+        setIloaded(true);
+      }
+    });
+  };
   useEffect(() => {
-    let live = true;
-    void backend.iconPacks().then(
-      (p) => {
-        if (live) {
-          setIproblems(installIconPacks(p).problems);
-          setIpack(p);
-          setIloaded(true);
-        }
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
+    void readPacks("themes").catch(() => {});
+    void readPacks("icons").catch(() => {});
+  }, [cat.resumed]);
 
   // The preview follows the tab: Icon packs shows the pack the list has selected, Themes the one settings.json names,
   // so selecting a pack here never changes the themes preview. It runs again after anything else applied a pack.
@@ -507,6 +533,22 @@ export function ThemeGallery({
 
   // Derived on every render: a settings.json theme added while the page is open must reach the list without a remount.
   const entries = themeList();
+
+  // The packs the catalogue offers that are not installed: both lists append them, under their own divider, and the
+  // scope filter keeps them out. A name the folder list already has is installed and listed there instead.
+  const installedIDs = useMemo(
+    () => new Set(kind === "themes" ? entries.map((e) => e.id) : ["", ...ipacks.map((p) => p.id)]),
+    [kind, entries, ipacks],
+  );
+  const available = useMemo(() => {
+    const all = kind === "themes" ? cat.themes : cat.icons;
+    // The search box belongs to the Themes tab; an icon pack must not vanish behind a query it cannot show or clear.
+    const q = kind === "themes" ? query.trim().toLowerCase() : "";
+    return all
+      .filter((r) => !installedIDs.has(r.id))
+      .filter((r) => !q || `${r.name} ${r.id} ${r.description ?? ""}`.toLowerCase().includes(q));
+  }, [kind, cat.themes, cat.icons, installedIDs, query]);
+  const pickInstalled = !!pick && installedIDs.has(pick.id);
   // The picture is only shown behind a transparent preview or in the preview.png tab; reading it on every arrow
   // key while neither is visible would be a pile of needless reads.
   const showsPicture = glass || sampleKind(activeFile) === "img";
@@ -568,18 +610,20 @@ export function ThemeGallery({
     }
   }, [entries, pending]);
 
-  // Only the panel gets the preview's variables: the rest of the window keeps the current theme.
+  // Only the panel gets the preview's variables: the rest of the window keeps the current theme. Browse paints the
+  // installed pack its card points at, so a click there shows the theme itself before anything is applied.
+  const previewId = kind === "icons" ? themeName() : pickInstalled && pick ? pick.id : sel;
   useEffect(() => {
     const el = panel.current;
     if (!el) {
       return;
     }
     try {
-      themeVars(resolveTheme(sel, themeSpecs()), glass, el.style);
+      themeVars(resolveTheme(previewId, themeSpecs()), glass, el.style);
     } catch {
       /* a name without a theme keeps the last colours */
     }
-  }, [sel, glass, packs, entries]); // packs and settings themes: a name that arrives later must still paint
+  }, [previewId, glass, packs, entries]); // packs and settings themes: a name that arrives later must still paint
 
   // Esc reveals the applied row (clearing the filters) and then focuses it; the effect runs after that render.
   useEffect(() => {
@@ -658,13 +702,7 @@ export function ThemeGallery({
         setSel(still.includes(value) ? value : DEFAULT_THEME);
       }
       await onRemoved(id);
-      try {
-        const next = await backend.themePacks();
-        setThemePacks(next);
-        setPacks(next);
-      } catch {
-        /* the folder is gone; the next start lists it anew */
-      }
+      await readPacks("themes").catch(() => {}); // the folder is gone; the next start lists it anew
       listRef.current?.focus(); // the removed row is gone; the list keeps the keyboard in place
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -714,13 +752,7 @@ export function ThemeGallery({
       // The folder is gone: complete the local removal and hand the rest to the glyph tables before any refresh fails.
       setIproblems(installIconPacks(remaining).problems);
       setIpack(remaining);
-      try {
-        const next = await backend.iconPacks();
-        setIproblems(installIconPacks(next).problems);
-        setIpack(next);
-      } catch {
-        /* the folder is gone; the next start lists it anew */
-      }
+      await readPacks("icons").catch(() => {}); // the folder is gone; the next start lists it anew
       if (wasInUse) {
         onPickIconPack("");
       }
@@ -751,27 +783,30 @@ export function ThemeGallery({
   };
   // Only a row the filters still show can be used; a filtered-out selection must not leave *Use theme* armed.
   const chosen = shown.find((e) => e.id === sel);
-  const canUse = !!chosen && !chosen.problem;
-  // Built-ins and installed theme packs pair with a healthy icon pack only by their exact shared id. In System mode
-  // the explicit action fills only the current slot; the icons remain global. Never pair settings-only themes.
-  const matchingIcon =
-    chosen && !chosen.problem && (isBuiltinTheme(chosen.id) || chosen.pack) && iconPack !== chosen.id
-      ? ipacks.find((p) => p.id === chosen.id && !p.problem && installedIconPacks()[p.id])
-      : undefined;
-  const matchingIconName = matchingIcon?.name?.trim() || matchingIcon?.id;
+  // Built-ins and installed theme packs pair with a healthy icon pack only by their exact shared id. Never pair
+  // settings-only themes; the Browse tab asks the same question for the theme it has selected.
+  const pairFor = (id: string) => {
+    const entry = entries.find((e) => e.id === id);
+    if (!entry || entry.problem || !(isBuiltinTheme(id) || entry.pack) || iconPack === id) {
+      return undefined;
+    }
+    return ipacks.find((p) => p.id === id && !p.problem && installedIconPacks()[p.id]);
+  };
   // The same for the icon packs: a broken pack can be selected and removed, not used.
   const chosenIcon = iconRows.find((r) => r.id === isel);
   const canUseIcon = !!chosenIcon && !chosenIcon.problem;
   const useLabel = followsSystem ? `Use for ${slot}` : "Use theme";
-  const useWithIcons = () => {
-    if (!matchingIcon) {
+  // In System mode the explicit action fills only the current slot; the icons remain global.
+  const useWithIcons = (id: string) => {
+    const icon = pairFor(id);
+    if (!icon) {
       return;
     }
-    setIsel(matchingIcon.id);
+    setIsel(icon.id);
     if (followsSystem) {
-      onPickThemeAndIcons(matchingIcon.id, slot);
+      onPickThemeAndIcons(icon.id, slot);
     } else {
-      onPickThemeAndIcons(matchingIcon.id);
+      onPickThemeAndIcons(icon.id);
     }
   };
   // When the selection is filtered out, the first visible row keeps the list in the tab order.
@@ -847,8 +882,266 @@ export function ThemeGallery({
     }
     e.preventDefault();
     setKind(kinds[next]);
+    setPick(null);
     tabs[next].focus();
   };
+
+  // The preview panel both tabs share: the Themes list paints the theme it has selected, Browse the pack it clicked.
+  // `picture` is the stored background of the theme in use, which only the Themes list loads.
+  const previewFor = (
+    id: string,
+    picture = bg,
+    head?: { title: string; sub: string; useLabel: string; onUse: () => void; canUse: boolean },
+  ) => {
+    const entry = entries.find((e) => e.id === id);
+    // A row the filter hid may still be painted, but it must not leave Use theme armed (the list keeps the outcome).
+    const listed = kind === "icons" || shown.some((e) => e.id === id);
+    const usable = !!entry && !entry.problem && listed;
+    const pair = pairFor(id);
+    const pairName = pair?.name?.trim() || pair?.id;
+    return (
+      <section className="tg-main" aria-label="Selected theme">
+        <header className="tg-preview-head">
+          <div className="tg-preview-copy">
+            <h2>{head?.title ?? entry?.label ?? "Theme preview"}</h2>
+            <p>{head?.sub ?? (entry ? `${meta(entry)} · ${lightTheme(id) ? "Light" : "Dark"}` : "Select a theme")}</p>
+            {!head && pair && (
+              <p className="tg-icon-match">
+                Matching icon pack: {pairName}
+                {followsSystem ? " · used in light and dark mode" : ""}
+              </p>
+            )}
+          </div>
+          <div className="tg-preview-actions">
+            {!head && pair && (
+              <button
+                type="button"
+                className="settings-btn tg-use-pair"
+                aria-label={
+                  followsSystem
+                    ? `Use ${entry?.label ?? "theme"} for ${slot} and ${pairName} everywhere`
+                    : `Use ${entry?.label ?? "theme"} and ${pairName} everywhere`
+                }
+                disabled={!usable}
+                onClick={() => useWithIcons(id)}
+              >
+                {followsSystem ? `Use for ${slot} + icons everywhere` : "Use theme + icons everywhere"}
+              </button>
+            )}
+            {head ? (
+              <button type="button" className="settings-btn save" disabled={!head.canUse} onClick={head.onUse}>
+                {head.useLabel}
+              </button>
+            ) : (
+              <button type="button" className="settings-btn save" disabled={!usable} onClick={() => use(id)}>
+                {useLabel}
+              </button>
+            )}
+          </div>
+        </header>
+        <div className="tg-preview" ref={panel} aria-label="Theme preview">
+          {glass && picture ? <img className="tg-wallpaper" src={picture} alt="" onError={() => setBg("")} /> : null}
+          <AppPreview
+            activeFile={activeFile}
+            openFiles={openFiles}
+            collapsedFolders={collapsedFolders}
+            onOpenFile={openPreviewFile}
+            onToggleFolder={togglePreviewFolder}
+            picture={picture}
+            onPictureBroken={() => setBg("")}
+          />
+        </div>
+      </section>
+    );
+  };
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // One install for the row's button and its double click: the folders are read again and the new pack is selected, so
+  // the preview turns from the catalogue picture into the real theme.
+  const installRow = (row: CatalogPack) => {
+    if (cat.busy[rowKey(kind, row.id)]) {
+      return;
+    }
+    cat.install(kind, row.id, () => {
+      // A gallery that was left meanwhile does nothing: the one mounted now reads the lists itself.
+      if (mounted.current) {
+        setPick(null);
+        showInstalled(kind, row);
+      }
+    });
+  };
+
+  // Selects the installed pack once its list is read; a failed read must not select an id the list lacks.
+  const showInstalled = (which: "themes" | "icons", row: CatalogPack) => {
+    setUnread((m) => ({ ...m, [which]: undefined }));
+    void readPacks(which).then(
+      () => (which === "themes" ? setSel(row.id) : setIsel(row.id)),
+      (e: unknown) => {
+        const why = `Installed ${row.name || row.id}, but the pack list could not be read: ${e instanceof Error ? e.message : String(e)}`;
+        setUnread((m) => ({ ...m, [which]: { row, why } }));
+      },
+    );
+  };
+
+  // One catalogue row, in both lists: a click shows it (its own pane until it is installed), the download button
+  // installs it and hands the folder list back, so the row turns into an installed one.
+  const catalogueRow = (row: CatalogPack) => {
+    const k = rowKey(kind, row.id);
+    const p = cat.progress[k];
+    const percent = p && p.total > 0 ? Math.min(100, Math.round((p.written / p.total) * 100)) : 0;
+    const problem = cat.failed[k];
+    return (
+      <div
+        key={row.id}
+        role="option"
+        aria-selected={pick?.id === row.id}
+        data-catalog={row.id}
+        className="tg-row tg-available"
+        tabIndex={0}
+        onClick={() => setPick(row)}
+        onDoubleClick={() => installRow(row)}
+        onFocus={() => setPick(row)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) {
+            return; // the install button keeps its own keys
+          }
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setPick(row);
+          }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            setPick(null);
+            setScope("all"); // "Available" hides the installed row the focus goes back to
+            if (kind === "icons") {
+              setIsel(iconPack);
+              setIconFocus(iconPack);
+            } else {
+              setSel(applied);
+              setQuery("");
+              setTone("all");
+              if (followsSystem) {
+                setSlot(systemIsDark() ? "dark" : "light");
+              }
+              setFocusTarget(applied);
+            }
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const el = e.currentTarget as HTMLElement;
+            const rows = [...(el.parentElement?.querySelectorAll<HTMLElement>(".tg-row") ?? [])];
+            rows[rows.indexOf(el) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+          }
+        }}
+      >
+        {row.preview?.url ? (
+          <img className="tg-swatch tg-thumb" src={row.preview.url} alt="" loading="lazy" />
+        ) : (
+          <span className="tg-swatch tg-thumb" aria-hidden />
+        )}
+        <span className="tg-text">
+          <span className="tg-name">{row.name || row.id}</span>
+          <span className={problem ? "tg-problem" : "tg-meta"}>
+            {problem || [row.version && `v${row.version}`, row.author, "not installed"].filter(Boolean).join(" · ")}
+          </span>
+          {cat.busy[k] && (
+            <span
+              className="pc-progress"
+              role="progressbar"
+              aria-label={`Downloading ${row.name || row.id}`}
+              aria-valuenow={percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <span className="pc-progress-bar" style={{ width: `${percent}%` }} />
+              <span className="pc-progress-label">{p?.total ? `${percent}%` : "…"}</span>
+            </span>
+          )}
+        </span>
+        <button
+          type="button"
+          className="tg-install"
+          aria-label={`Install ${row.name || row.id}`}
+          title="Install this pack"
+          disabled={!!cat.busy[k]}
+          onClick={(e) => {
+            e.stopPropagation();
+            installRow(row);
+          }}
+        >
+          <Download />
+        </button>
+      </div>
+    );
+  };
+
+  const scopeFilter = (
+    <div className="tg-scope" role="group" aria-label="Show packs">
+      {(
+        [
+          ["all", "All"],
+          ["installed", "Installed"],
+          ["available", "Available"],
+        ] as const
+      ).map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={scope === id} onClick={() => setScope(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  // What both lists append below the installed packs: the catalogue's state, and the packs that are not in yet.
+  const catalogueBlock = (
+    <>
+      {unread[kind] && (
+        <p className="tg-catalog-error tg-unread" role="alert">
+          {unread[kind].why}
+          <button type="button" className="settings-btn" onClick={() => showInstalled(kind, unread[kind]!.row)}>
+            Retry
+          </button>
+        </p>
+      )}
+      {cat.error && (
+        <p className="tg-catalog-error" role="alert">
+          Catalogue: {cat.error}
+          <button type="button" className="settings-btn" onClick={cat.reload}>
+            Retry
+          </button>
+        </p>
+      )}
+      {scope !== "installed" && cat.loading && (
+        <>
+          <div className="tg-divider">Available in ayaz-packs</div>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="tg-skeleton" aria-hidden>
+              <span className="tg-swatch tg-skel" />
+              <span className="tg-text">
+                <span className="tg-skel tg-skel-line" style={{ width: `${52 - i * 8}%` }} />
+                <span className="tg-skel tg-skel-line short" style={{ width: `${34 + i * 6}%` }} />
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+      {scope !== "installed" && !cat.loading && available.length > 0 && <div className="tg-divider">Available in ayaz-packs</div>}
+      {scope !== "installed" && available.map(catalogueRow)}
+      {scope !== "installed" && !cat.loading && !cat.error && available.length === 0 && (
+        <p className="tg-none">
+          {(kind === "themes" ? cat.themes : cat.icons).every((r) => installedIDs.has(r.id))
+            ? "Everything the catalogue lists is installed."
+            : "No pack in the catalogue matches this search"}
+        </p>
+      )}
+    </>
+  );
 
   return (
     <div className="tg">
@@ -861,7 +1154,10 @@ export function ThemeGallery({
             aria-controls="tg-panel-themes"
             aria-selected={kind === "themes"}
             tabIndex={kind === "themes" ? 0 : -1}
-            onClick={() => setKind("themes")}
+            onClick={() => {
+              setKind("themes");
+              setPick(null);
+            }}
             onKeyDown={onKindKey}
           >
             Themes
@@ -873,14 +1169,25 @@ export function ThemeGallery({
             aria-controls="tg-panel-icons"
             aria-selected={kind === "icons"}
             tabIndex={kind === "icons" ? 0 : -1}
-            onClick={() => setKind("icons")}
+            onClick={() => {
+              setKind("icons");
+              setPick(null);
+            }}
             onKeyDown={onKindKey}
           >
             Icon packs
           </button>
         </div>
-        {kind === "themes" && <span className="tg-count">{entries.length} themes installed</span>}
-        {kind === "icons" && <span className="tg-count">{ipacks.length} icon packs installed</span>}
+        {kind === "themes" && (
+          <span className="tg-count">
+            {entries.length} themes installed{available.length > 0 ? ` · ${available.length} available` : ""}
+          </span>
+        )}
+        {kind === "icons" && (
+          <span className="tg-count">
+            {ipacks.length} icon packs installed{available.length > 0 ? ` · ${available.length} available` : ""}
+          </span>
+        )}
       </div>
 
       {kind === "themes" && (
@@ -951,7 +1258,7 @@ export function ThemeGallery({
                       type="button"
                       className="tg-icon-btn"
                       aria-label="Remove the picture"
-                      title="Use the drawn horizon instead"
+                      title="Remove the picture"
                       onClick={() => void clearBackground()}
                     >
                       <Trash2 />
@@ -981,41 +1288,51 @@ export function ThemeGallery({
         {kind === "icons" && (
           <>
             <aside className="tg-side" aria-label="Installed icon packs">
+              {scopeFilter}
               <div className="tg-list" role="listbox" aria-label="Icon packs" tabIndex={-1} ref={iconList}>
-                {iconRows.map((r) => (
-                  <div
-                    key={r.id || "default"}
-                    data-icon={r.id}
-                    role="option"
-                    aria-selected={isel === r.id}
-                    tabIndex={r.id === isel || (!chosenIcon && iconRows[0] === r) ? 0 : -1}
-                    className={r.problem ? "tg-row broken" : "tg-row"}
-                    onFocus={() => setIsel(r.id)}
-                    onClick={() => setIsel(r.id)}
-                    onDoubleClick={() => !r.problem && onPickIconPack(r.id)}
-                    onKeyDown={(e) => onIconRowKey(e, r)}
-                  >
-                    <span className="tg-text">
-                      <span className="tg-name">{r.label}</span>
-                      <span className={r.problem ? "tg-problem" : "tg-meta"}>{r.problem ?? r.meta}</span>
-                    </span>
-                    {r.id === iconPack && <Check className="tg-check" aria-label="In use" />}
-                    {r.id !== "" && (
-                      <button
-                        type="button"
-                        className="tg-remove"
-                        aria-label={`Remove ${r.label}`}
-                        title="Remove this pack"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIpending(r.id); // deleting a hand-built pack is permanent, so ask first
-                        }}
-                      >
-                        <Trash2 />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                {scope !== "available" &&
+                  iconRows.map((r) => (
+                    <div
+                      key={r.id || "default"}
+                      data-icon={r.id}
+                      role="option"
+                      aria-selected={!pick && isel === r.id}
+                      tabIndex={r.id === isel || (!chosenIcon && iconRows[0] === r) ? 0 : -1}
+                      className={r.problem ? "tg-row broken" : "tg-row"}
+                      onFocus={() => {
+                        setIsel(r.id);
+                        setPick(null);
+                      }}
+                      onClick={() => {
+                        setIsel(r.id);
+                        setPick(null);
+                      }}
+                      onDoubleClick={() => !r.problem && onPickIconPack(r.id)}
+                      onKeyDown={(e) => onIconRowKey(e, r)}
+                    >
+                      <span className="tg-text">
+                        <span className="tg-name">{r.label}</span>
+                        <span className={r.problem ? "tg-problem" : "tg-meta"}>{r.problem ?? r.meta}</span>
+                      </span>
+                      {r.id === iconPack && <Check className="tg-check" aria-label="In use" />}
+                      {r.id !== "" && r.id !== iconPack && <Check className="tg-installed" aria-label="Installed" />}
+                      {r.id !== "" && (
+                        <button
+                          type="button"
+                          className="tg-remove"
+                          aria-label={`Remove ${r.label}`}
+                          title="Remove this pack"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIpending(r.id); // deleting a hand-built pack is permanent, so ask first
+                          }}
+                        >
+                          <Trash2 />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                {catalogueBlock}
               </div>
               {ipending && (
                 <div
@@ -1054,7 +1371,8 @@ export function ThemeGallery({
               </div>
             </aside>
 
-            <section className="tg-main" aria-label="Selected icon pack">
+            {pick && !pickInstalled && <CataloguePane row={pick} />}
+            <section className="tg-main" aria-label="Selected icon pack" hidden={!!pick && !pickInstalled}>
               <header className="tg-preview-head">
                 <div className="tg-preview-copy">
                   <h2>{chosenIcon?.label ?? "Icon pack preview"}</h2>
@@ -1090,6 +1408,7 @@ export function ThemeGallery({
             />
           </label>
           {/* With System on these choose the slot, so a light slot never lists dark themes and the reverse. */}
+          {scopeFilter}
           <div className="tg-filter" role="group" aria-label={followsSystem ? "Slot to edit" : "Filter by appearance"}>
             {followsSystem ? (
               <>
@@ -1116,46 +1435,57 @@ export function ThemeGallery({
             )}
           </div>
           <div className="tg-list" role="listbox" aria-label="Themes" tabIndex={-1} ref={listRef}>
-            {shown.map((t) => (
-              <div
-                key={t.id}
-                data-theme={t.id}
-                role="option"
-                aria-selected={sel === t.id}
-                tabIndex={t.id === tabStop ? 0 : -1}
-                className={t.problem ? "tg-row broken" : "tg-row"}
-                onFocus={() => setSel(t.id)}
-                onClick={() => setSel(t.id)}
-                onDoubleClick={() => !t.problem && use(t.id)}
-                onKeyDown={(e) => onRowKey(e, t)}
-              >
-                <span className="tg-swatch" style={strip(t.id)} aria-hidden />
-                <span className="tg-text">
-                  <span className="tg-name">{t.label}</span>
-                  <span className={t.problem ? "tg-problem" : t.note ? "tg-note" : "tg-meta"}>
-                    {t.problem ?? t.note ?? meta(t)}
+            {scope !== "available" &&
+              shown.map((t) => (
+                <div
+                  key={t.id}
+                  data-theme={t.id}
+                  role="option"
+                  aria-selected={!pick && sel === t.id}
+                  tabIndex={t.id === tabStop ? 0 : -1}
+                  className={t.problem ? "tg-row broken" : "tg-row"}
+                  onFocus={() => {
+                    setSel(t.id);
+                    setPick(null);
+                  }}
+                  onClick={() => {
+                    setSel(t.id);
+                    setPick(null);
+                  }}
+                  onDoubleClick={() => !t.problem && use(t.id)}
+                  onKeyDown={(e) => onRowKey(e, t)}
+                >
+                  <span className="tg-swatch" style={strip(t.id)} aria-hidden />
+                  <span className="tg-text">
+                    <span className="tg-name">{t.label}</span>
+                    <span className={t.problem ? "tg-problem" : t.note ? "tg-note" : "tg-meta"}>
+                      {t.problem ?? t.note ?? meta(t)}
+                    </span>
                   </span>
-                </span>
-                {(t.id === applied || (followsSystem && (t.id === light || t.id === dark))) && (
-                  <Check className="tg-check" aria-label={checkLabel(t.id)} />
-                )}
-                {t.pack && (
-                  <button
-                    type="button"
-                    className="tg-remove"
-                    aria-label={`Remove ${t.label}`}
-                    title="Remove this pack"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPending(t.id); // deleting a hand-built pack is permanent, so ask first
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
-                )}
-              </div>
-            ))}
-            {!shown.length && <p className="tg-none">No theme matches this search</p>}
+                  {(t.id === applied || (followsSystem && (t.id === light || t.id === dark))) && (
+                    <Check className="tg-check" aria-label={checkLabel(t.id)} />
+                  )}
+                  {t.pack && t.id !== applied && !(followsSystem && (t.id === light || t.id === dark)) && (
+                    <Check className="tg-installed" aria-label="Installed" />
+                  )}
+                  {t.pack && (
+                    <button
+                      type="button"
+                      className="tg-remove"
+                      aria-label={`Remove ${t.label}`}
+                      title="Remove this pack"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPending(t.id); // deleting a hand-built pack is permanent, so ask first
+                      }}
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                </div>
+              ))}
+            {scope !== "available" && !shown.length && <p className="tg-none">No theme matches this search</p>}
+            {catalogueBlock}
           </div>
           {pending && (
             <div
@@ -1196,51 +1526,7 @@ export function ThemeGallery({
           </div>
         </aside>
 
-        <section className="tg-main" aria-label="Selected theme">
-          <header className="tg-preview-head">
-            <div className="tg-preview-copy">
-              <h2>{chosen?.label ?? "Theme preview"}</h2>
-              <p>{chosen ? `${meta(chosen)} · ${lightTheme(chosen.id) ? "Light" : "Dark"}` : "Select a theme"}</p>
-              {matchingIcon && (
-                <p className="tg-icon-match">
-                  Matching icon pack: {matchingIconName}
-                  {followsSystem ? " · used in light and dark mode" : ""}
-                </p>
-              )}
-            </div>
-            <div className="tg-preview-actions">
-              {matchingIcon && (
-                <button
-                  type="button"
-                  className="settings-btn tg-use-pair"
-                  aria-label={
-                    followsSystem
-                      ? `Use ${chosen?.label ?? "theme"} for ${slot} and ${matchingIconName} everywhere`
-                      : `Use ${chosen?.label ?? "theme"} and ${matchingIconName} everywhere`
-                  }
-                  onClick={useWithIcons}
-                >
-                  {followsSystem ? `Use for ${slot} + icons everywhere` : "Use theme + icons everywhere"}
-                </button>
-              )}
-              <button type="button" className="settings-btn save" disabled={!canUse} onClick={() => use(sel)}>
-                {useLabel}
-              </button>
-            </div>
-          </header>
-          <div className="tg-preview" ref={panel} aria-label="Theme preview">
-            {glass && (bg ? <img className="tg-wallpaper" src={bg} alt="" onError={() => setBg("")} /> : <Wallpaper />)}
-            <AppPreview
-              activeFile={activeFile}
-              openFiles={openFiles}
-              collapsedFolders={collapsedFolders}
-              onOpenFile={openPreviewFile}
-              onToggleFolder={togglePreviewFolder}
-              picture={bg}
-              onPictureBroken={() => setBg("")}
-            />
-          </div>
-        </section>
+        {pick && !pickInstalled ? <CataloguePane row={pick} /> : previewFor(sel)}
       </div>
     </div>
   );

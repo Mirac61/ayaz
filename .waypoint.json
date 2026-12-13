@@ -153,7 +153,12 @@
       "tags": [
         "135"
       ]
+    },
+    {
+      "id": "31",
+      "title": "Scroll-Ruckler: Sticky Scroll als Overlay statt Panel",
+      "status": "DONE"
     }
   ],
-  "updated_at": "2026-12-06T03:36:37.204768Z"
+  "updated_at": "2026-12-13T11:06:54.453653Z"
 }

@@ -36,8 +36,8 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 - `200p.pdf`: 200 pages of text and images, freely licensed or generated
 - `repo50k/`: generated tree with 50,000 files, realistic depth (~6) and names
 
-### In CI
-- Go benchmarks on every push, compared with `benchstat` against `main` (not blocking at first).
+### Benchmarks
+- Go benchmarks run locally: `go test -run '^$' -bench . -benchmem ./internal/...`. There is no CI job.
 - Frontend benchmarks nightly or manually. CI machines vary too much for hard limits.
 - K1/K2/K6–K8 on the real machines before closing each milestone, results in `docs/perf-log.md`.
 

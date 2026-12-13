@@ -2,7 +2,7 @@ import { page } from "vitest/browser";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { userEvent } from "vitest/browser";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "../theme/tokens.css";
 import "./shell.css";
 // Production evaluates ThemeGallery's stylesheet before SettingsPage's own controls.
@@ -13,6 +13,11 @@ import { loadSettings, setThemePacks } from "../core/settings";
 import { applyIconPack, activeIconPack, installIconPacks } from "../theme/iconPacks";
 import { BUILTIN_THEMES } from "../theme/themes";
 import { ThemeGallery } from "./ThemeGallery";
+
+beforeEach(() => {
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [], icons: [] });
+  vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
+});
 
 afterEach(() => {
   setThemePacks([]);
@@ -562,15 +567,18 @@ test("a pack folder named like a built-in keeps the built-in usable and says why
     problem: "",
     json: JSON.stringify({ id: "nord", extends: "paper" }),
   };
-  vi.spyOn(backend, "themePacks").mockResolvedValue([impostor]);
+  // Answers late, as a loaded runner does: the built-in rows are on screen before the note.
+  vi.spyOn(backend, "themePacks").mockImplementation(() => new Promise((done) => setTimeout(done, 100, [impostor])));
   const { host, root, onPick } = render();
 
   try {
-    await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(5));
-    const nord = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"))!;
+    const nord = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>(".tg-row")].find((r) => r.textContent?.includes("Nord"));
+      expect(el?.querySelector(".tg-note"), "the skipped-folder note").toBeTruthy();
+      return el!;
+    });
     expect(nord.className).not.toContain("broken");
     expect(nord.textContent).toContain("built-in theme");
-    expect(nord.querySelector(".tg-note")).not.toBeNull();
 
     // The built-in stays usable; only the rejected folder is skipped.
     nord.focus();
@@ -693,11 +701,13 @@ test("a broken pack is listed with its reason and cannot be applied", async () =
   }
 });
 
-test("transparent shows the theme's own wallpaper", async () => {
+test("transparent paints no picture of its own behind the preview", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), true);
   try {
-    await vi.waitFor(() => expect(host.querySelector(".tg-wallpaper")).not.toBeNull());
+    // The app sample is there, but no drawn horizon and no image: only a stored picture may sit behind the glass.
+    await vi.waitFor(() => expect(host.querySelector(".tg-app")).not.toBeNull());
+    expect(host.querySelector(".tg-wallpaper")).toBeNull();
   } finally {
     root.unmount();
   }
@@ -784,8 +794,7 @@ test("the picture is read only when shown, and a broken one falls back to the ho
   try {
     await vi.waitFor(() => expect(bgSpy).toHaveBeenCalled());
     await vi.waitFor(() => {
-      expect(second.host.querySelector("img.tg-wallpaper")).toBeNull(); // the broken picture did not stay
-      expect(second.host.querySelector("svg.tg-wallpaper")).not.toBeNull(); // the horizon took over
+      expect(second.host.querySelector(".tg-wallpaper")).toBeNull(); // the broken picture did not stay, nothing replaces it
     });
     expect(second.host.querySelector('button[aria-label="Remove the picture"]')).not.toBeNull();
 
@@ -794,7 +803,7 @@ test("the picture is read only when shown, and a broken one falls back to the ho
       tab.textContent?.includes("preview.png"),
     )!;
     previewTab.click();
-    await vi.waitFor(() => expect(second.host.querySelector(".tg-photo svg.tg-wallpaper")).not.toBeNull());
+    await vi.waitFor(() => expect(second.host.querySelector(".tg-photo img")).toBeNull());
     const remove = second.host.querySelector<HTMLButtonElement>('button[aria-label="Remove the picture"]');
     expect(remove).not.toBeNull();
     remove!.click();
@@ -854,10 +863,9 @@ test("appearance controls use settings rows and the preview keeps workbench geom
       b.textContent?.includes("preview.png"),
     )!;
     imageTab.click();
-    await vi.waitFor(() => expect(host.querySelector(".tg-photo svg.tg-wallpaper")).not.toBeNull());
-    const gradients = [...host.querySelectorAll("linearGradient")].map((g) => g.id);
-    expect(gradients).toHaveLength(2);
-    expect(new Set(gradients).size).toBe(2);
+    // Without a stored picture the tab stays empty: nothing is drawn behind the app.
+    await vi.waitFor(() => expect(host.querySelector(".tg-photo")?.textContent).toContain("PNG"));
+    expect(host.querySelector(".tg-photo img")).toBeNull();
   } finally {
     root.unmount();
   }
@@ -1588,6 +1596,493 @@ test("Escape focuses the built-in row when the editor's own glyphs are in use", 
     await userEvent.keyboard("{Enter}");
     expect(onPickIconPack).toHaveBeenCalledWith("");
     expect(onPickIconPack).not.toHaveBeenCalledWith("glyphs");
+  } finally {
+    root.unmount();
+  }
+});
+
+const catalogueTheme = {
+  id: "lotus",
+  name: "Kanagawa Lotus",
+  version: "1.0.0",
+  author: "Mirac61",
+  description: "Kanagawa's light variant",
+  kind: "themes",
+  file: { url: "https://example.test/themes/lotus/theme.json", sha256: "abc", size: 800 },
+  preview: { url: "https://example.test/themes/lotus/preview.png", sha256: "def", size: 1500 },
+};
+
+test("the Themes list appends the catalogue and a click previews what is not installed", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+
+  try {
+    const row = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
+      expect(el, "catalogue row").not.toBeNull();
+      return el!;
+    });
+    expect(host.querySelector("#tg-panel-themes .tg-divider")?.textContent).toContain("Available in ayaz-packs");
+    row.click();
+
+    // Not installed yet: the panel shows the catalogue picture and the row carries the install button.
+    await vi.waitFor(() => {
+      const pane = host.querySelector<HTMLElement>("#tg-panel-themes .pc-pane");
+      expect(pane).not.toBeNull();
+      expect(pane!.textContent).toContain("Kanagawa Lotus");
+    });
+    expect(row.querySelector(".tg-install")).not.toBeNull();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("an install from the list hands the folders back and the row turns installed", async () => {
+  const lotus = {
+    ...pack,
+    id: "lotus",
+    name: "Kanagawa Lotus",
+    json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord", ui: { bg0: "#f2ecbc" } }),
+  };
+  vi.spyOn(backend, "themePacks").mockResolvedValueOnce([]).mockResolvedValue([lotus]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+
+  try {
+    const row = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
+      expect(el, "catalogue row").not.toBeNull();
+      return el!;
+    });
+    row.querySelector<HTMLButtonElement>(".tg-install")!.click();
+    await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "lotus"));
+    // The reload lists the pack folder; the catalogue row disappears because its id is installed now.
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the scope filter hides the installed packs or the catalogue", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-scope")).not.toBeNull());
+    const chip = (label: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>(".tg-scope button")].find((b) => b.textContent === label)!;
+
+    chip("Installed").click();
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).toBeNull());
+    expect(host.querySelector("#tg-panel-themes .tg-row")).not.toBeNull();
+
+    chip("Available").click();
+    await vi.waitFor(() =>
+      expect([...host.querySelectorAll("#tg-panel-themes .tg-row")].every((r) => r.getAttribute("data-catalog"))).toBe(true),
+    );
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a catalogue that cannot be read says so in the list and retries", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const read = vi
+    .spyOn(backend, "packCatalog")
+    .mockRejectedValueOnce(new Error("network is unreachable"))
+    .mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector(".tg-catalog-error")?.textContent).toContain("network is unreachable"));
+    host.querySelector<HTMLButtonElement>(".tg-catalog-error button")!.click();
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull());
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the preview shows a code sample for the language of the file clicked", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const { host, root } = render();
+
+  try {
+    // The tree starts open, so every file row is there; its text carries the glyph before the name.
+    const treeRow = async (name: string) =>
+      vi.waitFor(() => {
+        const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-themes .tg-entry")].find((r) =>
+          r.textContent?.includes(name),
+        );
+        expect(el, `tree row ${name}`).toBeDefined();
+        return el!;
+      });
+    const code = () => host.querySelector("#tg-panel-themes .tg-code")?.textContent ?? "";
+
+    await vi.waitFor(() => expect(code()).toContain("function contrast"));
+    (await treeRow("repository.rs")).click();
+    await vi.waitFor(() => expect(code()).toContain("fn contrast"));
+    (await treeRow("router.js")).click();
+    await vi.waitFor(() => expect(code()).toContain("const rgb"));
+    // The highlighting of the new file arrives too: a span of the Rust sample carries a syntax class.
+    (await treeRow("repository.rs")).click();
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-themes .tg-code span[class]")).not.toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("an installed pack carries a quiet check", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  const { host, root } = render();
+
+  try {
+    const row = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-themes .tg-row")].find((r) =>
+        r.textContent?.includes("My Pack"),
+      );
+      expect(el, "pack row").toBeDefined();
+      return el!;
+    });
+    expect(row.querySelector(".tg-installed")).not.toBeNull();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the catalogue's rows start as skeletons while index.json is on its way", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  let arrive: (v: { version: number; themes: (typeof catalogueTheme)[]; icons: never[] }) => void = () => {};
+  vi.spyOn(backend, "packCatalog").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+  );
+  const { host, root } = render();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-themes .tg-skeleton").length).toBe(3));
+    arrive({ version: 1, themes: [catalogueTheme], icons: [] });
+    await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-themes .tg-skeleton").length).toBe(0));
+    expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a picked catalogue row takes the selection from the installed list", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+
+  try {
+    const rowWith = (text: string) =>
+      vi.waitFor(() => {
+        const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-themes .tg-row")].find((r) => r.textContent?.includes(text));
+        expect(el, `row ${text}`).toBeDefined();
+        return el!;
+      });
+    const installed = await rowWith("My Pack");
+    installed.click();
+    await vi.waitFor(() => expect(installed.getAttribute("aria-selected")).toBe("true"));
+
+    const catalogue = host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]')!;
+    catalogue.click();
+    await vi.waitFor(() => expect(catalogue.getAttribute("aria-selected")).toBe("true"));
+    expect(installed.getAttribute("aria-selected")).toBe("false");
+  } finally {
+    root.unmount();
+  }
+});
+
+const deferred = <T>() => {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+};
+
+const catalogueIcon = {
+  id: "gleam-icons",
+  name: "Gleam Icons",
+  version: "1.0.0",
+  author: "Mirac61",
+  description: "glyphs for Gleam",
+  kind: "icons",
+  file: { url: "https://example.test/icons/gleam-icons/icons.json", sha256: "abc", size: 400 },
+  preview: null,
+};
+
+test("a theme search leaves the icon packs alone", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [catalogueIcon] });
+  const { host, root } = render();
+
+  try {
+    // The search box belongs to the Themes tab; a name typed there must not hide icon packs it cannot show or clear.
+    const search = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLInputElement>(".tg-search input");
+      expect(el, "search box").not.toBeNull();
+      return el!;
+    });
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "lotus");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull());
+
+    host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[1].click();
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-icons .tg-row[data-catalog="gleam-icons"]')).not.toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a theme the search hides cannot be paired all the way", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([dragonTheme]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([dragonIconPack]);
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, { value: "kanagawa-dragon" });
+
+  try {
+    const pair = () => host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-use-pair");
+    await vi.waitFor(() => expect(pair()?.disabled).toBe(false));
+
+    const search = host.querySelector<HTMLInputElement>(".tg-search input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "north");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+
+    // The row is filtered out, so Use theme is disabled; the pair action must not stay armed either.
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-preview-actions .settings-btn.save")!.disabled).toBe(
+        true,
+      ),
+    );
+    expect(pair()?.disabled).toBe(true);
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the arrows walk from the last installed row into the catalogue", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({
+    version: 1,
+    themes: [catalogueTheme, { ...catalogueTheme, id: "second", name: "Second Pack" }],
+    icons: [],
+  });
+  const { host, root } = render();
+
+  try {
+    const installed = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-themes .tg-row")].find((r) =>
+        r.textContent?.includes("My Pack"),
+      );
+      expect(el, "installed row").toBeDefined();
+      return el!;
+    });
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull());
+
+    installed.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    // A catalogue row selects on focus, so the panel shows it and the next arrow keeps moving.
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-catalog")).toBe("lotus"));
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-themes .pc-pane")?.textContent).toContain("Kanagawa Lotus"));
+    await userEvent.keyboard("{ArrowDown}");
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-catalog")).toBe("second"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("an older pack read does not undo a newer one", async () => {
+  const lotus = {
+    ...pack,
+    id: "lotus",
+    name: "Kanagawa Lotus",
+    json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord" }),
+  };
+  const mountRead = deferred<{ json: string }[]>();
+  const installRead = deferred<{ json: string }[]>();
+  vi.spyOn(backend, "themePacks")
+    .mockReturnValueOnce(mountRead.promise as never)
+    .mockReturnValueOnce(installRead.promise as never);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull());
+    host.querySelector<HTMLButtonElement>('#tg-panel-themes .tg-row[data-catalog="lotus"] .tg-install')!.click();
+    await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "lotus"));
+
+    // The read after the install lands first and lists the new pack as installed.
+    installRead.resolve([lotus as never]);
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).toBeNull());
+    // The mount read from before the install arrives late with the old list: it must not put the row back.
+    mountRead.resolve([]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).toBeNull();
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a double click on a catalogue row installs it", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+
+  try {
+    const row = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
+      expect(el, "catalogue row").not.toBeNull();
+      return el!;
+    });
+    row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "lotus"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("an install that outlives the gallery shows as busy and lands in the next one", async () => {
+  const lotus = {
+    ...pack,
+    id: "lotus",
+    name: "Kanagawa Lotus",
+    json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord" }),
+  };
+  const installed = vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  let finish = () => {};
+  vi.spyOn(backend, "installPack").mockReturnValue(new Promise<void>((r) => (finish = r)));
+  const row = (host: HTMLElement) => host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
+  const first = render();
+  await vi.waitFor(() => expect(row(first.host)).not.toBeNull());
+  row(first.host)!.querySelector<HTMLButtonElement>(".tg-install")!.click();
+  first.root.unmount();
+  first.host.remove();
+
+  const { host, root } = render();
+  try {
+    await vi.waitFor(() => expect(row(host)?.querySelector<HTMLButtonElement>(".tg-install")?.disabled).toBe(true));
+    installed.mockResolvedValue([lotus]);
+    finish();
+    await vi.waitFor(() => expect(row(host)).toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a search without a match does not claim that everything is installed", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+  try {
+    await vi.waitFor(() => expect(host.querySelector('[data-catalog="lotus"]')).not.toBeNull());
+    await userEvent.fill(host.querySelector<HTMLInputElement>("#tg-panel-themes input")!, "zzz");
+    await vi.waitFor(() => expect(host.textContent).toContain("No pack in the catalogue matches this search"));
+    expect(host.textContent).not.toContain("Everything the catalogue lists");
+  } finally {
+    root.unmount();
+  }
+});
+
+const press = (el: HTMLElement, key: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+const find = (host: HTMLElement, query: string) =>
+  vi.waitFor(() => {
+    const el = host.querySelector<HTMLElement>(query);
+    expect(el, query).not.toBeNull();
+    return el!;
+  });
+
+test("Esc on a catalogue row goes back to the pack in use of that list, even under Available", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [catalogueIcon] });
+  const { host, root } = render();
+  try {
+    for (const [tab, panel, installed] of [
+      ["#tg-tab-themes", "#tg-panel-themes", "[data-theme]"],
+      ["#tg-tab-icons", "#tg-panel-icons", "[data-icon]"],
+    ]) {
+      (await find(host, tab)).click();
+      [...(await find(host, `${panel} .tg-scope`)).querySelectorAll("button")]
+        .find((b) => b.textContent === "Available")!
+        .click();
+      const row = await find(host, `${panel} .tg-row[data-catalog]`);
+      row.focus();
+      press(row, "Escape");
+      await vi.waitFor(() => expect(document.activeElement?.matches(`${panel} ${installed}`)).toBe(true));
+    }
+  } finally {
+    root.unmount();
+  }
+});
+
+test("changing the tab with the keyboard drops the catalogue selection", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const { host, root } = render();
+  try {
+    (await find(host, "#tg-panel-themes .tg-row[data-catalog]")).click();
+    press(await find(host, "#tg-tab-themes"), "ArrowRight");
+    await find(host, '#tg-tab-icons[aria-selected="true"]');
+    expect(host.textContent).not.toContain("Install it, then pick it");
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a pack list that cannot be read after an install can be read again", async () => {
+  const lotus = {
+    ...pack,
+    id: "lotus",
+    name: "Kanagawa Lotus",
+    json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord" }),
+  };
+  vi.spyOn(backend, "themePacks")
+    .mockResolvedValueOnce([])
+    .mockRejectedValueOnce(new Error("permission denied"))
+    .mockResolvedValue([lotus]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  const install = vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+  try {
+    (await find(host, "#tg-panel-themes .tg-row[data-catalog] .tg-install")).click();
+    (await find(host, "#tg-panel-themes .tg-unread button")).click();
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes [data-theme="lotus"]')).not.toBeNull());
+    expect(host.querySelector(".tg-unread")).toBeNull();
+    expect(install).toHaveBeenCalledTimes(1);
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a pack read of a gallery that was left does not overwrite the next one's", async () => {
+  let answer = (_: (typeof iconPackFile)[]) => {};
+  const read = vi
+    .spyOn(backend, "iconPacks")
+    .mockReturnValueOnce(new Promise((r) => (answer = r)))
+    .mockResolvedValue([iconPackFile]);
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  const first = render();
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  first.root.unmount();
+  first.host.remove();
+
+  const { host, root } = render();
+  try {
+    (await find(host, "#tg-tab-icons")).click();
+    await find(host, '[data-icon="glyphs"]');
+    answer([]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.querySelector('[data-icon="glyphs"]')).not.toBeNull();
+    applyIconPack("glyphs");
+    expect(activeIconPack()?.id).toBe("glyphs");
   } finally {
     root.unmount();
   }
