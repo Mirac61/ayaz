@@ -46,7 +46,7 @@ func (s *WorkspaceService) HandleACP(c *application.StreamConn) {
 	if err != nil {
 		return
 	}
-	a, err := acp.StartWith(w.Root, proc.Shell(), cfg.Command, agentEnv(cfg.Auth))
+	a, err := acp.StartWith(w.Root, proc.Shell(), acp.Direct(c.Context(), w.Root, proc.Shell(), cfg.Command), agentEnv(cfg.Auth))
 	if errors.Is(err, acp.ErrNotFound) {
 		emitLsp(LspStatus{WS: cfg.WS, Lang: "agent", State: "missing", Command: strings.Fields(cfg.Command)[0]})
 		return
