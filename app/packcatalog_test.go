@@ -190,6 +190,42 @@ func TestInstallPackKeepsTheOldPackWhenTheHashIsWrong(t *testing.T) {
 	}
 }
 
+func TestInstallPackReplacesAPackWithAReadOnlySubfolder(t *testing.T) {
+	dir := packDir(t)
+	writePack(t, dir, "nord", `{"id":"nord","name":"old"}`)
+	// A file in a read-only nested folder makes os.RemoveAll delete theme.json and then fail, which used to leave the old
+	// pack damaged. Moving the folder aside first does not care.
+	assets := filepath.Join(dir, "themes", "nord", "assets")
+	if err := os.MkdirAll(assets, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(assets, "kept.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(assets, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(assets, 0o755) })
+	s, srv := newCatalogServer(t)
+	s.index = map[string]any{
+		"version": 1,
+		"themes": []any{map[string]any{
+			"id": "nord", "name": "Nord", "theme": s.add(srv, "/themes/nord/theme.json", themeBody("nord")),
+		}},
+	}
+
+	if err := (ConfigService{}).InstallPack("themes", "nord"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "themes", "nord", "theme.json"))
+	if err != nil || string(got) != string(themeBody("nord")) {
+		t.Fatalf("theme.json = %q, %v", got, err)
+	}
+	if _, err := os.Stat(assets); !os.IsNotExist(err) {
+		t.Fatalf("the old asset folder is still there: %v", err)
+	}
+}
+
 func TestInstallPackRejectsASizeThatDoesNotMatch(t *testing.T) {
 	dir := packDir(t)
 	s, srv := newCatalogServer(t)

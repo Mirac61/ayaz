@@ -1796,6 +1796,136 @@ test("a picked catalogue row takes the selection from the installed list", async
   }
 });
 
+const deferred = <T>() => {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+};
+
+const catalogueIcon = {
+  id: "gleam-icons",
+  name: "Gleam Icons",
+  version: "1.0.0",
+  author: "Mirac61",
+  description: "glyphs for Gleam",
+  kind: "icons",
+  file: { url: "https://example.test/icons/gleam-icons/icons.json", sha256: "abc", size: 400 },
+  preview: null,
+};
+
+test("a theme search leaves the icon packs alone", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [catalogueIcon] });
+  const { host, root } = render();
+
+  try {
+    // The search box belongs to the Themes tab; a name typed there must not hide icon packs it cannot show or clear.
+    const search = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLInputElement>(".tg-search input");
+      expect(el, "search box").not.toBeNull();
+      return el!;
+    });
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "lotus");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull());
+
+    host.querySelectorAll<HTMLButtonElement>(".tg-kind button")[1].click();
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-icons .tg-row[data-catalog="gleam-icons"]')).not.toBeNull());
+  } finally {
+    root.unmount();
+  }
+});
+
+test("a theme the search hides cannot be paired all the way", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([dragonTheme]);
+  vi.spyOn(backend, "iconPacks").mockResolvedValue([dragonIconPack]);
+  const { host, root } = render(vi.fn(), vi.fn(), vi.fn(), false, { value: "kanagawa-dragon" });
+
+  try {
+    const pair = () => host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-use-pair");
+    await vi.waitFor(() => expect(pair()?.disabled).toBe(false));
+
+    const search = host.querySelector<HTMLInputElement>(".tg-search input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "north");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+
+    // The row is filtered out, so Use theme is disabled; the pair action must not stay armed either.
+    await vi.waitFor(() =>
+      expect(host.querySelector<HTMLButtonElement>("#tg-panel-themes .tg-preview-actions .settings-btn.save")!.disabled).toBe(
+        true,
+      ),
+    );
+    expect(pair()?.disabled).toBe(true);
+  } finally {
+    root.unmount();
+  }
+});
+
+test("the arrows walk from the last installed row into the catalogue", async () => {
+  vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({
+    version: 1,
+    themes: [catalogueTheme, { ...catalogueTheme, id: "second", name: "Second Pack" }],
+    icons: [],
+  });
+  const { host, root } = render();
+
+  try {
+    const installed = await vi.waitFor(() => {
+      const el = [...host.querySelectorAll<HTMLElement>("#tg-panel-themes .tg-row")].find((r) =>
+        r.textContent?.includes("My Pack"),
+      );
+      expect(el, "installed row").toBeDefined();
+      return el!;
+    });
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull());
+
+    installed.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    // A catalogue row selects on focus, so the panel shows it and the next arrow keeps moving.
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-catalog")).toBe("lotus"));
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-themes .pc-pane")?.textContent).toContain("Kanagawa Lotus"));
+    await userEvent.keyboard("{ArrowDown}");
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-catalog")).toBe("second"));
+  } finally {
+    root.unmount();
+  }
+});
+
+test("an older pack read does not undo a newer one", async () => {
+  const lotus = {
+    ...pack,
+    id: "lotus",
+    name: "Kanagawa Lotus",
+    json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord" }),
+  };
+  const mountRead = deferred<{ json: string }[]>();
+  const installRead = deferred<{ json: string }[]>();
+  vi.spyOn(backend, "themePacks")
+    .mockReturnValueOnce(mountRead.promise as never)
+    .mockReturnValueOnce(installRead.promise as never);
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "installPack").mockResolvedValue();
+  const { host, root } = render();
+
+  try {
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull());
+    host.querySelector<HTMLButtonElement>('#tg-panel-themes .tg-row[data-catalog="lotus"] .tg-install')!.click();
+    await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("themes", "lotus"));
+
+    // The read after the install lands first and lists the new pack as installed.
+    installRead.resolve([lotus as never]);
+    await vi.waitFor(() => expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).toBeNull());
+    // The mount read from before the install arrives late with the old list: it must not put the row back.
+    mountRead.resolve([]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).toBeNull();
+  } finally {
+    root.unmount();
+  }
+});
+
 test("a double click on a catalogue row installs it", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });

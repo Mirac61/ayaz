@@ -231,7 +231,7 @@ function AppPreview({
   collapsedFolders: ReadonlySet<string>;
   onOpenFile(path: string): void;
   onToggleFolder(path: string): void;
-  picture?: string; // the selected theme's stored picture; without it the preview.png tab shows the drawn horizon
+  picture?: string; // the selected theme's stored picture; without it the preview.png tab stays empty
   onPictureBroken?(): void;
 }) {
   const sampleName = TREE.find((row) => row.path === activeFile)?.name ?? activeFile;
@@ -467,63 +467,32 @@ export function ThemeGallery({
     return () => style.remove();
   }, []);
 
-  // The installed packs are the gallery's data: read once, and again after a removal.
-  useEffect(() => {
-    let live = true;
-    void backend.themePacks().then(
-      (p) => {
-        if (live) {
-          setThemePacks(p);
-          setPacks(p);
-        }
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  // The icon packs are read the same way, after a removal too. installIconPacks hands them to the glyph tables, so
-  // applyIconPack can put one in use and the preview can draw it.
-  useEffect(() => {
-    let live = true;
-    void backend.iconPacks().then(
-      (p) => {
-        if (live) {
-          setIproblems(installIconPacks(p).problems);
-          setIpack(p);
-          setIloaded(true);
-        }
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  // Browse installs and removes folders behind both lists, so it asks for them to be read again. Unlike the initial
-  // effects this runs while the page is open, and its answer must land even if two reads overlap.
-  const reloadPacks = (which: "themes" | "icons"): Promise<void> => {
+  // Both lists are read here: once on mount and again after an install or a removal. Reads can finish out of order, so
+  // each list counts its own and only the newest answer lands; an older one must not put back a pack that a newer read
+  // already lists, or drop the one that was just installed. installIconPacks hands the packs to the glyph tables.
+  const packRead = useRef({ themes: 0, icons: 0 });
+  const readPacks = (which: "themes" | "icons"): Promise<void> => {
+    const id = ++packRead.current[which];
     if (which === "themes") {
-      return backend.themePacks().then(
-        (p) => {
+      return backend.themePacks().then((p) => {
+        if (packRead.current.themes === id) {
           setThemePacks(p);
           setPacks(p);
-        },
-        () => {},
-      );
+        }
+      });
     }
-    return backend.iconPacks().then(
-      (p) => {
+    return backend.iconPacks().then((p) => {
+      if (packRead.current.icons === id) {
         setIproblems(installIconPacks(p).problems);
         setIpack(p);
         setIloaded(true);
-      },
-      () => {},
-    );
+      }
+    });
   };
+  useEffect(() => {
+    void readPacks("themes").catch(() => {});
+    void readPacks("icons").catch(() => {});
+  }, []);
 
   // The preview follows the tab: Icon packs shows the pack the list has selected, Themes the one settings.json names,
   // so selecting a pack here never changes the themes preview. It runs again after anything else applied a pack.
@@ -569,7 +538,8 @@ export function ThemeGallery({
   );
   const available = useMemo(() => {
     const all = kind === "themes" ? cat.themes : cat.icons;
-    const q = query.trim().toLowerCase();
+    // The search box belongs to the Themes tab; an icon pack must not vanish behind a query it cannot show or clear.
+    const q = kind === "themes" ? query.trim().toLowerCase() : "";
     return all
       .filter((r) => !installedIDs.has(r.id))
       .filter((r) => !q || `${r.name} ${r.id} ${r.description ?? ""}`.toLowerCase().includes(q));
@@ -959,6 +929,7 @@ export function ThemeGallery({
                     ? `Use ${entry?.label ?? "theme"} for ${slot} and ${pairName} everywhere`
                     : `Use ${entry?.label ?? "theme"} and ${pairName} everywhere`
                 }
+                disabled={!usable}
                 onClick={() => useWithIcons(id)}
               >
                 {followsSystem ? `Use for ${slot} + icons everywhere` : "Use theme + icons everywhere"}
@@ -999,7 +970,18 @@ export function ThemeGallery({
     }
     cat.install(kind, row.id, () => {
       setPick(null);
-      void reloadPacks(kind).then(() => (kind === "themes" ? setSel(row.id) : setIsel(row.id)));
+      // The pack is in; only the list read can still fail. Say that then, instead of selecting an id the list lacks.
+      void readPacks(kind).then(
+        () => (kind === "themes" ? setSel(row.id) : setIsel(row.id)),
+        (e: unknown) => {
+          const why = `Installed ${row.name || row.id}, but the pack list could not be read: ${e instanceof Error ? e.message : String(e)}`;
+          if (kind === "themes") {
+            setError(why);
+          } else {
+            setIerror(why);
+          }
+        },
+      );
     });
   };
 
@@ -1020,10 +1002,28 @@ export function ThemeGallery({
         tabIndex={0}
         onClick={() => setPick(row)}
         onDoubleClick={() => installRow(row)}
+        onFocus={() => setPick(row)}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) {
+            return; // the install button keeps its own keys
+          }
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             setPick(row);
+          }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            setPick(null);
+            setSel(applied);
+            setQuery("");
+            setTone("all");
+            setFocusTarget(applied);
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const el = e.currentTarget as HTMLElement;
+            const rows = [...(el.parentElement?.querySelectorAll<HTMLElement>(".tg-row") ?? [])];
+            rows[rows.indexOf(el) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
           }
         }}
       >
@@ -1232,7 +1232,7 @@ export function ThemeGallery({
                       type="button"
                       className="tg-icon-btn"
                       aria-label="Remove the picture"
-                      title="Use the drawn horizon instead"
+                      title="Remove the picture"
                       onClick={() => void clearBackground()}
                     >
                       <Trash2 />

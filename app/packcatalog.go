@@ -186,11 +186,43 @@ func (ConfigService) InstallPack(kind, id string) error {
 			_ = os.WriteFile(filepath.Join(stage, "preview.png"), preview, 0o644) // a preview is a nicety, not the pack
 		}
 	}
+	// The pack that is there now is moved aside, not deleted: if the staged one cannot take its place, the backup goes
+	// back, so a failed replacement never leaves the pack that worked before half gone.
 	dest := filepath.Join(root, id)
-	if err := os.RemoveAll(dest); err != nil {
+	aside := ""
+	if _, err := os.Lstat(dest); err == nil {
+		trash, err := os.MkdirTemp(root, ".old-"+id+"-")
+		if err != nil {
+			return err
+		}
+		aside = filepath.Join(trash, id)
+		if err := os.Rename(dest, aside); err != nil {
+			_ = os.RemoveAll(trash)
+			return err
+		}
+	}
+	if err := os.Rename(stage, dest); err != nil {
+		if aside != "" {
+			_ = os.Rename(aside, dest)
+			_ = removeTree(filepath.Dir(aside))
+		}
 		return err
 	}
-	return os.Rename(stage, dest)
+	if aside != "" {
+		_ = removeTree(filepath.Dir(aside))
+	}
+	return nil
+}
+
+// removeTree deletes a folder that may hold a read-only one: a hand-built pack can, and RemoveAll would stop at it.
+func removeTree(path string) error {
+	_ = filepath.WalkDir(path, func(p string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(p, 0o755)
+		}
+		return nil
+	})
+	return os.RemoveAll(path)
 }
 
 // catalogEntry looks one id up in the catalogue, so an install can only ever fetch what the catalogue names.
