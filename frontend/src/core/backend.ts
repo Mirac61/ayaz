@@ -162,6 +162,8 @@ export interface Backend {
   // Files dropped on the agent panel, by absolute path: they ride as links, nothing is copied. Events reach every
   // window, so only the panel of this workspace takes them.
   onAgentDropped(ws: string, fn: (paths: string[]) => void): () => void;
+  // Pictures dropped on a Markdown editor, by absolute path: they are copied next to the file and linked.
+  onMarkdownDropped(ws: string, fn: (paths: string[]) => void): () => void;
   // While a big drop (16 MB and up) is copied: bytes done of total for one dropped item, a few times a second.
   // `id` is the drop, the same one onDropped reports at its end.
   onDropProgress(ws: string, fn: (p: { id: number; name: string; done: number; total: number }) => void): () => void;
@@ -390,6 +392,12 @@ export const backend: Backend = {
   // Files dropped on the agent panel: absolute paths, sent to the agent as links (no copy).
   onAgentDropped: (ws, fn) =>
     Events.On("agent:dropped", (e: { data: { ws: string; paths: string[] | null } }) => {
+      if (e.data.ws === ws) {
+        fn(e.data.paths ?? []);
+      }
+    }),
+  onMarkdownDropped: (ws, fn) =>
+    Events.On("md:dropped", (e: { data: { ws: string; paths: string[] | null } }) => {
       if (e.data.ws === ws) {
         fn(e.data.paths ?? []);
       }

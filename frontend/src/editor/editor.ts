@@ -281,6 +281,10 @@ export async function createState(
             isLiveMd(path) ? hybrid.of(hybridFor()) : [],
             mdRender,
             ws ? [mdImages.of({ ws, file: diffSide(path)?.real ?? parseRev(path)?.file ?? path }), pasteImage(ws, path)] : [],
+            // Wails reports a Finder drop only on data-file-drop-target elements; Go sees data-drop-md (see onMarkdownDropped)
+            ws && !path.startsWith("/") && !isVirtual(path)
+              ? EditorView.editorAttributes.of({ "data-file-drop-target": "", "data-drop-md": ws })
+              : [],
             // links are written relative to a workspace file, so not in the docs or a file outside the folder
             ws && !path.startsWith("/") && !isVirtual(path) ? mdLinkCompletion(ws, path) : [],
           ]
