@@ -135,7 +135,19 @@ export class AgentSession {
     this.say(`${command} not found in PATH: set "agent.command" in settings.json`);
   }
 
-  private show = () => this.view.changed(this.thread);
+  private listeners = new Set<() => void>();
+  // The agent panel listens here, so a streamed chunk redraws the panel and not the workbench around it.
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  }
+
+  private show = () => {
+    this.view.changed(this.thread);
+    for (const fn of this.listeners) {
+      fn();
+    }
+  };
 
   // The agent reads open buffers (unsaved text too) and writes into buffers, never to disk: the user reviews the edit.
   private host: AgentHost = {
