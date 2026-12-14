@@ -22,4 +22,4 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: Mirac61/readmecheck@3bcc99643b6224731a761185fd3a904895cb756d
+      - uses: Mirac61/readmecheck@024489adee6e2ca0203995b9c6162492edfb0d7e
