@@ -4,7 +4,7 @@
 // The measures "pdf:first-page" (K6) and "pdf:find" (K7) go to the performance timeline.
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import { draw, INK_WIDTH, NEUTRAL, strokeInk, type Ink, type Op } from "./imageEdit";
-import { editScale, fromBase64, replacePage, toBase64, wheelZoom } from "./pdfEdit";
+import { editScale, fromBase64, replacePage, wheelZoom } from "./pdfEdit";
 import "./pdf.css";
 import "./image.css";
 
@@ -118,6 +118,8 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
   let bus: import("pdfjs-dist/web/pdf_viewer.mjs").EventBus | null = null;
   let task: import("pdfjs-dist").PDFDocumentLoadingTask | null = null; // the newest load
   let shown: import("pdfjs-dist").PDFDocumentLoadingTask | null = null; // the document on screen
+  // One pdf.js worker for every load of this viewer, so a reload does not start another thread; dispose ends it.
+  let pdfWorker: import("pdfjs-dist").PDFWorker | null = null;
   let open: ((url: string) => Promise<void>) | undefined; // set once pdf.js has loaded
   let renderer: import("./pdfRender").Renderer | null = null;
   let keep = pdfPlace(ctx.state); // page and zoom to restore after a reload or a tab switch
@@ -423,7 +425,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
       const turns = ops.filter((op) => op.k === "rot" && op.d !== 2).length % 2;
       const size = turns ? { w: pageSize.h, h: pageSize.w } : pageSize;
       const out = await replacePage(source, page - 1, png, size);
-      const saved = await ctx.saveNew(`${name}-edited.pdf`, toBase64(out));
+      const saved = await ctx.saveNew(`${name}-edited.pdf`, out);
       if (seq === editSeq) {
         note = `saved ${saved}`;
       }
@@ -537,6 +539,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
         return;
       }
       pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      pdfWorker = new pdfjs.PDFWorker();
       const r = (renderer = createRenderer());
       // Page canvases are drawn by the render worker (S8), so scrolling keeps the main thread free.
       bus = new web.EventBus();
@@ -600,7 +603,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
       }
       // No scripting manager, so JavaScript inside a PDF never runs. A newer load wins over one still running.
       open = async (url) => {
-        const t = (task = pdfjs.getDocument({ url, enableXfa: false }));
+        const t = (task = pdfjs.getDocument({ url, enableXfa: false, worker: pdfWorker! }));
         const doc = await t.promise;
         if (disposed || t !== task) {
           return void t.destroy();
@@ -727,8 +730,11 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
     focus: () => (editing ? editFrame : box).focus(),
     dispose: () => {
       disposed = true;
-      void task?.destroy();
-      void shown?.destroy();
+      // A worker handed to getDocument is not ended with its documents: it goes once both are destroyed.
+      const worker = pdfWorker;
+      pdfWorker = null;
+      const ended = Promise.allSettled([task?.destroy(), shown?.destroy()]);
+      void ended.then(() => worker?.destroy());
       renderer?.dispose();
       viewer?.cleanup();
       box.remove();

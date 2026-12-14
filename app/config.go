@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/base64"
@@ -147,10 +148,29 @@ func (ConfigService) DocsFolder(files map[string]string) (string, error) {
 	return dir, nil
 }
 
+const (
+	maxAttachment = 20 << 20
+	attachmentTTL = 7 * 24 * time.Hour
+)
+
 // Attachment saves a file the user dropped into the agent's question to <config>/attachments and returns its absolute
 // path, so it can be sent to the agent as a resource_link (ACP carries no binary file block). The name is cleaned; the
-// stamp keeps two drops of the same name apart.
+// stamp keeps two drops of the same name apart. At most 20 MB.
 func (ConfigService) Attachment(name string, base64Data string) (string, error) {
+	if base64.StdEncoding.DecodedLen(len(base64Data)) > maxAttachment {
+		return "", errAttachmentTooBig
+	}
+	raw, err := base64.StdEncoding.DecodeString(base64Data)
+	if err != nil {
+		return "", errors.New("attachment: bad data")
+	}
+	return saveAttachment(name, bytes.NewReader(raw))
+}
+
+var errAttachmentTooBig = errors.New("attachment: larger than 20 MB")
+
+// saveAttachment copies at most 20 MB from r into a new file under <config>/attachments.
+func saveAttachment(name string, r io.Reader) (string, error) {
 	dir, err := configDir()
 	if err != nil {
 		return "", err
@@ -171,25 +191,42 @@ func (ConfigService) Attachment(name string, base64Data string) (string, error) 
 	if name == "" || name == "." || name == ".." {
 		name = "file"
 	}
-	raw, err := base64.StdEncoding.DecodeString(base64Data)
-	if err != nil {
-		return "", errors.New("attachment: bad data")
-	}
 	// CreateTemp: the random part keeps two drops of the same name within one second apart (0600, like before)
 	f, err := os.CreateTemp(dir, time.Now().Format("20060102-150405")+"-*-"+name)
 	if err != nil {
 		return "", err
 	}
 	path := f.Name()
-	_, err = f.Write(raw)
+	n, err := io.Copy(f, io.LimitReader(r, maxAttachment+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	if err == nil && n > maxAttachment {
+		err = errAttachmentTooBig
+	}
 	if err != nil {
-		os.Remove(path) // no half-written attachment behind a path nobody gets
+		// no half-written attachment behind a path nobody gets
+		os.Remove(path)
 		return "", err
 	}
 	return path, nil
+}
+
+// CleanAttachments removes dropped files older than a week; the agent only needs them for the question they went with.
+func CleanAttachments() { cleanAttachmentsBefore(time.Now()) }
+
+func cleanAttachmentsBefore(now time.Time) {
+	dir, err := configDir()
+	if err != nil {
+		return
+	}
+	dir = filepath.Join(dir, "attachments")
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() && now.Sub(info.ModTime()) > attachmentTTL {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
 }
 
 // ReadBase64 reads a file the user dropped on the agent panel, so an image can be shown and sent as an image block.

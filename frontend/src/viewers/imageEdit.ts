@@ -175,6 +175,8 @@ export function drawOps(src: HTMLCanvasElement | HTMLImageElement, size: Size, o
       }
       ctx.drawImage(cur, 0, 0);
     }
+    // The canvas of the step before is of no use now; its pixel memory goes at once, not when the GC finds it.
+    cur.width = cur.height = 0;
     cur = next;
   }
   return cur;

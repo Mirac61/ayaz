@@ -87,6 +87,17 @@ describe("ProseClient", () => {
       contentChanges: [{ text: "Hello world." }],
     });
 
+    // A text given as a function is built once, when the debounce fires, not per keystroke.
+    const build = vi.fn(() => "Lazy text.");
+    client.change("file:///r/a.md", build);
+    client.change("file:///r/a.md", build);
+    expect(build).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(400);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(sent.filter((m) => m.method === "textDocument/didChange").pop()?.params.contentChanges).toEqual([
+      { text: "Lazy text." },
+    ]);
+
     const diag = {
       uri: "file:///r/a.md",
       diagnostics: [{ range: { start: { line: 0, character: 6 }, end: { line: 0, character: 11 } }, message: "Spelling" }],
@@ -98,6 +109,19 @@ describe("ProseClient", () => {
     expect(sent.find((m) => m.method === "textDocument/didClose")?.params).toEqual({
       textDocument: { uri: "file:///r/a.md" },
     });
+  });
+
+  test("a text given as a function before initialize answers goes into didOpen as a string", async () => {
+    const { transport, sent, emit } = fakeTransport(false);
+    const client = new ProseClient(transport, "file:///r");
+    client.open("file:///r/a.md", "markdown", "first");
+    client.change("file:///r/a.md", () => "x");
+    const init = sent.find((m) => m.method === "initialize");
+    emit({ id: init.id, result: { capabilities: {} } });
+    expect(await client.initialized).toBe(true);
+    const open = sent.find((m) => m.method === "textDocument/didOpen");
+    expect(open?.params.textDocument).toMatchObject({ version: 2, text: "x" });
+    client.disconnect();
   });
 
   test("a server that never answers initialize blocks nothing", () => {

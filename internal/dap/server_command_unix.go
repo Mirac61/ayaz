@@ -5,11 +5,13 @@ package dap
 import (
 	"os/exec"
 	"syscall"
+
+	"github.com/Mirac61/ayaz/internal/proc"
 )
 
 // serverCommand starts a debug server in its own process group, so Close reaches the programs it started too.
 func serverCommand(bin string, args []string) *exec.Cmd {
-	cmd := exec.Command(bin, args...)
+	cmd := proc.Tool(bin, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return cmd
 }

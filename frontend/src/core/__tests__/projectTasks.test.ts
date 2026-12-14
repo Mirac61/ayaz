@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { makeTargets, projectTasks, slnProjects, taskfileTasks, vscodeTasks } from "../projectTasks";
 
 test("makeTargets reads plain targets and skips variables, patterns and dot targets", () => {
@@ -176,7 +176,10 @@ test("vscodeTasks keeps the first task on duplicate labels", () => {
 });
 
 test("projectTasks appends .vscode/tasks.json after Makefile targets and lets settings.json win", async () => {
-  const list = async () => [{ name: "Makefile", dir: false }];
+  const list = async () => [
+    { name: ".vscode", dir: true },
+    { name: "Makefile", dir: false },
+  ];
   const read = async (n: string) => {
     if (n === "Makefile") {
       return "clean:\n";
@@ -204,6 +207,22 @@ test("projectTasks appends .vscode/tasks.json after Makefile targets and lets se
     { name: "lab1a: build", cmd: "custom build" },
     { name: "make clean", cmd: "make clean" },
   ]);
+});
+
+test("projectTasks does not read .vscode/tasks.json when the root has no .vscode folder", async () => {
+  const read = vi.fn(async (n: string) => {
+    if (n === "Makefile") {
+      return "clean:\n";
+    }
+    throw new Error("ENOENT");
+  });
+  // a file named .vscode is not the folder
+  const list = async () => [
+    { name: ".vscode", dir: false },
+    { name: "Makefile", dir: false },
+  ];
+  expect(await projectTasks(list, read, {})).toEqual([{ name: "make clean", cmd: "make clean" }]);
+  expect(read.mock.calls.map(([n]) => n)).not.toContain(".vscode/tasks.json");
 });
 
 test("vscodeTasks: labels are trimmed and ${workspaceFolder} is resolved, a long gap after a trailing comma is fine", () => {

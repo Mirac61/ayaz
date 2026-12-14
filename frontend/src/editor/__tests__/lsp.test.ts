@@ -7,12 +7,12 @@ import {
   fileOps,
   fileUri,
   installHint,
-  setPlatform,
   streamTransport,
   toChanges,
   uriPath,
 } from "../lsp";
 import { serverFor, setUserServers } from "../../lang/registry";
+import { setPlatform } from "../platform";
 
 const dec = new TextDecoder();
 

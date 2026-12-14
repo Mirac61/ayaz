@@ -1,16 +1,17 @@
 import React, { lazy, useCallback, useEffect, useRef, useState } from "react";
 import { backend, type Info } from "../core/backend";
 import { isMac } from "../core/keymap";
-import { closeLsp } from "../editor/lsp";
-import { closeProse } from "../editor/prose";
 import { errText } from "./commands/context";
 import { rememberFolder, recentFolders } from "./folders";
 import { Picker, type PickerSource } from "./Picker";
 import { setZoom, zoomLevel } from "./zoom";
-import { Workbench } from "./Workbench";
 import { Deferred } from "./Deferred";
 import { ago, sky } from "./startPage";
+import { resetStatus } from "./status";
 import { availableThemes, setThemeOverride, themeName } from "../core/settings";
+
+// The start page does not need the editor: its chunk (CodeMirror, LSP, languages) loads when a folder opens.
+const Workbench = lazy(() => import("./Workbench").then((m) => ({ default: m.Workbench })));
 
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
 // Only the settings window shows it, so the editor windows do not load it.
@@ -55,6 +56,7 @@ export function Shell() {
       void backend.setTitle("Ayaz").catch(() => {});
     }
     setInitial(undefined);
+    resetStatus();
     setWs(w);
   };
 
@@ -84,18 +86,19 @@ export function Shell() {
 
   const switchTo = (root: string | null) => {
     const old = ws;
-    open(root).then(
-      (w) => {
+    open(root)
+      .then(async (w) => {
         if (!w || !old) {
           return;
         }
         show(w);
+        // The editor's chunks are already here; the import keeps CodeMirror out of the start page.
+        const [{ closeLsp }, { closeProse }] = await Promise.all([import("../editor/lsp"), import("../editor/prose")]);
         closeLsp(old.id);
         closeProse(old.id);
         void backend.closeWorkspace(old.id);
-      },
-      (e) => setErr(errText(e)),
-    );
+      })
+      .catch((e) => setErr(errText(e)));
   };
 
   const closeClone = () => {
@@ -138,7 +141,11 @@ export function Shell() {
         </Deferred>
       );
     }
-    return <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={initial} />;
+    return (
+      <Deferred onFail={() => void backend.closeWindow()} what="editor">
+        <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={initial} />
+      </Deferred>
+    );
   }
 
   const folders = recentFolders();

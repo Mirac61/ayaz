@@ -1,6 +1,7 @@
 import { EditorState } from "@codemirror/state";
-import { expect, test } from "vitest";
-import { Editors, PANEL, revPanePlan } from "../editors";
+import { expect, test, vi } from "vitest";
+import { backend } from "../../core/backend";
+import { closedEvictions, Editors, PANEL, revPanePlan } from "../editors";
 import { UndoSteps } from "../undoSteps";
 import { Waits } from "../waits";
 
@@ -27,6 +28,12 @@ function fakeEditors(
   });
   return { ed, getDoc: () => state.doc.toString() };
 }
+
+test("closedEvictions keeps the newest files, but not a big recent one", () => {
+  const sizes: Record<string, number> = { old: 10, big: 1_000_001, mid: 20, fresh: 30 };
+  expect(closedEvictions(["old", "big", "mid", "fresh"], (p) => sizes[p], 3)).toEqual(["old", "big"]);
+  expect(closedEvictions(["mid", "fresh"], (p) => sizes[p], 3)).toEqual([]);
+});
 
 test("revPanePlan keeps an open side and stacks only the missing one", () => {
   // neither side is open: the commit opens, the parent splits off to its left
@@ -635,7 +642,7 @@ test("closing a tab forgets its viewer state; other files keep theirs", async ()
     tabs: new Map([[1, ["pic.png", "a.ts"]]]),
     closed: [],
     viewStates,
-    buffers: { dropIdle: () => [] },
+    buffers: { dropIdle: () => [], get: () => undefined },
     renderTabs: () => {},
   });
   await ed.tabClose("pic.png");
@@ -665,4 +672,26 @@ test("a rename takes the alternate file along", async () => {
   expect([...(ed as unknown as { alternates: Map<number, string> }).alternates]).toEqual([[1, "c.ts"]]);
   await ed.moved("c.ts", null);
   expect([...(ed as unknown as { alternates: Map<number, string> }).alternates]).toEqual([]);
+});
+
+test("dropImages copies each picture to assets/ next to the file and links it at the cursor", async () => {
+  const { ed, written } = fakeSaveNew([]);
+  const dispatch = vi.fn();
+  vi.spyOn(ed, "activePath").mockReturnValue("notes/a.md");
+  vi.spyOn(ed, "activeView").mockReturnValue({
+    state: { readOnly: false, selection: { main: { from: 3, to: 3 } } },
+    dispatch,
+  } as never);
+  vi.spyOn(backend, "readBase64").mockResolvedValue("QQ");
+  await ed.dropImages(["/Users/x/My Shot (1).png"]);
+  expect(written).toEqual([{ path: "notes/assets/My-Shot-1-.png", base64: "QQ" }]);
+  expect(dispatch).toHaveBeenCalledWith({ changes: { from: 3, to: 3, insert: "![](assets/My-Shot-1-.png)" } });
+});
+
+test("dropImages does nothing outside a Markdown file", async () => {
+  const { ed, written } = fakeSaveNew([]);
+  vi.spyOn(ed, "activePath").mockReturnValue("a.ts");
+  vi.spyOn(ed, "activeView").mockReturnValue({ state: { readOnly: false } } as never);
+  await ed.dropImages(["/x/p.png"]);
+  expect(written).toEqual([]);
 });

@@ -349,8 +349,20 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
         row.toggleAttribute("data-drop-scope", !!dir && (d === dir || d.startsWith(dir + "/")));
       }
     };
-    const mo = new MutationObserver(sync);
-    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    const marker = "file-drop-target-active";
+    // Only a drag changes what sync() shows: j/k move the .cursor class on every row they pass, and none of that matters.
+    const mo = new MutationObserver((records) => {
+      const dragging = box.hasAttribute("data-drop-active");
+      if (
+        dragging ||
+        records.some(
+          (r) => r.type === "attributes" && ((r.target as Element).classList.contains(marker) || r.oldValue?.includes(marker)),
+        )
+      ) {
+        sync();
+      }
+    });
+    mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
     return () => mo.disconnect();
   }, []);
 

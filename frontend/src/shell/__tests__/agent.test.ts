@@ -75,6 +75,24 @@ test("ask connects once, streams into the thread and ends idle", async () => {
   expect(a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")).toHaveLength(2);
 });
 
+test("a subscriber hears every change of the thread, until it unsubscribes", async () => {
+  const { a, s } = setup();
+  let heard = 0;
+  const off = s.subscribe(() => heard++);
+  const first = s.ask("explain");
+  await tick();
+  a.end();
+  await first;
+  expect(heard).toBeGreaterThan(0);
+  off();
+  const before = heard;
+  const second = s.ask("again");
+  await tick();
+  a.end();
+  await second;
+  expect(heard).toBe(before);
+});
+
 test("the context the agent reports is kept, and cleared with a new conversation", async () => {
   const { a, s } = setup();
   const p = s.ask("hi");

@@ -166,6 +166,21 @@ func TestDropProgressDropsFailedItem(t *testing.T) {
 	}
 }
 
+func TestMarkdownDropTakesOnlyPictures(t *testing.T) {
+	if ws, ok := markdownDropWS(map[string]string{"data-drop-md": "w1"}); !ok || ws != "w1" {
+		t.Errorf("markdownDropWS = %q, %v", ws, ok)
+	}
+	if _, ok := markdownDropWS(map[string]string{"data-drop-agent": "/ws"}); ok {
+		t.Error("the agent panel is no Markdown editor")
+	}
+	if !allImages([]string{"/a/b.PNG", "/c.jpeg"}) {
+		t.Error("pictures only must count")
+	}
+	if allImages([]string{"/a/b.png", "/a/notes.txt"}) || allImages(nil) {
+		t.Error("a mixed or empty drop is no picture drop")
+	}
+}
+
 // A drop on the agent panel is a link, not a copy into the tree or an open; its attribute names the workspace.
 func TestAgentDropIsToldByItsWorkspace(t *testing.T) {
 	if ws, ok := agentDropWS(map[string]string{"data-drop-agent": "/ws/one"}); !ok || ws != "/ws/one" {

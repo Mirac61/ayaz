@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CommitFile, LogCommit } from "../core/backend";
 import { ago } from "../editor/blame";
 import { layout, type GraphSeg } from "../core/gitGraph";
@@ -7,6 +7,8 @@ import { layout, type GraphSeg } from "../core/gitGraph";
 const LANES = ["--accent", "--insert", "--visual", "--warning", "--git-mod", "--error"];
 const COL = 12;
 export const ROW = 22;
+// rows drawn above and below the visible ones, so a quick scroll does not show a gap
+const OVERSCAN = 25;
 
 const laneColor = (i: number) => `var(${LANES[i % LANES.length]})`;
 const x = (i: number) => i * COL + COL / 2;
@@ -70,10 +72,49 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
   const graph = useMemo(() => layout((commits ?? []).map((c) => ({ hash: c.hash, parents: c.parents ?? [] }))), [commits]);
   const list = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (cursor >= 0) {
-      (list.current?.children[cursor] as HTMLElement | undefined)?.scrollIntoView?.({ block: "nearest" });
+  // Only the rows near the viewport exist: a repository with 50,000 commits is not 50,000 DOM rows. Rows are ROW tall,
+  // so two spacers stand in for the others. Before the first measure (h is 0) every row is drawn.
+  const [view, setView] = useState({ top: 0, h: 0 });
+  const measure = () => {
+    const el = list.current;
+    if (el) {
+      // A list that is hidden (0 high) keeps the last window: it must not fall back to drawing every row.
+      setView((v) =>
+        v.top === el.scrollTop && v.h === el.clientHeight
+          ? v
+          : el.clientHeight === 0 && v.h > 0
+            ? v
+            : { top: el.scrollTop, h: el.clientHeight },
+      );
     }
+  };
+  useLayoutEffect(() => {
+    measure();
+    const el = list.current;
+    if (!el || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const from = view.h ? Math.max(0, Math.floor(view.top / ROW) - OVERSCAN) : 0;
+  const to = view.h ? Math.min(rows.length, Math.ceil((view.top + view.h) / ROW) + OVERSCAN) : rows.length;
+
+  // the cursor row stays in view, also when it is not drawn
+  useLayoutEffect(() => {
+    const el = list.current;
+    // a hidden list (0 high) would be scrolled past the cursor
+    if (!el || cursor < 0 || el.clientHeight === 0) {
+      return;
+    }
+    if (cursor * ROW < el.scrollTop) {
+      el.scrollTop = cursor * ROW;
+    } else if ((cursor + 1) * ROW > el.scrollTop + el.clientHeight) {
+      el.scrollTop = (cursor + 1) * ROW - el.clientHeight;
+    }
+    // the window follows at once: no frame with only the spacer
+    measure();
   }, [cursor]);
 
   return (
@@ -87,8 +128,10 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
         </div>
       )}
       {!failed && commits?.length === 0 && <div className="git-history-note">No commits yet</div>}
-      <div ref={list} className="git-history-list" role="list" aria-label="Commit history">
-        {rows.map((r, i) => {
+      <div ref={list} className="git-history-list" role="list" aria-label="Commit history" onScroll={measure}>
+        <div aria-hidden="true" style={{ height: from * ROW }} />
+        {rows.slice(from, to).map((r, k) => {
+          const i = from + k;
           const c = r.commit;
           const row = graph.rows[r.index];
           const w = graph.width * COL;
@@ -99,6 +142,8 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
               <div
                 key={`${c.hash}:${r.file.path}`}
                 role="listitem"
+                aria-setsize={rows.length}
+                aria-posinset={i + 1}
                 className={`${cls} file`}
                 title={name}
                 onClick={() => onRow(i)}
@@ -123,6 +168,8 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
             <div
               key={c.hash}
               role="listitem"
+              aria-setsize={rows.length}
+              aria-posinset={i + 1}
               aria-expanded={next?.kind === "file" && next.commit === c}
               className={cls}
               title={`${c.author} · ${ago(c.time)} · ${c.short}`}
@@ -142,6 +189,7 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
             </div>
           );
         })}
+        <div aria-hidden="true" style={{ height: (rows.length - to) * ROW }} />
       </div>
     </div>
   );

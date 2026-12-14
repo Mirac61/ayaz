@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { colorLines, type Span } from "./preview";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cachedSvg, fenceKind, renderSvg, svgSize, svgUrl, type DiagramKind } from "../core/diagram";
 import type { AgentCommand, ConfigOption, ToolStatus } from "../agent/acp";
 import type { Entry, SentFile } from "../agent/thread";
@@ -812,7 +812,8 @@ function CopyText({ text }: { text: string }) {
   );
 }
 
-function Row({ e, done }: { e: Entry; done: boolean }) {
+// Entries are replaced, never changed in place (Thread.apply), so a finished row is not drawn again while the answer streams.
+const Row = memo(function Row({ e, done }: { e: Entry; done: boolean }) {
   switch (e.kind) {
     case "user":
       // code the user pasted between ``` fences is drawn like code in an answer
@@ -864,6 +865,18 @@ function Row({ e, done }: { e: Entry; done: boolean }) {
         </div>
       );
   }
+});
+
+// Draws its children again when the agent changes: a streamed chunk redraws the panel, not the workbench around it.
+export function AgentLive({ agent, children }: { agent: { subscribe(fn: () => void): () => void }; children: () => ReactNode }) {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const off = agent.subscribe(tick);
+    // a change between the first draw and the subscription
+    tick();
+    return off;
+  }, [agent]);
+  return <>{children()}</>;
 }
 
 // The agent beside the code, like Zed's: a quiet transcript on top, the question below. Enter sends, Shift+Enter breaks
@@ -1068,7 +1081,7 @@ export function AgentPanel(props: {
           setImages((l) => [...l, { mimeType: f.type, data }]);
           continue;
         }
-        const path = await backend.attachment(f.name || "file", await base64(f));
+        const path = await backend.attachment(f.name || "file", f);
         setFiles((l) => [
           ...l,
           {

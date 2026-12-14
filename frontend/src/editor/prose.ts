@@ -13,7 +13,7 @@ import {
 import type { Transport } from "@codemirror/lsp-client";
 import { backend } from "../core/backend";
 import { proseOn } from "../core/settings";
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
 import { fileUri, streamTransport, toChanges, type Stream } from "./lsp";
 
 // harper-ls supports "typst" as a full-document languageId alongside "markdown" and "plaintext" (harper-typst).
@@ -177,10 +177,13 @@ export function proseActions(raw: unknown, uri: string, doc: Text): ProseAction[
   return out;
 }
 
+const textOf = (d: { text: string | (() => string) }) => (typeof d.text === "function" ? d.text() : d.text);
+
 interface DocEntry {
   languageId: string;
   version: number;
-  text: string;
+  // a function while the text is only wanted when the debounce fires: typing does not copy the document per key
+  text: string | (() => string);
   opened: boolean;
   timer?: ReturnType<typeof setTimeout>;
   onSent?: () => void;
@@ -264,7 +267,7 @@ export class ProseClient {
           if (!d.opened) {
             d.opened = true;
             this.notify("textDocument/didOpen", {
-              textDocument: { uri, languageId: d.languageId, version: d.version, text: d.text },
+              textDocument: { uri, languageId: d.languageId, version: d.version, text: textOf(d) },
             });
             d.onSent?.();
           }
@@ -298,7 +301,7 @@ export class ProseClient {
     }
   }
 
-  change(uri: string, text: string, onSent?: () => void) {
+  change(uri: string, text: string | (() => string), onSent?: () => void) {
     const entry = this.docs.get(uri);
     if (!entry || this.closed) {
       return;
@@ -317,7 +320,7 @@ export class ProseClient {
       if (!this.closed && this.ready && entry.opened) {
         this.notify("textDocument/didChange", {
           textDocument: { uri, version: entry.version },
-          contentChanges: [{ text: entry.text }],
+          contentChanges: [{ text: textOf(entry) }],
         });
         entry.onSent?.();
       }
@@ -758,10 +761,16 @@ export function proseCheck(ws: string, root: string, path: string, injected?: Pr
         }
         file.unsynced = file.unsynced.compose(u.changes);
         file.currentDoc = u.state.doc;
-        this.client.change(uri, u.state.doc.toString(), () => {
-          file.sentDoc = file.currentDoc;
-          file.unsynced = ChangeSet.empty(file.sentDoc.length);
-        });
+        // the doc is immutable: the text is built when the debounce fires, from this snapshot
+        const snapshot = u.state.doc;
+        this.client.change(
+          uri,
+          () => snapshot.toString(),
+          () => {
+            file.sentDoc = file.currentDoc;
+            file.unsynced = ChangeSet.empty(file.sentDoc.length);
+          },
+        );
       }
 
       destroy() {

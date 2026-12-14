@@ -132,7 +132,7 @@ func (s *WorkspaceService) Clone(ctx context.Context, repoURL string) (*Info, er
 	}
 
 	targetDir := filepath.Join(parentDir, base)
-	cmd := exec.CommandContext(ctx, "git", "clone", repoURL, targetDir)
+	cmd := proc.ToolContext(ctx, "git", "clone", repoURL, targetDir)
 	proc.SetHideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -340,6 +340,11 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 			win.EmitEvent("agent:dropped", AgentDrop{WS: ws, Paths: e.Context().DroppedFiles()})
 			return
 		}
+		if ws, ok := markdownDropWS(attrs); ok && allImages(e.Context().DroppedFiles()) {
+			// pictures dropped on a Markdown editor go to assets/ next to the file, with a link at the cursor
+			win.EmitEvent("md:dropped", MarkdownDrop{WS: ws, Paths: e.Context().DroppedFiles()})
+			return
+		}
 		if _, ok := treeDrop(e); !ok { // the file tree's drops copy, see bindWindow
 			go openDropped(e.Context().DroppedFiles())
 		}
@@ -353,6 +358,30 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 func agentDropWS(attrs map[string]string) (ws string, ok bool) {
 	ws, ok = attrs["data-drop-agent"]
 	return ws, ok
+}
+
+// markdownDropWS is the workspace of a drop on a Markdown editor: the editor carries data-drop-md with its workspace.
+func markdownDropWS(attrs map[string]string) (ws string, ok bool) {
+	ws, ok = attrs["data-drop-md"]
+	return ws, ok
+}
+
+// allImages reports whether every dropped path is a picture the Markdown view can show. Anything else opens as before.
+func allImages(paths []string) bool {
+	for _, p := range paths {
+		switch strings.ToLower(filepath.Ext(p)) {
+		case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		default:
+			return false
+		}
+	}
+	return len(paths) > 0
+}
+
+// MarkdownDrop is the "md:dropped" payload: pictures dropped on a Markdown editor of workspace WS, by absolute path.
+type MarkdownDrop struct {
+	WS    string   `json:"ws"`
+	Paths []string `json:"paths"`
 }
 
 // treeDrop is the workspace folder a drop on the file tree goes to: its rows and the tree carry data-drop-dir.
@@ -942,7 +971,7 @@ func (s *WorkspaceService) WriteText(ws, path, content string, expectedMtime int
 	if err != nil {
 		return 0, err
 	}
-	old, rerr := w.ReadText(path) // for the local history; a new file has none; outside the lock, a stalled read blocks only this save
+	old, rerr := readForHistory(w, path)
 	textWriteMu.Lock()
 	mtime, err := w.WriteText(path, content, expectedMtime)
 	textWriteMu.Unlock()
@@ -950,6 +979,19 @@ func (s *WorkspaceService) WriteText(ws, path, content string, expectedMtime int
 		keepOld(w.Root, path, old.Content, content)
 	}
 	return mtime, err
+}
+
+// readForHistory reads path's current text for the local history. A file over historyMaxSize keeps no history,
+// so it is not read at all. A new file has none; the read is outside the lock, so a stalled one blocks only this save.
+func readForHistory(w *workspace.Workspace, path string) (workspace.TextFile, error) {
+	p, err := w.Resolve(path)
+	if err != nil {
+		return workspace.TextFile{}, err
+	}
+	if st, err := os.Stat(p); err == nil && st.Size() > historyMaxSize {
+		return workspace.TextFile{}, errHistoryTooBig
+	}
+	return w.ReadText(path)
 }
 
 // Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;

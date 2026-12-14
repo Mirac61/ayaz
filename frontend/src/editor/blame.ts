@@ -96,3 +96,6 @@ export function showBlame(view: EditorView, text: string) {
 export function clearBlame(view: EditorView) {
   view.dispatch({ effects: show.of(null) });
 }
+
+// Inline blame sends the text of an unsaved file along; beyond about 1 MB (characters) it waits for the save.
+export const blameWaitsForSave = (dirty: boolean, length: number) => dirty && length > 1_048_576;

@@ -1,6 +1,7 @@
 package pty
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -63,4 +64,38 @@ func readerGoroutines() int {
 		}
 	}
 	return n
+}
+
+// Output reuses one read buffer; chunks that wait in the channel must still hold their own bytes.
+func TestSessionChunksKeepTheirBytesWhileTheReaderLags(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh")
+	}
+	s, err := Start(t.TempDir(), 80, 24, "/bin/sh", "-c", "seq 1 20000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	out := s.Output()
+	// every chunk is kept until the channel closes, so a buffer that is reused would show in the retained bytes
+	var chunks [][]byte
+	for b := range out {
+		chunks = append(chunks, b)
+	}
+	var got strings.Builder
+	for _, b := range chunks {
+		got.Write(b)
+	}
+	var want strings.Builder
+	for i := 1; i <= 20000; i++ {
+		fmt.Fprintf(&want, "%d\n", i)
+	}
+	text := strings.ReplaceAll(got.String(), "\r", "")
+	if text != want.String() {
+		i := 0
+		for i < len(text) && i < want.Len() && text[i] == want.String()[i] {
+			i++
+		}
+		t.Fatalf("output differs at byte %d: got %d bytes, want %d; around: %q", i, len(text), want.Len(), text[max(0, i-10):min(len(text), i+10)])
+	}
 }

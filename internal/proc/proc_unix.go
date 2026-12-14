@@ -12,16 +12,6 @@ import (
 	"syscall"
 )
 
-func init() {
-	// Ensure common developer bin directories (.zshrc, Mason, mise, nvm, brew) are in PATH even when launched
-	// from macOS Finder or Launchpad.
-	curPath := os.Getenv("PATH")
-	enriched := EnrichPath(curPath)
-	if enriched != curPath {
-		_ = os.Setenv("PATH", enriched)
-	}
-}
-
 // Shell is the user's shell.
 func Shell() string {
 	if s := os.Getenv("SHELL"); s != "" {
@@ -51,7 +41,7 @@ func ShellCommand(shell, command string) *exec.Cmd {
 }
 
 func unixCommand(shell, command string, useExec bool) *exec.Cmd {
-	curPath := os.Getenv("PATH")
+	curPath := Path()
 	cmdStr := command
 	if useExec {
 		cmdStr = "exec " + command
@@ -86,7 +76,10 @@ func AvailableContext(ctx context.Context, dir, shell, command string) (bool, er
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	curPath := os.Getenv("PATH")
+	curPath := pathBefore(ctx)
+	if _, err := lookIn(bin, curPath); err == nil {
+		return true, nil
+	}
 	cmdStr := "command -v " + quoteShell(bin)
 	if curPath != "" {
 		cmdStr = "export PATH=" + quoteShell(curPath) + "; " + cmdStr

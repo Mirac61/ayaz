@@ -1,6 +1,7 @@
 // Pane content other than the editor and terminal (ADR-0011): a provider mounts into a pane's element.
 // shortcut: the editor and terminal aren't providers yet, Editors handles them directly; move them here if a third kind of text view comes.
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
+import type { Bytes } from "./upload";
 
 export interface ViewHandle {
   focus(): void;
@@ -15,8 +16,8 @@ export interface ViewContext {
   onNavigate?(address: string): void; // the browser's page changed: the tab path follows it
   openURL?(url: string): void; // links inside the file, in the system browser
   getContent?(): string | null; // live text from open buffer (e.g. for live SVG / HTML)
-  // Writes bytes (base64) as a new file next to this one, named name or name-2 and so on; resolves to its path.
-  saveNew?(name: string, base64: string): Promise<string>;
+  // Writes bytes (a string is base64) as a new file next to this one, named name or name-2 and so on; resolves to its path.
+  saveNew?(name: string, data: Bytes): Promise<string>;
   // What this viewer kept for the file last time (zoom, pan, PDF page); remember() hands the next mount its start.
   state?: unknown;
   remember?(state: unknown): void;

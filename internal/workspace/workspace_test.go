@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -297,6 +298,27 @@ func TestWriteNew(t *testing.T) {
 	}
 	if err := w.WriteNew("../out.png", []byte("x")); err == nil {
 		t.Fatal("a path outside the workspace must fail")
+	}
+}
+
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("connection lost") }
+
+func TestWriteNewFromLeavesNothingHalfWritten(t *testing.T) {
+	w := newTestWS(t)
+	if err := w.WriteNewFrom("up/p.bin", io.MultiReader(strings.NewReader("abc"), failingReader{})); err == nil {
+		t.Fatal("a failed read must fail the write")
+	}
+	if _, err := os.Stat(filepath.Join(w.Root, "up/p.bin")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("half-written file left behind: %v", err)
+	}
+	must(t, w.WriteNew("keep.bin", []byte("old")))
+	if err := w.WriteNewFrom("keep.bin", failingReader{}); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("existing target = %v, want ErrExist", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(w.Root, "keep.bin")); string(b) != "old" {
+		t.Fatalf("an existing file was changed: %q", b)
 	}
 }
 

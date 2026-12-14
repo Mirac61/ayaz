@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { mountPdf } from "../pdf";
-import { fromBase64 } from "../pdfEdit";
 import { viewerFor, type ViewContext, type ViewHandle } from "../../core/viewers";
 import { defaultKeymap, keyName, keysFor, Sequencer, viewerOwnsKey, withLeader } from "../../core/keymap";
 // The bar takes its 36 px from the viewer and its buttons from ui.css, as in the app.
@@ -214,7 +213,7 @@ test("[ and ] turn the page past the global handler, through undo; Escape leaves
 });
 
 test("savePdf writes a copy: the edited page as a picture, the other untouched", async () => {
-  const saved: { name: string; base64: string }[] = [];
+  const saved: { name: string; data: Uint8Array }[] = [];
   const h = mount(
     await pdfUrl(
       [
@@ -224,8 +223,8 @@ test("savePdf writes a copy: the edited page as a picture, the other untouched",
       true,
     ),
     {
-      saveNew: async (name, base64) => {
-        saved.push({ name, base64 });
+      saveNew: async (name, data) => {
+        saved.push({ name, data: data as Uint8Array });
         return `/ws/${name}`;
       },
     },
@@ -242,7 +241,7 @@ test("savePdf writes a copy: the edited page as a picture, the other untouched",
   await vi.waitFor(() => expect(saved.length).toBe(1), { timeout: 10000 });
   expect(saved[0].name.endsWith("-edited.pdf")).toBe(true);
 
-  const back = await PDFDocument.load(fromBase64(saved[0].base64));
+  const back = await PDFDocument.load(saved[0].data);
   expect(back.getPageCount()).toBe(2);
   expect(back.getPage(0).getSize()).toEqual({ width: 792, height: 612 }); // one quarter turn swaps the page
   expect(back.getPage(1).getSize()).toEqual({ width: 400, height: 500 }); // copied untouched
@@ -251,10 +250,10 @@ test("savePdf writes a copy: the edited page as a picture, the other untouched",
 });
 
 test("a save keeps the document it was edited from when the source moves", async () => {
-  const saved: { name: string; base64: string }[] = [];
+  const saved: { name: string; data: Uint8Array }[] = [];
   const { h, ctx } = mountCtx(await pdfUrl([[612, 792]]), {
-    saveNew: async (name, base64) => {
-      saved.push({ name, base64 });
+    saveNew: async (name, data) => {
+      saved.push({ name, data: data as Uint8Array });
       return `/ws/${name}`;
     },
   });
@@ -267,7 +266,7 @@ test("a save keeps the document it was edited from when the source moves", async
   expect(saved[0].name.endsWith("-edited.pdf")).toBe(true);
   expect(saved[0].name).not.toContain("moved"); // the name comes from the document that was edited
 
-  const back = await PDFDocument.load(fromBase64(saved[0].base64));
+  const back = await PDFDocument.load(saved[0].data);
   expect(back.getPageCount()).toBe(1);
   expect(back.getPage(0).node.Resources()?.lookup(PDFName.of("XObject"))).toBeInstanceOf(PDFDict);
   expect(h.status()).toContain("saved");
@@ -292,10 +291,10 @@ test("a save stays on its page when another page is opened while it runs", async
   });
   let releaseSave: () => void = () => {};
   const saveGate = new Promise<void>((r) => (releaseSave = r));
-  const saved: { name: string; base64: string }[] = [];
+  const saved: { name: string; data: Uint8Array }[] = [];
   const h = mount(url, {
-    saveNew: async (name, base64) => {
-      saved.push({ name, base64 });
+    saveNew: async (name, data) => {
+      saved.push({ name, data: data as Uint8Array });
       await saveGate;
       return `/ws/${name}`;
     },
@@ -319,7 +318,7 @@ test("a save stays on its page when another page is opened while it runs", async
   releaseFetch();
   releaseSave();
   await vi.waitFor(() => expect(saved.length).toBe(1), { timeout: 10000 });
-  const back = await PDFDocument.load(fromBase64(saved[0].base64));
+  const back = await PDFDocument.load(saved[0].data);
   expect(back.getPage(0).node.Resources()?.lookup(PDFName.of("XObject"))).toBeInstanceOf(PDFDict); // the page edited first
   expect(back.getPage(1).node.Resources()?.lookup(PDFName.of("XObject"))).toBeUndefined(); // the page opened later
 });
@@ -379,4 +378,42 @@ test("a big page edits within the normal viewer's canvas budget", async () => {
   const cv = editCanvas();
   expect(cv.width * cv.height).toBeLessThanOrEqual(5242880);
   expect(cv.width).toBeGreaterThan(1500); // capped, not thumbnailed
+});
+
+// Every Worker this page starts, with whether it was terminated.
+function trackWorkers() {
+  const made: { worker: Worker; ended: boolean }[] = [];
+  const Real = Worker;
+  vi.stubGlobal(
+    "Worker",
+    class extends Real {
+      constructor(...a: ConstructorParameters<typeof Worker>) {
+        super(...a);
+        made.push({ worker: this, ended: false });
+      }
+      override terminate() {
+        made.find((m) => m.worker === this)!.ended = true;
+        super.terminate();
+      }
+    },
+  );
+  return made;
+}
+
+test("a reload keeps the one pdf.js worker, and closing the viewer ends every worker it started", async () => {
+  const made = trackWorkers();
+  const url = await pdfUrl([[300, 400]]);
+  const h = mount(url);
+  await vi.waitFor(() => expect(h.status()).toMatch(/^page 1\/1/));
+  const started = made.length;
+  expect(started).toBeGreaterThan(0);
+
+  h.reload?.();
+  await vi.waitFor(() => expect(h.status()).toMatch(/^page 1\/1/));
+  await new Promise((r) => setTimeout(r, 300));
+  expect(made.length).toBe(started);
+
+  h.dispose();
+  handle = undefined;
+  await vi.waitFor(() => expect(made.filter((m) => !m.ended)).toEqual([]), { timeout: 4000 });
 });

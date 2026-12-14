@@ -23,7 +23,7 @@ func run(dir string, args ...string) (out []byte, ok bool, err error) {
 
 // runStdin is run with text on git's standard input.
 func runStdin(dir, stdin string, args ...string) (out []byte, ok bool, err error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd := proc.Tool("git", append([]string{"-C", dir}, args...)...)
 	proc.SetHideWindow(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -177,14 +177,13 @@ func Watch(ctx context.Context, root string, fn func()) {
 // "A" added, "?" untracked, "!" ignored, "U" conflict. A folder that is untracked or ignored as a whole comes as
 // one entry without the trailing "/". Deleted files are left out (the tree can't show them). Empty outside a repository.
 func Status(root string) (map[string]string, error) {
-	out, ok, err := run(root, "rev-parse", "--show-prefix")
+	prefix, ok, err := showPrefix(root)
 	if !ok {
 		return map[string]string{}, err
 	}
-	prefix := strings.TrimSpace(string(out))
 	// No optional locks: status would otherwise refresh the index under index.lock, and a git add or commit
 	// in the terminal at the same moment fails ("Another git process seems to be running").
-	out, ok, err = run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=normal", "--", ".")
+	out, ok, err := run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=normal", "--", ".")
 	if !ok {
 		return map[string]string{}, err
 	}
