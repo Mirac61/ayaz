@@ -30,6 +30,9 @@ function mount(url: string, extra: Partial<ViewContext> = {}) {
 // The frame holds the picture; the tool bar sits above it.
 const box = () => el.querySelector<HTMLElement>(".image-frame")!;
 // The tools sit in their own row above the `.image-viewer` that holds the picture.
+// The live preview shows the tone as a CSS filter on the canvas; save() burns it into the pixels.
+const filterOf = () => el.querySelector<HTMLCanvasElement>(".image-canvas")!.style.filter;
+
 const btn = (title: string) => el.querySelector<HTMLButtonElement>(`button[aria-label="${title}"]`)!;
 // A pane coordinate as a client one, for the synthetic events below.
 const at = (dx: number, dy: number) => {
@@ -175,16 +178,14 @@ test("the edit row turns, filters, resizes and undoes", async () => {
   expect(px().slice(0, 3)).toEqual([255, 0, 0]);
 
   btn("Black and white").click();
-  const gray = px();
-  expect(gray[0]).toBe(gray[1]);
-  expect(gray[1]).toBe(gray[2]);
+  expect(filterOf()).toContain("saturate(0)");
 
   // The tone panel: its brightness slider lifts the grey.
   btn("Brightness, contrast and colour").click();
   const bright = el.querySelector<HTMLInputElement>("#image-adjust-b")!;
   bright.value = "120";
   bright.dispatchEvent(new Event("input", { bubbles: true }));
-  await vi.waitFor(() => expect(px()[0]).toBeGreaterThan(gray[0])); // the redraw waits for the next frame
+  await vi.waitFor(() => expect(filterOf()).toContain("brightness(1.2)")); // the redraw waits for the next frame
 
   btn("Half the size").click();
   expect(h.status()).toBe("100% fit  400×300  edit"); // half of 800 × 600 in the 400 × 300 frame
@@ -490,12 +491,11 @@ test("black and white toggles back to the colour the picture had", async () => {
   };
 
   btn("Black and white").click();
-  const gray = px();
-  expect(gray[0]).toBe(gray[1]);
-  expect(gray[1]).toBe(gray[2]);
+  expect(filterOf()).toContain("saturate(0)");
   expect(btn("Black and white").classList.contains("on")).toBe(true);
 
   btn("Black and white").click();
+  expect(filterOf()).toBe("");
   expect(px()).toEqual([255, 0, 0]);
   expect(btn("Black and white").classList.contains("on")).toBe(false);
 
@@ -530,9 +530,10 @@ test("the tone panel opens, undo takes the tone back and its keys stay inside", 
 
   sat.value = "0";
   sat.dispatchEvent(new Event("input", { bubbles: true }));
-  await vi.waitFor(() => expect(px()[0]).toBe(px()[1])); // grey
+  await vi.waitFor(() => expect(filterOf()).toContain("saturate(0)")); // grey
   btn("Undo the last step").click();
   expect(sat.value).toBe("100");
+  expect(filterOf()).toBe("");
   expect(px().slice(0, 3)).toEqual([255, 0, 0]);
 
   // A key in the panel does not reach the viewer, and Escape closes the panel but keeps the mode.
@@ -546,7 +547,7 @@ test("the tone panel opens, undo takes the tone back and its keys stay inside", 
   // The u key takes the last change back, like the undo tool.
   sat.value = "0";
   sat.dispatchEvent(new Event("input", { bubbles: true }));
-  await vi.waitFor(() => expect(px()[0]).toBe(px()[1]));
+  await vi.waitFor(() => expect(filterOf()).toContain("saturate(0)"));
   await userEvent.keyboard("u");
   expect(sat.value).toBe("100");
 });
@@ -580,7 +581,7 @@ test("drawOps plus withTone is the same picture as draw, and the base stays unto
   expect([...base.getContext("2d")!.getImageData(0, 0, base.width, base.height).data]).toEqual(before);
 });
 
-test("a tone drag filters the cached steps instead of drawing them again", async () => {
+test("a tone drag sets a filter on the cached steps instead of drawing them again", async () => {
   const h = mount(svg(80, 80));
   await vi.waitFor(() => expect(h.status()).toBe("100% fit  80×80"));
   btn("Rotate, flip and crop").click();
@@ -588,14 +589,13 @@ test("a tone drag filters the cached steps instead of drawing them again", async
   btn("Rotate right").click(); // two steps: a full draw would build three canvases per frame
   btn("Brightness, contrast and colour").click();
   const sat = el.querySelector<HTMLInputElement>("#image-adjust-s")!;
-  const px = () => [...el.querySelector<HTMLCanvasElement>(".image-canvas")!.getContext("2d")!.getImageData(2, 2, 1, 1).data];
   const spy = vi.spyOn(document, "createElement");
   sat.value = "0";
   sat.dispatchEvent(new Event("input", { bubbles: true }));
-  await vi.waitFor(() => expect(px()[0]).toBe(px()[1])); // grey: the tone frame ran
+  await vi.waitFor(() => expect(filterOf()).toContain("saturate(0)")); // the tone frame ran
   const made = spy.mock.calls.filter((c) => c[0] === "canvas").length;
   spy.mockRestore();
-  expect(made).toBe(1); // only the tone copy; the steps' canvas was reused
+  expect(made).toBe(0); // no tone copy at all; the steps' canvas was reused
 });
 
 test("the tone sliders keep a marked crop", async () => {
@@ -610,10 +610,9 @@ test("the tone sliders keep a marked crop", async () => {
 
   btn("Brightness, contrast and colour").click();
   const sat = el.querySelector<HTMLInputElement>("#image-adjust-s")!;
-  const px = () => [...el.querySelector<HTMLCanvasElement>(".image-canvas")!.getContext("2d")!.getImageData(2, 2, 1, 1).data];
   sat.value = "0";
   sat.dispatchEvent(new Event("input", { bubbles: true }));
-  await vi.waitFor(() => expect(px()[0]).toBe(px()[1]));
+  await vi.waitFor(() => expect(filterOf()).toContain("saturate(0)"));
   expect(el.querySelector<HTMLElement>(".image-crop")!.hidden).toBe(false);
   expect(btn("Crop to the selection").disabled).toBe(false);
   btn("Crop to the selection").click();
