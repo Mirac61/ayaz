@@ -1,7 +1,9 @@
 package pty
 
 import (
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -58,4 +60,40 @@ func TestMaxBytesFlushesEarly(t *testing.T) {
 	if len(got) != 3 || got[0] != "x" || got[1] != "aabb" || got[2] != "cc" {
 		t.Fatalf("got %q, want [x aabb cc]", got)
 	}
+}
+
+// The timer is reused for every window: after the first window has ended, the next one must still end by itself.
+func TestBatchReusesItsTimerAcrossWindows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in := make(chan []byte)
+		out := make(chan string, 16)
+		go func() {
+			Batch(in, func(b []byte) error { out <- string(b); return nil }, 100*time.Millisecond, 2)
+			close(out)
+		}()
+		drain := func() (got []string) {
+			for len(out) > 0 {
+				got = append(got, <-out)
+			}
+			return got
+		}
+		// after idle: sent at once; "bc" reaches max, so that window ends early with its timer still running
+		in <- []byte("a")
+		in <- []byte("bc")
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if got, want := drain(), []string{"a", "bc"}; !slices.Equal(got, want) {
+			t.Fatalf("first round: got %q, want %q", got, want)
+		}
+		// idle again: "d" at once; "e" is under max, so only the window's end can send it
+		in <- []byte("d")
+		in <- []byte("e")
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if got, want := drain(), []string{"d", "e"}; !slices.Equal(got, want) {
+			t.Fatalf("second round: got %q, want %q (the reused timer never fired?)", got, want)
+		}
+		close(in)
+		synctest.Wait()
+	})
 }

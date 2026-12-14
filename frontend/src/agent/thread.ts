@@ -38,7 +38,8 @@ export class Thread {
         return; // an image or other block: nothing to show
       }
       if (last?.kind === kind) {
-        last.text += text;
+        // A new object, so a row that shows an older entry can tell it did not change.
+        this.entries[this.entries.length - 1] = { kind, text: last.text + text };
       } else {
         this.entries.push({ kind, text });
       }
@@ -46,9 +47,13 @@ export class Thread {
       this.entries.push({ kind: "tool", call: { ...(u as ToolCall) } });
     } else if (u.sessionUpdate === "tool_call_update") {
       const t = u as ToolCall;
-      const e = this.entries.find((x) => x.kind === "tool" && x.call.toolCallId === t.toolCallId);
+      const at = this.entries.findIndex((x) => x.kind === "tool" && x.call.toolCallId === t.toolCallId);
+      const e = this.entries[at];
       if (e?.kind === "tool") {
-        e.call = { ...e.call, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v != null)) };
+        this.entries[at] = {
+          kind: "tool",
+          call: { ...e.call, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v != null)) },
+        };
       }
     } else if (u.sessionUpdate === "plan") {
       const items = (u as { entries: { content: string; status: string }[] }).entries;

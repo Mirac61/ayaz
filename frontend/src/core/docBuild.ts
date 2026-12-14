@@ -1,5 +1,5 @@
 // Typst and LaTeX (M66): a watcher in a terminal split keeps the PDF next to the source current; the PDF opens beside the source.
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
 
 export interface DocBuild {
   cmd: string; // runs through sh, so the user's own shell doesn't matter

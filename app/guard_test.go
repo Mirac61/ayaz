@@ -26,13 +26,17 @@ func TestGuard(t *testing.T) {
 		{"stream", "/wails/stream/poll", "localhost", "x-wails-stream-session", "", 200},
 		{"foreign stream", "/wails/stream/send", "localhost", "x-wails-stream-session", "null", 403},
 		{"stream without header", "/wails/stream/send", "localhost", "", "", 403},
+		{"upload from the app", "/upload/attachment", "localhost", "x-ayaz-upload", "wails://localhost", 200},
+		{"upload without the header", "/upload/attachment", "localhost", "", "", 403},
+		{"upload from a sandboxed preview", "/upload/fs/id/a.png", "localhost", "x-ayaz-upload", "null", 403},
+		{"upload from a browser tab", "/upload/fs/id/a.png", "localhost", "x-ayaz-upload", "http://127.0.0.1:5173", 403},
 		{"everything else", "/index.html", "localhost", "", "null", 200},
 	} {
 		serverBuild = strings.HasPrefix(c.name, "server build")
 		r := httptest.NewRequest(http.MethodPost, c.path, nil)
 		r.Host = c.host
 		if c.header != "" {
-			r.Header.Set(c.header, "x")
+			r.Header.Set(c.header, map[bool]string{true: "1", false: "x"}[c.header == "x-ayaz-upload"])
 		}
 		if c.origin != "" {
 			r.Header.Set("Origin", c.origin)
@@ -42,5 +46,16 @@ func TestGuard(t *testing.T) {
 		if w.Code != c.want {
 			t.Errorf("%s: %d, want %d", c.name, w.Code, c.want)
 		}
+	}
+}
+
+func TestGuardWantsTheUploadHeaderToBeOne(t *testing.T) {
+	h := Guard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	r := httptest.NewRequest(http.MethodPost, "/upload/attachment", nil)
+	r.Header.Set("X-Ayaz-Upload", "yes")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("upload with X-Ayaz-Upload: yes = %d, want 403", w.Code)
 	}
 }

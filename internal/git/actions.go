@@ -25,13 +25,12 @@ type FileStatus struct {
 
 // StatusDetailed returns each changed, untracked, or conflicted file with staged/unstaged breakdown.
 func StatusDetailed(root string) ([]FileStatus, error) {
-	out, ok, err := run(root, "rev-parse", "--show-prefix")
+	prefix, ok, err := showPrefix(root)
 	if !ok {
 		return nil, err
 	}
-	prefix := strings.TrimSpace(string(out))
 
-	out, ok, err = run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".")
+	out, ok, err := run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".")
 	if !ok {
 		return nil, err
 	}
@@ -185,23 +184,17 @@ func UnstageFile(root, rel string) error {
 // DiscardFile restores the file at rel to HEAD (or deletes it if untracked).
 func DiscardFile(root, rel string) error {
 	p := filepath.ToSlash(rel)
-	// Check if file is untracked
-	st, err := StatusDetailed(root)
-	if err == nil {
-		for _, s := range st {
-			if s.Path == p && s.Status == "?" {
-				full := filepath.Join(root, filepath.FromSlash(rel))
-				return os.RemoveAll(full)
-			}
-		}
+	if untracked(root, p) {
+		return os.RemoveAll(filepath.Join(root, filepath.FromSlash(rel)))
 	}
 
 	// Tracked file: restore both staged and working tree to HEAD
-	_, ok, err := run(root, "restore", "--staged", "--worktree", "--", p)
+	lit := ":(literal)" + p
+	_, ok, err := run(root, "restore", "--staged", "--worktree", "--", lit)
 	if err == nil && ok {
 		return nil
 	}
-	out, ok, err := run(root, "checkout", "HEAD", "--", p)
+	out, ok, err := run(root, "checkout", "HEAD", "--", lit)
 	if err != nil {
 		return err
 	}
@@ -209,6 +202,36 @@ func DiscardFile(root, rel string) error {
 		return fmt.Errorf("git discard %q failed: %s", p, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// untracked reports whether the file p (relative to root, with "/") is untracked: one git process for that path,
+// not the status of the whole repository.
+func untracked(root, p string) bool {
+	if p == "" || p == "." {
+		return false
+	}
+	prefix, ok, _ := showPrefix(root)
+	if !ok {
+		return false
+	}
+	out, ok, err := run(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(literal)"+p)
+	if err != nil || !ok {
+		return false
+	}
+	// "?? path": porcelain paths start at the repository's top; skip rename source fields that carry no status prefix.
+	want := "?? " + prefix + p
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		if len(f) >= 4 && strings.ContainsAny(f[:2], "RC") {
+			i++
+			continue
+		}
+		if f == want {
+			return true
+		}
+	}
+	return false
 }
 
 // StageAll stages all changes in root.

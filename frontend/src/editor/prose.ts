@@ -13,7 +13,7 @@ import {
 import type { Transport } from "@codemirror/lsp-client";
 import { backend } from "../core/backend";
 import { proseOn } from "../core/settings";
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
 import { fileUri, streamTransport, toChanges, type Stream } from "./lsp";
 
 // harper-ls supports "typst" as a full-document languageId alongside "markdown" and "plaintext" (harper-typst).

@@ -66,3 +66,20 @@ test("a plan updates in place within its question, a later question gets its own
   t.apply(plan("B"));
   expect(t.entries.map((e) => (e.kind === "plan" ? e.items[0].content : e.kind))).toEqual(["user", "A2", "user", "B"]);
 });
+
+// A row that shows an older entry is not drawn again while the answer grows: only the last entry is a new object.
+test("a chunk or a tool update replaces its entry and leaves the others alone", () => {
+  const t = new Thread();
+  t.user("hi");
+  t.apply({ sessionUpdate: "tool_call", toolCallId: "1", title: "Read a", status: "pending" } as never);
+  t.apply(chunk("Hel"));
+  const [user, tool, text] = t.entries;
+  t.apply(chunk("lo"));
+  t.apply({ sessionUpdate: "tool_call_update", toolCallId: "1", status: "completed" } as never);
+  expect(t.entries[0]).toBe(user);
+  expect(t.entries[2]).not.toBe(text);
+  expect(text).toEqual({ kind: "agent", text: "Hel" });
+  expect(t.entries[1]).not.toBe(tool);
+  expect(tool).toMatchObject({ call: { status: "pending" } });
+  expect(t.entries[1]).toMatchObject({ call: { status: "completed", title: "Read a" } });
+});
