@@ -37,11 +37,12 @@ func Stage(root, rel string, n int) (text string, ok bool, err error) {
 // touched. hunk is "@@ -a,b +c,d @@" and its lines without context, written against the index (the staged side)
 // or, for reverse, the way the index looks now.
 func ApplyHunk(root, rel, hunk string, reverse bool) error {
-	prefix, ok, err := run(root, "rev-parse", "--show-prefix") // the patch's paths start at the repository's top
+	// The patch's paths start at the repository's top.
+	prefix, ok, err := showPrefix(root)
 	if err != nil || !ok {
 		return fmt.Errorf("not a git repository")
 	}
-	path := strings.TrimSpace(string(prefix)) + filepath.ToSlash(rel)
+	path := prefix + filepath.ToSlash(rel)
 	patch := fmt.Sprintf("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n%s", path, path, path, path, hunk)
 	args := []string{"-C", root, "apply", "--cached", "--unidiff-zero", "--whitespace=nowarn"}
 	if reverse {
