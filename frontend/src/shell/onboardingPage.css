@@ -375,14 +375,9 @@
   }
 }
 
-/* The picked font at its size, as the editor will show it: it follows the rows above at once. */
-.setup-fontsample {
-  margin: 0;
-  padding: 10px 14px;
-  font: var(--editor-font-size) / 1.5 var(--font-mono);
-  color: var(--syn-fg);
-  background: var(--bg-1);
-  border-bottom: 1px solid var(--edge);
+/* a key never breaks across lines */
+.setup-hint kbd {
+  white-space: nowrap;
 }
 .setup-status {
   display: inline-flex;

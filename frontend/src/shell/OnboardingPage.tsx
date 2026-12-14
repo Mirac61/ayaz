@@ -12,6 +12,7 @@ import {
   themeList,
   themeOverride,
   themeSpecs,
+  DEFAULTS,
 } from "../core/settings";
 import { resolveTheme, synVar, themeVars } from "../theme/themes";
 import { AyazLogo } from "./AyazLogo";
@@ -121,7 +122,8 @@ export function OnboardingPage({ finish, later, restoreFocus }: Props) {
           </header>
 
           <div className="setup-scroll">
-            <div className="setup-sheet">
+            {/* the page grows with the picked size, so the choice shows at once */}
+            <div className="setup-sheet" style={{ zoom: String(choice.fontSize / DEFAULTS.fontSize) }}>
               <div className="setup-hero">
                 <AyazLogo size={46} />
                 <div>
@@ -238,9 +240,6 @@ export function OnboardingPage({ finish, later, restoreFocus }: Props) {
                     </button>
                   </span>
                 </Row>
-                <pre className="setup-fontsample" aria-hidden>
-                  {'func main() {\n  fmt.Println("Berlin") // 0O1lI\n}'}
-                </pre>
                 <Row label="Format on save" hint="gofmt, prettier and friends run when you save. Go and C format anyway.">
                   <Switch
                     label="Format on save"

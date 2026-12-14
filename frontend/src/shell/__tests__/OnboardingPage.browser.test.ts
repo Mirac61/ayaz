@@ -59,9 +59,9 @@ test("the page offers six themes, shortcuts, vim and editor rows, and Finish pas
     expect(vim().getAttribute("aria-checked")).toBe("true");
     document.querySelector<HTMLElement>('[role="switch"][aria-label="Format on save"]')!.click();
     document.querySelector<HTMLButtonElement>('[aria-label="Larger"]')!.click();
-    // the font size shows in the sample at once
-    const sample = () => parseFloat(getComputedStyle(document.querySelector(".setup-fontsample")!).fontSize);
-    await vi.waitFor(() => expect(sample()).toBe(14));
+    // the page grows with the font size at once
+    const zoom = () => parseFloat(document.querySelector<HTMLElement>(".setup-sheet")!.style.zoom);
+    await vi.waitFor(() => expect(zoom()).toBeCloseTo(14 / 13));
 
     button("Finish setup").click();
     expect(finish).toHaveBeenCalledWith(
