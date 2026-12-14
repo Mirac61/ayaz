@@ -4,7 +4,7 @@
 // The measures "pdf:first-page" (K6) and "pdf:find" (K7) go to the performance timeline.
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import { draw, INK_WIDTH, NEUTRAL, strokeInk, type Ink, type Op } from "./imageEdit";
-import { editScale, fromBase64, replacePage, toBase64, wheelZoom } from "./pdfEdit";
+import { editScale, fromBase64, replacePage, wheelZoom } from "./pdfEdit";
 import "./pdf.css";
 import "./image.css";
 
@@ -425,7 +425,7 @@ export function mountPdf(el: HTMLElement, ctx: ViewContext): ViewHandle {
       const turns = ops.filter((op) => op.k === "rot" && op.d !== 2).length % 2;
       const size = turns ? { w: pageSize.h, h: pageSize.w } : pageSize;
       const out = await replacePage(source, page - 1, png, size);
-      const saved = await ctx.saveNew(`${name}-edited.pdf`, toBase64(out));
+      const saved = await ctx.saveNew(`${name}-edited.pdf`, out);
       if (seq === editSeq) {
         note = `saved ${saved}`;
       }

@@ -43,12 +43,3 @@ export function fromBase64(b64: string): Uint8Array {
   }
   return out;
 }
-
-// In chunks: String.fromCharCode(...bytes) over a whole PDF overflows the argument limit.
-export function toBase64(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(s);
-}

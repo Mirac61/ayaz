@@ -195,16 +195,6 @@ export function withTone(base: HTMLCanvasElement, tone: Tone): HTMLCanvasElement
   return cur;
 }
 
-// A blob as base64 text, the way the backend takes a picture to save.
-export function base64Of(blob: Blob): Promise<string> {
-  return new Promise((ok, fail) => {
-    const r = new FileReader();
-    r.onload = () => ok(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => fail(r.error ?? new Error("could not read the picture"));
-    r.readAsDataURL(blob);
-  });
-}
-
 // The steps drawn onto copies of src, then the tone; the last canvas holds the result.
 export function draw(src: HTMLCanvasElement | HTMLImageElement, size: Size, ops: Op[], tone: Tone = NEUTRAL): HTMLCanvasElement {
   return withTone(drawOps(src, size, ops), tone);

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { editScale, fromBase64, replacePage, toBase64, wheelZoom } from "../pdfEdit";
+import { editScale, fromBase64, replacePage, wheelZoom } from "../pdfEdit";
 
 // A 1×1 PNG: enough to prove the page takes an image, no canvas needed in a node test.
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -45,10 +45,7 @@ test("a wheel event zooms by its delta, never a whole step at once", () => {
   expect(wheelZoom(1000)).toBeCloseTo(1 / 1.1);
 });
 
-test("the base64 helpers keep every byte, also past one chunk", () => {
+test("fromBase64 keeps every byte", () => {
   const small = new Uint8Array([0, 1, 2, 253, 254, 255]);
-  expect([...fromBase64(toBase64(small))]).toEqual([...small]);
-
-  const big = new Uint8Array(0x8000 + 3).map((_, i) => i % 256);
-  expect([...fromBase64(toBase64(big))]).toEqual([...big]);
+  expect([...fromBase64(btoa(String.fromCharCode(...small)))]).toEqual([...small]);
 });

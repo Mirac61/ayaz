@@ -104,7 +104,8 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
   // the cursor row stays in view, also when it is not drawn
   useLayoutEffect(() => {
     const el = list.current;
-    if (!el || cursor < 0) {
+    // a hidden list (0 high) would be scrolled past the cursor
+    if (!el || cursor < 0 || el.clientHeight === 0) {
       return;
     }
     if (cursor * ROW < el.scrollTop) {

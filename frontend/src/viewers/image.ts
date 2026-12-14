@@ -3,7 +3,6 @@
 // imageEdit.ts and saves a PNG copy next to the file.
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import {
-  base64Of,
   clampCrop,
   dims,
   draw,
@@ -327,7 +326,7 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
       if (!blob?.size) {
         throw new Error("the picture is too large for the canvas");
       }
-      note = `saved ${await ctx.saveNew(`${stem()}-edited.png`, await base64Of(blob))}`;
+      note = `saved ${await ctx.saveNew(`${stem()}-edited.png`, blob)}`;
     } catch (e) {
       note = `can't save: ${e instanceof Error ? e.message : e}`;
     }

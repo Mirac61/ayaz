@@ -1,8 +1,10 @@
 import { Text } from "@codemirror/state";
 import { expect, test, vi } from "vitest";
-import { searchCount, SearchCounts } from "../searchcount";
+import { SearchCounts } from "../searchcount";
 
 const doc = Text.of(["alpha beta", "beta gamma", "beta"]); // "beta" starts at 6, 11 and 22
+
+const searchCount = (d: Text, q: RegExp, head: number) => new SearchCounts(() => {}).count("f", d, q, head);
 
 test("the match at or before the cursor, out of all", () => {
   expect(searchCount(doc, /beta/, 6)).toBe("1/3");
