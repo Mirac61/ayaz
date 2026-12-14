@@ -568,6 +568,40 @@ func (s *WorkspaceService) GitUnstageFile(ws, path string) error {
 	return nil
 }
 
+// GitSnapshot is a tree object of the working tree as it is now, "" outside a repository (see git.Snapshot).
+func (s *WorkspaceService) GitSnapshot(ws string) (string, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return "", err
+	}
+	return git.Snapshot(w.Root)
+}
+
+// GitChangedSince lists the files that differ from an earlier GitSnapshot.
+func (s *WorkspaceService) GitChangedSince(ws, snap string) ([]git.Change, error) {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return nil, err
+	}
+	return git.ChangedSince(w.Root, snap)
+}
+
+// GitRestoreFile puts a file back as it was in an earlier GitSnapshot.
+func (s *WorkspaceService) GitRestoreFile(ws, snap, path string) error {
+	w, err := s.reg.Get(ws)
+	if err != nil {
+		return err
+	}
+	if _, err := w.Resolve(path); err != nil {
+		return err
+	}
+	if err := git.RestoreFile(w.Root, snap, path); err != nil {
+		return err
+	}
+	s.emit("git:changed", GitChange{WS: ws})
+	return nil
+}
+
 // GitDiscardFile discards changes to a file (reverts to HEAD or removes if untracked).
 func (s *WorkspaceService) GitDiscardFile(ws, path string) error {
 	w, err := s.reg.Get(ws)

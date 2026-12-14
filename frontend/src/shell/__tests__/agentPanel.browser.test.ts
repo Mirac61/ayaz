@@ -229,6 +229,10 @@ test("an image paste becomes a thumbnail chip with a drop button; a text paste f
       onMode: () => {},
       onKeep: () => {},
       onUndo: () => {},
+      shellChanged: [],
+      onShellOpen: () => {},
+      onShellKeep: () => {},
+      onShellUndo: () => {},
     }),
   );
 
@@ -301,6 +305,10 @@ test("a dropped PDF becomes a file chip, and removing it leaves nothing behind",
       onMode: () => {},
       onKeep: () => {},
       onUndo: () => {},
+      shellChanged: [],
+      onShellOpen: () => {},
+      onShellKeep: () => {},
+      onShellUndo: () => {},
     }),
   );
 
@@ -369,6 +377,10 @@ test("a drag over the panel rings the question field in the accent colour", asyn
       onMode: () => {},
       onKeep: () => {},
       onUndo: () => {},
+      shellChanged: [],
+      onShellOpen: () => {},
+      onShellKeep: () => {},
+      onShellUndo: () => {},
     }),
   );
 
@@ -441,6 +453,10 @@ test("an image dropped through the native event becomes a thumbnail, a PDF a chi
       onMode: () => {},
       onKeep: () => {},
       onUndo: () => {},
+      shellChanged: [],
+      onShellOpen: () => {},
+      onShellKeep: () => {},
+      onShellUndo: () => {},
     }),
   );
 
