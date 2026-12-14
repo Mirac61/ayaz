@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
 import type { CommitFile, FileStatus, LogCommit, StashEntry } from "../core/backend";
 import { ContextMenu, type MenuItem } from "../ui/ui";
@@ -153,48 +153,51 @@ export const GitChanges: React.FC<Props> = ({
   // a running load per commit: two activations must share one request
   const loading = useRef(new Map<string, Promise<CommitFile[]>>());
 
-  // Group items into Staged and Unstaged
-  let stagedItems: GitItem[] = [];
-  let unstagedItems: GitItem[] = [];
+  // Group items into Staged and Unstaged; sorted again only when the files change, not on every cursor move
+  const { stagedItems, unstagedItems } = useMemo(() => {
+    const stagedItems: GitItem[] = [];
+    let unstagedItems: GitItem[] = [];
 
-  if (detailedFiles && detailedFiles.length > 0) {
-    const sorted = [...detailedFiles].sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
-    for (const f of sorted) {
-      if (f.staged) {
-        stagedItems.push({
-          path: f.path,
-          status: f.status,
-          isStaged: true,
-          key: `s:${f.path}`,
-          added: f.stagedAdditions ?? 0,
-          removed: f.stagedDeletions ?? 0,
-        });
+    if (detailedFiles && detailedFiles.length > 0) {
+      const sorted = [...detailedFiles].sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
+      for (const f of sorted) {
+        if (f.staged) {
+          stagedItems.push({
+            path: f.path,
+            status: f.status,
+            isStaged: true,
+            key: `s:${f.path}`,
+            added: f.stagedAdditions ?? 0,
+            removed: f.stagedDeletions ?? 0,
+          });
+        }
+        if (f.unstaged) {
+          unstagedItems.push({
+            path: f.path,
+            status: f.status,
+            isStaged: false,
+            key: `u:${f.path}`,
+            added: f.unstagedAdditions ?? 0,
+            removed: f.unstagedDeletions ?? 0,
+          });
+        }
       }
-      if (f.unstaged) {
-        unstagedItems.push({
-          path: f.path,
-          status: f.status,
+    } else {
+      // Fallback: simple status map
+      unstagedItems = Object.entries(status)
+        .filter(([_, code]) => code !== "!")
+        .sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
+        .map(([path, code]) => ({
+          path,
+          status: code,
           isStaged: false,
-          key: `u:${f.path}`,
-          added: f.unstagedAdditions ?? 0,
-          removed: f.unstagedDeletions ?? 0,
-        });
-      }
+          key: `u:${path}`,
+          added: 0,
+          removed: 0,
+        }));
     }
-  } else {
-    // Fallback: simple status map
-    unstagedItems = Object.entries(status)
-      .filter(([_, code]) => code !== "!")
-      .sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
-      .map(([path, code]) => ({
-        path,
-        status: code,
-        isStaged: false,
-        key: `u:${path}`,
-        added: 0,
-        removed: 0,
-      }));
-  }
+    return { stagedItems, unstagedItems };
+  }, [detailedFiles, status]);
 
   const allItems: GitItem[] = [...stagedItems, ...unstagedItems];
   // Changes and history are separate pages, each with its own cursor.

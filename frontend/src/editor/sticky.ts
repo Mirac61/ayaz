@@ -53,6 +53,8 @@ const overlay = ViewPlugin.fromClass(
     shown: string | null = null;
     parsed: unknown;
     moved = false;
+    // px of one row, read from the computed style once: not on every scroll frame
+    rowHeight = 0;
 
     constructor(readonly view: EditorView) {
       this.dom.className = "cm-sticky";
@@ -69,6 +71,10 @@ const overlay = ViewPlugin.fromClass(
     // a change can move the scopes, a reconfigure turns the setting on or off
     update(u: ViewUpdate) {
       this.moved ||= u.selectionSet || u.transactions.some((tr) => tr.effects.some((e) => e.is(revealCursor)));
+      // a new size or a reconfigure (font size) can change the row height
+      if (u.geometryChanged || u.transactions.some((tr) => tr.reconfigured)) {
+        this.rowHeight = 0;
+      }
       this.schedule();
     }
 
@@ -82,7 +88,7 @@ const overlay = ViewPlugin.fromClass(
     scopes() {
       const { state, scrollDOM } = this.view;
       // no font size to read while the editor is out of the document: 0, not NaN
-      const rowHeight = parseFloat(getComputedStyle(scrollDOM).fontSize) * 1.6 || 0;
+      const rowHeight = (this.rowHeight ||= parseFloat(getComputedStyle(scrollDOM).fontSize) * 1.6 || 0);
       // More rows cover more code, which can bring in one more scope: grow until it settles.
       for (let n = 0; ;) {
         const top = this.view.lineBlockAtHeight(scrollDOM.scrollTop + n * rowHeight);
