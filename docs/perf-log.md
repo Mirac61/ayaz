@@ -2,6 +2,17 @@
 
 Measurements against the budgets in [00-vision.md](00-vision.md#performance-budgets). Newest first. Machine: M-series MacBook (ProMotion), macOS 27.2.
 
+## 2026-12-13 · PDF page cache (macOS, experiment, not shipped)
+
+K8 with `AYAZ_SPIKE=k8 scripts/ram.sh bin/ayaz <fresh copy of testdata/e2e-ws>`, production build, pane 485×828, one run each, other WebKit processes that appeared during a run ignored. pdf.js' `DEFAULT_CACHE_SIZE` was patched at build time from 10 to 4.
+
+| Page cache | Canvases after scrolling | WebContent before → after | K8 extra |
+|---|---|---|---|
+| 10 (pdf.js default) | 10 | 93 → 294 MB | +201 MB |
+| 4 | 5 | 98 → 307 MB | +209 MB |
+
+The patch halves the live page canvases but does not lower the process footprint: WebKit keeps the freed canvas memory (or the cost is the 200-page DOM and its layers, not the canvases). Not shipped; the build-time patch of a third-party module is not worth it without a measured win. A wide-pane run (the earlier 1237×875 measurement) may weight canvases more; it was not repeated here.
+
 ## 2026-12-13 · Start chunk, editor off the start page (macOS)
 
 The start page pulled the whole CodeMirror/LSP stack in through small eager imports: `setPlatform` in `main.tsx`, `extOf`/`setUserServers` in `core/settings.ts` and `core/viewers.ts`, and `Workbench` plus `closeLsp`/`closeProse` in `shell/Shell.tsx`. `extOf`, the user server config and the platform live in import-free modules now; `Workbench` and the close calls load with the folder.

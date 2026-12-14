@@ -67,6 +67,7 @@ import {
   noDiff,
   diffWith,
   differsFromHead,
+  gitTexts,
   headEffects,
   isDiffing,
   ownDiff,
@@ -172,6 +173,21 @@ export function revPanePlan(left: string, right: string, before?: number, after?
 }
 
 const KEEP_CLOSED = 15;
+// A kept buffer holds its document, syntax tree and undo history. From about this size on that is more RAM than a
+// reopen costs, so such a file goes as soon as its tab closes, however recent it is.
+const KEEP_CLOSED_CHARS = 1_000_000;
+
+// The closed paths a buffer may forget: all but the newest keep, plus any over maxChars (dropIdle still spares dirty,
+// used and breakpoint buffers).
+export function closedEvictions(
+  closed: readonly string[],
+  sizeOf: (path: string) => number,
+  keep = KEEP_CLOSED,
+  maxChars = KEEP_CLOSED_CHARS,
+): string[] {
+  const cutoff = Math.max(0, closed.length - keep);
+  return closed.filter((path, i) => i < cutoff || sizeOf(path) > maxChars);
+}
 
 type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
 
@@ -405,7 +421,7 @@ export class Editors {
     const open = new Set([...this.tabs.values()].flat());
     const shown = new Set([...this.panes.values()].map((p) => p.buf));
     const gone = this.buffers.dropIdle(
-      this.closed.slice(0, -KEEP_CLOSED),
+      closedEvictions(this.closed, (p) => this.buffers.get(p)?.state.doc.length ?? 0),
       (b) => open.has(b.path) || shown.has(b) || breakpointsOf(b.state).length > 0,
     );
     for (const b of gone) {
@@ -1790,8 +1806,8 @@ export class Editors {
     if (!b) {
       return;
     }
-    const text = (f: typeof h) => (f?.tracked ? Text.of(f.text.split("\n")) : null);
-    const effects = headEffects(b.state, text(h), text(staged));
+    const { head, index } = gitTexts(h?.tracked ? h.text : null, staged?.tracked ? staged.text : null, b.state.doc);
+    const effects = headEffects(b.state, head, index);
     const shown = [...this.panes.values()].filter((p) => p.buf === b);
     for (const p of shown) {
       p.view!.dispatch({ effects });
