@@ -414,6 +414,35 @@ describe("History page", () => {
     expect(host.querySelector(".git-commit-box")).toBeNull();
   });
 
+  test("a long history draws only the rows near the viewport, and scrolling brings the rest", async () => {
+    const many = Array.from({ length: 2000 }, (_, n) =>
+      commit(`h${String(n).padStart(8, "0")}`, n < 1999 ? [`h${String(n + 1).padStart(8, "0")}`] : [], `Commit ${n}`),
+    );
+    const host = mount({ loadLog: async () => many });
+    await vi.waitFor(() => expect(host.querySelector(".git-history-list")).not.toBeNull());
+    const list = host.querySelector<HTMLElement>(".git-history-list")!;
+    // no stylesheet here: give the list the height and the scrolling it has in the app
+    list.style.cssText = "height: 220px; overflow-y: auto; flex: none";
+    await vi.waitFor(() => expect(rows(host).length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(rows(host).length).toBeLessThan(120));
+    expect(rows(host)[0].textContent).toContain("Commit 0");
+    list.scrollTop = list.scrollHeight;
+    await vi.waitFor(() => expect(rows(host).pop()?.textContent).toContain("Commit 1999"));
+    expect(rows(host).length).toBeLessThan(120);
+    // the spacers keep the scroll height of all rows
+    expect(list.scrollHeight).toBe(2000 * 22);
+
+    // keys move the cursor out of the drawn rows: the list follows and draws the row under it
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    list.scrollTop = 0;
+    await vi.waitFor(() => expect(rows(host)[0].textContent).toContain("Commit 0"));
+    press(panel, "G");
+    await vi.waitFor(() => expect(rows(host).find((r) => r.classList.contains("cursor"))?.textContent).toContain("Commit 1999"));
+    press(panel, "g");
+    press(panel, "g");
+    await vi.waitFor(() => expect(rows(host).find((r) => r.classList.contains("cursor"))?.textContent).toContain("Commit 0"));
+  });
+
   test("y and o act on the commit under the cursor", async () => {
     const onCommitAction = vi.fn();
     const host = mount({ loadLog: async () => LOG, onCommitAction });
