@@ -75,7 +75,7 @@ import {
 import { setEditorConfig } from "../core/editorconfig";
 import { countWords, selectionSize } from "../core/words";
 import { searchCount } from "../core/searchcount";
-import { blameText, clearBlame, showBlame } from "../editor/blame";
+import { blameText, blameWaitsForSave, clearBlame, showBlame } from "../editor/blame";
 import { scopesAt } from "../editor/vim/structure";
 import { header } from "../editor/sticky";
 import { Waits } from "./waits";
@@ -172,8 +172,6 @@ export function revPanePlan(left: string, right: string, before?: number, after?
 }
 
 const KEEP_CLOSED = 15;
-// Inline blame sends the text of an unsaved file along; beyond this size it waits for the save.
-const BLAME_DIRTY_MAX = 1_048_576;
 
 type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
 
@@ -302,7 +300,7 @@ export class Editors {
     const v = p.view,
       b = p.buf;
     // An unsaved big file would be copied and sent whole for every pause: no blame until it is saved.
-    if (isDirty(b) && v.state.doc.length > BLAME_DIRTY_MAX) {
+    if (blameWaitsForSave(isDirty(b), v.state.doc.length)) {
       clearBlame(v);
       return;
     }

@@ -151,7 +151,6 @@ export function drawDiagrams(root: ParentNode) {
         Object.assign(document.createElement("img"), {
           src: svgUrl(svg),
           alt: `${kind} diagram`,
-          decoding: "async",
           ...svgSize(svg),
         }),
       );

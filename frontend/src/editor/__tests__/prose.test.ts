@@ -111,6 +111,19 @@ describe("ProseClient", () => {
     });
   });
 
+  test("a text given as a function before initialize answers goes into didOpen as a string", async () => {
+    const { transport, sent, emit } = fakeTransport(false);
+    const client = new ProseClient(transport, "file:///r");
+    client.open("file:///r/a.md", "markdown", "first");
+    client.change("file:///r/a.md", () => "x");
+    const init = sent.find((m) => m.method === "initialize");
+    emit({ id: init.id, result: { capabilities: {} } });
+    expect(await client.initialized).toBe(true);
+    const open = sent.find((m) => m.method === "textDocument/didOpen");
+    expect(open?.params.textDocument).toMatchObject({ version: 2, text: "x" });
+    client.disconnect();
+  });
+
   test("a server that never answers initialize blocks nothing", () => {
     vi.useFakeTimers();
     const { transport, sent } = fakeTransport(false);
