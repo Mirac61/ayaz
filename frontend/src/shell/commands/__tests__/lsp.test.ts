@@ -1,11 +1,12 @@
 import { expect, test, vi } from "vitest";
-import { showHover } from "../../../editor/lsp";
+import { codeActions, showHover } from "../../../editor/lsp";
 import type { Ctx } from "../context";
 import { lspCommands } from "../lsp";
 
 vi.mock("../../../editor/lsp", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../editor/lsp")>()),
   showHover: vi.fn(),
+  codeActions: vi.fn(),
 }));
 
 async function runLspFormat(formatImpl: (force: boolean) => Promise<string>) {
@@ -58,4 +59,23 @@ test("lsp.hover reports missing info neutrally", async () => {
   expect(info).toHaveBeenCalledWith("No hover info here");
   expect(say).not.toHaveBeenCalled();
   expect(fail).not.toHaveBeenCalled();
+});
+
+test("lsp.codeAction reports an empty list as info", async () => {
+  const info = vi.fn();
+  const say = vi.fn();
+  vi.mocked(codeActions).mockResolvedValue([]);
+  const c = {
+    ws: { id: "w" },
+    ed: { activeView: () => ({}), current: () => ({ path: "src/a.go" }) },
+    info,
+    say,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+
+  expect(info).toHaveBeenCalledWith("No code actions here");
+  expect(say).not.toHaveBeenCalled();
 });
