@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.26.0](https://github.com/Mirac61/ayaz/compare/v0.25.1...v0.26.0) (2026-12-14)
+
+
+### Features
+
+* **editor:** drop pictures from the Finder into a Markdown file ([76af1cd](https://github.com/Mirac61/ayaz/commit/76af1cd975c2e93eeed5bf779cf75462b4e925d5))
+
+
+### Bug Fixes
+
+* address review of dev (viewer saves, upload streaming, plantuml timer) ([992ce9f](https://github.com/Mirac61/ayaz/commit/992ce9fc38e16caf669aca80a81ddbb7061c6bc7))
+* **proc:** address CodeRabbit review on PATH lookup and the retained-chunk test ([5d55336](https://github.com/Mirac61/ayaz/commit/5d55336dc3de6286641ee0e4c723ee25351ea550))
+* **shell:** address CodeRabbit review on counters, session save and editor load ([25c9a97](https://github.com/Mirac61/ayaz/commit/25c9a9768a0fed7f21bdfe34c69f0e271bece446))
+* **tasks:** read .vscode/tasks.json only when the root has a .vscode folder ([#286](https://github.com/Mirac61/ayaz/issues/286)) ([fe5225a](https://github.com/Mirac61/ayaz/commit/fe5225a13d730da93bf4d50870d2451424e6290a))
+
+
+### Performance Improvements
+
+* **agent:** redraw only the agent panel while an answer streams ([#282](https://github.com/Mirac61/ayaz/issues/282)) ([ce29b28](https://github.com/Mirac61/ayaz/commit/ce29b28440a323f870ed8868b3e312b6782dc4e3))
+* **editor:** build prose text on demand and skip blame on big unsaved files ([#283](https://github.com/Mirac61/ayaz/issues/283)) ([5c96212](https://github.com/Mirac61/ayaz/commit/5c9621204f042eea5a56cc0b9b4514f89ced0206))
+* **editor:** share Git texts and drop large closed buffers ([#275](https://github.com/Mirac61/ayaz/issues/275)) ([a513391](https://github.com/Mirac61/ayaz/commit/a513391f7510610583b8cf84107c06a3aab7018f))
+* **media:** serve the start picture and theme pictures by URL ([#280](https://github.com/Mirac61/ayaz/issues/280)) ([faa4ddc](https://github.com/Mirac61/ayaz/commit/faa4ddc39a5d9263eb7c34012d171d395499117e))
+* **plantuml:** keep one warm plantuml process for single diagrams ([#278](https://github.com/Mirac61/ayaz/issues/278)) ([ae4d46b](https://github.com/Mirac61/ayaz/commit/ae4d46b4f60b1d682813bd02983b8683e46c3673))
+* **search,git:** reuse search buffers and cache the git prefix ([3d04340](https://github.com/Mirac61/ayaz/commit/3d043401f530904a5f90b21a28d195664d5cbf72))
+* **shell:** draw only visible history rows and skip idle DOM work ([#284](https://github.com/Mirac61/ayaz/issues/284)) ([b29f698](https://github.com/Mirac61/ayaz/commit/b29f6988336a2b7cfcccd6f48782acecc8b856ff))
+* **shell:** smaller start chunk and quieter keystroke renders ([4b35782](https://github.com/Mirac61/ayaz/commit/4b3578275e8a8262b3735029bb2204779c77cb8d))
+* **startup:** resolve the developer PATH lazily and trim PTY and LSP allocations ([a020e24](https://github.com/Mirac61/ayaz/commit/a020e24d2d981a506c0db224d17ecc4423071922))
+* **upload:** send pasted images and dropped files as binary POSTs ([#281](https://github.com/Mirac61/ayaz/issues/281)) ([47c6dd1](https://github.com/Mirac61/ayaz/commit/47c6dd16e69b094bee7936d40f2765c109f6a97e))
+* **viewers:** end PDF workers with the viewer and release image canvases sooner ([#279](https://github.com/Mirac61/ayaz/issues/279)) ([d8c5c18](https://github.com/Mirac61/ayaz/commit/d8c5c18c3291a31dfa417d054f98f00c6b5f1e27))
+
 ## [0.25.1](https://github.com/Mirac61/ayaz/compare/v0.25.0...v0.25.1) (2026-12-14)
 
 
