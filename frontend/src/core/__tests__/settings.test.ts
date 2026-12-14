@@ -191,6 +191,12 @@ test("vim mode setting: on by default, boolean", () => {
   expect(() => parseSettings('{"vim": "no"}')).toThrow(/"vim" must be a boolean/);
 });
 
+test("keymapPreset: default unless set, only the known presets", () => {
+  expect(DEFAULTS.keymapPreset).toBe("default");
+  expect(parseSettings('{"keymapPreset": "vscode"}').keymapPreset).toBe("vscode");
+  expect(() => parseSettings('{"keymapPreset": "emacs"}')).toThrow(/"keymapPreset" must be one of default, vscode/);
+});
+
 test("onboarded: absent until the keys question is answered, a boolean", () => {
   expect(DEFAULTS.onboarded).toBeUndefined();
   expect(parseSettings('{"onboarded": true}').onboarded).toBe(true);

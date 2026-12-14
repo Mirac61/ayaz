@@ -187,6 +187,7 @@ test("first start: standard keys end Vim and the question", async ({ page }) => 
     const text = readFileSync(file, "utf8");
     expect(text).toMatch(/"vim": false/);
     expect(text).toMatch(/"onboarded": true/);
+    expect(text).toMatch(/"keymapPreset": "vscode"/);
     expect(text).toContain("// Enable Vim modal editing");
 
     // it stays gone after a reload, and a file takes typed letters as text
@@ -200,6 +201,37 @@ test("first start: standard keys end Vim and the question", async ({ page }) => 
     // in Vim these keys would be commands, not text
     await page.keyboard.type("zqx");
     await expect(content).toContainText("zqx");
+  } finally {
+    rmSync(file, { force: true });
+  }
+});
+
+// keymapPreset "vscode" adds VS Code's chords to the keymap as soon as settings.json is saved.
+test("keymapPreset vscode: Ctrl+` opens the terminal panel, the default keymap does not", async ({ page }) => {
+  test.setTimeout(30_000);
+  const file = join(e2eConfig, "settings.json");
+  try {
+    writeFileSync(file, JSON.stringify({ onboarded: true }));
+    await page.goto("/");
+    await expect(page.locator(".hub")).toBeVisible();
+    // the keymap is built once a built-in chord works; only then "nothing happens" means something
+    await page.keyboard.press("ControlOrMeta+Shift+P");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    const panel = page.locator(".panel");
+    const toggle = async () => {
+      await page.keyboard.press("Control+Backquote");
+      return panel.waitFor({ state: "visible", timeout: 700 }).then(
+        () => true,
+        () => false,
+      );
+    };
+    expect(await toggle()).toBe(false);
+
+    writeFileSync(file, JSON.stringify({ onboarded: true, keymapPreset: "vscode" }));
+    // a press before the new keymap is built does nothing; one after it opens the panel
+    await expect.poll(toggle).toBe(true);
   } finally {
     rmSync(file, { force: true });
   }
