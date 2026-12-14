@@ -183,7 +183,8 @@ export async function projectTasks(
   own: Record<string, string>,
 ): Promise<ProjectTask[]> {
   const tasks = Object.entries(own).map(([name, cmd]) => ({ name, cmd }));
-  const names = new Set((await list().catch(() => [])).filter((e) => !e.dir).map((e) => e.name));
+  const entries = await list().catch(() => []);
+  const names = new Set(entries.filter((e) => !e.dir).map((e) => e.name));
   const make = MAKEFILES.find((n) => names.has(n)),
     task = TASKFILES.find((n) => names.has(n));
   if (make) {
@@ -198,7 +199,9 @@ export async function projectTasks(
   }
   tasks.push(...(await dotnetTasks([...names], read)));
   const seen = new Set(tasks.map((t) => t.name));
-  for (const t of vscodeTasks(await read(".vscode/tasks.json").catch(() => ""))) {
+  // Without a .vscode folder the read would only fail (a 422 in the server build on every call).
+  const vscode = entries.some((e) => e.dir && e.name === ".vscode") ? await read(".vscode/tasks.json").catch(() => "") : "";
+  for (const t of vscodeTasks(vscode)) {
     if (!seen.has(t.name)) {
       seen.add(t.name);
       tasks.push(t);
