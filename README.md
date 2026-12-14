@@ -69,6 +69,10 @@ Building from source requires Go, Bun, Task and the Wails CLI; then `task instal
 
 The first window asks a few things once: a theme (the window follows as you pick), VS Code or Ayaz shortcuts, Vim mode on or off, the editor font and size, format on save and the coding agent. Every answer lands in `settings.json`, so nothing is hidden. *Skip for now* (`Esc`) leaves everything as it is and asks again next time.
 
+## Usage
+
+Start Ayaz from a terminal:
+
 ```sh
 ayaz ~/code/project               # open a folder
 ayaz main.go:12                   # jump to a line in the running window of that folder
