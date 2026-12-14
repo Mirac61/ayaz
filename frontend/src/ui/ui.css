@@ -52,7 +52,7 @@
   z-index: 41;
   min-width: 220px;
   margin: 0;
-  padding: 4px 0;
+  padding: 4px;
   display: flex;
   flex-direction: column;
 }
@@ -63,7 +63,8 @@
   gap: 24px;
   width: 100%;
   height: var(--row);
-  padding: 0 12px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
   font: var(--text-sm) var(--font-ui);
   color: var(--fg-1);
   text-align: left;
@@ -72,12 +73,38 @@
   cursor: pointer;
   transition: background-color var(--t-fast);
 }
+/* The cursor is the picker's: the same fill as its rows. */
 .ui-menu button.sel {
-  background: var(--hover);
+  background: var(--bg-3);
 }
+.ui-menu button.danger,
+.ui-menu button.danger .ui-menu-label > svg {
+  color: var(--error);
+}
+.ui-menu button.danger.sel {
+  background: color-mix(in srgb, var(--error) 16%, transparent);
+}
+.ui-menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--edge);
+}
+/* Shortcuts are quiet text, not a keycap. */
 .ui-menu kbd {
+  padding: 0;
+  border: 0;
+  background: none;
   font: var(--text-xs) var(--font-mono);
   color: var(--fg-4);
+}
+.ui-menu-label > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--fg-3);
+}
+.ui-menu button.sel .ui-menu-label > svg {
+  color: var(--fg-1);
 }
 .ui-menu-label {
   display: flex;
