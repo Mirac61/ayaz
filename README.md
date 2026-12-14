@@ -1,19 +1,53 @@
+<div align="center">
+
+<img src="docs/branding/ayaz-frost-dock.svg" width="104" alt="The Ayaz icon: an ice crystal on a dark square">
+
 # Ayaz
 
+**A calm code editor for people who keep their hands on the keyboard.**<br>
+Neovim-style editing, Markdown that renders while you type, PDFs, images and a real terminal, in one fast window.
+
 [![CI](https://github.com/Mirac61/ayaz/actions/workflows/ci.yml/badge.svg)](https://github.com/Mirac61/ayaz/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Mirac61/ayaz)](https://github.com/Mirac61/ayaz/releases/latest)
+[![Release](https://img.shields.io/github/v/release/Mirac61/ayaz?color=8fd0ff)](https://github.com/Mirac61/ayaz/releases/latest)
+![macOS · Linux · Windows](https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-0c0f14)
+[![License: PolyForm Shield](https://img.shields.io/badge/license-PolyForm%20Shield-0c0f14)](LICENSE)
 
-A code editor that feels like Neovim, but shows Markdown, PDFs and images properly and has a real terminal built in. Written in Go ([Wails v3](https://v3.wails.io)) and TypeScript ([CodeMirror 6](https://codemirror.net)), for macOS, Linux and Windows.
+[Install](#install) · [First start](#first-start) · [Highlights](#highlights) · [Keys](#keys) · [Docs](#develop)
 
-![Ayaz on a laptop: Go code and the rendered README of a small project side by side, a terminal below showing a program run and git log](docs/screenshot.png)
+<img src="docs/media/demo.gif" alt="Demo: the first-start page switches the theme live and picks VS Code shortcuts with Vim, then a Go file is edited the Vim way, run in the built-in terminal, and the project's README opens rendered" width="100%">
 
-I built it because the editors I use each miss one thing. VSCodium is heavy. Neovim can't show a PDF or an image, and has no Markdown that renders while you type. Obsidian wants a vault and isn't a code editor. Ayaz opens any folder, keeps your hands on the keyboard, and keeps its own state (session, history, unsaved changes) outside your project.
+<sub>Recorded straight from the app by a script, played at 1.5×. <a href="docs/media/demo.mp4">Watch it at normal speed in full quality</a>.</sub>
 
-Daily-driven on macOS and Arch Linux/Hyprland. Windows builds ship with every release but are barely tested. Free to use, also at work. The source is available, but not open source: you're not allowed to offer Ayaz as a competing product, see [License](#license).
+</div>
+
+## Why Ayaz
+
+The editors I use each miss one thing. VSCodium is heavy. Neovim can't show a PDF or an image, and has no Markdown that renders while you type. Obsidian wants a vault and isn't a code editor.
+
+Ayaz opens any folder, keeps your hands on the keyboard, and keeps its own state (session, history, unsaved changes) outside your project. It is written in Go ([Wails v3](https://v3.wails.io)) and TypeScript ([CodeMirror 6](https://codemirror.net)).
+
+- **Vim or VS Code, your call.** Modal editing with `Space` as the leader, VS Code's shortcuts, or both at once.
+- **Documents next to code.** Markdown renders as you type, PDFs and images open in the same panes as text.
+- **A real terminal.** A PTY, so `htop`, `lazygit` and `nvim` work, and `file:line:col` in the output opens the file.
+- **Language servers built in.** Go, Rust, Python, TypeScript, C/C++ and a dozen more, with diagnostics, completion, rename and code actions; a missing server comes with an install button.
+- **A coding agent beside your code.** Claude or OpenCode over the Agent Client Protocol, one key away.
+
+Daily-driven on macOS and Arch Linux/Hyprland. Windows builds ship with every release but are barely tested. Free to use, also at work; the source is available, but not open source (see [License](#license)).
 
 ## Install
 
-Grab the installer or archive for your system from the [latest release](https://github.com/Mirac61/ayaz/releases/latest) (checksums in `SHA256SUMS`):
+| System | Download | First start |
+|---|---|---|
+| macOS (Apple silicon) | [`ayaz-macos-arm64.dmg`](https://github.com/Mirac61/ayaz/releases/latest) | Drag `ayaz.app` into `/Applications`. It isn't notarized: open it once, then *Open Anyway* under System Settings → Privacy & Security. |
+| Linux (x64) | [`ayaz-linux-amd64.run`](https://github.com/Mirac61/ayaz/releases/latest) | `chmod +x ayaz-linux-amd64.run && ./ayaz-linux-amd64.run` installs into `~/.local`, no root. Needs GTK4 and WebKitGTK 6. |
+| Windows 10/11 (x64) | [`ayaz-windows-amd64-setup.exe`](https://github.com/Mirac61/ayaz/releases/latest) | Per-user installer, no admin prompt. SmartScreen warns about the unsigned installer: *More info → Run anyway*. |
+
+<details>
+<summary>All downloads, packages and building from source</summary>
+
+<br>
+
+Every file is on the [latest release](https://github.com/Mirac61/ayaz/releases/latest), with checksums in `SHA256SUMS`.
 
 | File | Platform | First start |
 |---|---|---|
@@ -27,7 +61,13 @@ Grab the installer or archive for your system from the [latest release](https://
 
 Building from source requires Go, Bun, Task and the Wails CLI; then `task install` does the rest. Details, plus the language servers to install, are in [docs/building.md](docs/building.md).
 
-## Use
+</details>
+
+## First start
+
+<img src="docs/media/setup.png" alt="The first-start page: six theme samples, Shortcuts set to VS Code, Vim mode on" width="100%">
+
+The first window asks a few things once: a theme (the window follows as you pick), VS Code or Ayaz shortcuts, Vim mode on or off, the editor font and size, format on save and the coding agent. Every answer lands in `settings.json`, so nothing is hidden. *Skip for now* (`Esc`) leaves everything as it is and asks again next time.
 
 ```sh
 ayaz ~/code/project               # open a folder
@@ -35,8 +75,32 @@ ayaz main.go:12                   # jump to a line in the running window of that
 EDITOR="ayaz --wait" git commit   # git waits until you close the buffer
 ```
 
-Everything is a command with an ID. The leader key is `Space`; `⌘K` (`Alt+K` on Linux and Windows) does the same.
-`<Space>fk`, `⌘K f k` or the Commands page in the settings list them all.
+## Highlights
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/markdown.png" alt="A README rendered in the reading view: headings, a code block, a table and a task list"></td>
+<td width="50%"><img src="docs/media/terminal.png" alt="A Go file above the built-in terminal, which shows go run printing the forecast"></td>
+</tr>
+<tr>
+<td><b>Documents.</b> Markdown renders while you type, with a reading view, a side-by-side preview, an outline and five skins. PDFs and images open in the same panes as text.</td>
+<td><b>Terminal.</b> A real PTY (xterm.js) under your code, so <code>htop</code>, <code>lazygit</code> and <code>nvim</code> work. <code>file:line:col</code> in the output opens the file.</td>
+</tr>
+</table>
+
+| Area | What you get |
+|---|---|
+| Vim | An emulation, not Neovim: [`@replit/codemirror-vim`](https://github.com/replit/codemirror-vim) plus Ayaz's own extensions. Supported: motions, text objects (also structural ones such as functions and arguments), operators, `.`, registers, macros, visual and block mode, `:` commands, surround, and Vim patterns in `/`, `?`, `:s`, `:g` and `:v`. Not supported: Vimscript, Lua config, plugins, and 100 % compatibility with Vim |
+| Languages | Language servers for Go, C/C++, TypeScript/JavaScript, HTML/CSS/JSON, Java, Python, Rust, Lua, YAML, TOML, Dockerfile, LaTeX, Typst, Vue, Svelte, Elixir, Nim and Terraform: diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server offers an install button instead of failing. Zig and Gleam are highlighted without a server |
+| Debugging | Go (Delve), Python (debugpy), C, C++ and Rust (lldb-dap): breakpoints, stepping, variables |
+| Git | Gutter marks, status in the tree, diff against HEAD, inline blame, stage and reset hunks, merge-conflict helpers |
+| Navigation | Project search and replace, fuzzy file finder, command palette, quickfix list, project tasks |
+| Agent | Claude or OpenCode next to your code over the Agent Client Protocol, with the open file and selection as context |
+| Folders | One per window, session and unsaved changes restored, local file history, a start page with your recent folders. Updates come from the GitHub releases |
+
+## Keys
+
+Everything is a command with an ID. The leader key is `Space`; `⌘K` (`Alt+K` on Linux and Windows) does the same. `<Space>fk`, `⌘K f k` or the Commands page in the settings list them all. With VS Code shortcuts on, `⌘P`, `⇧⌘P`, `⇧⌘F`, `⌘B` and `` Ctrl+` `` work as you know them.
 
 | Keys | Does |
 |---|---|
@@ -47,20 +111,8 @@ Everything is a command with an ID. The leader key is `Space`; `⌘K` (`Alt+K` o
 | `<Space>cr` / `ca` | rename / code action |
 | `<Space>gb` / `gd` / `gg` | blame / diff / lazygit |
 | `<Space>dd` / `db` / `dc` | start debugging / breakpoint / continue |
+| `<Space>I` | ask the coding agent |
 | `<C-w>v` / `s` | split right / down |
-
-## Features
-
-| Area | What you get |
-|---|---|
-| Vim | An emulation, not Neovim: [`@replit/codemirror-vim`](https://github.com/replit/codemirror-vim) plus Ayaz's own extensions. Supported: motions, text objects (also structural ones such as functions and arguments), operators, `.`, registers, macros, visual and block mode, `:` commands, surround, and Vim patterns in `/`, `?`, `:s`, `:g` and `:v`. Not supported: Vimscript, Lua config, plugins, and 100 % compatibility with Vim |
-| Languages | language servers for Go, C/C++, TypeScript/JavaScript, HTML/CSS/JSON, Java, Python, Rust, Lua, YAML, TOML, Dockerfile, LaTeX, Typst, Vue, Svelte, Elixir, Nim and Terraform: diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server shows an install hint instead of failing. Zig and Gleam are highlighted without a server |
-| Debugging | Go (Delve), Python (debugpy), C, C++ and Rust (lldb-dap): breakpoints, stepping, variables |
-| Documents | Markdown renders while you type, with a reading view and a side-by-side preview. PDFs and images (PNG, JPG, GIF, WebP, SVG) open in the same panes as text |
-| Terminal | a real PTY (xterm.js), so `htop`, `lazygit` and `nvim` work; `file:line:col` in the output opens the file |
-| Git | gutter marks, status in the tree, diff against HEAD, inline blame, stage and reset hunks, merge-conflict helpers |
-| Navigation | project search and replace, fuzzy file finder, command palette, quickfix list, project tasks |
-| Folders | one per window, session and unsaved changes restored, local file history, a start page with your recent folders. Updates come from the GitHub releases |
 
 ## Configure
 
@@ -68,7 +120,7 @@ Three JSON files, created on first start with comments that explain the format. 
 
 | File | Controls | Defaults |
 |---|---|---|
-| `settings.json` | font, theme and colours, tab width, wrapping, format on save, sidebar, project tasks, per-language overrides | [`settings.default.json`](app/settings.default.json) |
+| `settings.json` | font, theme and colours, keys, tab width, wrapping, format on save, sidebar, agent, project tasks, per-language overrides | [`settings.default.json`](app/settings.default.json) |
 | `keymap.json` | key bindings by mode and command ID | [`keymap.default.json`](app/keymap.default.json) |
 | `snippets.json` | your own snippets per language | [`snippets.default.json`](app/snippets.default.json) |
 
