@@ -3,6 +3,7 @@ import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
 import { hasNativeBridge } from "./nativeBridge";
+import { fsUploadUrl, upload, type Bytes } from "./upload";
 import type { PackThemeFile } from "../theme/themes";
 import type {
   CatalogPack,
@@ -139,7 +140,7 @@ export interface Backend {
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
   // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
-  attachment(name: string, base64: string): Promise<string>;
+  attachment(name: string, data: Bytes): Promise<string>; // a string is base64 text, a Blob or bytes go as a binary upload
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
   readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
@@ -201,7 +202,7 @@ export interface Files {
   // Project search over the same files as find (ADR-0016); hits arrive in batches.
   grep(query: string, opts: { regex: boolean; ignored: boolean }, onHits: (hits: Loc[]) => void): Grep;
   create(path: string, dir: boolean): Promise<void>; // missing parent folders too; rejects if path exists
-  writeNew(path: string, base64: string): Promise<void>; // a new binary file (pasted image); rejects if path exists
+  writeNew(path: string, data: Bytes): Promise<void>; // a new binary file (pasted image; a string is base64); rejects if path exists
   rename(from: string, to: string): Promise<void>; // rejects if `to` exists
   duplicate(from: string, to: string): Promise<void>; // copies a file (`copy` is the clipboard); rejects if `to` exists
   trash(path: string): Promise<void>; // to the system trash
@@ -329,7 +330,12 @@ export const backend: Backend = {
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
   // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
-  attachment: (name, data) => ConfigService.Attachment(name, data),
+  attachment: async (name, data) => {
+    if (typeof data === "string") {
+      return ConfigService.Attachment(name, data);
+    }
+    return ((await (await upload(`/upload/attachment?name=${encodeURIComponent(name)}`, data)).json()) as { path: string }).path;
+  },
   // a dropped image, read as base64 so the panel can show it and send it as an image block
   readBase64: (path) => ConfigService.ReadBase64(path),
   openSettings: () => ConfigService.OpenSettings(),
@@ -413,7 +419,12 @@ export const backend: Backend = {
     writeText: (path, content, mtime) => WorkspaceService.WriteText(ws, path, content, mtime),
     find: async (q, limit, ignored) => (await WorkspaceService.Find(ws, q, limit, ignored)) ?? [],
     create: (path, dir) => WorkspaceService.Create(ws, path, dir),
-    writeNew: (path, data) => WorkspaceService.WriteNew(ws, path, data),
+    writeNew: async (path, data) => {
+      if (typeof data === "string") {
+        return WorkspaceService.WriteNew(ws, path, data);
+      }
+      await upload(fsUploadUrl(ws, path), data);
+    },
     rename: (from, to) => WorkspaceService.Rename(ws, from, to),
     // By name: the generated bindings don't know Copy yet.
     duplicate: (from, to) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Copy", ws, from, to),
