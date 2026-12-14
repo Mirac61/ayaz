@@ -62,6 +62,7 @@ export interface Settings extends FileSettings {
   markdownReadingMode: "smart" | "always" | "never"; // how markdown files open: "smart" (edit if newly created/modified, read if opened after inactivity), "always" (always reading mode), "never" (always edit mode)
   markdownReadingTimeout: number; // in seconds, default 300 (5 minutes): if a markdown file hasn't been edited/created within this time, open in reading mode
   vim: boolean; // enable Neovim modal editing; when false, uses standard modeless editing
+  onboarded?: boolean; // set by the start page's keys question; absent means it still asks (not part of DEFAULTS)
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
   theme: string; // a built-in theme (see theme/themes.ts) or one of "themes"
@@ -241,6 +242,7 @@ export function parseSettings(json: string): Settings {
     markdownReadingMode,
     markdownReadingTimeout,
     vim,
+    onboarded,
     glass,
     glassOpacity,
     theme,
@@ -271,6 +273,7 @@ export function parseSettings(json: string): Settings {
     breadcrumb,
     glass,
     vim,
+    onboarded,
     gitHistory,
   })) {
     if (v !== undefined && typeof v !== "boolean") {
@@ -465,6 +468,7 @@ export function parseSettings(json: string): Settings {
     ...(markdownReadingMode !== undefined && { markdownReadingMode: markdownReadingMode as "smart" | "always" | "never" }),
     ...(markdownReadingTimeout !== undefined && { markdownReadingTimeout: markdownReadingTimeout as number }),
     ...(vim !== undefined && { vim: vim as boolean }),
+    ...(onboarded !== undefined && { onboarded: onboarded as boolean }), // checked above
     ...(glass !== undefined && { glass: glass as boolean }),
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),
     ...(theme !== undefined && { theme: theme as string }), // checked above
