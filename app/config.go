@@ -205,7 +205,8 @@ func saveAttachment(name string, r io.Reader) (string, error) {
 		err = errAttachmentTooBig
 	}
 	if err != nil {
-		os.Remove(path) // no half-written attachment behind a path nobody gets
+		// no half-written attachment behind a path nobody gets
+		os.Remove(path)
 		return "", err
 	}
 	return path, nil

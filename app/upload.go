@@ -38,6 +38,10 @@ func UploadMiddleware(reg *workspace.Registry) func(http.Handler) http.Handler {
 					http.NotFound(w, r)
 					return
 				}
+				if r.ContentLength > maxUploadFile {
+					http.Error(w, "larger than 64 MB", http.StatusRequestEntityTooLarge)
+					return
+				}
 				data, err := io.ReadAll(io.LimitReader(r.Body, maxUploadFile+1))
 				if err != nil {
 					http.Error(w, "upload interrupted", http.StatusBadRequest)

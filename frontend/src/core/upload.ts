@@ -8,7 +8,7 @@ export async function upload(url: string, body: Blob | Uint8Array): Promise<Resp
   if (!r.ok) {
     // "exists" keeps the wording the callers look for to try the next free name.
     const text = r.status === 409 ? "exists" : (await r.text()).trim();
-    throw new Error(r.status === 413 ? "the file is too large" : text || `upload failed (${r.status})`);
+    throw new Error(r.status === 413 ? `the file is too large (${text})` : text || `upload failed (${r.status})`);
   }
   return r;
 }
