@@ -59,6 +59,7 @@ ayaz/
 |---|---|---|
 | `workspace` | Registry `ID → Workspace`. Per workspace: root, `Resolve(rel)` (jail), listing, read text (with mtime), atomic write (temp + fsync + rename), tear-down of everything that belongs to it | stdlib |
 | `fsserve` | `GET/HEAD /fs/<ws>/<rel>` → `Resolve` → `http.ServeContent` | `workspace` |
+| `app/media.go` | `GET/HEAD /media/background` and `/media/theme-background?id=` → the picture in `<config>` via `http.ServeContent` (max 20 MB) | config dir |
 | `watch` | watch recursively, debounce, filter own writes, overflow → rescan | fswatcher |
 | `index` | file list (ignore rules), updated from `watch`, `Query(q, limit)` | `watch` |
 | `search` | literal/regex over index files, parallel, streamed, replace via `workspace` | `index`, `workspace` |

@@ -324,7 +324,7 @@ export const backend: Backend = {
       }
     }),
   themeBackground: (id) =>
-    mediaPicture(`/media/theme-background/${encodeURIComponent(id)}`, () => ConfigService.ThemeBackground(id)),
+    mediaPicture(`/media/theme-background?id=${encodeURIComponent(id)}`, () => ConfigService.ThemeBackground(id)),
   chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
   removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),

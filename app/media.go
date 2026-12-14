@@ -1,15 +1,16 @@
 package app
 
 import (
+	"errors"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 const (
 	mediaBackground      = "/media/background"
-	mediaThemeBackground = "/media/theme-background/"
+	mediaThemeBackground = "/media/theme-background"
 )
 
 // MediaMiddleware serves the start page's picture and the theme pictures by URL, so a 20 MB image reaches the page as
@@ -20,10 +21,10 @@ func MediaMiddleware(next http.Handler) http.Handler {
 		switch {
 		case r.URL.Path == mediaBackground:
 			key = "background"
-		case strings.HasPrefix(r.URL.Path, mediaThemeBackground):
-			id := strings.TrimPrefix(r.URL.Path, mediaThemeBackground)
-			k, err := themeBackgroundKey(id)
-			if err != nil || strings.Contains(id, "/") {
+		case r.URL.Path == mediaThemeBackground:
+			// The id is a query value: a theme named "a/b" must not turn into a path. The key is a hash or a pack id.
+			k, err := themeBackgroundKey(r.URL.Query().Get("id"))
+			if err != nil {
 				http.NotFound(w, r)
 				return
 			}
@@ -47,8 +48,13 @@ func MediaMiddleware(next http.Handler) http.Handler {
 		}
 		for _, ext := range backgroundExts {
 			f, err := os.Open(filepath.Join(dir, key+ext))
-			if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
 				continue
+			}
+			if err != nil {
+				// The binding names the real problem (permissions); the page falls back to it on a 500.
+				http.Error(w, "the picture can't be read", http.StatusInternalServerError)
+				return
 			}
 			defer f.Close()
 			st, err := f.Stat()

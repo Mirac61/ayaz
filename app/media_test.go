@@ -3,8 +3,10 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -39,10 +41,10 @@ func TestMediaServesTheBackgroundsAsFiles(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, got, want)
 		}
 	}
-	if w := serveMedia(t, "HEAD", "/media/theme-background/dusk"); w.Code != 200 || w.Header().Get("Content-Type") != "image/webp" {
+	if w := serveMedia(t, "HEAD", "/media/theme-background?id=dusk"); w.Code != 200 || w.Header().Get("Content-Type") != "image/webp" {
 		t.Errorf("theme HEAD = %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
-	if got := serveMedia(t, "GET", "/media/theme-background/none").Code; got != http.StatusNotFound {
+	if got := serveMedia(t, "GET", "/media/theme-background?id=none").Code; got != http.StatusNotFound {
 		t.Errorf("theme without picture = %d, want 404", got)
 	}
 }
@@ -55,9 +57,9 @@ func TestMediaRefusesWhatItShouldNotServe(t *testing.T) {
 		method, path string
 		want         int
 	}{
-		{"GET", "/media/theme-background/../secret", 404},
-		{"GET", "/media/theme-background/a/b", 404},
-		{"GET", "/media/theme-background/", 404},
+		{"GET", "/media/theme-background?id=../secret", 404},
+		{"GET", "/media/theme-background", 404},
+		{"GET", "/media/theme-background/dusk", http.StatusTeapot},
 		{"POST", "/media/background", 405},
 		{"GET", "/index.html", http.StatusTeapot},
 	} {
@@ -78,5 +80,52 @@ func TestMediaAnswers413ForAPictureOverTheLimit(t *testing.T) {
 	f.Close()
 	if got := serveMedia(t, "GET", "/media/background").Code; got != http.StatusRequestEntityTooLarge {
 		t.Errorf("oversized picture = %d, want 413", got)
+	}
+}
+
+// A theme named in settings.json can hold any text, also "a/b" or ".": the id is a query value, not a path.
+func TestMediaServesThemesWithAnyName(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	if err := os.MkdirAll(filepath.Join(dir, "theme-backgrounds"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"My Theme", "a/b", ".", "../nord"} {
+		key, err := themeBackgroundKey(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "theme-backgrounds", key+".png"), []byte("png:"+id), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if w := serveMedia(t, "GET", "/media/theme-background?id="+url.QueryEscape(id)); w.Code != 200 || w.Body.String() != "png:"+id {
+			t.Errorf("theme %q = %d %q", id, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestMediaSkipsADirectoryAndReportsAnUnreadableFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", dir)
+	if err := os.Mkdir(filepath.Join(dir, "background.png"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := serveMedia(t, "GET", "/media/background").Code; got != http.StatusNotFound {
+		t.Errorf("a directory named like the picture = %d, want 404", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "background.jpg"), []byte("jpg-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w := serveMedia(t, "GET", "/media/background"); w.Code != 200 || w.Body.String() != "jpg-bytes" {
+		t.Errorf("the file after the directory = %d %q", w.Code, w.Body.String())
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		return
+	}
+	if err := os.Chmod(filepath.Join(dir, "background.jpg"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := serveMedia(t, "GET", "/media/background").Code; got != http.StatusInternalServerError {
+		t.Errorf("an unreadable picture = %d, want 500", got)
 	}
 }
