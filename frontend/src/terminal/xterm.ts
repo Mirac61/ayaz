@@ -156,6 +156,16 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
   gpu(true);
   el.dataset.term = "";
 
+  // Go ends a command's output with ESC ] 777 ; ayaz-exit ; <code> BEL when asked to (exitReport)
+  let exitCode = -1;
+  term.parser.registerOscHandler(777, (data) => {
+    const m = /^ayaz-exit;(-?\d+)$/.exec(data);
+    if (m) {
+      exitCode = Number(m[1]);
+    }
+    return !!m;
+  });
+
   const ws = backend.stream("pty");
   // Go reads the config as the first frame (onopen below); keys or a resize before it would end the shell.
   let started = false;
@@ -193,6 +203,7 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
       if (opts.onOutput) {
         opts.onOutput(bufferText(term));
       }
+      opts.onExitCode?.(exitCode);
       opts.onExit?.();
     });
   };
@@ -309,6 +320,7 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
           cmd: opts.cmd ?? "",
           dir: opts.dir ?? "",
           env: opts.env,
+          exitReport: !!opts.onExitCode,
           windowMs: opts.windowMs ?? 0,
           maxBytes: opts.maxBytes ?? 0,
         }),
@@ -330,6 +342,7 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
     ws,
     ready,
     input,
+    text: () => bufferText(term),
     cwd: cwd.now,
     setMode,
     focus: () => term.focus(),

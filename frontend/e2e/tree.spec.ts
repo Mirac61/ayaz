@@ -1,12 +1,14 @@
 import { expect, test } from "./test";
 import { e2eWorkspace } from "../playwright.config";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const ws = e2eWorkspace;
 
 // M15: a/r/d in the tree. The trash itself is left out: it would land in the real ~/.Trash.
 test("tree: new file, rename with the open buffer, trash prompt cancels", async ({ page }) => {
+  rmSync(join(ws, "src", "notes"), { recursive: true, force: true });
+  rmSync(join(ws, "src", "done.txt"), { force: true });
   await page.goto("/");
   const tree = page.getByRole("tree", { name: "Files" });
   const picker = page.getByRole("combobox", { name: "Search" });
@@ -51,7 +53,7 @@ test("tree: new file, rename with the open buffer, trash prompt cancels", async 
 test("bundled symbols font is loaded", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("tree", { name: "Files" })).toBeVisible();
-  expect(await page.evaluate(() => document.fonts.check('13px "Ayaz Symbols"', ""))).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.fonts.check('13px "Ayaz Symbols"', ""))).toBe(true);
 });
 
 // M31: "/" filters the tree over the whole project, Enter goes to the rows, Esc ends the filter.

@@ -85,7 +85,7 @@ import { Waits } from "./waits";
 import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
 import { tabDirs } from "./stripWindow";
-import { isVim, settings, toggleVim } from "../core/settings";
+import { isVim, settings, setVim } from "../core/settings";
 import { extOf } from "../lang/ext";
 
 export interface Status {
@@ -215,7 +215,6 @@ export class Editors {
   private closed: string[] = []; // closed tabs, last on top (Cmd+Shift+T)
   private waits = new Waits(); // `ayaz --wait`: files somebody waits to see closed
   private hidden = new HiddenTerms();
-  private terms = 0; // numbers the terminals: "shell 1", "lazygit 2"
   private diffTimer: ReturnType<typeof setTimeout> | undefined;
   // head view → its line map
   private pairMaps = new WeakMap<EditorView, PairMap>();
@@ -339,6 +338,21 @@ export class Editors {
     }, 400);
   }
 
+  // "shell 1", "lazygit 2": the lowest number no terminal of that name has now, so a closed one's number comes back.
+  private freshTermTitle(name: string): string {
+    const used = new Set(this.hidden.titles());
+    for (const p of this.panes.values()) {
+      if (p.term && p.title) {
+        used.add(p.title);
+      }
+    }
+    let n = 1;
+    while (used.has(`${name} ${n}`)) {
+      n++;
+    }
+    return `${name} ${n}`;
+  }
+
   // Creates the view for pane `id`. A split passes `from`, and the new pane shows the same buffer.
   // With term, the pane runs a terminal instead.
   attach(id: number, parent: HTMLElement, from?: number, term?: TermOptions) {
@@ -355,7 +369,13 @@ export class Editors {
         onOpenFile: (...a) => this.termLink(...a),
         onExit: () => this.termExited(handle!, term.onExit),
       });
-      this.showTerm(id, parent, { term: handle, box, title: `${term.cmd ?? "shell"} ${++this.terms}`, cmd: term.cmd ?? "" });
+      this.showTerm(id, parent, {
+        term: handle,
+        box,
+        title: this.freshTermTitle(term.title ?? term.cmd ?? "shell"),
+        cmd: term.cmd ?? "",
+      });
+      term.onOpen?.(handle);
       return;
     }
     const view = new EditorView({
@@ -1038,7 +1058,12 @@ export class Editors {
 
   // Toggles Vim modal editing on or off across all open editors.
   toggleVim(): boolean {
-    const next = toggleVim();
+    return this.setVim(!isVim());
+  }
+
+  // Turns Vim modal editing on or off across all open editors.
+  setVim(next: boolean): boolean {
+    setVim(next);
     this.settingsChanged();
     for (const p of this.panes.values()) {
       if (p.view) {

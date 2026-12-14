@@ -9,6 +9,8 @@ import { Deferred } from "./Deferred";
 import { ago, sky } from "./startPage";
 import { resetStatus } from "./status";
 import { availableThemes, setThemeOverride, themeName } from "../core/settings";
+// The start page (.welcome, .start) is styled here, so it must not wait for the lazy Workbench chunk.
+import "./shell.css";
 
 // The start page does not need the editor: its chunk (CodeMirror, LSP, languages) loads when a folder opens.
 const Workbench = lazy(() => import("./Workbench").then((m) => ({ default: m.Workbench })));

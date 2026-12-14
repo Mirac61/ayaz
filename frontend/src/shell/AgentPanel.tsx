@@ -919,6 +919,11 @@ export function AgentPanel(props: {
   onClearSelection(): void;
   // files the agent changed that wait for a decision
   changed: string[];
+  // files its shell commands changed (against the working tree before the turn): open the diff, keep, or put back
+  shellChanged: readonly { path: string; status: string }[];
+  onShellOpen(path: string): void;
+  onShellKeep(path: string): void;
+  onShellUndo(path: string): void;
   // the conversation's title as the agent wrote it ("" before it has one), and how the user chose to ask
   heading: string;
   mode: string;
@@ -1189,6 +1194,43 @@ export function AgentPanel(props: {
         )}
       </div>
       <div className="agent-composer">
+        {props.shellChanged.length > 0 && (
+          <div className="agent-shell" role="group" aria-label="Changed by the agent">
+            <div className="agent-shell-head">Changed by the agent</div>
+            {props.shellChanged.map((c) => (
+              <div key={c.path} className="agent-selected agent-changed">
+                <button
+                  type="button"
+                  className="agent-shell-file"
+                  title={`Show the change to ${c.path}`}
+                  tabIndex={-1}
+                  onClick={() => props.onShellOpen(c.path)}
+                >
+                  <span className="agent-shell-status">{c.status}</span>
+                  {c.path}
+                </button>
+                <button
+                  type="button"
+                  title="Keep the change"
+                  aria-label={`Keep ${c.path}`}
+                  tabIndex={-1}
+                  onClick={() => props.onShellKeep(c.path)}
+                >
+                  <Check />
+                </button>
+                <button
+                  type="button"
+                  title="Put the file back"
+                  aria-label={`Put ${c.path} back`}
+                  tabIndex={-1}
+                  onClick={() => props.onShellUndo(c.path)}
+                >
+                  <X />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {props.changed.length > 0 && (
           <div className="agent-selected agent-changed">
             <span>{props.changed.length === 1 ? props.changed[0] : `${props.changed.length} files`}</span>

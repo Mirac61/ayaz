@@ -15,6 +15,8 @@ interface FakeOptions {
   image?: boolean;
   // the initialize answer advertises session/close
   close?: boolean;
+  // the initialize answer advertises MCP servers given by URL
+  http?: boolean;
 }
 
 // A scripted ACP agent: answers initialize, session/new and session/prompt (chunks, a tool call, a permission request,
@@ -92,6 +94,7 @@ export function fakeAgent(opts: FakeOptions = {}) {
             agentCapabilities: {
               promptCapabilities: { image: opts.image === true },
               ...(opts.close && { sessionCapabilities: { close: {} } }),
+              ...(opts.http && { mcpCapabilities: { http: true } }),
             },
           },
         });

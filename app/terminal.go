@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/Mirac61/ayaz/internal/proc"
@@ -32,6 +33,8 @@ type termConfig struct {
 	Dir      string `json:"dir"` // start here (an existing absolute folder) instead of the workspace root, see OSC 7
 	// Changes to the environment (a debug adapter's runInTerminal): a value sets, null removes. Never logged.
 	Env map[string]*string `json:"env"`
+	// After the shell's last output, send its exit code as the OSC 777 sequence "ayaz-exit;<code>" (the agent's commands).
+	ExitReport bool `json:"exitReport"`
 }
 
 // HandleTerminal serves one shell per "pty" stream connection.
@@ -68,6 +71,9 @@ func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 
 	go func() {
 		_ = pty.Batch(sess.Output(), c.Send, time.Duration(cfg.WindowMs)*time.Millisecond, cfg.MaxBytes)
+		if cfg.ExitReport {
+			_ = c.Send([]byte(exitReport(sess.ExitCode())))
+		}
 		c.Close() // shell exited: tell the frontend
 	}()
 
@@ -87,6 +93,9 @@ func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 		}
 	}
 }
+
+// exitReport is the sequence that carries a command's exit code to the terminal's owner; xterm ignores it on screen.
+func exitReport(code int) string { return "\x1b]777;ayaz-exit;" + strconv.Itoa(code) + "\x07" }
 
 // startTerm starts the connection's shell, or its command, with its environment changes.
 func startTerm(dir, shell string, cfg termConfig) (*pty.Session, error) {

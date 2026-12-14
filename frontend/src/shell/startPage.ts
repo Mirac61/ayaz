@@ -61,3 +61,12 @@ export function sky(count = 110, w = 1200, h = 720) {
     return { x: rnd() * w, y, r: big ? 1.1 : 0.35 + rnd() * 0.45, o: (big ? 0.95 : 0.35 + rnd() * 0.45) * (1 - y / (h * 0.95)) };
   });
 }
+
+// "Later" holds until the app is restarted, across project switches (each opens a new Workbench) but not in another window.
+let postponed = false;
+export const postponeOnboarding = (on = true) => {
+  postponed = on;
+};
+
+// Whether the start page still asks which keys to use: until settings.json says "onboarded": true or the user put it off.
+export const needsOnboarding = (s: { onboarded?: boolean }) => s.onboarded !== true && !postponed;

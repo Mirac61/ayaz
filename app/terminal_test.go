@@ -207,3 +207,9 @@ func TestWithPath(t *testing.T) {
 		}
 	}
 }
+
+func TestExitReport(t *testing.T) {
+	if got, want := exitReport(3), "\x1b]777;ayaz-exit;3\x07"; got != want {
+		t.Errorf("exitReport(3) = %q, want %q", got, want)
+	}
+}

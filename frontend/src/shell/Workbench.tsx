@@ -1,13 +1,28 @@
 import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
-import { StartHub } from "./StartHub";
+import { WelcomePage } from "./WelcomePage";
+import { finishSetup } from "./onboarding";
+import { OnboardingPage } from "./OnboardingPage";
+import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bot, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
+import {
+  Bot,
+  Copy,
+  FilePlus,
+  FolderOpen,
+  FolderPlus,
+  GitBranch,
+  GitCommitHorizontal,
+  ListChevronsDownUp,
+  PanelBottom,
+  PanelTopClose,
+  X,
+} from "lucide-react";
 import { flushSync } from "react-dom";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import {
-  defaultKeymap,
+  baseKeymap,
   isMac,
   keyName,
   keysFor,
@@ -26,12 +41,13 @@ import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
 import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
-import { setLspMessages, installHint } from "../editor/lsp";
-import { firstMissing } from "./lspMissing";
+import { setLspMessages, installHint, installCommand, retryServer } from "../editor/lsp";
+import { firstMissing, warnMissing } from "./lspMissing";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
+import type { TermLauncher } from "../agent/terminals";
 import { Statusline } from "./Statusline";
 import { setStatus, subscribeStatus, useStatus, useStatusPane, useStatusPath } from "./status";
 import { Editors, PANEL, revPanePlan } from "./editors";
@@ -45,6 +61,7 @@ import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyProgress, type DropCopies } from "./dropCopies";
 import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
+import { Text } from "@codemirror/state";
 import { errText, inTree, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
@@ -319,6 +336,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   }, [peek]);
   const [side, setSide] = useState(() => settings().sidebar);
   const [gitHistory, setGitHistory] = useState(() => settings().gitHistory);
+  // The start page's keys question: answered (settings.json says so) or put off until the next start (see startPage.ts).
+  const [keysAsked, setKeysAsked] = useState(() => !needsOnboarding(settings()));
   // graph lines beside the commits (kept per user)
   const [graphLines, setGraphLines] = useState(() => {
     try {
@@ -502,6 +521,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       agentInput.current?.focus();
     }
   }, [agentFocus]);
+  // the agent's commands open terminal splits; termSplit exists only inside the setup effect below
+  const termLauncherRef = useRef<TermLauncher | null>(null);
   const agent = useMemo(
     () =>
       new AgentSession(
@@ -513,6 +534,23 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         setAgentStatus,
         (t, error) => (error ? fail(t) : sayRef.current(t)),
         {
+          terminal: { open: (command, title, o) => termLauncherRef.current!.open(command, title, o) },
+          shell: {
+            snapshot: () => files.gitSnapshot(),
+            changedSince: (snap) => files.gitChangedSince(snap),
+            restore: (snap, path) => files.gitRestoreFile(snap, path),
+            // the file against its text from before the turn; a deleted file shows that old text, read-only
+            open: async (c) => {
+              if (c.status === "D") {
+                return void (await ed.open(`rev://${c.snap}/${c.path}`));
+              }
+              await ed.open(c.path);
+              const old = c.status === "M" ? await files.gitFileAt(c.path, c.snap).catch(() => null) : null;
+              if (old?.tracked) {
+                ed.diffWith(Text.of(old.text.replace(/\r\n/g, "\n").split("\n")));
+              }
+            },
+          },
           buffer: (p) => ed.bufferText(p),
           write: (p, text) => ed.agentWrite(p, text),
           pending: () => ed.agentPending,
@@ -718,10 +756,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       return panes(lay.current).length > 1 ? void closePane(true, id) : ed.replace(id);
     };
     ed.onTabMenu = (at, path, id) => {
-      const items: MenuItem[] = [{ label: "Close", run: () => void ed.tabClose(path, id) }];
+      const items: MenuItem[] = [{ label: "Close", icon: <X />, run: () => void ed.tabClose(path, id) }];
       if (path.startsWith("term://")) {
         items.push({
           label: "Move to bottom panel",
+          icon: <PanelBottom />,
           run: () => {
             const title = path.slice(7);
             const cwd = ed.termCwd(id) || undefined;
@@ -748,6 +787,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         items.push(
           {
             label: "Close others",
+            icon: <PanelTopClose />,
             run: async () => {
               await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
               for (const p of ed.tabPaths(id)) {
@@ -757,8 +797,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }
             },
           },
-          { label: "Copy relative path", run: () => void backend.copy(path).then(() => say(`Copied "${path}"`)) },
-          { label: revealLabel(), run: () => void files.reveal(path).catch((e) => fail(errText(e))) },
+          {
+            label: "Copy relative path",
+            icon: <Copy />,
+            sep: true,
+            run: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
+          },
+          { label: revealLabel(), icon: <FolderOpen />, run: () => void files.reveal(path).catch((e) => fail(errText(e))) },
         );
       }
       setTabMenu({ ...at, items });
@@ -778,6 +823,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       splitPane("row", { ws: ws.id, cmd, dir, ...more });
     };
 
+    installRef.current = (lang, cmd) => {
+      say(`Installing the ${lang} server: ${cmd}`);
+      termSplit(cmd, {
+        // the home folder, not the project: `dotnet tool install` reads a nuget.config and rustup a
+        // rust-toolchain.toml from the current folder, and a cloned repo must not steer what gets installed
+        ws: "",
+        onExit: () => {},
+        // the terminal prints its output at exit, whatever the exit code: the server decides if it worked
+        onOutput: () => {
+          // if it is still missing, the warning with its button comes back
+          lspToldRef.current.delete(lang);
+          setLspMissing((m) => {
+            const next = new Set(m);
+            next.delete(lang);
+            return next;
+          });
+          if (retryServer(ws.id, lang)) {
+            say(`Looking for the ${lang} server again`);
+          }
+        },
+      });
+    };
+
     ed.onTermLink = (rel, path, line, col) => {
       if (rel === null) {
         return fail(`"${path}" is outside this folder`);
@@ -789,6 +857,39 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       const { cmd, ...opts } = runInTerminalOptions(args);
       termSplit(cmd, opts);
       return { processId: 1000 };
+    };
+
+    // The agent's commands: each in a split titled "Agent: …" that stays after the command ended.
+    termLauncherRef.current = {
+      open(command, title, { cwd, env }) {
+        let handle: TermHandle | undefined;
+        let done: (code: number) => void = () => {};
+        const exit = new Promise<number>((resolve) => (done = resolve));
+        // the pane may close before the command ended; an exit code that did come has been delivered by then
+        const gone = (h: TermHandle) =>
+          h.ready.then(
+            () => h.ws.addEventListener("close", () => setTimeout(() => done(-1), 500)),
+            () => done(-1),
+          );
+        termSplit(command, {
+          title,
+          dir: cwd,
+          env,
+          onOpen: (h) => {
+            handle = h;
+            void gone(h);
+          },
+          onExitCode: (code) => done(code),
+          onExit: () => done(-1), // keep the pane and its output
+        });
+        // closing the stream ends the shell's process group; the split keeps what it printed
+        const end = () =>
+          handle?.ready.then(
+            () => handle?.ws.close(),
+            () => {},
+          );
+        return { text: () => handle?.text() ?? "", exit, kill: end, release: end };
+      },
     };
 
     // The pane goes only if it shows a comparison and holds nothing else; a shell or other files in it keep it.
@@ -1147,7 +1248,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           } catch (e) {
             fail(errText(e), true, "keymap.json");
           }
-          const all = withLeader(mergeKeymap(defaultKeymap(), user), user);
+          const all = withLeader(mergeKeymap(baseKeymap(settings().keymapPreset), user), user);
           const normal = all.filter((b) => b.context === "normal");
           installVim(run, normal, (keys) => seq.current?.prime(keys, normal));
           installPaletteKey();
@@ -1155,13 +1256,16 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
         (e) => {
           fail(errText(e), true, "keymap.json");
-          const normal = defaultKeymap().filter((b) => b.context === "normal");
+          const base = baseKeymap(settings().keymapPreset);
+          const normal = base.filter((b) => b.context === "normal");
           installVim(run, normal, (keys) => seq.current?.prime(keys, normal));
           installPaletteKey();
-          setBindings(withLeader(defaultKeymap()));
+          setBindings(withLeader(base));
         },
       );
     void loadKeymap();
+    // the keymapPreset is part of the keymap: a saved settings.json that changes it builds the keymap again
+    let preset = settings().keymapPreset;
     const offConfig = backend.onConfigChanged(async (file) => {
       if (file === "keymap.json") {
         return void loadKeymap();
@@ -1183,6 +1287,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       setSide(settings().sidebar);
       setGitHistory(settings().gitHistory);
+      setKeysAsked((asked) => asked || !needsOnboarding(settings()));
+      if (settings().keymapPreset !== preset) {
+        preset = settings().keymapPreset;
+        void loadKeymap();
+      }
       ed.settingsChanged();
     });
     return () => {
@@ -1317,7 +1426,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   }, [ed]);
 
   // Swaps a previous run left: one question per file whose text differs from disk. Esc keeps it for next time.
+  // Not while the first-start page covers the window: the picker would fight it for the focus.
   useEffect(() => {
+    if (!keysAsked) {
+      return;
+    }
     let live = true;
     void files.swaps().then(
       async (list) => {
@@ -1354,7 +1467,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     return () => {
       live = false;
     };
-  }, [ed]);
+  }, [ed, keysAsked]);
 
   // `ayaz file[:line]` from a terminal. With --wait (e.wait), the caller blocks until the file is closed here.
   const openFile = async (e: OpenEvent) => {
@@ -1408,6 +1521,18 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
 
   const cdbToldRef = useRef(false);
   const lspToldRef = useRef<Set<string>>(new Set());
+  // set where termSplit is in reach: runs a server's install command in a terminal, then connects the server again
+  const installRef = useRef<(lang: string, cmd: string) => void>(() => {});
+  // The toast outlives this window (a folder switch mounts a new Workbench): its button must not reach a dead editor.
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    // set again on mount: StrictMode runs setup, cleanup, setup
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      installRef.current = () => {};
+    };
+  }, []);
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
@@ -1418,7 +1543,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           setLspMissing((m) => new Set(m).add(s.lang));
           // once per server: every further file of that language only shows the status line hint
           if (firstMissing(lspToldRef.current, s.lang)) {
-            notify.warn(`${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`);
+            warnMissing(
+              notify,
+              s,
+              installHint(s.lang),
+              installCommand(s.lang),
+              backend.hasTool,
+              (lang, cmd) => installRef.current(lang, cmd),
+              () => aliveRef.current,
+            );
           }
         }
         // clangd guesses the flags without a compilation database: say it once, not on every file
@@ -1443,7 +1576,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   // Global chords everywhere; "normal" bindings in the tree and terminal normal mode; "terminal" ones in terminal mode.
   // Inside the editor, codemirror-vim runs the normal-mode bindings (and primes this Sequencer for prefixes).
   useEffect(() => {
-    if (!bindings || picker || showDocs) {
+    if (!bindings || picker || showDocs || !keysAsked) {
       return;
     }
     const s = (seq.current = new Sequencer((b) => run(b.command, b.arg), showHints));
@@ -1510,7 +1643,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       seq.current = null;
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [bindings, picker, showDocs]);
+  }, [bindings, picker, showDocs, keysAsked]);
 
   const tabHost = useCallback((el: HTMLDivElement | null) => ed.setTabHost(el), [ed]);
 
@@ -1969,7 +2102,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           ))}
           {panes(layout).length === 1 && (
             <WhenBlank>
-              <StartHub
+              <WelcomePage
                 name={ws.name}
                 root={ws.root}
                 branch={branch}
@@ -2047,6 +2180,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                   }
                   selected={selected}
                   changed={agent.changed}
+                  shellChanged={agent.shellChanges}
+                  onShellOpen={(p) => agent.shellShow(p)}
+                  onShellKeep={(p) => agent.shellKeep(p)}
+                  onShellUndo={(p) => void agent.shellUndo(p)}
                   heading={agent.title}
                   mode={agent.mode}
                   modes={agent.modes}
@@ -2266,6 +2403,33 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         </div>
       )}
       <Notifications />
+      {!keysAsked && (
+        <OnboardingPage
+          finish={async (choice, start) => {
+            try {
+              await finishSetup(choice, start);
+              setKeysAsked(true);
+              ed.setVim(choice.vim);
+            } catch (e) {
+              fail(errText(e));
+            }
+          }}
+          later={() => {
+            postponeOnboarding();
+            setKeysAsked(true);
+          }}
+          restoreFocus={() => {
+            // a picker opened meanwhile (the swap question) keeps the keys
+            if (!document.activeElement?.closest(".picker")) {
+              if (ed.current()) {
+                ed.focus(ed.active);
+              } else {
+                tree.current?.focus();
+              }
+            }
+          }}
+        />
+      )}
       {showUpdateDialog && (
         <Deferred onFail={() => setShowUpdateDialog(false)}>
           <UpdateDialog onClose={() => setShowUpdateDialog(false)} />

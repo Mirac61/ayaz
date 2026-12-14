@@ -191,6 +191,18 @@ test("vim mode setting: on by default, boolean", () => {
   expect(() => parseSettings('{"vim": "no"}')).toThrow(/"vim" must be a boolean/);
 });
 
+test("keymapPreset: default unless set, only the known presets", () => {
+  expect(DEFAULTS.keymapPreset).toBe("default");
+  expect(parseSettings('{"keymapPreset": "vscode"}').keymapPreset).toBe("vscode");
+  expect(() => parseSettings('{"keymapPreset": "emacs"}')).toThrow(/"keymapPreset" must be one of default, vscode/);
+});
+
+test("onboarded: absent until the keys question is answered, a boolean", () => {
+  expect(DEFAULTS.onboarded).toBeUndefined();
+  expect(parseSettings('{"onboarded": true}').onboarded).toBe(true);
+  expect(() => parseSettings('{"onboarded": "yes"}')).toThrow(/"onboarded" must be a boolean/);
+});
+
 test("the settings.json written for a new user is the defaults", () => {
   expect(parseSettings(template)).toEqual(DEFAULTS);
 });
@@ -261,6 +273,14 @@ test("agent.auth: auto by default, login and apikey accepted, anything else refu
   expect(parseSettings('{"agent": {"command": "x", "auth": "apikey"}}').agent.auth).toBe("apikey");
   expect(parseSettings('{"agent": {"command": "x", "auth": "login"}}').agent.auth).toBe("login");
   expect(() => parseSettings('{"agent": {"command": "x", "auth": "password"}}')).toThrow('"agent.auth"');
+});
+
+test("agent.mcpServers: a list, empty by default", () => {
+  expect(parseSettings("{}").agent.mcpServers).toEqual([]);
+  expect(parseSettings('{"agent": {"command": "x", "mcpServers": [{"name": "a", "command": "b"}, 5]}}').agent.mcpServers).toEqual(
+    [{ name: "a", command: "b" }],
+  );
+  expect(() => parseSettings('{"agent": {"command": "x", "mcpServers": {}}}')).toThrow('"agent.mcpServers"');
 });
 
 test("theme packs: available before settings.json names one, and gone when its folder is", () => {

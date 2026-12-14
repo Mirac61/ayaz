@@ -43,6 +43,20 @@ export interface FileSettings {
 export const AGENT_AUTH = ["auto", "login", "apikey"] as const;
 export type AgentAuth = (typeof AGENT_AUTH)[number];
 
+// One MCP server for the agent. Unchecked on purpose: entries without a name or command are skipped with a note when
+// the session starts (acpMcpServers), not refused with the whole file.
+export interface McpServerSetting {
+  name?: unknown;
+  command?: unknown;
+  args?: unknown;
+  env?: unknown; // { NAME: "value" }
+  type?: unknown; // "http" for a URL server
+  url?: unknown;
+  headers?: unknown; // { Name: "value" }
+}
+
+export const KEYMAP_PRESETS = ["default", "vscode"] as const;
+
 export interface Settings extends FileSettings {
   font: string; // put in front of the built-in monospace fonts, which stay as fallbacks (Nerd Font glyphs)
   fontSize: number; // editor and terminal, in px
@@ -62,6 +76,8 @@ export interface Settings extends FileSettings {
   markdownReadingMode: "smart" | "always" | "never"; // how markdown files open: "smart" (edit if newly created/modified, read if opened after inactivity), "always" (always reading mode), "never" (always edit mode)
   markdownReadingTimeout: number; // in seconds, default 300 (5 minutes): if a markdown file hasn't been edited/created within this time, open in reading mode
   vim: boolean; // enable Neovim modal editing; when false, uses standard modeless editing
+  keymapPreset: (typeof KEYMAP_PRESETS)[number]; // bindings between the built-in ones and keymap.json ("vscode": VS Code's chords)
+  onboarded?: boolean; // set by the first-start page; absent means it still shows (not part of DEFAULTS)
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
   theme: string; // a built-in theme (see theme/themes.ts) or one of "themes"
@@ -74,7 +90,7 @@ export interface Settings extends FileSettings {
   tasks: Record<string, string>; // name → shell command, run with <Space>rr in the folder
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
   servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
-  agent: { command: string; auth: AgentAuth }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
+  agent: { command: string; auth: AgentAuth; mcpServers: McpServerSetting[] }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -110,6 +126,7 @@ export const DEFAULTS: Settings = {
   markdownReadingMode: "smart",
   markdownReadingTimeout: 300,
   vim: true,
+  keymapPreset: "default",
   glassOpacity: 1,
   theme: DEFAULT_THEME,
   iconPack: "",
@@ -121,7 +138,7 @@ export const DEFAULTS: Settings = {
   tasks: {},
   tests: {},
   servers: {},
-  agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto" },
+  agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto", mcpServers: [] },
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -241,6 +258,8 @@ export function parseSettings(json: string): Settings {
     markdownReadingMode,
     markdownReadingTimeout,
     vim,
+    keymapPreset,
+    onboarded,
     glass,
     glassOpacity,
     theme,
@@ -271,11 +290,15 @@ export function parseSettings(json: string): Settings {
     breadcrumb,
     glass,
     vim,
+    onboarded,
     gitHistory,
   })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
     }
+  }
+  if (keymapPreset !== undefined && !(KEYMAP_PRESETS as readonly unknown[]).includes(keymapPreset)) {
+    throw new Error(`settings.json: "keymapPreset" must be one of ${KEYMAP_PRESETS.join(", ")}`);
   }
   if (glassOpacity !== undefined && (typeof glassOpacity !== "number" || glassOpacity < 0.3 || glassOpacity > 1)) {
     throw new Error('settings.json: "glassOpacity" must be a number from 0.3 to 1');
@@ -387,6 +410,10 @@ export function parseSettings(json: string): Settings {
     if (auth !== undefined && !AGENT_AUTH.includes(auth as AgentAuth)) {
       throw new Error(`settings.json: "agent.auth" must be one of ${AGENT_AUTH.map((a) => `"${a}"`).join(", ")}`);
     }
+    const mcp = (agent as { mcpServers?: unknown }).mcpServers;
+    if (mcp !== undefined && !Array.isArray(mcp)) {
+      throw new Error('settings.json: "agent.mcpServers" must be a list');
+    }
   }
   if (servers !== undefined && (!servers || typeof servers !== "object" || Array.isArray(servers))) {
     throw new Error('settings.json: "servers" must be an object');
@@ -465,6 +492,8 @@ export function parseSettings(json: string): Settings {
     ...(markdownReadingMode !== undefined && { markdownReadingMode: markdownReadingMode as "smart" | "always" | "never" }),
     ...(markdownReadingTimeout !== undefined && { markdownReadingTimeout: markdownReadingTimeout as number }),
     ...(vim !== undefined && { vim: vim as boolean }),
+    ...(keymapPreset !== undefined && { keymapPreset: keymapPreset as Settings["keymapPreset"] }), // checked above
+    ...(onboarded !== undefined && { onboarded: onboarded as boolean }), // checked above
     ...(glass !== undefined && { glass: glass as boolean }),
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),
     ...(theme !== undefined && { theme: theme as string }), // checked above
@@ -481,6 +510,9 @@ export function parseSettings(json: string): Settings {
       agent: {
         command: (agent as { command: string }).command.trim(),
         auth: ((agent as { auth?: AgentAuth }).auth ?? DEFAULTS.agent.auth) as AgentAuth,
+        mcpServers: ((agent as { mcpServers?: unknown[] }).mcpServers ?? []).filter(
+          (m): m is McpServerSetting => !!m && typeof m === "object",
+        ),
       },
     }), // checked above
     languages: langs,
@@ -719,6 +751,20 @@ export function restoreThemeOverride(value: string): void {
   paintTheme();
 }
 
+// The editor's font and size as CSS variables: the file's, or a pick the first-start page shows before it is saved.
+export function applyFont(font = current.font, size = current.fontSize): void {
+  if (typeof document === "undefined") {
+    return;
+  }
+  const root = document.documentElement.style;
+  root.setProperty("--editor-font-size", `${size}px`);
+  root.removeProperty("--font-mono"); // back to the stylesheet's stack, so a reload doesn't stack fonts
+  const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono");
+  if (font) {
+    root.setProperty("--font-mono", `"${font}", ${mono}`);
+  }
+}
+
 // The settings for one file: its language's values over the global ones.
 export function fileSettings(path: string | null, s = current): FileSettings {
   const l = path ? s.languages[extOf(path)] : undefined;
@@ -797,13 +843,8 @@ export function loadSettings(text: string) {
     vimOverride = null; // no storage: settings.json wins on every load
   }
   root.setProperty("--glass", String(current.glassOpacity));
-  root.setProperty("--editor-font-size", `${current.fontSize}px`);
   root.setProperty("--editor-ligatures", current.ligatures ? "normal" : "none");
-  root.removeProperty("--font-mono"); // back to the stylesheet's stack, so a reload doesn't stack fonts
-  const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono");
-  if (current.font) {
-    root.setProperty("--font-mono", `"${current.font}", ${mono}`);
-  }
+  applyFont();
   if (current.theme !== fileTheme) {
     override = "";
   }
