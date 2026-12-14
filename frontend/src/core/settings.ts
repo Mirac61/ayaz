@@ -43,6 +43,8 @@ export interface FileSettings {
 export const AGENT_AUTH = ["auto", "login", "apikey"] as const;
 export type AgentAuth = (typeof AGENT_AUTH)[number];
 
+export const KEYMAP_PRESETS = ["default", "vscode"] as const;
+
 export interface Settings extends FileSettings {
   font: string; // put in front of the built-in monospace fonts, which stay as fallbacks (Nerd Font glyphs)
   fontSize: number; // editor and terminal, in px
@@ -62,6 +64,7 @@ export interface Settings extends FileSettings {
   markdownReadingMode: "smart" | "always" | "never"; // how markdown files open: "smart" (edit if newly created/modified, read if opened after inactivity), "always" (always reading mode), "never" (always edit mode)
   markdownReadingTimeout: number; // in seconds, default 300 (5 minutes): if a markdown file hasn't been edited/created within this time, open in reading mode
   vim: boolean; // enable Neovim modal editing; when false, uses standard modeless editing
+  keymapPreset: (typeof KEYMAP_PRESETS)[number]; // bindings between the built-in ones and keymap.json ("vscode": VS Code's chords)
   onboarded?: boolean; // set by the start page's keys question; absent means it still asks (not part of DEFAULTS)
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
@@ -111,6 +114,7 @@ export const DEFAULTS: Settings = {
   markdownReadingMode: "smart",
   markdownReadingTimeout: 300,
   vim: true,
+  keymapPreset: "default",
   glassOpacity: 1,
   theme: DEFAULT_THEME,
   iconPack: "",
@@ -242,6 +246,7 @@ export function parseSettings(json: string): Settings {
     markdownReadingMode,
     markdownReadingTimeout,
     vim,
+    keymapPreset,
     onboarded,
     glass,
     glassOpacity,
@@ -279,6 +284,9 @@ export function parseSettings(json: string): Settings {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
     }
+  }
+  if (keymapPreset !== undefined && !(KEYMAP_PRESETS as readonly unknown[]).includes(keymapPreset)) {
+    throw new Error(`settings.json: "keymapPreset" must be one of ${KEYMAP_PRESETS.join(", ")}`);
   }
   if (glassOpacity !== undefined && (typeof glassOpacity !== "number" || glassOpacity < 0.3 || glassOpacity > 1)) {
     throw new Error('settings.json: "glassOpacity" must be a number from 0.3 to 1');
@@ -468,6 +476,7 @@ export function parseSettings(json: string): Settings {
     ...(markdownReadingMode !== undefined && { markdownReadingMode: markdownReadingMode as "smart" | "always" | "never" }),
     ...(markdownReadingTimeout !== undefined && { markdownReadingTimeout: markdownReadingTimeout as number }),
     ...(vim !== undefined && { vim: vim as boolean }),
+    ...(keymapPreset !== undefined && { keymapPreset: keymapPreset as Settings["keymapPreset"] }), // checked above
     ...(onboarded !== undefined && { onboarded: onboarded as boolean }), // checked above
     ...(glass !== undefined && { glass: glass as boolean }),
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),

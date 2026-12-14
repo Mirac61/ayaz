@@ -31,6 +31,8 @@ it("standard keys: writes vim false and onboarded, keeps the comments, applies i
   expect(disk.text).toMatch(/"vim": false/);
   expect(disk.text).toMatch(/"onboarded": true/);
   expect(settings().vim).toBe(false);
+  // standard keys come with VS Code's chords
+  expect(settings().keymapPreset).toBe("vscode");
   expect(needsOnboarding(settings())).toBe(false);
 });
 
@@ -40,6 +42,7 @@ it("vim keys: vim stays on, the question is answered", async () => {
   expect(disk.text).toMatch(/"vim": true/);
   expect(disk.text).toMatch(/"onboarded": true/);
   expect(settings().vim).toBe(true);
+  expect(settings().keymapPreset).toBe("default");
   expect(needsOnboarding(settings())).toBe(false);
 });
 

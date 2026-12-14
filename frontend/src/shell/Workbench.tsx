@@ -9,7 +9,7 @@ import { flushSync } from "react-dom";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import {
-  defaultKeymap,
+  baseKeymap,
   isMac,
   keyName,
   keysFor,
@@ -1152,7 +1152,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           } catch (e) {
             fail(errText(e), true, "keymap.json");
           }
-          const all = withLeader(mergeKeymap(defaultKeymap(), user), user);
+          const all = withLeader(mergeKeymap(baseKeymap(settings().keymapPreset), user), user);
           const normal = all.filter((b) => b.context === "normal");
           installVim(run, normal, (keys) => seq.current?.prime(keys, normal));
           installPaletteKey();
@@ -1160,13 +1160,16 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
         (e) => {
           fail(errText(e), true, "keymap.json");
-          const normal = defaultKeymap().filter((b) => b.context === "normal");
+          const base = baseKeymap(settings().keymapPreset);
+          const normal = base.filter((b) => b.context === "normal");
           installVim(run, normal, (keys) => seq.current?.prime(keys, normal));
           installPaletteKey();
-          setBindings(withLeader(defaultKeymap()));
+          setBindings(withLeader(base));
         },
       );
     void loadKeymap();
+    // the keymapPreset is part of the keymap: a saved settings.json that changes it builds the keymap again
+    let preset = settings().keymapPreset;
     const offConfig = backend.onConfigChanged(async (file) => {
       if (file === "keymap.json") {
         return void loadKeymap();
@@ -1189,6 +1192,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       setSide(settings().sidebar);
       setGitHistory(settings().gitHistory);
       setKeysAsked((asked) => asked || !needsOnboarding(settings()));
+      if (settings().keymapPreset !== preset) {
+        preset = settings().keymapPreset;
+        void loadKeymap();
+      }
       ed.settingsChanged();
     });
     return () => {

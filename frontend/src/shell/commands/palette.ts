@@ -1,9 +1,9 @@
 // The command palette and the key list: what is registered, what was used last, and the ex lines mixed into them.
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
-import { defaultKeymap, isMac, type Binding } from "../../core/keymap";
+import { baseKeymap, isMac, type Binding } from "../../core/keymap";
 import type { ProjectTask } from "../../core/projectTasks";
-import { isVim } from "../../core/settings";
+import { isVim, settings } from "../../core/settings";
 import { isEx } from "../../editor/vim/setup";
 import { commandIcon } from "../../theme/icons";
 import { paletteKey, splitTitle } from "../commandText";
@@ -61,7 +61,7 @@ export function paletteCommands({ ed, run, setPicker }: Ctx, ops: PaletteOps): C
             const cs = commands.list();
             const byTitle = new Map(cs.map((c) => [c.title, c]));
             // The palette shows the same bindings as the Commands page: a key keymap.json removed stays out.
-            const defaults = defaultKeymap();
+            const defaults = baseKeymap(settings().keymapPreset);
             // The project's tasks sit among the commands as "Task: name".
             const tasks = new Map((await taskList).map((t) => [`Task: ${t.name}`, t]));
             const titles = [...byTitle.keys(), ...tasks.keys()];
