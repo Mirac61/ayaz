@@ -5,7 +5,19 @@ import { finishSetup } from "./onboarding";
 import { OnboardingPage } from "./OnboardingPage";
 import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bot, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
+import {
+  Bot,
+  Copy,
+  FilePlus,
+  FolderOpen,
+  FolderPlus,
+  GitBranch,
+  GitCommitHorizontal,
+  ListChevronsDownUp,
+  PanelBottom,
+  PanelTopClose,
+  X,
+} from "lucide-react";
 import { flushSync } from "react-dom";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
@@ -723,10 +735,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       return panes(lay.current).length > 1 ? void closePane(true, id) : ed.replace(id);
     };
     ed.onTabMenu = (at, path, id) => {
-      const items: MenuItem[] = [{ label: "Close", run: () => void ed.tabClose(path, id) }];
+      const items: MenuItem[] = [{ label: "Close", icon: <X />, run: () => void ed.tabClose(path, id) }];
       if (path.startsWith("term://")) {
         items.push({
           label: "Move to bottom panel",
+          icon: <PanelBottom />,
           run: () => {
             const title = path.slice(7);
             const cwd = ed.termCwd(id) || undefined;
@@ -753,6 +766,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         items.push(
           {
             label: "Close others",
+            icon: <PanelTopClose />,
             run: async () => {
               await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
               for (const p of ed.tabPaths(id)) {
@@ -762,8 +776,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }
             },
           },
-          { label: "Copy relative path", run: () => void backend.copy(path).then(() => say(`Copied "${path}"`)) },
-          { label: revealLabel(), run: () => void files.reveal(path).catch((e) => fail(errText(e))) },
+          {
+            label: "Copy relative path",
+            icon: <Copy />,
+            sep: true,
+            run: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
+          },
+          { label: revealLabel(), icon: <FolderOpen />, run: () => void files.reveal(path).catch((e) => fail(errText(e))) },
         );
       }
       setTabMenu({ ...at, items });

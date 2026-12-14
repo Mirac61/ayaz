@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleCheck, CircleX, Info, TriangleAlert, X } from "lucide-react";
 import { notify, type Toast } from "../core/notifications";
 import "./notifications.css";
 
-const ICONS: Record<string, string> = {
-  success: "\uf00c", // checkmark
-  info: "\uf05a", // info-circle
-  warning: "\uf071", // exclamation-triangle
-  error: "\uf06a", // exclamation-circle
+const ICONS: Record<string, ReactNode> = {
+  success: <CircleCheck />,
+  info: <Info />,
+  warning: <TriangleAlert />,
+  error: <CircleX />,
 };
 
 export const TOAST_FADE_MS = 180;
@@ -144,7 +145,7 @@ export function Notifications() {
           title="Click to close"
         >
           <span className="toast-icon" aria-hidden="true">
-            {ICONS[t.kind] || ICONS.info}
+            {ICONS[t.kind] ?? ICONS.info}
           </span>
           <span className="toast-body">{t.text}</span>
           {t.action && (
@@ -173,8 +174,9 @@ export function Notifications() {
             }}
             aria-label="Dismiss notification"
           >
-            ✕
+            <X />
           </button>
+          {t.duration > 0 && <span key={t.timestamp} className="toast-time" style={{ animationDuration: `${t.duration}ms` }} />}
         </div>
       ))}
     </div>
