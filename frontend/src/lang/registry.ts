@@ -1,6 +1,10 @@
 import { LanguageDescription, LanguageSupport } from "@codemirror/language";
+import { extOf } from "./ext";
 import { legacy, legacyLanguages, type Loader } from "./legacy";
 import { typst } from "./typst";
+import { userServerFor } from "./userServers";
+
+export { setUserServers, userServerCommand, type UserServer } from "./userServers";
 
 // Extension → highlighter package and language server, one row per language: adding one is one line here.
 // Packages load lazily so a Go file never pulls in the Java parser (ADR-0015). lsp: [LSP languageId, server name];
@@ -130,46 +134,11 @@ const keyOf = (path: string) => {
   }
   return ext || name;
 };
-export const extOf = (path: string) => {
-  const name = path.slice(path.lastIndexOf("/") + 1);
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-};
-
 export const loadLanguage = (path: string): Promise<LanguageSupport | null> => entryOf(path)?.load() ?? Promise.resolve(null);
-
-export interface UserServer {
-  command: string;
-  extensions: string[];
-  languageId?: string;
-}
-
-// shortcut: highlighting is not configurable here; extend registry.ts for a language that needs a parser
-let userServers = new Map<string, [string, string]>();
-let userCommands = new Map<string, string>();
-
-export function setUserServers(servers: Record<string, UserServer>) {
-  const byExt = new Map<string, [string, string]>();
-  const cmds = new Map<string, string>();
-  for (const [name, s] of Object.entries(servers)) {
-    cmds.set(name, s.command);
-    const lang = s.languageId ?? s.extensions[0];
-    if (!lang) {
-      continue;
-    }
-    for (const ext of s.extensions) {
-      byExt.set(ext, [lang, name]);
-    }
-  }
-  userServers = byExt;
-  userCommands = cmds;
-}
-
-export const userServerCommand = (server: string): string | undefined => userCommands.get(server);
 
 export const serverFor = (path: string): [lang: string, server: string] | undefined => {
   const ext = extOf(path);
-  return (ext ? userServers.get(ext) : undefined) ?? entryOf(path)?.lsp;
+  return (ext ? userServerFor(ext) : undefined) ?? entryOf(path)?.lsp;
 };
 
 const names: Record<string, string[]> = {

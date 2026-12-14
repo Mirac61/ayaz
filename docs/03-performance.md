@@ -45,6 +45,7 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 
 ### Cold start (K1)
 - Minimal entry point: shell + tree + basic editor. Everything else (pdf.js, xterm.js, languages, preview, palette, LSP) via `import()`.
+- Small helpers the shell needs (a path's extension, the user's language servers, the platform) live in import-free modules. Importing the language registry for them would pull CodeMirror into the start chunk; the editor itself loads with the folder.
 - Go starts indexing, watching and LSP only after `app:ready`, asynchronously.
 - The tree only loads the first level; each folder lists lazily when opened.
 - No web fonts from the network. One local monospace font.
@@ -57,6 +58,8 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 
 ### Editor and Markdown (K3–K5)
 - Decorations only for `visibleRanges`, rebuilt only on `docChanged | selectionSet | viewportChanged`.
+- The status line has its own store (`shell/status.ts`): line, column and mode update it on every keystroke, so only the line re-renders, not the tree, tabs and panes around it.
+- Prose word count and the Vim search count keep their last number while typing and rescan 300 ms after the last edit; a cursor move on an unchanged document only binary-searches the cached match starts.
 - Lezer parses incrementally; for huge files CM6 keeps parsing in the background (behavior checked in M5).
 - Image widgets: `loading="lazy"`, `decoding="async"`, cached height from the last render (no scroll jumps), max width = editor width.
 - Table widgets only for visible tables. The cursor line shows source.

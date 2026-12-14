@@ -73,8 +73,8 @@ import {
   toggleDiff,
 } from "../editor/gitgutter";
 import { setEditorConfig } from "../core/editorconfig";
-import { countWords, selectionSize } from "../core/words";
-import { searchCount } from "../core/searchcount";
+import { selectionSize, WordCounts } from "../core/words";
+import { SearchCounts } from "../core/searchcount";
 import { blameText, clearBlame, showBlame } from "../editor/blame";
 import { scopesAt } from "../editor/vim/structure";
 import { header } from "../editor/sticky";
@@ -83,7 +83,7 @@ import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
 import { tabDirs } from "./stripWindow";
 import { isVim, settings, toggleVim } from "../core/settings";
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
 
 export interface Status {
   pane: number;
@@ -268,6 +268,8 @@ export class Editors {
     }
   })();
   private blameTimer: ReturnType<typeof setTimeout> | undefined;
+  private words = new WordCounts(() => this.emit());
+  private searches = new SearchCounts(() => this.emit());
 
   toggleAutoBlame(): boolean {
     this.autoBlame = !this.autoBlame;
@@ -2289,10 +2291,10 @@ export class Editors {
       eol: p.buf ? (p.buf.eol === "\r\n" ? "CRLF" : "LF") : undefined,
       plain: p.buf?.plain || undefined,
       indent: unit.includes("\t") ? "Tabs" : `Spaces ${unit.length}`,
-      words: (p.buf && isProse(p.buf.path) ? countWords(st.doc) : null) ?? undefined,
+      words: (p.buf && isProse(p.buf.path) ? this.words.count(p.buf.path, st.doc) : null) ?? undefined,
       prose: proseCount(st) ?? undefined,
       selected: selectionSize(st.doc, st.selection.main.from, st.selection.main.to) || undefined,
-      search: this.searchCount(p.view, head),
+      search: this.searchCount(p.view, head, p.buf?.path ?? ""),
       recording: (this.recording = recordingRegister()),
       scopes: scopes.length ? scopes : undefined,
     });
@@ -2301,10 +2303,10 @@ export class Editors {
 
   // The "3/12" for Vim's last search; undefined before the first one. :noh clears the highlight but not the query, so
   // the count stays (the overlay is set a moment after the search and no cursor move follows, so it can't be the signal).
-  private searchCount(view: EditorView, head: number): string | undefined {
+  private searchCount(view: EditorView, head: number, owner: string): string | undefined {
     const vim = getCM(view)?.state.vim as { searchState_?: { getQuery(): RegExp | null } } | undefined;
     const query = vim?.searchState_?.getQuery();
-    return (query?.source && searchCount(view.state.doc, query, head)) || undefined;
+    return (query?.source && this.searches.count(owner, view.state.doc, query, head)) || undefined;
   }
 
   // Sends text to the active or panel terminal; returns false if no terminal is running.
@@ -2410,6 +2412,12 @@ export class Editors {
   // The folder closes: hidden shells go with it.
   dropHidden() {
     this.hidden.disposeAll();
+  }
+
+  // The folder closes: a pending word count would otherwise report into a gone window.
+  dispose() {
+    this.words.clear();
+    this.searches.clear();
   }
 
   private showTerm(
