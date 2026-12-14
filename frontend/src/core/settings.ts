@@ -751,6 +751,20 @@ export function restoreThemeOverride(value: string): void {
   paintTheme();
 }
 
+// The editor's font and size as CSS variables: the file's, or a pick the first-start page shows before it is saved.
+export function applyFont(font = current.font, size = current.fontSize): void {
+  if (typeof document === "undefined") {
+    return;
+  }
+  const root = document.documentElement.style;
+  root.setProperty("--editor-font-size", `${size}px`);
+  root.removeProperty("--font-mono"); // back to the stylesheet's stack, so a reload doesn't stack fonts
+  const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono");
+  if (font) {
+    root.setProperty("--font-mono", `"${font}", ${mono}`);
+  }
+}
+
 // The settings for one file: its language's values over the global ones.
 export function fileSettings(path: string | null, s = current): FileSettings {
   const l = path ? s.languages[extOf(path)] : undefined;
@@ -829,13 +843,8 @@ export function loadSettings(text: string) {
     vimOverride = null; // no storage: settings.json wins on every load
   }
   root.setProperty("--glass", String(current.glassOpacity));
-  root.setProperty("--editor-font-size", `${current.fontSize}px`);
   root.setProperty("--editor-ligatures", current.ligatures ? "normal" : "none");
-  root.removeProperty("--font-mono"); // back to the stylesheet's stack, so a reload doesn't stack fonts
-  const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono");
-  if (current.font) {
-    root.setProperty("--font-mono", `"${current.font}", ${mono}`);
-  }
+  applyFont();
   if (current.theme !== fileTheme) {
     override = "";
   }

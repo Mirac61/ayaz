@@ -4,7 +4,7 @@
   position: fixed;
   inset: 0;
   z-index: 900;
-  background: var(--bg-0);
+  background: var(--night);
 }
 .setup {
   position: fixed;
@@ -12,7 +12,8 @@
   z-index: 901;
   display: flex;
   flex-direction: column;
-  background: var(--bg-0);
+  /* --night is the theme's own ground, solid even with glass: the window's code must not show through the page */
+  background: var(--night);
   color: var(--fg-1);
   font: var(--text-md) var(--font-ui);
   outline: none;
@@ -372,4 +373,21 @@
   .setup-row {
     flex-wrap: wrap;
   }
+}
+
+/* The picked font at its size, as the editor will show it: it follows the rows above at once. */
+.setup-fontsample {
+  margin: 0;
+  padding: 10px 14px;
+  font: var(--editor-font-size) / 1.5 var(--font-mono);
+  color: var(--syn-fg);
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--edge);
+}
+.setup-status {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font: var(--text-sm) var(--font-ui);
 }

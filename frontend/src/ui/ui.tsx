@@ -138,6 +138,8 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
               role="menuitem"
               className={`${i === sel ? "sel" : ""}${it.danger ? " danger" : ""}`.trim() || undefined}
               onMouseEnter={() => setSel(i)}
+              // also on a move: a menu that opens under a resting pointer gets no enter until the pointer leaves and returns
+              onMouseMove={() => setSel(i)}
               onMouseDown={press(() => {
                 onClose();
                 it.run();

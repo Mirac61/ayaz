@@ -26,7 +26,7 @@ const esc = () =>
   document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 const windowBg = () => getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim();
 
-test("the page offers six themes, shortcuts, vim, editor and agent rows, and Finish passes every answer", async () => {
+test("the page offers six themes, shortcuts, vim and editor rows, and Finish passes every answer", async () => {
   const finish = vi.fn(async () => {});
   const { root, done } = mount();
   const bg = windowBg();
@@ -59,8 +59,9 @@ test("the page offers six themes, shortcuts, vim, editor and agent rows, and Fin
     expect(vim().getAttribute("aria-checked")).toBe("true");
     document.querySelector<HTMLElement>('[role="switch"][aria-label="Format on save"]')!.click();
     document.querySelector<HTMLButtonElement>('[aria-label="Larger"]')!.click();
-    radio("OpenCode").click();
-    await vi.waitFor(() => expect(radio("OpenCode").getAttribute("aria-checked")).toBe("true"));
+    // the font size shows in the sample at once
+    const sample = () => parseFloat(getComputedStyle(document.querySelector(".setup-fontsample")!).fontSize);
+    await vi.waitFor(() => expect(sample()).toBe(14));
 
     button("Finish setup").click();
     expect(finish).toHaveBeenCalledWith(
@@ -70,7 +71,6 @@ test("the page offers six themes, shortcuts, vim, editor and agent rows, and Fin
         vim: true,
         formatOnSave: true,
         fontSize: 14,
-        agent: "opencode acp",
       }),
       // what the page opened with, so only the changed fields are written
       expect.objectContaining({ theme: "frostnacht", preset: "default", fontSize: 13 }),

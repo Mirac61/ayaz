@@ -3,10 +3,18 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Space } from "lucide-react";
 import { backend } from "../core/backend";
 import { isMac } from "../core/keymap";
-import { isVim, restoreThemeOverride, setThemeOverride, settings, themeList, themeOverride, themeSpecs } from "../core/settings";
+import {
+  applyFont,
+  isVim,
+  restoreThemeOverride,
+  setThemeOverride,
+  settings,
+  themeList,
+  themeOverride,
+  themeSpecs,
+} from "../core/settings";
 import { resolveTheme, synVar, themeVars } from "../theme/themes";
 import { AyazLogo } from "./AyazLogo";
-import { AGENTS } from "./commands/agent";
 import { FONT_SIZE, initialSetup, SETUP_FONTS, SETUP_THEMES, type SetupChoice } from "./onboarding";
 import "./onboardingPage.css";
 
@@ -47,6 +55,11 @@ export function OnboardingPage({ finish, later, restoreFocus }: Props) {
       set({ preset });
     }
   };
+  // The editor wears the picked font and size at once too; leaving puts back what settings.json says (after Finish that is the pick).
+  useEffect(() => {
+    applyFont(choice.font, choice.fontSize);
+  }, [choice.font, choice.fontSize]);
+  useEffect(() => () => applyFont(), []);
   const pickTheme = (theme: string) => {
     set({ theme });
     setThemeOverride(theme);
@@ -225,6 +238,9 @@ export function OnboardingPage({ finish, later, restoreFocus }: Props) {
                     </button>
                   </span>
                 </Row>
+                <pre className="setup-fontsample" aria-hidden>
+                  {'func main() {\n  fmt.Println("Berlin") // 0O1lI\n}'}
+                </pre>
                 <Row label="Format on save" hint="gofmt, prettier and friends run when you save. Go and C format anyway.">
                   <Switch
                     label="Format on save"
@@ -237,24 +253,25 @@ export function OnboardingPage({ finish, later, restoreFocus }: Props) {
               <h2 className="setup-label">Coding agent</h2>
               <div className="setup-group">
                 <Row
-                  label="Agent"
+                  label="Agents"
                   hint={
                     <>
-                      Opens next to your code with{" "}
+                      Claude and OpenCode both work, nothing to pick. Open the panel with{" "}
                       <kbd>
                         <SpaceKey /> I
+                      </kbd>{" "}
+                      and switch with{" "}
+                      <kbd>
+                        <SpaceKey /> I a
                       </kbd>
-                      . <AgentStatus command={choice.agent} tools={tools} />
+                      .
                     </>
                   }
                 >
-                  <Radios
-                    className="setup-seg"
-                    label="Agent"
-                    value={choice.agent}
-                    options={AGENTS.map((a) => ({ id: a.command, label: a.name }))}
-                    onPick={(agent) => set({ agent })}
-                  />
+                  <span className="setup-status">
+                    <AgentStatus name="Claude" tool="npx" tools={tools} />
+                    <AgentStatus name="OpenCode" tool="opencode" tools={tools} />
+                  </span>
                 </Row>
               </div>
 
@@ -377,14 +394,12 @@ function ThemeSample({ theme }: { theme: string }) {
   );
 }
 
-// Whether the agent's program is on the PATH: Claude's adapter runs through npx, OpenCode is its own binary.
-const AGENT_TOOL: Record<string, string> = { [AGENTS[0].command]: "npx", [AGENTS[1].command]: "opencode" };
-
+// Whether the agents' programs are on the PATH: Claude's adapter runs through npx, OpenCode is its own binary.
 function useAgentTools(): Record<string, boolean | undefined> {
   const [found, setFound] = useState<Record<string, boolean | undefined>>({});
   useEffect(() => {
     let live = true;
-    for (const tool of new Set(Object.values(AGENT_TOOL))) {
+    for (const tool of ["npx", "opencode"]) {
       void backend.hasTool(tool).then(
         (ok) => live && setFound((f) => ({ ...f, [tool]: ok })),
         () => {},
@@ -397,17 +412,15 @@ function useAgentTools(): Record<string, boolean | undefined> {
   return found;
 }
 
-function AgentStatus({ command, tools }: { command: string; tools: Record<string, boolean | undefined> }) {
-  const tool = AGENT_TOOL[command];
-  if (!tool || tools[tool] === undefined) {
+function AgentStatus({ name, tool, tools }: { name: string; tool: string; tools: Record<string, boolean | undefined> }) {
+  if (tools[tool] === undefined) {
     return null;
   }
-  if (tools[tool]) {
-    return <span className="setup-ok">{tool === "npx" ? "Node found, Claude signs in on first use." : "opencode found."}</span>;
-  }
+  const ok = tools[tool];
+  const missing = tool === "npx" ? "needs Node.js" : "not installed";
   return (
-    <span className="setup-warn">
-      {tool === "npx" ? "Needs Node.js (npx is not on the PATH)." : "opencode is not on the PATH."}
+    <span className={ok ? "setup-ok" : "setup-warn"}>
+      {name}: {ok ? "ready" : missing}
     </span>
   );
 }
@@ -416,7 +429,8 @@ function AgentStatus({ command, tools }: { command: string; tools: Record<string
 // still go into settings.json by name.
 function useInstalledFonts(current: string): string[] {
   const [fonts] = useState(() => {
-    const found = SETUP_FONTS.filter(fontInstalled);
+    // the first family name of each font that this computer has
+    const found = SETUP_FONTS.map((names) => names.find(fontInstalled)).filter((f): f is string => !!f);
     return current && !found.includes(current) ? [...found, current] : found;
   });
   return fonts;
