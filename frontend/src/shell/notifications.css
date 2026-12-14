@@ -14,6 +14,8 @@
 }
 
 .notification-toast {
+  position: relative;
+  overflow: hidden;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -47,28 +49,17 @@
   border-color: var(--accent);
 }
 
-.notification-toast.toast-success {
-  border-left: 3px solid var(--git-add);
-}
-.notification-toast.toast-info {
-  border-left: 3px solid var(--accent);
-}
-.notification-toast.toast-warning {
-  border-left: 3px solid var(--warning);
-}
-.notification-toast.toast-error {
-  border-left: 3px solid var(--error);
-}
-
 .toast-icon {
   flex: none;
-  font-family: var(--font-mono, monospace);
-  font-size: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
+}
+.toast-icon > svg {
+  width: 16px;
+  height: 16px;
 }
 
 .toast-success .toast-icon {
@@ -121,35 +112,73 @@
   color: var(--bg-0);
 }
 
-/* Always visible and framed like a button, so it reads as the way to close the toast. */
+/* Always visible, just the cross: no box around it. */
 .toast-close {
   flex: none;
   box-sizing: border-box;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+  margin-right: -4px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--fg-3);
-  background: var(--hover);
-  border: 1px solid var(--edge-overlay);
-  border-radius: var(--radius-sm, 3px);
+  color: var(--fg-4);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm, 2px);
   cursor: pointer;
   transition:
-    color 0.15s ease,
-    background-color 0.15s ease,
-    border-color 0.15s ease;
+    color var(--t-fast, 80ms) ease,
+    background-color var(--t-fast, 80ms) ease;
+}
+.toast-close > svg {
+  width: 14px;
+  height: 14px;
 }
 
 .toast-close:hover,
 .toast-close:focus-visible {
   color: var(--fg-1);
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, var(--hover));
-  outline: none;
+  background: var(--hover);
+  outline: 1px solid transparent;
+}
+.toast-close:focus-visible {
+  outline-color: var(--accent);
+}
+
+/* How long the toast stays: a line along its bottom edge that runs out; it waits while the pointer or focus is on it. */
+.toast-time {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  opacity: 0.55;
+  transform-origin: left;
+  animation: toast-time linear forwards;
+}
+.toast-success .toast-time {
+  background: var(--git-add);
+}
+.toast-info .toast-time {
+  background: var(--accent);
+}
+.toast-warning .toast-time {
+  background: var(--warning);
+}
+.toast-error .toast-time {
+  background: var(--error);
+}
+.notification-toast:hover .toast-time,
+.notification-toast:focus-within .toast-time {
+  animation-play-state: paused;
+}
+
+@keyframes toast-time {
+  to {
+    transform: scaleX(0);
+  }
 }
 
 @keyframes toast-in {
@@ -167,5 +196,8 @@
   .notification-toast {
     animation: none;
     transition: none;
+  }
+  .toast-time {
+    display: none;
   }
 }

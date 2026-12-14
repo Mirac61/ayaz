@@ -724,6 +724,7 @@ export async function formatBeforeSave(view: EditorView, opts: Omit<FormatOption
   await formatDocument(view, { ...opts, force: false });
 }
 
+const reconnects = new Map<string, () => void>(); // "ws:server" → connect again, for a server that was installed meanwhile
 const missing = new Set<string>(); // "ws:server" whose server isn't installed or whose workspace closed: don't retry
 
 type PlatformMap = {
@@ -932,6 +933,43 @@ export function installHint(server: string, platform: PlatformId = currentPlatfo
   return entry.linux ?? entry.darwin ?? entry.windows ?? "";
 }
 
+// The programs whose entry in INSTALL_TABLE is one command that installs the server, run as it stands in a terminal.
+// Everything else there is advice to read (brew, winget, "download … and put it in PATH") and gets no button.
+const INSTALL_TOOLS = new Set(["go", "npm", "dotnet", "rustup", "nimble"]);
+
+// Every server the table knows, for the test that says which of them get a button.
+export const installableServers = () => Object.keys(INSTALL_TABLE);
+
+// What the "Install" button runs: the program (to check it is there first) and the command. Only from the table in this
+// file, never from settings or the network; null when the entry is advice, or settings.json runs another executable.
+export function installCommand(server: string): { tool: string; cmd: string } | null {
+  const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
+  const cmd = entry?.all;
+  const tool = cmd?.split(/\s+/)[0];
+  if (!cmd || !tool || !INSTALL_TOOLS.has(tool) || installHint(server) !== cmd) {
+    return null;
+  }
+  return { tool, cmd };
+}
+
+// The server was installed: forget that it was missing and connect again. False when nothing waits for it.
+export function retryServer(ws: string, server: string): boolean {
+  const key = `${ws}:${server}`;
+  const again = reconnects.get(key);
+  if (!again) {
+    return false;
+  }
+  missing.delete(key);
+  // a stream that is still open (its close and the status event come on two channels) would be left running
+  const old = sockets.get(key);
+  if (old) {
+    old.onclose = null;
+    old.close();
+  }
+  again();
+  return true;
+}
+
 // Why a file has no language features, for the status line.
 export function noServer(ws: string, path: string | undefined): string {
   const server = path && serverFor(path)?.[1];
@@ -1085,6 +1123,12 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
       () => sock.close(),
     ); // a failed initialize leaves the client dead: closing reconnects with the backoff above
   };
+  reconnects.set(key, () => {
+    failures = 0;
+    // a stream that was still open does not report its end any more: reset the client like that would have
+    c.disconnect();
+    connect();
+  });
   connect();
   return client;
 }
@@ -1096,6 +1140,7 @@ export function closeLsp(ws: string) {
       continue;
     }
     missing.add(key);
+    reconnects.delete(key);
     client.disconnect();
     sockets.get(key)?.close();
     sockets.delete(key);

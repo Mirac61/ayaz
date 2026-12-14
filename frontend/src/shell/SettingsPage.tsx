@@ -2,7 +2,7 @@ import { EditorView } from "@codemirror/view";
 import { Check, ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { backend, type Info } from "../core/backend";
-import { defaultKeymap, isMac, mergeKeymap, parseUserKeymap, withLeader } from "../core/keymap";
+import { baseKeymap, isMac, mergeKeymap, parseUserKeymap, withLeader } from "../core/keymap";
 import {
   availableThemes,
   DEFAULTS,
@@ -120,7 +120,7 @@ function CommandList({ keymap }: { keymap: string }) {
     } catch {
       /* a broken or unknown keymap.json: the defaults still hold, the Keymaps page says why */
     }
-    const defaults = defaultKeymap();
+    const defaults = baseKeymap(currentSettings().keymapPreset);
     const keys = withLeader(mergeKeymap(defaults, user), user);
     const commands = catalogue()
       .sort((a, b) => a.title.localeCompare(b.title))
@@ -136,7 +136,7 @@ function CommandList({ keymap }: { keymap: string }) {
         ),
       }));
     return [...commands, ...EX.map(([cmd, title]) => ({ id: `:${cmd}`, title, group: EX_GROUP, keys: [] }))];
-  }, [keymap]);
+  }, [keymap, currentSettings().keymapPreset]);
   // The literal query matches titles and ids; only the key column reads "space" as ␣, so "lsp.workspaceSymbols" works.
   const raw = filter.trim().toLowerCase();
   const q = raw.replace(/space/g, "␣");

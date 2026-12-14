@@ -229,3 +229,15 @@ func TestAttachmentKeepsBothDropsOfOneName(t *testing.T) {
 		}
 	}
 }
+
+func TestHasTool(t *testing.T) {
+	var c ConfigService
+	if !c.HasTool("go") {
+		t.Error("go is on the PATH while the tests run")
+	}
+	for _, name := range []string{"", "no-such-tool-ayaz", "/bin/sh", "../go", `C:\Windows\cmd.exe`} {
+		if c.HasTool(name) {
+			t.Errorf("HasTool(%q) = true", name)
+		}
+	}
+}

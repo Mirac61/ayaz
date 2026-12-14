@@ -112,6 +112,11 @@
   "agent": {
     "command": "npx -y @agentclientprotocol/claude-agent-acp",
     // "auth": "auto",
+    // MCP servers the agent gets in every session. "env" and "headers" are { NAME: "value" } objects. A server with
+    // "type": "http" and a "url" needs an agent that runs those; others are left out with a note.
+    // "mcpServers": [
+    //   { "name": "files", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] },
+    // ],
   },
 
   // Your own language servers, or overrides for built-in ones ("gopls", "clangd", ...), keyed by server name.
@@ -141,6 +146,9 @@
 
   // Enable Vim modal editing. Set to false for standard modeless editing (VS Code / Zed style).
   "vim": true,
+
+  // Key bindings between the built-in ones and keymap.json: "default", or "vscode" for VS Code's chords (Cmd/Ctrl+P, Cmd/Ctrl+Shift+F, Ctrl+`).
+  "keymapPreset": "default",
 
   // Format through the language server or configured external formatter when saving.
   "formatOnSave": false,

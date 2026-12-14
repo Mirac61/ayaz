@@ -1,0 +1,375 @@
+/* The first-start page (OnboardingPage.tsx): the window's band on top, one column of settings rows below, as on the
+   Settings page (rows on hairlines, no cards). Sizes and colours come from theme/tokens.css. */
+.setup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: var(--bg-0);
+}
+.setup {
+  position: fixed;
+  inset: 0;
+  z-index: 901;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-0);
+  color: var(--fg-1);
+  font: var(--text-md) var(--font-ui);
+  outline: none;
+}
+
+/* The band: the window's top line, so it still drags the window and leaves the traffic lights room. */
+.setup-band {
+  flex: none;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--edge);
+  background:
+    radial-gradient(56% 88px at 50% -48px, color-mix(in srgb, var(--accent) 12%, transparent), transparent), var(--bg-1);
+  user-select: none;
+  --wails-draggable: drag;
+}
+:root[data-mac] .setup-band {
+  padding-left: 80px;
+}
+.setup-band button {
+  --wails-draggable: no-drag;
+}
+.setup-band-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 12.5px var(--font-ui);
+}
+.setup-band-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+.setup-btn {
+  height: var(--row-sm);
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font: var(--text-sm) var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.setup-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--edge-overlay);
+  color: var(--fg-1);
+}
+.setup-btn.save {
+  background: var(--fg-1);
+  border-color: var(--fg-1);
+  color: var(--bg-0);
+  font-weight: 600;
+}
+.setup-btn.save:hover:not(:disabled) {
+  background: var(--fg-2);
+  border-color: var(--fg-2);
+  color: var(--bg-0);
+}
+.setup-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.setup-btn kbd {
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-4);
+}
+.setup-btn.save kbd {
+  color: color-mix(in srgb, var(--bg-0) 60%, var(--fg-1));
+}
+
+.setup-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.setup-sheet {
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 56px 24px 48px;
+}
+.setup-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 44px;
+}
+.setup-name {
+  margin: 0;
+  font: 500 20px/1.25 var(--font-ui);
+  letter-spacing: -0.01em;
+}
+.setup-tagline {
+  margin: 4px 0 0;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg-4);
+}
+.setup-label {
+  margin: 30px 0 10px;
+  font: 500 var(--text-xs) / 16px var(--font-ui);
+  color: var(--fg-4);
+}
+.setup-label span {
+  margin-left: 8px;
+  font-family: var(--font-mono);
+}
+
+.setup-themes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+.setup-themes > button {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--fg-3);
+  font: var(--text-md) var(--font-ui);
+  cursor: pointer;
+  outline: none;
+}
+.setup-sample {
+  box-sizing: border-box;
+  height: 72px;
+  padding: 8px 0;
+  overflow: hidden;
+  white-space: pre;
+  font: 11.5px/19px var(--font-mono);
+  color: var(--syn-fg);
+  background: var(--bg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--t-fast) var(--ease);
+}
+.setup-sample i {
+  display: inline-block;
+  width: 30px;
+  padding-right: 12px;
+  text-align: right;
+  font-style: normal;
+  color: var(--fg-4);
+}
+.setup-themes > button:hover .setup-sample {
+  border-color: var(--edge-overlay);
+}
+.setup-themes > button.on {
+  color: var(--fg-1);
+}
+.setup-themes > button.on .setup-sample {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.setup-themes > button:focus-visible .setup-sample {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.setup-theme-name {
+  display: flex;
+  justify-content: space-between;
+}
+.setup-theme-name span {
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-4);
+}
+
+.setup-group {
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+}
+.setup-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 0;
+}
+.setup-row + .setup-row {
+  border-top: 1px solid var(--edge);
+}
+.setup-copy {
+  flex: 1;
+  min-width: 0;
+}
+.setup-hint {
+  margin-top: 2px;
+  font: var(--text-sm) / 1.5 var(--font-ui);
+  color: var(--fg-4);
+}
+.setup-hint kbd,
+.setup-after kbd {
+  padding: 0 4px;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+.setup-hint kbd svg {
+  width: 11px;
+  height: 11px;
+  vertical-align: -1px;
+}
+.setup-ok {
+  color: var(--insert);
+}
+.setup-warn {
+  color: var(--warning);
+}
+
+/* A segmented choice: hairline cells, the chosen one lit with the ice line under it. */
+.setup-seg {
+  flex: none;
+  display: flex;
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+}
+.setup-seg button {
+  height: var(--row-sm);
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  color: var(--fg-3);
+  font: var(--text-sm) var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.setup-seg button + button {
+  border-left: 1px solid var(--edge);
+}
+.setup-seg button:hover {
+  color: var(--fg-1);
+}
+.setup-seg button.on {
+  background: var(--tab-active);
+  color: var(--fg-1);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+.setup-seg button:focus-visible,
+.setup-step button:focus-visible,
+.setup-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* The Settings page's switch: a hairline track, a square knob. */
+.setup-switch {
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 16px;
+  padding: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease);
+}
+.setup-switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--fg-4);
+  transition:
+    transform var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.setup-switch:hover {
+  border-color: var(--fg-4);
+}
+.setup-switch[aria-checked="true"] {
+  background: color-mix(in srgb, var(--accent) 32%, var(--bg-2));
+  border-color: var(--accent);
+}
+.setup-switch[aria-checked="true"] span {
+  transform: translateX(16px);
+  background: var(--fg-1);
+}
+.setup-switch:focus-visible,
+.setup-select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.setup-select {
+  flex: none;
+  width: 200px;
+  height: var(--row-sm);
+  padding: 0 8px;
+  background: var(--bg-2);
+  color: var(--fg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  font: var(--text-sm) var(--font-ui);
+}
+.setup-step {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  font: var(--text-sm) var(--font-mono);
+}
+.setup-step button {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--fg-3);
+  font: inherit;
+  cursor: pointer;
+}
+.setup-step button:hover:not(:disabled) {
+  color: var(--fg-1);
+  background: var(--hover);
+}
+.setup-step button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.setup-step output {
+  width: 34px;
+  line-height: 22px;
+  text-align: center;
+  border-left: 1px solid var(--edge);
+  border-right: 1px solid var(--edge);
+}
+.setup-after {
+  margin: 14px 0 0;
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-4);
+}
+
+@media (max-width: 640px) {
+  .setup-themes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .setup-row {
+    flex-wrap: wrap;
+  }
+}
