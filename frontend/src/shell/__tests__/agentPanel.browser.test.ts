@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import "../../theme/tokens.css";
 import "../shell.css";
 import { Blocks } from "../AgentPanel";
-import { AgentPanel } from "../AgentPanel";
+import { AgentLive, AgentPanel } from "../AgentPanel";
 import { backend } from "../../core/backend";
 
 // Links leave through the system browser, which a browser test does not have.
@@ -516,5 +516,29 @@ test("the agent panel spans the terminal panel and status line", () => {
   workbench.className = "workbench max with-agent";
   expect(getComputedStyle(workbench.querySelector<HTMLElement>(".agent-panel")!).display).toBe("none");
 
+  host.remove();
+});
+
+test("AgentLive draws again for each change of the agent and stops listening when it goes", async () => {
+  const listeners = new Set<() => void>();
+  const agent = {
+    text: "one",
+    subscribe(fn: () => void) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    },
+  };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(createElement(AgentLive, { agent, children: () => createElement("p", null, agent.text) }));
+  await vi.waitFor(() => expect(host.textContent).toBe("one"));
+  expect(listeners.size).toBe(1);
+
+  agent.text = "one two";
+  listeners.forEach((fn) => fn());
+  await vi.waitFor(() => expect(host.textContent).toBe("one two"));
+
+  root.unmount();
+  expect(listeners.size).toBe(0);
   host.remove();
 });

@@ -21,7 +21,7 @@ import {
   type Binding,
 } from "../core/keymap";
 import { diff, lf, diffSide, parseRev, revSides } from "../core/buffers";
-import { AgentPanel } from "./AgentPanel";
+import { AgentLive, AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
 import type { DocBuild } from "../core/docBuild";
@@ -481,7 +481,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     [ed],
   );
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("idle");
-  const [, setAgentTick] = useState(0);
   // the panel beside the panes: shown or not is kept for the next start
   const [agentOpen, setAgentOpen] = useState(() => localStorage.getItem("ayaz.agentPanel") === "1");
   const agentInput = useRef<HTMLTextAreaElement>(null);
@@ -507,7 +506,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     () =>
       new AgentSession(
         ws.root,
-        { changed: () => setAgentTick((n) => n + 1) },
+        { changed: () => {} },
         (command) => agentStream(ws.id, command, settings().agent.auth),
         () => settings().agent.command,
         async (p) => (await files.readText(p)).content,
@@ -2012,52 +2011,56 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       {agentOpen && (
         <AgentLooking>
           {(looking, selected) => (
-            <AgentPanel
-              entries={agent.entries}
-              status={agentStatus}
-              agent={agentName(settings().agent.command)}
-              ws={ws.root}
-              options={agent.options}
-              usage={agent.usage}
-              onSet={(id, v) => void agent.setOption(id, v)}
-              onOption={(id) => run("agent.option", id)}
-              looking={looking}
-              input={agentInput}
-              onAsk={(t, imgs, list) => {
-                agent.attachImages(imgs);
-                agent.attachFiles(list);
-                return run("agent.ask", t || (imgs.length ? "See the image" : (list[0]?.name ?? "See the attached file")));
-              }}
-              canImage={agent.takesImages}
-              onStop={() => agent.cancel()}
-              onNew={() => void agent.reset()}
-              onSelect={() => run("agent.select")}
-              onHistory={() => run("agent.history")}
-              commands={agent.commands}
-              find={async (q) =>
-                (await files.find(q, 5, false)).map((m) => ({
-                  label: m.path,
-                  positions: m.positions ?? [],
-                  icon: fileIcon(m.path),
-                  dim: Array.from(m.path.slice(0, m.path.lastIndexOf("/") + 1)).length,
-                  dir: true,
-                }))
-              }
-              selected={selected}
-              changed={agent.changed}
-              heading={agent.title}
-              mode={agent.mode}
-              modes={agent.modes}
-              onMode={(m) => void agent.setMode(m as "ask" | "auto" | "plan")}
-              onKeep={() => run("agent.accept")}
-              onUndo={() => run("agent.reject")}
-              onClearSelection={() => {
-                const v = ed.activeView();
-                v?.dispatch({ selection: { anchor: v.state.selection.main.head } });
-              }}
-              onClose={() => showAgent(false, false)}
-              onBack={() => ed.focus(ed.active)}
-            />
+            <AgentLive agent={agent}>
+              {() => (
+                <AgentPanel
+                  entries={agent.entries}
+                  status={agentStatus}
+                  agent={agentName(settings().agent.command)}
+                  ws={ws.root}
+                  options={agent.options}
+                  usage={agent.usage}
+                  onSet={(id, v) => void agent.setOption(id, v)}
+                  onOption={(id) => run("agent.option", id)}
+                  looking={looking}
+                  input={agentInput}
+                  onAsk={(t, imgs, list) => {
+                    agent.attachImages(imgs);
+                    agent.attachFiles(list);
+                    return run("agent.ask", t || (imgs.length ? "See the image" : (list[0]?.name ?? "See the attached file")));
+                  }}
+                  canImage={agent.takesImages}
+                  onStop={() => agent.cancel()}
+                  onNew={() => void agent.reset()}
+                  onSelect={() => run("agent.select")}
+                  onHistory={() => run("agent.history")}
+                  commands={agent.commands}
+                  find={async (q) =>
+                    (await files.find(q, 5, false)).map((m) => ({
+                      label: m.path,
+                      positions: m.positions ?? [],
+                      icon: fileIcon(m.path),
+                      dim: Array.from(m.path.slice(0, m.path.lastIndexOf("/") + 1)).length,
+                      dir: true,
+                    }))
+                  }
+                  selected={selected}
+                  changed={agent.changed}
+                  heading={agent.title}
+                  mode={agent.mode}
+                  modes={agent.modes}
+                  onMode={(m) => void agent.setMode(m as "ask" | "auto" | "plan")}
+                  onKeep={() => run("agent.accept")}
+                  onUndo={() => run("agent.reject")}
+                  onClearSelection={() => {
+                    const v = ed.activeView();
+                    v?.dispatch({ selection: { anchor: v.state.selection.main.head } });
+                  }}
+                  onClose={() => showAgent(false, false)}
+                  onBack={() => ed.focus(ed.active)}
+                />
+              )}
+            </AgentLive>
           )}
         </AgentLooking>
       )}
