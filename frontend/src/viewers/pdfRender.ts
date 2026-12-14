@@ -90,9 +90,16 @@ export function createRenderer(): Renderer {
         drop(id, cancelled("disposed"));
       }
       // The worker closes its document and its pdf.js worker first and says so; the timer is for one that is stuck.
-      worker.onmessage = (e: MessageEvent<Reply | { closed: true }>) => "closed" in e.data && worker.terminate();
+      const stuck = setTimeout(() => worker.terminate(), 2000);
+      worker.onmessage = (e: MessageEvent<Reply | { closed: true }>) => {
+        if ("closed" in e.data) {
+          clearTimeout(stuck);
+          worker.terminate();
+        } else if ("bitmap" in e.data) {
+          e.data.bitmap?.close();
+        }
+      };
       worker.postMessage({ close: true });
-      setTimeout(() => worker.terminate(), 2000);
     },
   };
 }
