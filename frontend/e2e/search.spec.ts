@@ -1,10 +1,11 @@
 import { expect, test } from "./test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { e2eWorkspace } from "../playwright.config";
 
 // M8 done-when: search across the project, walk the quickfix list, replace with preview, all by keyboard.
 test("search, quickfix, replace", async ({ page }) => {
+  writeFileSync(join(e2eWorkspace, "search.txt"), "alpha beta\nbeta gamma\n");
   await page.goto("/");
   await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
   await page.keyboard.type(" fw");
