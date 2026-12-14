@@ -4,6 +4,7 @@
 //   terminal: a terminal in terminal mode (keys go to the shell otherwise). Terminal normal mode uses "normal".
 
 import { stripJsonc } from "./settings";
+import vscodePreset from "./keymap.vscode.json?raw";
 
 export type Context = "normal" | "global" | "terminal";
 const CONTEXTS: Context[] = ["normal", "global", "terminal"];
@@ -249,6 +250,17 @@ export function keysFor(all: Binding[], where: "editor" | "terminal" | "other", 
 // viewer only owns them while it edits: in view mode the page has no use for them and the sequences must still start.
 export const viewerOwnsKey = (target: Element | null, key: string): boolean =>
   (key === "[" || key === "]") && !!target?.closest?.('.image-viewer[data-editing="true"], .pdf-edit');
+
+// The bindings of a keymapPreset ("vscode"; anything else, "default" too, has none). "<D-" is Cmd on macOS, Ctrl elsewhere.
+export function presetKeymap(name: string, mac = isMac): Binding[] {
+  if (name !== "vscode") {
+    return [];
+  }
+  return parseUserKeymap(vscodePreset, () => true).map((b) => (mac ? b : { ...b, keys: b.keys.replace(/<D-/g, "<C-") }));
+}
+
+// The built-in bindings with the preset on top; keymap.json goes on top of this.
+export const baseKeymap = (preset: string, mac = isMac): Binding[] => mergeKeymap(defaultKeymap(mac), presetKeymap(preset, mac));
 
 // A user binding replaces the default with the same context and keys; command "" just removes it.
 export function mergeKeymap(defaults: Binding[], user: Binding[]): Binding[] {

@@ -147,6 +147,9 @@
   // Enable Vim modal editing. Set to false for standard modeless editing (VS Code / Zed style).
   "vim": true,
 
+  // Key bindings between the built-in ones and keymap.json: "default", or "vscode" for VS Code's chords (Cmd/Ctrl+P, Cmd/Ctrl+Shift+F, Ctrl+`).
+  "keymapPreset": "default",
+
   // Format through the language server or configured external formatter when saving.
   "formatOnSave": false,
 

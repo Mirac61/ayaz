@@ -9,7 +9,7 @@ bleiben unverändert. UI-Tasks werden erst nach Miracs Test gemergt.
 
 Was es schon gibt:
 - `"vim": true` in `app/settings.default.json`; Vim lässt sich abschalten.
-- Startseite (M28): `frontend/src/shell/StartHub.tsx`, `startPage.ts`.
+- Startseite (M28): `frontend/src/shell/WelcomePage.tsx`, `startPage.ts`.
 - Keymap: `app/keymap.default.json`, Laden über `ConfigService.Keymap()` und `frontend/src/core/keymap.ts`.
 - Installbefehle je Server und Plattform: `INSTALL_TABLE` in `frontend/src/editor/lsp.ts`, Status „missing“ über das
   Event `lsp:status` (`app/lsp.go`), Hinweis einmal pro Sprache (`frontend/src/shell/lspMissing.ts`).
@@ -22,8 +22,8 @@ Lazygit unten), mit `ffmpeg` unter 5 MB bringen und über `docs/screenshot.png` 
 **Ziel & betroffene Dateien:** Beim allerersten Start (es gibt noch keine `settings.json` des Nutzers, oder ein neues
 Flag `"onboarded"` fehlt) zeigt die Startseite oben eine Karte mit zwei Knöpfen: „Vim keys“ und „Standard keys“. Die Wahl
 schreibt `vim` (und mit Task 2 `keymapPreset`) sowie `"onboarded": true` in `settings.json`; danach erscheint die Karte
-nie wieder. Mit Esc oder „Later“ bleibt Vim an, und die Karte kommt beim nächsten Start wieder. `StartHub.tsx`,
-`startHub.css`, Schreiben über den vorhandenen Settings-Weg (`writeSettings` in `frontend/src/core`).
+nie wieder. Mit Esc oder „Later“ bleibt Vim an, und die Karte kommt beim nächsten Start wieder. `WelcomePage.tsx`,
+`welcomePage.css`, Schreiben über den vorhandenen Settings-Weg (`writeSettings` in `frontend/src/core`).
 
 **Akzeptanzkriterien:**
 - Browser-Test: ohne `onboarded` ist die Karte sichtbar; Klick auf „Standard keys“ schreibt `vim: false` und
@@ -40,19 +40,18 @@ nie wieder. Mit Esc oder „Later“ bleibt Vim an, und die Karte kommt beim nä
 ## Task: Tastenbelegung im VS-Code-Stil
 
 **Ziel & betroffene Dateien:** Neues Setting `"keymapPreset": "default" | "vscode"`. `vscode` legt eine mitgelieferte
-`app/keymap.vscode.json` zwischen die Defaults und die `keymap.json` des Nutzers (die Nutzerdatei gewinnt immer).
+`frontend/src/core/keymap.vscode.json` (im Frontend gebündelt, nicht in Go eingebettet) zwischen die Defaults und die `keymap.json` des Nutzers (die Nutzerdatei gewinnt immer).
 Inhalt: die gängigen VS-Code-Kürzel auf vorhandene Command-IDs, mindestens `Cmd/Ctrl+P` Dateien, `Cmd/Ctrl+Shift+P`
 Commands, `Cmd/Ctrl+Shift+F` Suche, `Cmd/Ctrl+B` Seitenleiste, `` Ctrl+` `` Terminal, `Cmd/Ctrl+D` nächstes
 Vorkommen, `F2` Umbenennen, `F12` Definition, `Cmd/Ctrl+/` Kommentar, `Cmd/Ctrl+W` Tab schließen. Ein Kürzel, für
-das es keinen Command gibt, bleibt weg (nicht neu bauen). Die Karte aus Task 1 setzt bei „Standard keys“ zusätzlich
-`keymapPreset: "vscode"`. `app/config.go` (embed + Auslieferung), `frontend/src/core/keymap.ts`,
-`app/settings.default.json` (kommentierter Eintrag).
+das es keinen Command gibt, bleibt weg (nicht neu bauen); F2 und F12 gibt es nativ im Editor, Cmd+D und Cmd+/ ebenfalls, daher stehen sie nicht im Preset. Die Karte aus Task 1 setzt bei „Standard keys“ zusätzlich
+`keymapPreset: "vscode"`. `frontend/src/core/keymap.ts`, `app/settings.default.json` (kommentierter Eintrag).
 
 **Akzeptanzkriterien:**
 - Unit-Test: jede Command-ID in `keymap.vscode.json` existiert in der Command-Liste.
 - Unit-Test: Reihenfolge Default < Preset < Nutzer-Keymap; ein Nutzereintrag überschreibt das Preset.
 - Unit-Test: `keymapPreset: "default"` oder fehlend ändert nichts gegenüber heute.
-- Go-Test: die eingebettete Datei ist gültiges JSON und wird ausgeliefert.
+- Unit-Test: die Preset-Datei ist gültiges JSON (sie wird beim Laden mit `parseUserKeymap` geprüft).
 
 **Manual Check:** In `settings.json` `"keymapPreset": "vscode"` setzen und speichern: `Cmd+P` öffnet den Dateifinder,
 `Cmd+Shift+F` die Suche, `F12` springt zur Definition in einer Go-Datei.

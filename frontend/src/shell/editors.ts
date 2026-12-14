@@ -85,7 +85,7 @@ import { Waits } from "./waits";
 import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
 import { tabDirs } from "./stripWindow";
-import { isVim, settings, toggleVim } from "../core/settings";
+import { isVim, settings, setVim } from "../core/settings";
 import { extOf } from "../lang/ext";
 
 export interface Status {
@@ -1038,7 +1038,12 @@ export class Editors {
 
   // Toggles Vim modal editing on or off across all open editors.
   toggleVim(): boolean {
-    const next = toggleVim();
+    return this.setVim(!isVim());
+  }
+
+  // Turns Vim modal editing on or off across all open editors.
+  setVim(next: boolean): boolean {
+    setVim(next);
     this.settingsChanged();
     for (const p of this.panes.values()) {
       if (p.view) {

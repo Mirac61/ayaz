@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { cpSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,13 +8,16 @@ import { join } from "node:path";
 // The copy is committed in a repository one level up: the git gutter has a HEAD, and the tree no .git folder.
 const repo = join(tmpdir(), "ayaz-e2e");
 export const e2eWorkspace = join(repo, "ayaz-e2e-ws");
-export const e2eConfig = join(tmpdir(), "ayaz-e2e-config"); // settings.json and keymap.json, empty at start
+export const e2eConfig = join(tmpdir(), "ayaz-e2e-config"); // settings.json (only "onboarded") and keymap.json
 export const e2eCache = join(tmpdir(), "ayaz-e2e-cache"); // swaps (hot exit), not the user's
 if (!process.env.TEST_WORKER_INDEX) {
   rmSync(repo, { recursive: true, force: true });
   rmSync(e2eConfig, { recursive: true, force: true });
   rmSync(e2eCache, { recursive: true, force: true });
   cpSync("../testdata/e2e-ws", e2eWorkspace, { recursive: true });
+  // the first-start page covers the window until settings.json says it was answered; config.spec tests that page itself
+  mkdirSync(e2eConfig, { recursive: true });
+  writeFileSync(join(e2eConfig, "settings.json"), '{"onboarded": true}');
   const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args]);
   git("init", "-q", "-b", "main");
   git("add", ".");

@@ -138,6 +138,7 @@ export interface Backend {
   chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
   removeThemeBackground(id: string): Promise<void>;
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
+  hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
   // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
@@ -331,6 +332,7 @@ export const backend: Backend = {
   chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
   removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),
+  hasTool: (name) => ConfigService.HasTool(name),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
   // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
@@ -487,8 +489,16 @@ export const backend: Backend = {
       const sock = openStream("search");
       const dec = new TextDecoder();
       let error: string | null = null;
+      let cancelled = false;
       const done = new Promise<string | null>((resolve) => {
-        sock.onopen = () => sock.send(new TextEncoder().encode(JSON.stringify({ ws, query, ...opts })));
+        sock.onopen = () => {
+          // Cancelled while connecting: close now, so the console shows no "closed before the connection" error.
+          if (cancelled) {
+            sock.close();
+          } else {
+            sock.send(new TextEncoder().encode(JSON.stringify({ ws, query, ...opts })));
+          }
+        };
         sock.onmessage = (ev) => {
           const f = JSON.parse(typeof ev.data === "string" ? ev.data : dec.decode(ev.data as ArrayBuffer));
           if (f.error) {
@@ -500,7 +510,13 @@ export const backend: Backend = {
         };
         sock.onclose = () => resolve(error);
       });
-      return { done, cancel: () => sock.close() };
+      const cancel = () => {
+        cancelled = true;
+        if (sock.readyState !== WebSocket.CONNECTING) {
+          sock.close();
+        }
+      };
+      return { done, cancel };
     },
   }),
 };

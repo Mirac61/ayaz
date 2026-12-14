@@ -1,12 +1,14 @@
 import { afterEach, expect, test, vi } from "vitest";
 import template from "../../../../app/keymap.default.json?raw";
 import {
+  baseKeymap,
   defaultKeymap,
   keyName,
   keysFor,
   mergeKeymap,
   parseKeys,
   parseUserKeymap,
+  presetKeymap,
   resetOnFocus,
   revealLabel,
   Sequencer,
@@ -318,4 +320,45 @@ test("a focus change resets pending key sequences", () => {
   stop();
   target.dispatchEvent(new Event("focusin"));
   expect(a.reset).toHaveBeenCalledTimes(1);
+});
+
+test("the vscode preset names only commands that exist, once per key, on both platforms", async () => {
+  const { fallbackCommands } = await import("../../shell/commandCatalogue");
+  const known = new Set(fallbackCommands().map((c) => c.id));
+  for (const mac of [true, false]) {
+    const preset = presetKeymap("vscode", mac);
+    expect(preset.length).toBeGreaterThan(5);
+    // a global F2 would also rename in the file tree and take F2 from terminal programs
+    expect(preset.some((b) => b.keys === "<F2>")).toBe(false);
+    expect(preset.filter((b) => !known.has(b.command)).map((b) => b.command)).toEqual([]);
+    const keys = preset.map((b) => `${b.context} ${b.keys}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(preset.find((b) => b.command === "find.files")?.keys).toBe(mac ? "<D-p>" : "<C-p>");
+  }
+  expect(presetKeymap("vscode", true).find((b) => b.command === "term.panel")?.keys).toBe("<C-`>");
+  expect(presetKeymap("vscode", false).find((b) => b.command === "term.panel")?.keys).toBe("<C-`>");
+});
+
+test("keymapPreset: none or default changes nothing, vscode sits between the defaults and keymap.json", () => {
+  for (const mac of [true, false]) {
+    expect(presetKeymap("default", mac)).toEqual([]);
+    expect(presetKeymap("", mac)).toEqual([]);
+    expect(baseKeymap("default", mac)).toEqual(defaultKeymap(mac));
+  }
+  const key = (all: Binding[], keys: string) => all.find((b) => parseKeys(b.keys).join("") === keys && b.context === "global");
+  const base = baseKeymap("vscode", true);
+  const preset = presetKeymap("vscode", true);
+  // the preset comes last, after the defaults it does not replace; a key both have is there once
+  expect(base.slice(-preset.length)).toEqual(preset);
+  expect(base.filter((b) => b.context === "global" && b.keys === "<D-p>")).toHaveLength(1);
+  // a new key: the preset adds it
+  expect(key(defaultKeymap(true), "<C-`>")).toBeUndefined();
+  expect(key(base, "<C-`>")?.command).toBe("term.panel");
+  // a key both have with another command: the preset replaces the default
+  const other = mergeKeymap([{ keys: "<D-p>", command: "find.recent", context: "global" }], preset);
+  expect(key(other, "<D-p>")?.command).toBe("find.files");
+  // keymap.json wins over the preset
+  const user: Binding[] = [{ keys: "<C-`>", command: "file.rename", context: "global" }];
+  expect(key(mergeKeymap(base, user), "<C-`>")?.command).toBe("file.rename");
+  expect(key(mergeKeymap(base, [{ keys: "<C-`>", command: "", context: "global" }]), "<C-`>")).toBeUndefined();
 });
