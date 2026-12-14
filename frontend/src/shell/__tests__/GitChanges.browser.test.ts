@@ -427,7 +427,7 @@ describe("History page", () => {
     await vi.waitFor(() => expect(rows(host).length).toBeLessThan(120));
     expect(rows(host)[0].textContent).toContain("Commit 0");
     list.scrollTop = list.scrollHeight;
-    await vi.waitFor(() => expect(rows(host).at(-1)?.textContent).toContain("Commit 1999"));
+    await vi.waitFor(() => expect(rows(host).pop()?.textContent).toContain("Commit 1999"));
     expect(rows(host).length).toBeLessThan(120);
     // the spacers keep the scroll height of all rows
     expect(list.scrollHeight).toBe(2000 * 22);
