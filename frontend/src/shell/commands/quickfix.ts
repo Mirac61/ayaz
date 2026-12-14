@@ -7,7 +7,7 @@ import type { Item, PickerSource } from "../Picker";
 import { previewFile } from "../preview";
 import type { Ctx } from "./context";
 
-export function quickfixTools({ ed, files, qf, say, fail }: Ctx) {
+export function quickfixTools({ ed, files, qf, say, info, fail }: Ctx) {
   // "path:line:col: " is quiet, the line's text is not.
   const locItem = (l: Loc): Item => {
     const text = label(l);
@@ -51,7 +51,7 @@ export function quickfixTools({ ed, files, qf, say, fail }: Ctx) {
     if (!locs.length) {
       return fail(`${title}: no matches`);
     }
-    say(`${title}: ${locs.length} matches, :cn / :cp to move, :copen to list`);
+    (info ?? say)(`${title}: ${locs.length} matches, :cn / :cp to move, :copen to list`);
     void move(1);
   };
 
