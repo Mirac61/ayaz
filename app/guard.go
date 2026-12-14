@@ -13,13 +13,17 @@ import (
 func Guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var header string
+		want := "" // any value, unless the route names one
 		switch {
 		case r.URL.Path == "/wails/runtime":
 			header = "x-wails-client-id"
 		case strings.HasPrefix(r.URL.Path, "/wails/stream/"):
 			header = "x-wails-stream-session"
+		case strings.HasPrefix(r.URL.Path, "/upload/"):
+			// A custom header makes any cross-origin request a preflighted one; Origin keeps the sandboxed preview out.
+			header, want = "x-ayaz-upload", "1"
 		}
-		if header != "" && (r.Header.Get(header) == "" || !ownOrigin(r)) {
+		if header != "" && (r.Header.Get(header) == "" || want != "" && r.Header.Get(header) != want || !ownOrigin(r)) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}

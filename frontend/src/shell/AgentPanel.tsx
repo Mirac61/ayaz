@@ -1081,7 +1081,7 @@ export function AgentPanel(props: {
           setImages((l) => [...l, { mimeType: f.type, data }]);
           continue;
         }
-        const path = await backend.attachment(f.name || "file", await base64(f));
+        const path = await backend.attachment(f.name || "file", f);
         setFiles((l) => [
           ...l,
           {

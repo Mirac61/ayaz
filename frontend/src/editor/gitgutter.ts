@@ -71,8 +71,33 @@ const git = (head: Text, index: Text, chunks: readonly Chunk[], unstaged: readon
 // Builds the state for a HEAD (and index) text against the buffer.
 const fresh = (head: Text, index: Text, doc: Text) => {
   const chunks = Chunk.build(head, doc);
-  return git(head, index, chunks, index.eq(head) ? chunks : Chunk.build(index, doc), doc);
+  // The same text (nothing staged) is one object, not two full copies of the file.
+  const same = index.eq(head);
+  return git(head, same ? head : index, chunks, same ? chunks : Chunk.build(index, doc), doc);
 };
+
+// Git's text as a Text: an index equal to HEAD shares its object, and a side equal to the buffer's own document reuses
+// that. A clean file then holds no second copy at all, which matters from a few hundred KB on (see docs/03-performance).
+export function gitTexts(head: string | null, index: string | null, doc?: Text): { head: Text | null; index: Text | null } {
+  let h = head === null ? null : Text.of(head.split("\n"));
+  let i = index === null ? null : Text.of(index.split("\n"));
+  if (h && i && i.eq(h)) {
+    i = h;
+  }
+  if (h && doc && h.eq(doc)) {
+    if (i === h) {
+      i = doc;
+    }
+    h = doc;
+  }
+  return { head: h, index: i };
+}
+
+// What the gutter holds for one state, for the tests that check a text is shared and not copied.
+export function gitSides(s: EditorState): { head: Text; index: Text } | null {
+  const g = s.field(gitField, false);
+  return g ? { head: g.head, index: g.index } : null;
+}
 
 // null: no HEAD text (new file, no repository): no signs.
 export const setHead = StateEffect.define<Text | null>();

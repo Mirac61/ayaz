@@ -1,6 +1,6 @@
 // Pane content other than the editor and terminal (ADR-0011): a provider mounts into a pane's element.
 // shortcut: the editor and terminal aren't providers yet, Editors handles them directly; move them here if a third kind of text view comes.
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
 
 export interface ViewHandle {
   focus(): void;

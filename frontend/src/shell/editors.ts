@@ -8,6 +8,7 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
+import type { Bytes } from "../core/upload";
 import {
   Buffers,
   DOCS,
@@ -67,14 +68,15 @@ import {
   noDiff,
   diffWith,
   differsFromHead,
+  gitTexts,
   headEffects,
   isDiffing,
   ownDiff,
   toggleDiff,
 } from "../editor/gitgutter";
 import { setEditorConfig } from "../core/editorconfig";
-import { countWords, selectionSize } from "../core/words";
-import { searchCount } from "../core/searchcount";
+import { selectionSize, WordCounts } from "../core/words";
+import { SearchCounts } from "../core/searchcount";
 import { blameText, clearBlame, showBlame } from "../editor/blame";
 import { scopesAt } from "../editor/vim/structure";
 import { header } from "../editor/sticky";
@@ -83,7 +85,7 @@ import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
 import { tabDirs } from "./stripWindow";
 import { isVim, settings, toggleVim } from "../core/settings";
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
 
 export interface Status {
   pane: number;
@@ -172,6 +174,21 @@ export function revPanePlan(left: string, right: string, before?: number, after?
 }
 
 const KEEP_CLOSED = 15;
+// A kept buffer holds its document, syntax tree and undo history. From about this size on that is more RAM than a
+// reopen costs, so such a file goes as soon as its tab closes, however recent it is.
+const KEEP_CLOSED_CHARS = 1_000_000;
+
+// The closed paths a buffer may forget: all but the newest keep, plus any over maxChars (dropIdle still spares dirty,
+// used and breakpoint buffers).
+export function closedEvictions(
+  closed: readonly string[],
+  sizeOf: (path: string) => number,
+  keep = KEEP_CLOSED,
+  maxChars = KEEP_CLOSED_CHARS,
+): string[] {
+  const cutoff = Math.max(0, closed.length - keep);
+  return closed.filter((path, i) => i < cutoff || sizeOf(path) > maxChars);
+}
 
 type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
 
@@ -268,6 +285,8 @@ export class Editors {
     }
   })();
   private blameTimer: ReturnType<typeof setTimeout> | undefined;
+  private words = new WordCounts(() => this.emit());
+  private searches = new SearchCounts(() => this.emit());
 
   toggleAutoBlame(): boolean {
     this.autoBlame = !this.autoBlame;
@@ -403,7 +422,7 @@ export class Editors {
     const open = new Set([...this.tabs.values()].flat());
     const shown = new Set([...this.panes.values()].map((p) => p.buf));
     const gone = this.buffers.dropIdle(
-      this.closed.slice(0, -KEEP_CLOSED),
+      closedEvictions(this.closed, (p) => this.buffers.get(p)?.state.doc.length ?? 0),
       (b) => open.has(b.path) || shown.has(b) || breakpointsOf(b.state).length > 0,
     );
     for (const b of gone) {
@@ -1399,14 +1418,14 @@ export class Editors {
   }
 
   // A viewer's edited copy (an image or a PDF) goes next to the original as a new file: an existing one is never replaced.
-  async saveNew(dir: string, name: string, base64: string): Promise<string> {
+  async saveNew(dir: string, name: string, data: Bytes): Promise<string> {
     const dot = name.lastIndexOf(".");
     const stem = dot > 0 ? name.slice(0, dot) : name,
       ext = dot > 0 ? name.slice(dot) : "";
     for (let n = 1; n <= 50; n++) {
       const path = dir + (n === 1 ? name : `${stem}-${n}${ext}`);
       try {
-        await this.files.writeNew(path, base64);
+        await this.files.writeNew(path, data);
         return path;
       } catch (e) {
         if (!/exist/i.test(String(e))) {
@@ -1788,8 +1807,8 @@ export class Editors {
     if (!b) {
       return;
     }
-    const text = (f: typeof h) => (f?.tracked ? Text.of(f.text.split("\n")) : null);
-    const effects = headEffects(b.state, text(h), text(staged));
+    const { head, index } = gitTexts(h?.tracked ? h.text : null, staged?.tracked ? staged.text : null, b.state.doc);
+    const effects = headEffects(b.state, head, index);
     const shown = [...this.panes.values()].filter((p) => p.buf === b);
     for (const p of shown) {
       p.view!.dispatch({ effects });
@@ -2289,10 +2308,10 @@ export class Editors {
       eol: p.buf ? (p.buf.eol === "\r\n" ? "CRLF" : "LF") : undefined,
       plain: p.buf?.plain || undefined,
       indent: unit.includes("\t") ? "Tabs" : `Spaces ${unit.length}`,
-      words: (p.buf && isProse(p.buf.path) ? countWords(st.doc) : null) ?? undefined,
+      words: (p.buf && isProse(p.buf.path) ? this.words.count(p.buf.path, st.doc) : null) ?? undefined,
       prose: proseCount(st) ?? undefined,
       selected: selectionSize(st.doc, st.selection.main.from, st.selection.main.to) || undefined,
-      search: this.searchCount(p.view, head),
+      search: this.searchCount(p.view, head, p.buf?.path ?? ""),
       recording: (this.recording = recordingRegister()),
       scopes: scopes.length ? scopes : undefined,
     });
@@ -2301,10 +2320,10 @@ export class Editors {
 
   // The "3/12" for Vim's last search; undefined before the first one. :noh clears the highlight but not the query, so
   // the count stays (the overlay is set a moment after the search and no cursor move follows, so it can't be the signal).
-  private searchCount(view: EditorView, head: number): string | undefined {
+  private searchCount(view: EditorView, head: number, owner: string): string | undefined {
     const vim = getCM(view)?.state.vim as { searchState_?: { getQuery(): RegExp | null } } | undefined;
     const query = vim?.searchState_?.getQuery();
-    return (query?.source && searchCount(view.state.doc, query, head)) || undefined;
+    return (query?.source && this.searches.count(owner, view.state.doc, query, head)) || undefined;
   }
 
   // Sends text to the active or panel terminal; returns false if no terminal is running.
@@ -2410,6 +2429,12 @@ export class Editors {
   // The folder closes: hidden shells go with it.
   dropHidden() {
     this.hidden.disposeAll();
+  }
+
+  // The folder closes: a pending word count would otherwise report into a gone window.
+  dispose() {
+    this.words.clear();
+    this.searches.clear();
   }
 
   private showTerm(

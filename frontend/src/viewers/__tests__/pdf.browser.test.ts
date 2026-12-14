@@ -380,3 +380,41 @@ test("a big page edits within the normal viewer's canvas budget", async () => {
   expect(cv.width * cv.height).toBeLessThanOrEqual(5242880);
   expect(cv.width).toBeGreaterThan(1500); // capped, not thumbnailed
 });
+
+// Every Worker this page starts, with whether it was terminated.
+function trackWorkers() {
+  const made: { worker: Worker; ended: boolean }[] = [];
+  const Real = Worker;
+  vi.stubGlobal(
+    "Worker",
+    class extends Real {
+      constructor(...a: ConstructorParameters<typeof Worker>) {
+        super(...a);
+        made.push({ worker: this, ended: false });
+      }
+      override terminate() {
+        made.find((m) => m.worker === this)!.ended = true;
+        super.terminate();
+      }
+    },
+  );
+  return made;
+}
+
+test("a reload keeps the one pdf.js worker, and closing the viewer ends every worker it started", async () => {
+  const made = trackWorkers();
+  const url = await pdfUrl([[300, 400]]);
+  const h = mount(url);
+  await vi.waitFor(() => expect(h.status()).toMatch(/^page 1\/1/));
+  const started = made.length;
+  expect(started).toBeGreaterThan(0);
+
+  h.reload?.();
+  await vi.waitFor(() => expect(h.status()).toMatch(/^page 1\/1/));
+  await new Promise((r) => setTimeout(r, 300));
+  expect(made.length).toBe(started);
+
+  h.dispose();
+  handle = undefined;
+  await vi.waitFor(() => expect(made.filter((m) => !m.ended)).toEqual([]), { timeout: 4000 });
+});

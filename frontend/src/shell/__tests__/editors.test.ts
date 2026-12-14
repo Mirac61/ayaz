@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
-import { Editors, PANEL, revPanePlan } from "../editors";
+import { closedEvictions, Editors, PANEL, revPanePlan } from "../editors";
 import { UndoSteps } from "../undoSteps";
 import { Waits } from "../waits";
 
@@ -27,6 +27,12 @@ function fakeEditors(
   });
   return { ed, getDoc: () => state.doc.toString() };
 }
+
+test("closedEvictions keeps the newest files, but not a big recent one", () => {
+  const sizes: Record<string, number> = { old: 10, big: 1_000_001, mid: 20, fresh: 30 };
+  expect(closedEvictions(["old", "big", "mid", "fresh"], (p) => sizes[p], 3)).toEqual(["old", "big"]);
+  expect(closedEvictions(["mid", "fresh"], (p) => sizes[p], 3)).toEqual([]);
+});
 
 test("revPanePlan keeps an open side and stacks only the missing one", () => {
   // neither side is open: the commit opens, the parent splits off to its left
@@ -635,7 +641,7 @@ test("closing a tab forgets its viewer state; other files keep theirs", async ()
     tabs: new Map([[1, ["pic.png", "a.ts"]]]),
     closed: [],
     viewStates,
-    buffers: { dropIdle: () => [] },
+    buffers: { dropIdle: () => [], get: () => undefined },
     renderTabs: () => {},
   });
   await ed.tabClose("pic.png");

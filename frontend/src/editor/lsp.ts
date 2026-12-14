@@ -28,7 +28,7 @@ import { inlayHints } from "./inlay";
 import { lspCompletion } from "./completion";
 import { documentHighlight } from "./highlight";
 import { SEMANTIC_CAPABILITY, semanticTokens } from "./semantic";
-import { isMac } from "../core/keymap";
+import { currentPlatform, type PlatformId } from "./platform";
 import { fileSettings } from "../core/settings";
 
 const enc = new TextEncoder();
@@ -726,31 +726,6 @@ export async function formatBeforeSave(view: EditorView, opts: Omit<FormatOption
 
 const missing = new Set<string>(); // "ws:server" whose server isn't installed or whose workspace closed: don't retry
 
-export type PlatformId = "darwin" | "windows" | "linux-arch" | "linux-debian" | "linux-fedora" | "linux";
-
-export function detectFrontendPlatform(): PlatformId {
-  if (typeof navigator === "undefined") {
-    return isMac ? "darwin" : "linux";
-  }
-  if (/Win/i.test(navigator.platform) || /Windows/i.test(navigator.userAgent)) {
-    return "windows";
-  }
-  if (/Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent)) {
-    return "darwin";
-  }
-  return "linux";
-}
-
-let activePlatform: PlatformId = detectFrontendPlatform();
-
-export function setPlatform(p: string) {
-  if (p === "darwin" || p === "windows" || p === "linux-arch" || p === "linux-debian" || p === "linux-fedora" || p === "linux") {
-    activePlatform = p;
-  } else if (p.startsWith("linux")) {
-    activePlatform = "linux";
-  }
-}
-
 type PlatformMap = {
   darwin?: string;
   windows?: string;
@@ -934,7 +909,7 @@ const DEFAULT_BIN: Record<string, string> = {
   harper: "harper-ls",
 };
 
-export function installHint(server: string, platform: PlatformId = activePlatform): string {
+export function installHint(server: string, platform: PlatformId = currentPlatform()): string {
   const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
   const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
   // A configured command that points at another executable wins: installing the default server would not fix it.

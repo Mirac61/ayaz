@@ -4,9 +4,11 @@ package search
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"regexp/syntax"
 	"runtime"
 	"sync"
 	"unicode"
@@ -62,11 +64,7 @@ func hasUpper(s string) bool {
 func Run(ctx context.Context, root string, paths []string, re *regexp.Regexp, emit func([]Hit)) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	// A case-sensitive literal lets a file be skipped with bytes.Index before running the regexp per line.
-	lit, complete := re.LiteralPrefix()
-	if !complete {
-		lit = ""
-	}
+	pre := newPrefilter(re)
 	ch := make(chan string)
 	var mu sync.Mutex
 	total := 0
@@ -75,8 +73,10 @@ func Run(ctx context.Context, root string, paths []string, re *regexp.Regexp, em
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			// One read buffer per worker; no Hit points into it, the strings are copies.
+			buf := make([]byte, 0, 64<<10)
 			for p := range ch {
-				hits := file(filepath.Join(root, filepath.FromSlash(p)), p, re, lit)
+				hits := file(filepath.Join(root, filepath.FromSlash(p)), p, re, pre, &buf)
 				if len(hits) == 0 {
 					continue
 				}
@@ -106,16 +106,182 @@ feed:
 	wg.Wait()
 }
 
-func file(abs, rel string, re *regexp.Regexp, lit string) []Hit {
+// prefilter decides from the whole file whether the regexp can match in it at all, before it runs per line.
+type prefilter struct {
+	lit []byte
+	// fold: lit is lower-case ASCII and matches without regard to ASCII case.
+	fold bool
+}
+
+// newPrefilter finds a literal that every match contains. A case-sensitive one is looked up with bytes.Contains. For a
+// case-insensitive literal the longest ASCII run is used; Go folds 'k' with the Kelvin sign and 's' with the long s,
+// which an ASCII compare would miss, so those two letters and every non-ASCII rune only end a run.
+func newPrefilter(re *regexp.Regexp) prefilter {
+	if lit, complete := re.LiteralPrefix(); complete && lit != "" {
+		return prefilter{lit: []byte(lit)}
+	}
+	parsed, err := syntax.Parse(re.String(), syntax.Perl)
+	if err != nil || parsed.Op != syntax.OpLiteral || parsed.Flags&syntax.FoldCase == 0 {
+		return prefilter{}
+	}
+	var best, cur []byte
+	for _, r := range parsed.Rune {
+		if r < utf8.RuneSelf && r != 'k' && r != 'K' && r != 's' && r != 'S' {
+			cur = append(cur, byte(unicode.ToLower(r)))
+			if len(cur) > len(best) {
+				best = cur
+			}
+			continue
+		}
+		cur = nil
+	}
+	return prefilter{lit: best, fold: len(best) > 0}
+}
+
+// in reports whether b can contain a match.
+func (p prefilter) in(b []byte) bool {
+	switch {
+	case len(p.lit) == 0:
+		return true
+	case p.fold:
+		return containsFold(b, p.lit)
+	}
+	return bytes.Contains(b, p.lit)
+}
+
+// containsFold reports whether b has lit (lower-case ASCII), ignoring ASCII case. It combines IndexByte jumps at the
+// start of lit with KMP fallback links so worst-case time stays linear in len(b)+len(lit).
+func containsFold(b, lit []byte) bool {
+	if len(lit) == 0 {
+		return true
+	}
+	lo := lit[0]
+	up := lo
+	if lo >= 'a' && lo <= 'z' {
+		up = lo - 'a' + 'A'
+	}
+	var stack [64]int
+	var fail []int
+	if len(lit) <= len(stack) {
+		fail = stack[:len(lit)]
+	} else {
+		fail = make([]int, len(lit))
+	}
+	for i, k := 1, 0; i < len(lit); i++ {
+		for k > 0 && lit[k] != lit[i] {
+			k = fail[k-1]
+		}
+		if lit[k] == lit[i] {
+			k++
+		}
+		fail[i] = k
+	}
+	next := func(from int, c byte) int {
+		if j := bytes.IndexByte(b[from:], c); j >= 0 {
+			return from + j
+		}
+		return -1
+	}
+	iLo, iUp := next(0, lo), -1
+	if up != lo {
+		iUp = next(0, up)
+	}
+	for pos, j := 0, 0; ; {
+		if j == 0 {
+			if iLo >= 0 && iLo < pos {
+				iLo = next(pos, lo)
+			}
+			if iUp >= 0 && iUp < pos {
+				iUp = next(pos, up)
+			}
+			i := iLo
+			if iUp >= 0 && (i < 0 || iUp < i) {
+				i = iUp
+			}
+			if i < 0 || len(b)-i < len(lit) {
+				return false
+			}
+			pos, j = i+1, 1
+			if len(lit) == 1 {
+				return true
+			}
+		}
+		for j > 0 {
+			if pos >= len(b) {
+				return false
+			}
+			x := b[pos]
+			if x >= 'A' && x <= 'Z' {
+				x += 'a' - 'A'
+			}
+			if x == lit[j] {
+				pos++
+				j++
+				if j == len(lit) {
+					return true
+				}
+			} else {
+				j = fail[j-1]
+			}
+		}
+	}
+}
+
+// read puts the file's text in *buf, or reports false for a file that is not a regular file within maxFileSize. *buf is
+// the worker's own and only grows up to maxFileSize+1, so the result is valid until the worker's next call. The size
+// from Stat is a hint: a file that grew or shrank since is read as it is now, like os.ReadFile does.
+func read(abs string, buf *[]byte) ([]byte, bool) {
+	// Looked at before the open: opening a FIFO without a writer would block this worker for good.
 	st, err := os.Stat(abs)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > maxFileSize {
+		return nil, false
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	b, ok := readAll(f, int(st.Size()), (*buf)[:0])
+	if ok {
+		*buf = b
+	}
+	return b, ok
+}
+
+// readAll reads r to its end into b, growing it as needed; false when r holds more than maxFileSize bytes or fails.
+// hint is the expected size.
+func readAll(r io.Reader, hint int, b []byte) ([]byte, bool) {
+	// +1: the read that sees EOF needs room too
+	if want := hint + 1; cap(b) < want {
+		b = make([]byte, 0, min(max(want, 2*cap(b)), maxFileSize+1))
+	}
+	for {
+		if len(b) == cap(b) {
+			// the file grew past the limit while it was read
+			if cap(b) > maxFileSize {
+				return nil, false
+			}
+			grown := make([]byte, len(b), min(2*cap(b), maxFileSize+1))
+			copy(grown, b)
+			b = grown
+		}
+		n, err := r.Read(b[len(b):cap(b)])
+		b = b[:len(b)+n]
+		if err == io.EOF {
+			return b, true
+		}
+		if err != nil {
+			return nil, false
+		}
+	}
+}
+
+func file(abs, rel string, re *regexp.Regexp, pre prefilter, buf *[]byte) []Hit {
+	b, ok := read(abs, buf)
+	if !ok || bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0 { // a NUL byte: binary, like Git decides
 		return nil
 	}
-	b, err := os.ReadFile(abs)
-	if err != nil || bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0 { // a NUL byte: binary, like Git decides
-		return nil
-	}
-	if lit != "" && !bytes.Contains(b, []byte(lit)) {
+	if !pre.in(b) {
 		return nil
 	}
 	var hits []Hit

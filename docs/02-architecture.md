@@ -36,9 +36,9 @@ ayaz/
   frontend/               # Bun + Vite + React + TS
     src/
       core/               # commands, keymap, backend.ts, viewer registry, buffers, quickfix, settings, tasks
-      shell/              # layout, splits, tabs, tree, picker, palette, status line, debugger UI
-      editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter)
-      lang/               # extension → language package + LSP server
+      shell/              # layout, splits, tabs, tree, picker, palette, status line, debugger UI; Workbench and the editor chunks load when a folder opens
+      editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter), platform.ts (start-chunk helper)
+      lang/               # extension → language package + LSP server; ext.ts and userServers.ts stay import-free so settings can use them before CodeMirror loads
       terminal/           # terminal.ts: start-chunk facade; xterm.ts: xterm.js + PTY stream, loaded on first use
       viewers/            # pdf, image, html, browser, diagram (Mermaid, PlantUML)
       agent/              # ACP client, thread, transport
@@ -59,6 +59,7 @@ ayaz/
 |---|---|---|
 | `workspace` | Registry `ID → Workspace`. Per workspace: root, `Resolve(rel)` (jail), listing, read text (with mtime), atomic write (temp + fsync + rename), tear-down of everything that belongs to it | stdlib |
 | `fsserve` | `GET/HEAD /fs/<ws>/<rel>` → `Resolve` → `http.ServeContent` | `workspace` |
+| `app/media.go` | `GET/HEAD /media/background` and `/media/theme-background?id=` → the picture in `<config>` via `http.ServeContent` (max 20 MB) | config dir |
 | `watch` | watch recursively, debounce, filter own writes, overflow → rescan | fswatcher |
 | `index` | file list (ignore rules), updated from `watch`, `Query(q, limit)` | `watch` |
 | `search` | literal/regex over index files, parallel, streamed, replace via `workspace` | `index`, `workspace` |
@@ -82,7 +83,8 @@ ayaz/
 | `core/gitGraph` | `layout(commits)`: lane per commit and line segments per row for the history graph (pure) |
 | `core/quickfix` | one list for search hits, LSP references, later build errors; `:cn`/`:cp` |
 | `core/tests`, `core/testResults` | test adapters (command per scope, parser of the runner's text) and the last result per file; `shell/commands/tests.ts` runs them as tasks (`<Space>rn/rf/ra/rt`) |
-| `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette, status line |
+| `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette; `Workbench` and the editor chunks load when a folder opens |
+| `shell/status.ts`, `shell/Statusline.tsx` | the status line's store and its renderer: a cursor move re-renders the line, not the tree, the tabs and the panes around it |
 | `shell/commands` | one module per feature area (`file`, `pane`, `term`, `git`, `view`, `sidebar`, `palette`, `task`, `folder`, `preview`, `agent`, `debug`, `lsp`, `find`, `harpoon`, `tests`, `quickfix`); each returns `Command[]` from a `Ctx` plus the Workbench state it needs. `commandCatalogue.ts` calls them with a stub, so the settings window lists every command before a window exists |
 | `shell/GitHistory` | History page of the Git tab: commit rows with the SVG lanes from `core/gitGraph`; loading, cursor and keys live in `GitChanges` |
 | `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |
@@ -280,7 +282,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `font` goes in front of the built-in monospace fonts (they stay as fallbacks for icons); `fontSize` is in px, for editor and terminal.
 - `tabWidth` is the shown width of a tab and the indent; `tabs` indents with tabs instead.
 - `wrap` is the default until `<Space>uw` toggles it; `formatOnSave` runs the language server's formatter on `:w`.
-- `servers` connects custom language servers (`setUserServers` in `frontend/src/lang/registry.ts`, `lookupServer` in `app/lsp.go`); `languageId` is optional and defaults to the first extension. Go reads only the global `settings.json` (never a file from the opened workspace), and a user entry overrides a built-in server of the same name or extension.
+- `servers` connects custom language servers (`setUserServers` in `frontend/src/lang/userServers.ts`, `lookupServer` in `app/lsp.go`); `languageId` is optional and defaults to the first extension. Go reads only the global `settings.json` (never a file from the opened workspace), and a user entry overrides a built-in server of the same name or extension.
 - `markdownHybrid` (`["tables", "code"]` by default) lists the Markdown elements the live view renders (`headings`, `text`, `links`, `lists`, `code`, `tables`, `images`); the rest stays source. `[]` is all source. The reading view and the docs are not affected. The settings window's Markdown page sets it per element (`Hybrid`/`Editor`) with a live preview drawn by `mdlive` itself (`shell/MdPreview.tsx`); the default set writes no line.
 - The Git tab's Stash page (`shell/GitStash`) calls `internal/git/stash.go`; entries are addressed by hash, never by `stash@{n}`.
 - `gitHistory` (`true` by default) shows the Git tab's History page; its `⋯` menu and `git.toggleHistory` write the same key.
@@ -333,7 +335,7 @@ Every overlay (picker, menus, the clone dialog) looks and behaves the same:
 Three ways, in order of effort:
 
 1. **Do nothing (fallback highlighting):** Languages listed in `legacyLanguages` (`frontend/src/lang/legacy.ts`, backed by `@codemirror/legacy-modes`) highlight by extension, filename, and Markdown code-fence info string automatically. The fallback provides highlighting only: no LSP, no `formatOnSave`, no indentation rules, no debugger, and no structural text objects (`af`/`ic`).
-2. **One entry in `settings.json`:** Add the server under `servers` in the global `settings.json` (`setUserServers` in `frontend/src/lang/registry.ts`, `lookupServer` in `app/lsp.go`) — works immediately without rebuilding Go.
+2. **One entry in `settings.json`:** Add the server under `servers` in the global `settings.json` (`setUserServers` in `frontend/src/lang/userServers.ts`, `lookupServer` in `app/lsp.go`) — works immediately without rebuilding Go.
 3. **Curated row in code:** Add a Lezer or stream parser entry in `frontend/src/lang/registry.ts`, the server command in `lspServers` (`app/lsp.go`), per-platform install hints in `INSTALL_TABLE` (`frontend/src/editor/lsp.ts`), and if needed a debug adapter in `frontend/src/debug/adapters.ts`.
 
 ## Extension points

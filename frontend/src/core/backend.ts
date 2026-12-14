@@ -3,6 +3,8 @@ import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
 import { hasNativeBridge } from "./nativeBridge";
+import { mediaPicture } from "./media";
+import { fsUploadUrl, upload, type Bytes } from "./upload";
 import type { PackThemeFile } from "../theme/themes";
 import type {
   CatalogPack,
@@ -132,18 +134,18 @@ export interface Backend {
   installPack(kind: "themes" | "icons", id: string): Promise<void>;
   // While a pack installs: bytes written of the catalogue's size. Returns the unsubscribe function.
   onPackProgress(fn: (p: PackProgress) => void): () => void;
-  themeBackground(id: string): Promise<string>; // the picture of one theme as a data URL, "" if none
+  themeBackground(id: string): Promise<string>; // the picture of one theme as a URL (a data URL without /media/), "" if none
   chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
   removeThemeBackground(id: string): Promise<void>;
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
   // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
-  attachment(name: string, base64: string): Promise<string>;
+  attachment(name: string, data: Bytes): Promise<string>; // a string is base64 text, a Blob or bytes go as a binary upload
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
   readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
-  background(): Promise<string>; // the start page's own picture as a data URL, "" without one
+  background(): Promise<string>; // the start page's own picture as a URL (a data URL without /media/), "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
   removeBackground(): Promise<void>;
   // The agent's API key lives in the system keychain, or a file of its own; it can be set, asked for and removed, never read here.
@@ -201,7 +203,7 @@ export interface Files {
   // Project search over the same files as find (ADR-0016); hits arrive in batches.
   grep(query: string, opts: { regex: boolean; ignored: boolean }, onHits: (hits: Loc[]) => void): Grep;
   create(path: string, dir: boolean): Promise<void>; // missing parent folders too; rejects if path exists
-  writeNew(path: string, base64: string): Promise<void>; // a new binary file (pasted image); rejects if path exists
+  writeNew(path: string, data: Bytes): Promise<void>; // a new binary file (pasted image; a string is base64); rejects if path exists
   rename(from: string, to: string): Promise<void>; // rejects if `to` exists
   duplicate(from: string, to: string): Promise<void>; // copies a file (`copy` is the clipboard); rejects if `to` exists
   trash(path: string): Promise<void>; // to the system trash
@@ -322,18 +324,24 @@ export const backend: Backend = {
         fn(e.data);
       }
     }),
-  themeBackground: (id) => ConfigService.ThemeBackground(id),
+  themeBackground: (id) =>
+    mediaPicture(`/media/theme-background?id=${encodeURIComponent(id)}`, () => ConfigService.ThemeBackground(id)),
   chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
   removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
   // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
-  attachment: (name, data) => ConfigService.Attachment(name, data),
+  attachment: async (name, data) => {
+    if (typeof data === "string") {
+      return ConfigService.Attachment(name, data);
+    }
+    return ((await (await upload(`/upload/attachment?name=${encodeURIComponent(name)}`, data)).json()) as { path: string }).path;
+  },
   // a dropped image, read as base64 so the panel can show it and send it as an image block
   readBase64: (path) => ConfigService.ReadBase64(path),
   openSettings: () => ConfigService.OpenSettings(),
-  background: () => ConfigService.Background(),
+  background: () => mediaPicture("/media/background", () => ConfigService.Background()),
   chooseBackground: () => ConfigService.ChooseBackground(),
   removeBackground: () => ConfigService.RemoveBackground(),
   agentKeySet: (key) => ConfigService.AgentKeySet(key),
@@ -413,7 +421,12 @@ export const backend: Backend = {
     writeText: (path, content, mtime) => WorkspaceService.WriteText(ws, path, content, mtime),
     find: async (q, limit, ignored) => (await WorkspaceService.Find(ws, q, limit, ignored)) ?? [],
     create: (path, dir) => WorkspaceService.Create(ws, path, dir),
-    writeNew: (path, data) => WorkspaceService.WriteNew(ws, path, data),
+    writeNew: async (path, data) => {
+      if (typeof data === "string") {
+        return WorkspaceService.WriteNew(ws, path, data);
+      }
+      await upload(fsUploadUrl(ws, path), data);
+    },
     rename: (from, to) => WorkspaceService.Rename(ws, from, to),
     // By name: the generated bindings don't know Copy yet.
     duplicate: (from, to) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Copy", ws, from, to),

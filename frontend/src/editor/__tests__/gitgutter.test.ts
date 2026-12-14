@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { Chunk } from "@codemirror/merge";
 import { EditorState, Text } from "@codemirror/state";
-import { differsFromHead, gitGutter, hunkText, setHead, signs } from "../gitgutter";
+import { differsFromHead, gitGutter, gitSides, gitTexts, hunkText, setHead, setIndex, signs } from "../gitgutter";
 
 const t = (s: string) => Text.of(s.split("\n"));
 const of = (head: string, buf: string) => signs(Chunk.build(t(head), t(buf)), t(buf));
@@ -42,6 +42,27 @@ test("a last line without a newline gets git's marker", () => {
 
 test("two separate changes are two hunks", () => {
   expect(hunks("a\nb\nc\nd\ne\n", "A\nb\nc\nd\nE\n")).toEqual(["@@ -1 +1 @@\n-a\n+A\n", "@@ -5 +5 @@\n-e\n+E\n"]);
+});
+
+test("equal git sides share one text; a clean buffer adds no copy", () => {
+  const doc = t("a\nb\n");
+  const shared = gitTexts("a\nb\n", "a\nb\n", doc);
+  expect(shared.head).toBe(doc);
+  expect(shared.index).toBe(doc);
+
+  const noDoc = gitTexts("a\nb\n", "a\nb\n");
+  expect(noDoc.head).toBe(noDoc.index);
+
+  const staged = gitTexts("a\nb\n", "a\nc\n", t("a\nb\n"));
+  expect(staged.head).not.toBe(staged.index);
+});
+
+test("the gutter field keeps one text when HEAD and index are equal", () => {
+  const state = EditorState.create({ doc: "a\nb\n", extensions: gitGutter }).update({
+    effects: [setHead.of(t("a\nb\n")), setIndex.of(t("a\nb\n"))],
+  }).state;
+  const sides = gitSides(state)!;
+  expect(sides.head).toBe(sides.index);
 });
 
 test("differs from HEAD, line endings aside", () => {

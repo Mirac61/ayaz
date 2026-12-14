@@ -175,6 +175,8 @@ export function drawOps(src: HTMLCanvasElement | HTMLImageElement, size: Size, o
       }
       ctx.drawImage(cur, 0, 0);
     }
+    // The canvas of the step before is of no use now; its pixel memory goes at once, not when the GC finds it.
+    cur.width = cur.height = 0;
     cur = next;
   }
   return cur;
@@ -191,6 +193,16 @@ export function withTone(base: HTMLCanvasElement, tone: Tone): HTMLCanvasElement
     tonePass(ctx, cur.width, cur.height, tone);
   }
   return cur;
+}
+
+// A blob as base64 text, the way the backend takes a picture to save.
+export function base64Of(blob: Blob): Promise<string> {
+  return new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => fail(r.error ?? new Error("could not read the picture"));
+    r.readAsDataURL(blob);
+  });
 }
 
 // The steps drawn onto copies of src, then the tone; the last canvas holds the result.

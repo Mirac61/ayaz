@@ -9,6 +9,8 @@
 .pdf-viewer .pdfViewer .page {
   margin: 8px auto;
   border: 0;
+  /* A page's layers never lay out outside it. No paint containment: annotation popups reach past the page. */
+  contain: layout style;
 }
 /* The same 36 px bar the image viewer carries; the buttons keep their right end, the pages scroll below.
    Its own container, so the image bar's narrow-pane query sees the pane width here too. */
