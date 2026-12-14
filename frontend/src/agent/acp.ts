@@ -133,26 +133,42 @@ export function acpMcpServers(
 ): { servers: Record<string, unknown>[]; skipped: string[] } {
   const servers: Record<string, unknown>[] = [];
   const skipped: string[] = [];
-  const pairs = (o: unknown) =>
-    o && typeof o === "object" ? Object.entries(o).map(([name, value]) => ({ name, value: String(value) })) : [];
+  // { NAME: "value" } as ACP's list of name and value; null when a value is not a string, number or boolean
+  const pairs = (o: unknown) => {
+    const list = o && typeof o === "object" ? Object.entries(o) : [];
+    if (list.some(([, v]) => !["string", "number", "boolean"].includes(typeof v))) {
+      return null;
+    }
+    return list.map(([name, value]) => ({ name, value: String(value) }));
+  };
   list.forEach((m, i) => {
     const name = typeof m.name === "string" ? m.name.trim() : "";
     const label = name || `#${i + 1}`;
     if (!name) {
       skipped.push(`${label}: no name`);
+    } else if (m.type !== undefined && m.type !== "http" && m.type !== "stdio") {
+      skipped.push(`${label}: type ${JSON.stringify(m.type)} is not supported`);
     } else if (m.type === "http") {
+      const headers = pairs(m.headers);
       if (typeof m.url !== "string" || !m.url) {
         skipped.push(`${label}: no url`);
       } else if (!canHttp) {
         skipped.push(`${label}: the agent takes no http servers`);
+      } else if (!headers) {
+        skipped.push(`${label}: a header value is not a string`);
       } else {
-        servers.push({ type: "http", name, url: m.url, headers: pairs(m.headers) });
+        servers.push({ type: "http", name, url: m.url, headers });
       }
     } else if (typeof m.command !== "string" || !m.command.trim()) {
       skipped.push(`${label}: no command`);
     } else {
       const args = Array.isArray(m.args) ? m.args.map(String) : [];
-      servers.push({ name, command: m.command.trim(), args, env: pairs(m.env) });
+      const env = pairs(m.env);
+      if (env) {
+        servers.push({ name, command: m.command.trim(), args, env });
+      } else {
+        skipped.push(`${label}: an env value is not a string`);
+      }
     }
   });
   return { servers, skipped };

@@ -308,3 +308,17 @@ test("an MCP server without a name or command is skipped with a note, not sent",
   expect(a.got[1].params.mcpServers).toEqual([{ name: "ok", command: "srv", args: [], env: [] }]);
   expect(c.skipped).toEqual(["#1: no name", "empty: no command"]);
 });
+
+test("an MCP server with an unknown type or a non-string env value is skipped with a note", async () => {
+  const a = fakeAgent();
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  c.mcpServers = [
+    { name: "s", type: "sse", url: "https://x.test" },
+    { name: "e", command: "srv", env: { A: { k: 1 } } },
+    { name: "ok", type: "stdio", command: "srv" },
+  ];
+  await c.newSession("/ws");
+  expect(a.got[1].params.mcpServers).toEqual([{ name: "ok", command: "srv", args: [], env: [] }]);
+  expect(c.skipped).toEqual(['s: type "sse" is not supported', "e: an env value is not a string"]);
+});
