@@ -249,3 +249,62 @@ test("a mode the agent switched itself survives a model change of an older agent
   const after = await c.setOption(sessionId, "model", "default");
   expect(after.find((o) => o.id === "mode")?.currentValue).toBe("plan");
 });
+
+test("session/new carries the MCP servers of the settings, env as a list of name and value", async () => {
+  const a = fakeAgent();
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  c.mcpServers = [{ name: "files", command: "npx", args: ["-y", "srv", "."], env: { TOKEN: "x" } }];
+  await c.newSession("/ws");
+  expect(a.got[1].params.mcpServers).toEqual([
+    { name: "files", command: "npx", args: ["-y", "srv", "."], env: [{ name: "TOKEN", value: "x" }] },
+  ]);
+  expect(c.skipped).toEqual([]);
+});
+
+test("no MCP servers in the settings: session/new keeps an empty list", async () => {
+  const a = fakeAgent();
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  await c.newSession("/ws");
+  expect(a.got[1].params.mcpServers).toEqual([]);
+});
+
+test("a side session gets no MCP servers", async () => {
+  const a = fakeAgent();
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  c.mcpServers = [{ name: "files", command: "srv" }];
+  await c.openSession("/ws", false);
+  expect(a.got[1].params.mcpServers).toEqual([]);
+});
+
+test("an http MCP server is left out unless the agent reports http", async () => {
+  const http = { name: "web", type: "http", url: "https://x.test/mcp", headers: { Authorization: "t" } };
+  const no = fakeAgent();
+  const c = new AcpClient(no.transport, host());
+  await c.initialize();
+  c.mcpServers = [http];
+  await c.newSession("/ws");
+  expect(no.got[1].params.mcpServers).toEqual([]);
+  expect(c.skipped).toEqual(["web: the agent takes no http servers"]);
+
+  const yes = fakeAgent({ http: true });
+  const d = new AcpClient(yes.transport, host());
+  await d.initialize();
+  d.mcpServers = [http];
+  await d.newSession("/ws");
+  expect(yes.got[1].params.mcpServers).toEqual([
+    { type: "http", name: "web", url: "https://x.test/mcp", headers: [{ name: "Authorization", value: "t" }] },
+  ]);
+});
+
+test("an MCP server without a name or command is skipped with a note, not sent", async () => {
+  const a = fakeAgent();
+  const c = new AcpClient(a.transport, host());
+  await c.initialize();
+  c.mcpServers = [{ command: "srv" }, { name: "empty" }, { name: "ok", command: "srv" }];
+  await c.newSession("/ws");
+  expect(a.got[1].params.mcpServers).toEqual([{ name: "ok", command: "srv", args: [], env: [] }]);
+  expect(c.skipped).toEqual(["#1: no name", "empty: no command"]);
+});

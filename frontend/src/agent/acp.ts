@@ -1,3 +1,4 @@
+import type { McpServerSetting } from "../core/settings";
 import type { Transport } from "./transport";
 
 // A small Agent Client Protocol client: JSON-RPC 2.0, one message per transport frame. No package, the protocol is
@@ -124,6 +125,39 @@ interface Message {
   error?: { code: number; message: string };
 }
 
+// A server of settings.json "agent.mcpServers" in ACP form. Entries the agent cannot run (a URL server without http
+// support) or that lack a name or command are left out, and each says why in `skipped`.
+export function acpMcpServers(
+  list: readonly McpServerSetting[],
+  canHttp: boolean,
+): { servers: Record<string, unknown>[]; skipped: string[] } {
+  const servers: Record<string, unknown>[] = [];
+  const skipped: string[] = [];
+  const pairs = (o: unknown) =>
+    o && typeof o === "object" ? Object.entries(o).map(([name, value]) => ({ name, value: String(value) })) : [];
+  list.forEach((m, i) => {
+    const name = typeof m.name === "string" ? m.name.trim() : "";
+    const label = name || `#${i + 1}`;
+    if (!name) {
+      skipped.push(`${label}: no name`);
+    } else if (m.type === "http") {
+      if (typeof m.url !== "string" || !m.url) {
+        skipped.push(`${label}: no url`);
+      } else if (!canHttp) {
+        skipped.push(`${label}: the agent takes no http servers`);
+      } else {
+        servers.push({ type: "http", name, url: m.url, headers: pairs(m.headers) });
+      }
+    } else if (typeof m.command !== "string" || !m.command.trim()) {
+      skipped.push(`${label}: no command`);
+    } else {
+      const args = Array.isArray(m.args) ? m.args.map(String) : [];
+      servers.push({ name, command: m.command.trim(), args, env: pairs(m.env) });
+    }
+  });
+  return { servers, skipped };
+}
+
 export class AcpClient {
   private id = 0;
   private pending = new Map<number, { resolve(v: any): void; reject(e: Error): void }>();
@@ -152,7 +186,11 @@ export class AcpClient {
 
   initialize(clientInfo = { name: "ayaz", version: "0" }) {
     return this.request<{
-      agentCapabilities?: { promptCapabilities?: { image?: boolean }; sessionCapabilities?: { close?: unknown } };
+      agentCapabilities?: {
+        promptCapabilities?: { image?: boolean };
+        sessionCapabilities?: { close?: unknown };
+        mcpCapabilities?: { http?: boolean };
+      };
     }>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
@@ -160,6 +198,7 @@ export class AcpClient {
     }).then((r) => {
       this.canImage = r?.agentCapabilities?.promptCapabilities?.image === true;
       this.canClose = r?.agentCapabilities?.sessionCapabilities?.close != null;
+      this.canHttp = r?.agentCapabilities?.mcpCapabilities?.http === true;
       return r;
     });
   }
@@ -169,6 +208,13 @@ export class AcpClient {
 
   // Whether the agent ends a session on session/close (initialize said so).
   canClose = false;
+
+  // Whether the agent runs MCP servers given by URL (initialize said so).
+  canHttp = false;
+
+  // The MCP servers of settings.json; openSession hands them to the agent, and `skipped` says which it could not.
+  mcpServers: McpServerSetting[] = [];
+  skipped: string[] = [];
 
   // Ends a session the client no longer needs. Claude's adapter runs one CLI process (with its MCP servers) per
   // session, so an unclosed side session keeps hundreds of MB alive until the agent ends.
@@ -191,8 +237,13 @@ export class AcpClient {
   private legacy = new Map<string, ConfigOption[]>();
 
   // A new session with the options the agent offers for it.
-  async openSession(cwd: string): Promise<{ sessionId: string; options: ConfigOption[] }> {
-    const r = await this.request<Record<string, any>>("session/new", { cwd, mcpServers: [] });
+  // withMcp false: a side session (the title) needs no MCP servers, and each one would start them again.
+  async openSession(cwd: string, withMcp = true): Promise<{ sessionId: string; options: ConfigOption[] }> {
+    const mcp = withMcp ? acpMcpServers(this.mcpServers, this.canHttp) : { servers: [], skipped: [] };
+    if (withMcp) {
+      this.skipped = mcp.skipped;
+    }
+    const r = await this.request<Record<string, any>>("session/new", { cwd, mcpServers: mcp.servers });
     let options = parseOptions(r.configOptions);
     if (!options.length) {
       options = legacyOptions(r);
