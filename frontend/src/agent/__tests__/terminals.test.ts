@@ -121,3 +121,10 @@ test("without a terminal host the methods stay unknown", async () => {
   await c.initialize();
   expect(a.got[0].params.clientCapabilities.terminal).toBe(false);
 });
+
+test("output drops the pane's exit notice and the blank rows under the text", async () => {
+  const { call, terms } = setup();
+  await call("terminal/create", { command: "x" });
+  terms[0].out = "hello\n\n[process exited]\n\n\n\n";
+  expect((await call("terminal/output", { terminalId: "term-1" })).result).toMatchObject({ output: "hello\n" });
+});
