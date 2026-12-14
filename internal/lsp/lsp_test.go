@@ -184,3 +184,26 @@ func TestCloseDoesNotHangOnAServerThatIgnoresTerm(t *testing.T) {
 		t.Fatalf("Close took %v, so SIGTERM ended the server: the test does not exercise the escalation", elapsed)
 	}
 }
+
+type countWriter struct {
+	writes int
+	buf    bytes.Buffer
+}
+
+func (c *countWriter) Write(b []byte) (int, error) {
+	c.writes++
+	return c.buf.Write(b)
+}
+
+func TestWriteMessageIsOneWrite(t *testing.T) {
+	var w countWriter
+	if err := WriteMessage(&w, []byte(`{"id":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	if w.writes != 1 || w.buf.String() != "Content-Length: 8\r\n\r\n{\"id\":1}" {
+		t.Fatalf("%d writes, %q", w.writes, w.buf.String())
+	}
+	if err := WriteMessage(&w, nil); err != nil || !strings.HasSuffix(w.buf.String(), "Content-Length: 0\r\n\r\n") {
+		t.Fatalf("empty body: %v, %q", err, w.buf.String())
+	}
+}

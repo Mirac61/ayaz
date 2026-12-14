@@ -4,7 +4,6 @@ package index
 import (
 	"bytes"
 	"io/fs"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -57,7 +56,7 @@ func (ix *Index) Paths() []string { return ix.paths }
 // gitFiles returns nil if root is not inside a Git work tree or git is missing.
 // Tracked files deleted from disk still show up until the next commit; opening one gives an empty buffer.
 func gitFiles(root string) []string {
-	cmd := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	cmd := proc.Tool("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	proc.SetHideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {

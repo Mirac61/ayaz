@@ -1,6 +1,7 @@
 package pty
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"sync"
@@ -44,12 +45,12 @@ func (s *Session) Output() <-chan []byte {
 	go func() {
 		defer close(ch)
 		draining := false
+		buf := make([]byte, 32<<10)
 		for {
-			b := make([]byte, 32<<10)
-			n, err := s.cpty.Read(b)
+			n, err := s.cpty.Read(buf)
 			if n > 0 && !draining {
 				select {
-				case ch <- b[:n]:
+				case ch <- bytes.Clone(buf[:n]):
 				case <-s.done: // nobody reads any more: stop forwarding, keep draining the ConPTY pipe for Close
 					draining = true
 				}

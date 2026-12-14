@@ -4,7 +4,6 @@ package lsp
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"github.com/Mirac61/ayaz/internal/proc"
@@ -50,10 +49,13 @@ func ReadMessage(r *bufio.Reader) ([]byte, error) {
 
 // WriteMessage frames body and writes it in one call, so concurrent writers can't interleave.
 func WriteMessage(w io.Writer, body []byte) error {
-	var b bytes.Buffer
-	fmt.Fprintf(&b, "Content-Length: %d\r\n\r\n", len(body))
-	b.Write(body)
-	_, err := w.Write(b.Bytes())
+	var hdr [64]byte
+	h := strconv.AppendInt(append(hdr[:0], "Content-Length: "...), int64(len(body)), 10)
+	h = append(h, "\r\n\r\n"...)
+	b := make([]byte, len(h)+len(body))
+	copy(b, h)
+	copy(b[len(h):], body)
+	_, err := w.Write(b)
 	return err
 }
 

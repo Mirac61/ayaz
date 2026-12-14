@@ -1,8 +1,14 @@
 package app
 
 import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Mirac61/ayaz/internal/workspace"
 )
 
 func TestHistoryKeepsNewestVersions(t *testing.T) {
@@ -44,5 +50,28 @@ func TestHistorySkipsUnchangedAndBigFiles(t *testing.T) {
 		if vs, _ := versions("/p", path); len(vs) != want {
 			t.Errorf("%s: %d versions, want %d", path, len(vs), want)
 		}
+	}
+}
+
+func TestReadForHistorySkipsBigFiles(t *testing.T) {
+	root := t.TempDir()
+	w, err := workspace.New("ws", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "big.txt"), bytes.Repeat([]byte("a"), historyMaxSize+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "small.txt"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readForHistory(w, "big.txt"); !errors.Is(err, errHistoryTooBig) {
+		t.Fatalf("big file: err = %v, want errHistoryTooBig", err)
+	}
+	if f, err := readForHistory(w, "small.txt"); err != nil || f.Content != "old" {
+		t.Fatalf("small file: %q, %v", f.Content, err)
+	}
+	if _, err := readForHistory(w, "missing.txt"); err == nil || errors.Is(err, errHistoryTooBig) {
+		t.Fatalf("missing file: err = %v, want a read error", err)
 	}
 }
