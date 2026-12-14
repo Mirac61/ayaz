@@ -31,6 +31,23 @@ func Path() string {
 	return enrichedPath()
 }
 
+// pathBefore is Path(), but gives the start PATH when ctx ends before the developer directories are known: the first
+// call may wait for the interactive shell, and a caller with a deadline must not wait longer than that.
+func pathBefore(ctx context.Context) string {
+	if cur := os.Getenv("PATH"); cur != startPath {
+		return cur
+	}
+	done := make(chan string, 1)
+	resolve := enrichedPath
+	go func() { done <- resolve() }()
+	select {
+	case p := <-done:
+		return p
+	case <-ctx.Done():
+		return startPath
+	}
+}
+
 // Env is the environment for a child process that starts user tools itself (git hooks, filters, signing).
 func Env() []string { return append(os.Environ(), "PATH="+Path()) }
 
@@ -91,8 +108,9 @@ func lookIn(name, dirs string) (string, error) {
 		if !filepath.IsAbs(dir) {
 			continue
 		}
-		p := filepath.Join(dir, name)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+		// exec.LookPath on the full path checks that this user can run the file (and PATHEXT on Windows), so an
+		// unusable earlier candidate does not hide a usable later one.
+		if p, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
 			return p, nil
 		}
 	}
@@ -263,6 +281,8 @@ func queryShellPath(shell string) []string {
 
 	cmd := exec.CommandContext(ctx, shell, "-i", "-c", `printf "__AYAZ_PATH__%s__AYAZ_PATH__" "$PATH"`)
 	cmd.Stdin = nil
+	// A program the shell started may hold the pipe open after the shell was killed at the timeout.
+	cmd.WaitDelay = 200 * time.Millisecond
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = nil

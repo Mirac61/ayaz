@@ -77,10 +77,13 @@ func TestSessionChunksKeepTheirBytesWhileTheReaderLags(t *testing.T) {
 	}
 	defer s.Close()
 	out := s.Output()
-	// the shell has ended and its output sits in the channel before the first read
-	time.Sleep(500 * time.Millisecond)
-	var got strings.Builder
+	// every chunk is kept until the channel closes, so a buffer that is reused would show in the retained bytes
+	var chunks [][]byte
 	for b := range out {
+		chunks = append(chunks, b)
+	}
+	var got strings.Builder
+	for _, b := range chunks {
 		got.Write(b)
 	}
 	var want strings.Builder

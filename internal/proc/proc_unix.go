@@ -76,10 +76,10 @@ func AvailableContext(ctx context.Context, dir, shell, command string) (bool, er
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	if _, err := lookIn(bin, Path()); err == nil {
+	curPath := pathBefore(ctx)
+	if _, err := lookIn(bin, curPath); err == nil {
 		return true, nil
 	}
-	curPath := Path()
 	cmdStr := "command -v " + quoteShell(bin)
 	if curPath != "" {
 		cmdStr = "export PATH=" + quoteShell(curPath) + "; " + cmdStr

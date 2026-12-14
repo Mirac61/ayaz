@@ -1,6 +1,7 @@
 package proc
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestParseZshrcPaths(t *testing.T) {
@@ -346,5 +348,56 @@ func TestLookPathFastNeedsNoShell(t *testing.T) {
 	t.Setenv("PATH", "/nonexistent")
 	if p, err := LookPathFast("ayaz-fast-tool"); err != nil || p != filepath.Join(bin, "ayaz-fast-tool") {
 		t.Fatalf("LookPathFast = %q, %v", p, err)
+	}
+}
+
+// An execute bit of another class does not make a file runnable for this user: the search goes on to the next candidate.
+func TestLookInSkipsFilesThisUserCannotRun(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX permission bits and a user that is not root")
+	}
+	first, second := t.TempDir(), t.TempDir()
+	// owner: rw-, group: --x: the owner cannot run it
+	if err := os.WriteFile(filepath.Join(first, "ayaz-twin"), []byte("#!/bin/sh\n"), 0o610); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(second, "ayaz-twin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dirs := strings.Join([]string{first, second}, string(os.PathListSeparator))
+	if p, err := lookIn("ayaz-twin", dirs); err != nil || p != filepath.Join(second, "ayaz-twin") {
+		t.Fatalf("lookIn = %q, %v, want the second directory's", p, err)
+	}
+}
+
+// The first PATH resolution may wait for the interactive shell; a caller with a deadline gets the start PATH instead.
+func TestPathBeforeStopsAtTheDeadline(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	saved := enrichedPath
+	enrichedPath = func() string { <-release; return "/enriched" }
+	defer func() { enrichedPath = saved }()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if got := pathBefore(ctx); got != startPath {
+		t.Fatalf("pathBefore = %q, want the start PATH %q", got, startPath)
+	}
+}
+
+// A program the shell started can keep its stdout open after the shell was killed at the timeout; the query still returns.
+func TestQueryShellPathReturnsWhenAChildHoldsThePipe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh")
+	}
+	shell := filepath.Join(t.TempDir(), "slow-shell")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\nsleep 10 &\nsleep 10\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if got := queryShellPath(shell); got != nil {
+		t.Fatalf("queryShellPath = %v, want nil", got)
+	}
+	if d := time.Since(start); d > 4*time.Second {
+		t.Fatalf("queryShellPath took %v, want about its 1.2 s timeout", d)
 	}
 }
