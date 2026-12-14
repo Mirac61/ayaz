@@ -1377,6 +1377,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   };
   useEffect(() => backend.onOpen(ws.id, (e) => void openFile(e)), [ed]);
+  useEffect(() => backend.onMarkdownDropped(ws.id, (paths) => void ed.dropImages(paths)), [ed, ws.id]);
 
   // The window's close button: refuse while something is unsaved, like :qa.
   useEffect(

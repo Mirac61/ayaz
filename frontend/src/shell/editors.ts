@@ -49,6 +49,7 @@ import "../viewers/diagram";
 import { diagramKind } from "../core/diagram";
 import "../viewers/pdf";
 import { backend } from "../core/backend";
+import { notify } from "../core/notifications";
 import { Jumps, type Spot } from "./jumps";
 import { browsable } from "../editor/mdlive";
 import { historyRoute, viewPath, vimEx } from "../editor/vim/setup";
@@ -1420,6 +1421,31 @@ export class Editors {
     }
     this.renderTabs(id);
     this.emit();
+  }
+
+  // Pictures dropped from the Finder on a Markdown file: copied to assets/ next to it, linked at the cursor.
+  async dropImages(paths: string[]): Promise<void> {
+    const file = this.activePath();
+    const view = this.activeView();
+    if (!file || !view || view.state.readOnly || extOf(file) !== "md") {
+      return;
+    }
+    const dir = file.slice(0, file.lastIndexOf("/") + 1);
+    const links: string[] = [];
+    for (const p of paths) {
+      // spaces and brackets would end the link early
+      const name = p.slice(p.lastIndexOf("/") + 1).replace(/[\s()[\]]+/g, "-");
+      try {
+        const saved = await this.saveNew(`${dir}assets/`, name, await backend.readBase64(p));
+        links.push(`![](${saved.slice(dir.length)})`);
+      } catch (e) {
+        notify.fail(`Picture not added: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+    if (links.length && !view.state.readOnly) {
+      const at = view.state.selection.main;
+      view.dispatch({ changes: { from: at.from, to: at.to, insert: links.join("\n") } });
+    }
   }
 
   // A viewer's edited copy (an image or a PDF) goes next to the original as a new file: an existing one is never replaced.

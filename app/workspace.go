@@ -340,6 +340,11 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 			win.EmitEvent("agent:dropped", AgentDrop{WS: ws, Paths: e.Context().DroppedFiles()})
 			return
 		}
+		if ws, ok := markdownDropWS(attrs); ok && allImages(e.Context().DroppedFiles()) {
+			// pictures dropped on a Markdown editor go to assets/ next to the file, with a link at the cursor
+			win.EmitEvent("md:dropped", MarkdownDrop{WS: ws, Paths: e.Context().DroppedFiles()})
+			return
+		}
 		if _, ok := treeDrop(e); !ok { // the file tree's drops copy, see bindWindow
 			go openDropped(e.Context().DroppedFiles())
 		}
@@ -353,6 +358,30 @@ func NewWindow(a *application.App, name, url string) *application.WebviewWindow 
 func agentDropWS(attrs map[string]string) (ws string, ok bool) {
 	ws, ok = attrs["data-drop-agent"]
 	return ws, ok
+}
+
+// markdownDropWS is the workspace of a drop on a Markdown editor: the editor carries data-drop-md with its workspace.
+func markdownDropWS(attrs map[string]string) (ws string, ok bool) {
+	ws, ok = attrs["data-drop-md"]
+	return ws, ok
+}
+
+// allImages reports whether every dropped path is a picture the Markdown view can show. Anything else opens as before.
+func allImages(paths []string) bool {
+	for _, p := range paths {
+		switch strings.ToLower(filepath.Ext(p)) {
+		case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		default:
+			return false
+		}
+	}
+	return len(paths) > 0
+}
+
+// MarkdownDrop is the "md:dropped" payload: pictures dropped on a Markdown editor of workspace WS, by absolute path.
+type MarkdownDrop struct {
+	WS    string   `json:"ws"`
+	Paths []string `json:"paths"`
 }
 
 // treeDrop is the workspace folder a drop on the file tree goes to: its rows and the tree carry data-drop-dir.

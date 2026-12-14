@@ -1,5 +1,6 @@
 import { EditorState } from "@codemirror/state";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { backend } from "../../core/backend";
 import { closedEvictions, Editors, PANEL, revPanePlan } from "../editors";
 import { UndoSteps } from "../undoSteps";
 import { Waits } from "../waits";
@@ -671,4 +672,26 @@ test("a rename takes the alternate file along", async () => {
   expect([...(ed as unknown as { alternates: Map<number, string> }).alternates]).toEqual([[1, "c.ts"]]);
   await ed.moved("c.ts", null);
   expect([...(ed as unknown as { alternates: Map<number, string> }).alternates]).toEqual([]);
+});
+
+test("dropImages copies each picture to assets/ next to the file and links it at the cursor", async () => {
+  const { ed, written } = fakeSaveNew([]);
+  const dispatch = vi.fn();
+  vi.spyOn(ed, "activePath").mockReturnValue("notes/a.md");
+  vi.spyOn(ed, "activeView").mockReturnValue({
+    state: { readOnly: false, selection: { main: { from: 3, to: 3 } } },
+    dispatch,
+  } as never);
+  vi.spyOn(backend, "readBase64").mockResolvedValue("QQ");
+  await ed.dropImages(["/Users/x/My Shot (1).png"]);
+  expect(written).toEqual([{ path: "notes/assets/My-Shot-1-.png", base64: "QQ" }]);
+  expect(dispatch).toHaveBeenCalledWith({ changes: { from: 3, to: 3, insert: "![](assets/My-Shot-1-.png)" } });
+});
+
+test("dropImages does nothing outside a Markdown file", async () => {
+  const { ed, written } = fakeSaveNew([]);
+  vi.spyOn(ed, "activePath").mockReturnValue("a.ts");
+  vi.spyOn(ed, "activeView").mockReturnValue({ state: { readOnly: false } } as never);
+  await ed.dropImages(["/x/p.png"]);
+  expect(written).toEqual([]);
 });
