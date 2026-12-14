@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FileSearch, FolderOpen, GitBranch, SquareTerminal, TextSearch } from "lucide-react";
 import { backend } from "../core/backend";
 import { AyazLogo } from "./AyazLogo";
@@ -8,6 +8,13 @@ import { ago, branchText } from "./startPage";
 import "./startHub.css";
 
 const short = (p: string) => p.replace(/^(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^/\\]+/, "~");
+
+// A menu, list or dialog that is open closes with Esc.
+const POPUP = ".ui-backdrop, [role=menu], [role=listbox], [role=dialog]";
+// Only a shown one: the scratch terminal stays mounted, hidden, after it is closed.
+const openPopup = () => [...document.querySelectorAll(POPUP)].some((el) => el.getClientRects().length > 0);
+// Where Esc belongs to something else.
+const OWN_ESC = "input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox], .cm-editor, .xterm";
 
 interface Props {
   name: string;
@@ -19,11 +26,13 @@ interface Props {
   keys(command: string): string | undefined;
   run(command: string, arg?: string): void;
   switchTo(root: string): void;
+  // The first-start question about the keys; absent once it is answered.
+  keysQuestion?: { choose(vim: boolean): void; later(): void };
 }
 
 // What an empty window shows: where you are (folder, branch, changes), the first things to do, the folders and files
 // you were in last. Mouse shortcuts to the same commands the keys run; the keys are printed next to each.
-export function StartHub({ name, root, branch, changes, files, covered, keys, run, switchTo }: Props) {
+export function StartHub({ name, root, branch, changes, files, covered, keys, run, switchTo, keysQuestion }: Props) {
   // Branch and age of the other recent folders, one `git status` each; a folder that is gone just has no detail.
   const others = recentFolders()
     .filter((f) => f.root !== root)
@@ -41,6 +50,26 @@ export function StartHub({ name, root, branch, changes, files, covered, keys, ru
       live = false;
     };
   }, [others.map((f) => f.root).join("\n")]);
+
+  // Esc puts the keys question off, wherever the focus is (it starts in the tree), unless something else owns the key:
+  // a field, a dialog, the editor, the terminal or an open menu (its own listener comes after this one).
+  const laterRef = useRef(keysQuestion?.later);
+  laterRef.current = keysQuestion?.later;
+  const asking = !!keysQuestion && !covered;
+  useEffect(() => {
+    if (!asking) {
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && !target?.closest(OWN_ESC) && !openPopup()) {
+        laterRef.current?.();
+      }
+    };
+    // capture: the file tree, where the focus starts, takes Esc for itself before it reaches the window
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [asking]);
 
   const key = (command: string) => {
     const k = keys(command);
@@ -82,6 +111,31 @@ export function StartHub({ name, root, branch, changes, files, covered, keys, ru
             </div>
           </div>
         </header>
+
+        {keysQuestion && (
+          <section className="hub-ask" aria-labelledby="hub-ask-title">
+            <div id="hub-ask-title" className="hub-ask-title">
+              Which keys do you want?
+            </div>
+            <p className="hub-ask-text">Vim keys, or standard keys as in VS Code. You can change this later in Settings.</p>
+            <div className="hub-ask-buttons">
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => keysQuestion.choose(true)}>
+                Vim keys
+              </button>
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => keysQuestion.choose(false)}>
+                Standard keys
+              </button>
+              <button
+                type="button"
+                className="hub-ask-later"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={keysQuestion.later}
+              >
+                Later
+              </button>
+            </div>
+          </section>
+        )}
 
         <section className="hub-section">
           {action("folder.switch", "Switch project", <FolderOpen />)}

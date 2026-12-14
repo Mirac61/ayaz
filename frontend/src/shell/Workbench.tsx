@@ -1,6 +1,8 @@
 import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
 import { StartHub } from "./StartHub";
+import { chooseKeys } from "./onboarding";
+import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
 import { flushSync } from "react-dom";
@@ -319,6 +321,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   }, [peek]);
   const [side, setSide] = useState(() => settings().sidebar);
   const [gitHistory, setGitHistory] = useState(() => settings().gitHistory);
+  // The start page's keys question: answered (settings.json says so) or put off until the next start (see startPage.ts).
+  const [keysAsked, setKeysAsked] = useState(() => !needsOnboarding(settings()));
+  const choosing = useRef(false);
   // graph lines beside the commits (kept per user)
   const [graphLines, setGraphLines] = useState(() => {
     try {
@@ -1183,6 +1188,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       setSide(settings().sidebar);
       setGitHistory(settings().gitHistory);
+      setKeysAsked((asked) => asked || !needsOnboarding(settings()));
       ed.settingsChanged();
     });
     return () => {
@@ -1982,6 +1988,34 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 }}
                 run={run}
                 switchTo={switchProject}
+                keysQuestion={
+                  keysAsked
+                    ? undefined
+                    : {
+                        choose: (vim) => {
+                          // a second click while the first write runs would read the old file and fail
+                          if (choosing.current) {
+                            return;
+                          }
+                          choosing.current = true;
+                          chooseKeys(vim)
+                            .then(
+                              () => {
+                                setKeysAsked(true);
+                                ed.setVim(vim);
+                              },
+                              (e) => fail(errText(e)),
+                            )
+                            .finally(() => {
+                              choosing.current = false;
+                            });
+                        },
+                        later: () => {
+                          postponeOnboarding();
+                          setKeysAsked(true);
+                        },
+                      }
+                }
               />
             </WhenBlank>
           )}

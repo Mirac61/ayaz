@@ -165,3 +165,42 @@ test("hiding the git history is saved in the config folder", async ({ page }) =>
   rmSync(file);
   await expect(page.getByRole("tab", { name: "History" })).toBeVisible();
 });
+
+// The first start asks which keys to use; the answer goes into settings.json and the question never comes back.
+test("first start: standard keys end Vim and the question", async ({ page }) => {
+  test.setTimeout(30_000);
+  const file = join(e2eConfig, "settings.json");
+  const card = page.locator(".hub-ask");
+  try {
+    // answered before: no card
+    writeFileSync(file, JSON.stringify({ onboarded: true }));
+    await page.goto("/");
+    await expect(page.locator(".hub")).toBeVisible();
+    await expect(card).toHaveCount(0);
+
+    // never asked: the card, and "Standard keys" writes vim false and onboarded true into the explained file
+    rmSync(file, { force: true });
+    await page.reload();
+    await expect(card).toBeVisible();
+    await card.getByRole("button", { name: "Standard keys" }).click();
+    await expect(card).toHaveCount(0);
+    const text = readFileSync(file, "utf8");
+    expect(text).toMatch(/"vim": false/);
+    expect(text).toMatch(/"onboarded": true/);
+    expect(text).toContain("// Enable Vim modal editing");
+
+    // it stays gone after a reload, and a file takes typed letters as text
+    await page.reload();
+    await expect(page.locator(".hub")).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "search.txt" }).click();
+    const content = page.locator(".cm-content");
+    await expect(content).toBeVisible();
+    await content.click();
+    // in Vim these keys would be commands, not text
+    await page.keyboard.type("zqx");
+    await expect(content).toContainText("zqx");
+  } finally {
+    rmSync(file, { force: true });
+  }
+});

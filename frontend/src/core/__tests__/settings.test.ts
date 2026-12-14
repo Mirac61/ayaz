@@ -191,6 +191,12 @@ test("vim mode setting: on by default, boolean", () => {
   expect(() => parseSettings('{"vim": "no"}')).toThrow(/"vim" must be a boolean/);
 });
 
+test("onboarded: absent until the keys question is answered, a boolean", () => {
+  expect(DEFAULTS.onboarded).toBeUndefined();
+  expect(parseSettings('{"onboarded": true}').onboarded).toBe(true);
+  expect(() => parseSettings('{"onboarded": "yes"}')).toThrow(/"onboarded" must be a boolean/);
+});
+
 test("the settings.json written for a new user is the defaults", () => {
   expect(parseSettings(template)).toEqual(DEFAULTS);
 });

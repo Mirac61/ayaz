@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ago, branchText, sky } from "../startPage";
+import { ago, branchText, needsOnboarding, postponeOnboarding, sky } from "../startPage";
 
 it("describes a folder's branch", () => {
   const s = { repo: true, branch: "dev", ahead: 2, behind: 0, changed: ["app/history.go", "README.md", "a/b/c.ts", "d.go"] };
@@ -23,4 +23,17 @@ it("says when a folder was opened", () => {
 it("draws the same sky every time", () => {
   expect(sky()).toEqual(sky());
   expect(sky(10)).toHaveLength(10);
+});
+
+it("asks for the keys until settings.json says it was answered", () => {
+  expect(needsOnboarding({})).toBe(true);
+  expect(needsOnboarding({ onboarded: false })).toBe(true);
+  expect(needsOnboarding({ onboarded: true })).toBe(false);
+});
+
+it("puts the question off until the app restarts, whichever project is open", () => {
+  postponeOnboarding();
+  expect(needsOnboarding({})).toBe(false);
+  postponeOnboarding(false);
+  expect(needsOnboarding({})).toBe(true);
 });
