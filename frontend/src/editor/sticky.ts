@@ -71,8 +71,8 @@ const overlay = ViewPlugin.fromClass(
     // a change can move the scopes, a reconfigure turns the setting on or off
     update(u: ViewUpdate) {
       this.moved ||= u.selectionSet || u.transactions.some((tr) => tr.effects.some((e) => e.is(revealCursor)));
-      // a new size or a reconfigure (font size) can change the row height
-      if (u.geometryChanged || u.transactions.some((tr) => tr.reconfigured)) {
+      // a new size or a reconfigure can change the row height; the font size is a CSS variable, which shows as a new height
+      if (u.geometryChanged || u.heightChanged || u.transactions.some((tr) => tr.reconfigured)) {
         this.rowHeight = 0;
       }
       this.schedule();

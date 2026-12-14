@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CommitFile, LogCommit } from "../core/backend";
 import { ago } from "../editor/blame";
 import { layout, type GraphSeg } from "../core/gitGraph";
@@ -78,7 +78,14 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
   const measure = () => {
     const el = list.current;
     if (el) {
-      setView((v) => (v.top === el.scrollTop && v.h === el.clientHeight ? v : { top: el.scrollTop, h: el.clientHeight }));
+      // A list that is hidden (0 high) keeps the last window: it must not fall back to drawing every row.
+      setView((v) =>
+        v.top === el.scrollTop && v.h === el.clientHeight
+          ? v
+          : el.clientHeight === 0 && v.h > 0
+            ? v
+            : { top: el.scrollTop, h: el.clientHeight },
+      );
     }
   };
   useLayoutEffect(() => {
@@ -95,7 +102,7 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
   const to = view.h ? Math.min(rows.length, Math.ceil((view.top + view.h) / ROW) + OVERSCAN) : rows.length;
 
   // the cursor row stays in view, also when it is not drawn
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = list.current;
     if (!el || cursor < 0) {
       return;
@@ -105,6 +112,8 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
     } else if ((cursor + 1) * ROW > el.scrollTop + el.clientHeight) {
       el.scrollTop = (cursor + 1) * ROW - el.clientHeight;
     }
+    // the window follows at once: no frame with only the spacer
+    measure();
   }, [cursor]);
 
   return (
@@ -132,6 +141,8 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
               <div
                 key={`${c.hash}:${r.file.path}`}
                 role="listitem"
+                aria-setsize={rows.length}
+                aria-posinset={i + 1}
                 className={`${cls} file`}
                 title={name}
                 onClick={() => onRow(i)}
@@ -156,6 +167,8 @@ export const GitHistory: React.FC<Props> = ({ commits, rows, failed, cursor, lin
             <div
               key={c.hash}
               role="listitem"
+              aria-setsize={rows.length}
+              aria-posinset={i + 1}
               aria-expanded={next?.kind === "file" && next.commit === c}
               className={cls}
               title={`${c.author} · ${ago(c.time)} · ${c.short}`}

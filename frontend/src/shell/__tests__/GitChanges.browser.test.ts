@@ -431,6 +431,16 @@ describe("History page", () => {
     expect(rows(host).length).toBeLessThan(120);
     // the spacers keep the scroll height of all rows
     expect(list.scrollHeight).toBe(2000 * 22);
+
+    // keys move the cursor out of the drawn rows: the list follows and draws the row under it
+    const panel = host.querySelector<HTMLElement>(".git-changes")!;
+    list.scrollTop = 0;
+    await vi.waitFor(() => expect(rows(host)[0].textContent).toContain("Commit 0"));
+    press(panel, "G");
+    await vi.waitFor(() => expect(rows(host).find((r) => r.classList.contains("cursor"))?.textContent).toContain("Commit 1999"));
+    press(panel, "g");
+    press(panel, "g");
+    await vi.waitFor(() => expect(rows(host).find((r) => r.classList.contains("cursor"))?.textContent).toContain("Commit 0"));
   });
 
   test("y and o act on the commit under the cursor", async () => {
