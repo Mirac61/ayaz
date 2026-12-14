@@ -10,10 +10,11 @@ bleiben unverändert. UI-Tasks werden erst nach Miracs Test gemergt. Getestet wi
 Ausgangsstand im Code: `frontend/src/agent/acp.ts` meldet `clientCapabilities: { fs: …, terminal: false }` (Z. 158)
 und `session/new` mit `mcpServers: []` (Z. 195).
 
-Bitte vorab prüfen (kein Task): Settings > Agent bietet für Claude einen „eigenen Login“ an. Anthropic erlaubt die
-Anmeldung mit Pro- oder Max-Konten seit 2026 nur in Claude Code und Anthropics eigenen Apps, nicht in Produkten auf
-Basis des Agent SDK. Klären, ob `claude-agent-acp` mit Login darunter fällt; sonst den Login-Weg im UI als „API key“
-führen.
+Geklärt am 2026-12-14 (kein Task): Der Modus „login“ in Settings > Agent ist in Ordnung. Ayaz nimmt dabei nur
+`ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` aus der Umgebung (`app/acp.go`), und der Adapter nutzt den eigenen Login von
+Claude Code (`claude /login`), wie Zed. Laut Anthropic-Support (Stand 2026-10-30) zieht die Nutzung über Agent SDK und
+Drittanbieter-Apps mit Plan-Login aus den Abo-Limits. Nicht erlaubt wäre, dass Ayaz selbst einen claude.ai-Login anbietet
+oder OAuth-Tokens ausliest und weiterreicht. Das darf kein Task tun.
 
 ## Task: MCP-Server an den Agent weitergeben
 
