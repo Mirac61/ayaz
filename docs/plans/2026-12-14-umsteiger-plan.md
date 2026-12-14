@@ -9,7 +9,7 @@ bleiben unverändert. UI-Tasks werden erst nach Miracs Test gemergt.
 
 Was es schon gibt:
 - `"vim": true` in `app/settings.default.json`; Vim lässt sich abschalten.
-- Startseite (M28): `frontend/src/shell/StartHub.tsx`, `startPage.ts`.
+- Startseite (M28): `frontend/src/shell/WelcomePage.tsx`, `startPage.ts`.
 - Keymap: `app/keymap.default.json`, Laden über `ConfigService.Keymap()` und `frontend/src/core/keymap.ts`.
 - Installbefehle je Server und Plattform: `INSTALL_TABLE` in `frontend/src/editor/lsp.ts`, Status „missing“ über das
   Event `lsp:status` (`app/lsp.go`), Hinweis einmal pro Sprache (`frontend/src/shell/lspMissing.ts`).
@@ -22,8 +22,8 @@ Lazygit unten), mit `ffmpeg` unter 5 MB bringen und über `docs/screenshot.png` 
 **Ziel & betroffene Dateien:** Beim allerersten Start (es gibt noch keine `settings.json` des Nutzers, oder ein neues
 Flag `"onboarded"` fehlt) zeigt die Startseite oben eine Karte mit zwei Knöpfen: „Vim keys“ und „Standard keys“. Die Wahl
 schreibt `vim` (und mit Task 2 `keymapPreset`) sowie `"onboarded": true` in `settings.json`; danach erscheint die Karte
-nie wieder. Mit Esc oder „Later“ bleibt Vim an, und die Karte kommt beim nächsten Start wieder. `StartHub.tsx`,
-`startHub.css`, Schreiben über den vorhandenen Settings-Weg (`writeSettings` in `frontend/src/core`).
+nie wieder. Mit Esc oder „Later“ bleibt Vim an, und die Karte kommt beim nächsten Start wieder. `WelcomePage.tsx`,
+`welcomePage.css`, Schreiben über den vorhandenen Settings-Weg (`writeSettings` in `frontend/src/core`).
 
 **Akzeptanzkriterien:**
 - Browser-Test: ohne `onboarded` ist die Karte sichtbar; Klick auf „Standard keys“ schreibt `vim: false` und

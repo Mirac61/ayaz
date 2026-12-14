@@ -1,4 +1,4 @@
-/* The empty window's start hub (StartHub.tsx): one 360 px column on the editor surface, no cards. */
+/* The empty window's start hub (WelcomePage.tsx): one 360 px column on the editor surface, no cards. */
 .hub {
   width: 360px;
   max-width: calc(100% - 32px);
@@ -128,54 +128,4 @@
 }
 .hub-more kbd + span {
   margin-left: auto;
-}
-/* The first-start question about the keys, above the actions. */
-.hub-ask {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--edge-overlay);
-  border-radius: var(--radius-sm);
-  background: var(--bg-2);
-  pointer-events: auto;
-}
-.hub-ask-title {
-  font: 500 var(--text-md) var(--font-ui);
-  color: var(--fg-1);
-}
-.hub-ask-text {
-  margin: 0;
-  font: var(--text-sm) var(--font-ui);
-  line-height: 1.5;
-  color: var(--fg-3);
-}
-.hub-ask-buttons {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-.hub-ask-buttons button {
-  height: var(--row);
-  padding: 0 12px;
-  font: var(--text-sm) var(--font-ui);
-  color: var(--fg-1);
-  background: var(--hover);
-  border: 1px solid var(--edge-overlay);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: border-color var(--t-fast) var(--ease);
-}
-.hub-ask-buttons button:hover {
-  border-color: var(--accent);
-}
-.hub-ask-buttons button:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 1px;
-}
-.hub-ask-buttons .hub-ask-later {
-  margin-left: auto;
-  color: var(--fg-3);
-  background: none;
-  border-color: transparent;
 }

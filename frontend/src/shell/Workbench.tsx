@@ -1,7 +1,8 @@
 import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
-import { StartHub } from "./StartHub";
-import { chooseKeys } from "./onboarding";
+import { WelcomePage } from "./WelcomePage";
+import { finishSetup } from "./onboarding";
+import { OnboardingPage } from "./OnboardingPage";
 import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
@@ -323,7 +324,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   const [gitHistory, setGitHistory] = useState(() => settings().gitHistory);
   // The start page's keys question: answered (settings.json says so) or put off until the next start (see startPage.ts).
   const [keysAsked, setKeysAsked] = useState(() => !needsOnboarding(settings()));
-  const choosing = useRef(false);
   // graph lines beside the commits (kept per user)
   const [graphLines, setGraphLines] = useState(() => {
     try {
@@ -1353,7 +1353,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   }, [ed]);
 
   // Swaps a previous run left: one question per file whose text differs from disk. Esc keeps it for next time.
+  // Not while the first-start page covers the window: the picker would fight it for the focus.
   useEffect(() => {
+    if (!keysAsked) {
+      return;
+    }
     let live = true;
     void files.swaps().then(
       async (list) => {
@@ -1390,7 +1394,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     return () => {
       live = false;
     };
-  }, [ed]);
+  }, [ed, keysAsked]);
 
   // `ayaz file[:line]` from a terminal. With --wait (e.wait), the caller blocks until the file is closed here.
   const openFile = async (e: OpenEvent) => {
@@ -1499,7 +1503,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   // Global chords everywhere; "normal" bindings in the tree and terminal normal mode; "terminal" ones in terminal mode.
   // Inside the editor, codemirror-vim runs the normal-mode bindings (and primes this Sequencer for prefixes).
   useEffect(() => {
-    if (!bindings || picker || showDocs) {
+    if (!bindings || picker || showDocs || !keysAsked) {
       return;
     }
     const s = (seq.current = new Sequencer((b) => run(b.command, b.arg), showHints));
@@ -1566,7 +1570,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       seq.current = null;
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [bindings, picker, showDocs]);
+  }, [bindings, picker, showDocs, keysAsked]);
 
   const tabHost = useCallback((el: HTMLDivElement | null) => ed.setTabHost(el), [ed]);
 
@@ -2025,7 +2029,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           ))}
           {panes(layout).length === 1 && (
             <WhenBlank>
-              <StartHub
+              <WelcomePage
                 name={ws.name}
                 root={ws.root}
                 branch={branch}
@@ -2038,34 +2042,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 }}
                 run={run}
                 switchTo={switchProject}
-                keysQuestion={
-                  keysAsked
-                    ? undefined
-                    : {
-                        choose: (vim) => {
-                          // a second click while the first write runs would read the old file and fail
-                          if (choosing.current) {
-                            return;
-                          }
-                          choosing.current = true;
-                          chooseKeys(vim)
-                            .then(
-                              () => {
-                                setKeysAsked(true);
-                                ed.setVim(vim);
-                              },
-                              (e) => fail(errText(e)),
-                            )
-                            .finally(() => {
-                              choosing.current = false;
-                            });
-                        },
-                        later: () => {
-                          postponeOnboarding();
-                          setKeysAsked(true);
-                        },
-                      }
-                }
               />
             </WhenBlank>
           )}
@@ -2350,6 +2326,33 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         </div>
       )}
       <Notifications />
+      {!keysAsked && (
+        <OnboardingPage
+          finish={async (choice, start) => {
+            try {
+              await finishSetup(choice, start);
+              setKeysAsked(true);
+              ed.setVim(choice.vim);
+            } catch (e) {
+              fail(errText(e));
+            }
+          }}
+          later={() => {
+            postponeOnboarding();
+            setKeysAsked(true);
+          }}
+          restoreFocus={() => {
+            // a picker opened meanwhile (the swap question) keeps the keys
+            if (!document.activeElement?.closest(".picker")) {
+              if (ed.current()) {
+                ed.focus(ed.active);
+              } else {
+                tree.current?.focus();
+              }
+            }
+          }}
+        />
+      )}
       {showUpdateDialog && (
         <Deferred onFail={() => setShowUpdateDialog(false)}>
           <UpdateDialog onClose={() => setShowUpdateDialog(false)} />

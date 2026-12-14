@@ -65,7 +65,7 @@ export interface Settings extends FileSettings {
   markdownReadingTimeout: number; // in seconds, default 300 (5 minutes): if a markdown file hasn't been edited/created within this time, open in reading mode
   vim: boolean; // enable Neovim modal editing; when false, uses standard modeless editing
   keymapPreset: (typeof KEYMAP_PRESETS)[number]; // bindings between the built-in ones and keymap.json ("vscode": VS Code's chords)
-  onboarded?: boolean; // set by the start page's keys question; absent means it still asks (not part of DEFAULTS)
+  onboarded?: boolean; // set by the first-start page; absent means it still shows (not part of DEFAULTS)
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
   theme: string; // a built-in theme (see theme/themes.ts) or one of "themes"
