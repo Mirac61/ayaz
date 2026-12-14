@@ -138,6 +138,7 @@ export interface Backend {
   chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
   removeThemeBackground(id: string): Promise<void>;
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
+  hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
   // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
@@ -331,6 +332,7 @@ export const backend: Backend = {
   chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
   removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),
+  hasTool: (name) => ConfigService.HasTool(name),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
   // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
