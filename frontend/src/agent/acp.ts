@@ -1,3 +1,5 @@
+import type { TerminalHost } from "./terminals";
+import { BadTerminalParams } from "./terminals";
 import type { Transport } from "./transport";
 
 // A small Agent Client Protocol client: JSON-RPC 2.0, one message per transport frame. No package, the protocol is
@@ -38,6 +40,8 @@ export interface AgentHost {
   writeTextFile(path: string, text: string): Promise<void>;
   // the chosen optionId, or "cancelled"
   requestPermission(toolCall: ToolCall, options: PermissionOption[]): Promise<string>;
+  // commands the agent runs in terminals of Ayaz; without it the capability is not announced
+  terminal?: TerminalHost;
 }
 
 // A setting the agent offers for its session (model, thinking depth, mode …): one of a few values.
@@ -155,7 +159,7 @@ export class AcpClient {
       agentCapabilities?: { promptCapabilities?: { image?: boolean }; sessionCapabilities?: { close?: unknown } };
     }>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
+      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: this.host.terminal !== undefined },
       clientInfo,
     }).then((r) => {
       this.canImage = r?.agentCapabilities?.promptCapabilities?.image === true;
@@ -310,7 +314,7 @@ export class AcpClient {
       }
       reply = { id, result: await this.serve(m.method, m.params ?? {}) };
     } catch (e) {
-      const code = e instanceof UnknownMethod ? -32601 : e instanceof BadParams ? -32602 : -32000;
+      const code = e instanceof UnknownMethod ? -32601 : e instanceof BadParams || e instanceof BadTerminalParams ? -32602 : -32000;
       reply = { id, error: { code, message: (e as Error).message } };
     }
     this.asking.delete(id);
@@ -337,6 +341,23 @@ export class AcpClient {
     if (method === "session/request_permission") {
       const optionId = await this.host.requestPermission(p.toolCall, p.options);
       return { outcome: optionId === "cancelled" ? { outcome: "cancelled" } : { outcome: "selected", optionId } };
+    }
+    const term = this.host.terminal;
+    if (term && method.startsWith("terminal/")) {
+      switch (method) {
+        case "terminal/create":
+          return term.create(p);
+        case "terminal/output":
+          return term.output(p);
+        case "terminal/wait_for_exit":
+          return term.waitForExit(p);
+        case "terminal/kill":
+          term.kill(p);
+          return {};
+        case "terminal/release":
+          term.release(p);
+          return {};
+      }
     }
     throw new UnknownMethod(`method not found: ${method}`);
   }

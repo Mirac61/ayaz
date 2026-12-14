@@ -17,6 +17,9 @@ export interface TermOptions {
   env?: Record<string, string | null>;
   dir?: string; // start here instead of the workspace root (a folder the shell of another terminal had cd'ed to)
   onExit?(): void;
+  title?: string; // the tab's name instead of the command
+  onExitCode?(code: number): void; // the command's exit code (-1: none), just before onExit
+  onOpen?(h: TermHandle): void; // the pane has made the terminal (the agent's commands read it)
   onOpenFile?(path: string, line: number, col?: number, cwd?: string): void; // a click on path:line:col in the output
   onOutput?(text: string): void; // at exit, everything it printed (scrollback included), for tasks' problem lines
   onLiveOutput?(text: string): void; // while running, debounced live output for watchers
@@ -30,6 +33,7 @@ export interface TermHandle {
   ws: WebSocket;
   ready: Promise<void>; // the stream is open and the shell is starting
   input(data: string): void;
+  text(): string; // everything on screen and in the scrollback
   cwd(): string; // where the shell says it is (OSC 7), "" until it says
   setMode(m: TermMode): void;
   focus(): void;
@@ -117,6 +121,7 @@ export function openTerminal(el: HTMLElement, opts: TermOptions = {}): TermHandl
         () => impl?.input(data),
         () => {},
       ),
+    text: () => impl?.text() ?? "",
     cwd: () => impl?.cwd() ?? "",
     setMode: (m) => later((h) => h.setMode(m)),
     focus() {

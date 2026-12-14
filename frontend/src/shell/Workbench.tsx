@@ -32,6 +32,7 @@ import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
+import type { TermLauncher } from "../agent/terminals";
 import { Statusline } from "./Statusline";
 import { setStatus, subscribeStatus, useStatus, useStatusPane, useStatusPath } from "./status";
 import { Editors, PANEL, revPanePlan } from "./editors";
@@ -502,6 +503,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       agentInput.current?.focus();
     }
   }, [agentFocus]);
+  // the agent's commands open terminal splits; termSplit exists only inside the setup effect below
+  const termLauncherRef = useRef<TermLauncher | null>(null);
   const agent = useMemo(
     () =>
       new AgentSession(
@@ -513,6 +516,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         setAgentStatus,
         (t, error) => (error ? fail(t) : sayRef.current(t)),
         {
+          terminal: { open: (command, title, o) => termLauncherRef.current!.open(command, title, o) },
           buffer: (p) => ed.bufferText(p),
           write: (p, text) => ed.agentWrite(p, text),
           pending: () => ed.agentPending,
@@ -789,6 +793,35 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       const { cmd, ...opts } = runInTerminalOptions(args);
       termSplit(cmd, opts);
       return { processId: 1000 };
+    };
+
+    // The agent's commands: each in a split titled "Agent: …" that stays after the command ended.
+    termLauncherRef.current = {
+      open(command, title, { cwd, env }) {
+        let handle: TermHandle | undefined;
+        let done: (code: number) => void = () => {};
+        const exit = new Promise<number>((resolve) => (done = resolve));
+        // the pane may close before the command ended; an exit code that did come has been delivered by then
+        const gone = (h: TermHandle) =>
+          h.ready.then(
+            () => h.ws.addEventListener("close", () => setTimeout(() => done(-1), 500)),
+            () => done(-1),
+          );
+        termSplit(command, {
+          title,
+          dir: cwd,
+          env,
+          onOpen: (h) => {
+            handle = h;
+            void gone(h);
+          },
+          onExitCode: (code) => done(code),
+          onExit: () => done(-1), // keep the pane and its output
+        });
+        // closing the stream ends the shell's process group; the split keeps what it printed
+        const end = () => handle?.ready.then(() => handle?.ws.close(), () => {});
+        return { text: () => handle?.text() ?? "", exit, kill: end, release: end };
+      },
     };
 
     // The pane goes only if it shows a comparison and holds nothing else; a shell or other files in it keep it.

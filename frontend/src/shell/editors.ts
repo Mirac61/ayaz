@@ -355,7 +355,13 @@ export class Editors {
         onOpenFile: (...a) => this.termLink(...a),
         onExit: () => this.termExited(handle!, term.onExit),
       });
-      this.showTerm(id, parent, { term: handle, box, title: `${term.cmd ?? "shell"} ${++this.terms}`, cmd: term.cmd ?? "" });
+      this.showTerm(id, parent, {
+        term: handle,
+        box,
+        title: `${term.title ?? term.cmd ?? "shell"} ${++this.terms}`,
+        cmd: term.cmd ?? "",
+      });
+      term.onOpen?.(handle);
       return;
     }
     const view = new EditorView({
