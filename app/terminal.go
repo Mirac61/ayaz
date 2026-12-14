@@ -117,6 +117,7 @@ func (s *WorkspaceService) track(sess *pty.Session, ws string, on bool) {
 // ServiceShutdown hangs up every shell and server, so quitting leaves no processes behind (Wails calls it on quit).
 func (s *WorkspaceService) ServiceShutdown() error {
 	s.stop(func(string) bool { return true })
+	closePlantUML()
 	return nil
 }
 
