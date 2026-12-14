@@ -90,6 +90,14 @@ export function Folder(): $CancellablePromise<string> {
 }
 
 /**
+ * HasTool reports whether a program (go, npm, rustup) is on the developer PATH, for the "Install" button of a missing
+ * language server. Only bare names count: a path would let the page probe the file system.
+ */
+export function HasTool(name: string): $CancellablePromise<boolean> {
+    return $Call.ByID(760604894, name);
+}
+
+/**
  * IconPacks lists <config>/icons/<id>/icons.json; the same listing as the theme packs, for the icon packs.
  */
 export function IconPacks(): $CancellablePromise<$models.IconPack[] | null> {

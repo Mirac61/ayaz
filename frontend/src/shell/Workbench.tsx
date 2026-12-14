@@ -28,8 +28,8 @@ import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
 import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
-import { setLspMessages, installHint } from "../editor/lsp";
-import { firstMissing } from "./lspMissing";
+import { setLspMessages, installHint, installCommand, retryServer } from "../editor/lsp";
+import { firstMissing, warnMissing } from "./lspMissing";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
@@ -783,6 +783,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       splitPane("row", { ws: ws.id, cmd, dir, ...more });
     };
 
+    installRef.current = (lang, cmd) => {
+      say(`Installing the ${lang} server: ${cmd}`);
+      termSplit(cmd, {
+        // the home folder, not the project: `dotnet tool install` reads a nuget.config and rustup a
+        // rust-toolchain.toml from the current folder, and a cloned repo must not steer what gets installed
+        ws: "",
+        onExit: () => {},
+        // the terminal prints its output at exit, whatever the exit code: the server decides if it worked
+        onOutput: () => {
+          // if it is still missing, the warning with its button comes back
+          lspToldRef.current.delete(lang);
+          setLspMissing((m) => {
+            const next = new Set(m);
+            next.delete(lang);
+            return next;
+          });
+          if (retryServer(ws.id, lang)) {
+            say(`Looking for the ${lang} server again`);
+          }
+        },
+      });
+    };
+
     ed.onTermLink = (rel, path, line, col) => {
       if (rel === null) {
         return fail(`"${path}" is outside this folder`);
@@ -1421,6 +1444,18 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
 
   const cdbToldRef = useRef(false);
   const lspToldRef = useRef<Set<string>>(new Set());
+  // set where termSplit is in reach: runs a server's install command in a terminal, then connects the server again
+  const installRef = useRef<(lang: string, cmd: string) => void>(() => {});
+  // The toast outlives this window (a folder switch mounts a new Workbench): its button must not reach a dead editor.
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    // set again on mount: StrictMode runs setup, cleanup, setup
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      installRef.current = () => {};
+    };
+  }, []);
   useEffect(
     () =>
       backend.onLspStatus(ws.id, (s) => {
@@ -1431,7 +1466,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           setLspMissing((m) => new Set(m).add(s.lang));
           // once per server: every further file of that language only shows the status line hint
           if (firstMissing(lspToldRef.current, s.lang)) {
-            notify.warn(`${s.command} not found in PATH, no language features from it. Install: ${installHint(s.lang)}`);
+            warnMissing(
+              notify,
+              s,
+              installHint(s.lang),
+              installCommand(s.lang),
+              backend.hasTool,
+              (lang, cmd) => installRef.current(lang, cmd),
+              () => aliveRef.current,
+            );
           }
         }
         // clangd guesses the flags without a compilation database: say it once, not on every file
