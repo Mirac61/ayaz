@@ -38,7 +38,8 @@ export function StartSetup({ finish, later, restoreFocus }: Props) {
   const before = useRef(themeOverride());
   useEffect(() => () => restoreThemeOverride(settings().onboarded ? "" : before.current), []);
   const pickPreset = (preset: SetupChoice["preset"]) => {
-    if (preset === "vscode" && !vimTouched.current) {
+    // only a change to VS Code counts, not a click on the one already chosen
+    if (preset === "vscode" && preset !== choice.preset && !vimTouched.current) {
       vimTouched.current = true;
       set({ preset, vim: false });
     } else {

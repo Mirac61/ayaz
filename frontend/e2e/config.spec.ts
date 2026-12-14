@@ -196,8 +196,8 @@ test("first start: VS Code keys, Vim off and a theme end the page", async ({ pag
     await expect(setup).toHaveCount(0);
     // the window keeps the picked theme once the page is gone, and after a reload
     const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim());
+    await expect.poll(bg).not.toBe("#0c0f14");
     const kanagawa = await bg();
-    expect(kanagawa).not.toBe("#0c0f14");
     const text = readFileSync(file, "utf8");
     expect(text).toMatch(/"vim": false/);
     expect(text).toMatch(/"onboarded": true/);
@@ -209,7 +209,7 @@ test("first start: VS Code keys, Vim off and a theme end the page", async ({ pag
     await page.reload();
     await expect(page.locator(".hub")).toBeVisible();
     await expect(setup).toHaveCount(0);
-    expect(await bg()).toBe(kanagawa);
+    await expect.poll(bg).toBe(kanagawa);
     await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "search.txt" }).click();
     const content = page.locator(".cm-content");
     await expect(content).toBeVisible();
