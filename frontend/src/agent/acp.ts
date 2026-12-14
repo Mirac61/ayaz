@@ -133,10 +133,10 @@ export function acpMcpServers(
 ): { servers: Record<string, unknown>[]; skipped: string[] } {
   const servers: Record<string, unknown>[] = [];
   const skipped: string[] = [];
-  // { NAME: "value" } as ACP's list of name and value; null when a value is not a string, number or boolean
+  // { NAME: "value" } as ACP's list of name and value; null when a value is not a string
   const pairs = (o: unknown) => {
     const list = o && typeof o === "object" ? Object.entries(o) : [];
-    if (list.some(([, v]) => !["string", "number", "boolean"].includes(typeof v))) {
+    if (list.some(([, v]) => typeof v !== "string")) {
       return null;
     }
     return list.map(([name, value]) => ({ name, value: String(value) }));
@@ -162,12 +162,14 @@ export function acpMcpServers(
     } else if (typeof m.command !== "string" || !m.command.trim()) {
       skipped.push(`${label}: no command`);
     } else {
-      const args = Array.isArray(m.args) ? m.args.map(String) : [];
+      const args = m.args === undefined ? [] : m.args;
       const env = pairs(m.env);
-      if (env) {
-        servers.push({ name, command: m.command.trim(), args, env });
-      } else {
+      if (!Array.isArray(args) || args.some((a) => typeof a !== "string")) {
+        skipped.push(`${label}: args must be a list of strings`);
+      } else if (!env) {
         skipped.push(`${label}: an env value is not a string`);
+      } else {
+        servers.push({ name, command: m.command.trim(), args, env });
       }
     }
   });

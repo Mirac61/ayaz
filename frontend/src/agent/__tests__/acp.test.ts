@@ -316,9 +316,16 @@ test("an MCP server with an unknown type or a non-string env value is skipped wi
   c.mcpServers = [
     { name: "s", type: "sse", url: "https://x.test" },
     { name: "e", command: "srv", env: { A: { k: 1 } } },
+    { name: "n", command: "srv", env: { PORT: 3000 } },
+    { name: "a", command: "srv", args: ["ok", { toString: null }] },
     { name: "ok", type: "stdio", command: "srv" },
   ];
   await c.newSession("/ws");
   expect(a.got[1].params.mcpServers).toEqual([{ name: "ok", command: "srv", args: [], env: [] }]);
-  expect(c.skipped).toEqual(['s: type "sse" is not supported', "e: an env value is not a string"]);
+  expect(c.skipped).toEqual([
+    's: type "sse" is not supported',
+    "e: an env value is not a string",
+    "n: an env value is not a string",
+    "a: args must be a list of strings",
+  ]);
 });
