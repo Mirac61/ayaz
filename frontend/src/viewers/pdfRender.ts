@@ -16,7 +16,7 @@ export interface RenderJob {
 export interface Renderer {
   open(url: string): Promise<void>; // newest open wins; jobs of an older open reject with RenderingCancelledException
   render(job: RenderJob): { promise: Promise<ImageBitmap>; cancel(): void };
-  dispose(): void; // terminates the worker
+  dispose(): void; // closes the worker's document and ends it
 }
 
 const cancelled = (why: string) => new RenderingCancelledException(why) as unknown as Error;
@@ -89,7 +89,17 @@ export function createRenderer(): Renderer {
       for (const id of [...pending.keys()]) {
         drop(id, cancelled("disposed"));
       }
-      worker.terminate();
+      // The worker closes its document and its pdf.js worker first and says so; the timer is for one that is stuck.
+      const stuck = setTimeout(() => worker.terminate(), 2000);
+      worker.onmessage = (e: MessageEvent<Reply | { closed: true }>) => {
+        if ("closed" in e.data) {
+          clearTimeout(stuck);
+          worker.terminate();
+        } else if ("bitmap" in e.data) {
+          e.data.bitmap?.close();
+        }
+      };
+      worker.postMessage({ close: true });
     },
   };
 }

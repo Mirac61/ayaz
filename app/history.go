@@ -19,6 +19,9 @@ const (
 	historyMaxSize = 1 << 20 // bigger files keep no history
 )
 
+// errHistoryTooBig stops the read of a file that is over historyMaxSize.
+var errHistoryTooBig = errors.New("file too big for local history")
+
 // Version is one kept text of a file; Time is when it was replaced, in Unix milliseconds.
 type Version struct {
 	Time int64 `json:"time"`

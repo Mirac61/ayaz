@@ -4,7 +4,6 @@ import { StartHub } from "./StartHub";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
 import { flushSync } from "react-dom";
-import { EditorView } from "@codemirror/view";
 import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import {
@@ -29,24 +28,23 @@ import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { setLspMessages, installHint } from "../editor/lsp";
 import { firstMissing } from "./lspMissing";
-import { proseLanguage } from "../editor/prose";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { StatuslineGit } from "./StatuslineGit";
-import { Editors, PANEL, revPanePlan, type Status } from "./editors";
+import { Statusline } from "./Statusline";
+import { setStatus, subscribeStatus, useStatus, useStatusPane, useStatusPath } from "./status";
+import { Editors, PANEL, revPanePlan } from "./editors";
 import { borders, close, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
-import { isVim, loadSettings, proseOn, settings, settingsError } from "../core/settings";
+import { isVim, loadSettings, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type PickerSource } from "./Picker";
 import { fileIcon } from "../theme/icons";
 import { Tree, type TreeHandle } from "./Tree";
 import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
-import { copyDone, copyLabel, copyProgress, type DropCopies } from "./dropCopies";
+import { copyDone, copyProgress, type DropCopies } from "./dropCopies";
 import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
-import { extOf, serverFor } from "../lang/registry";
 import { errText, inTree, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
@@ -88,7 +86,7 @@ const WhatsNewDialog = lazy(() => import("./WhatsNewDialog").then((m) => ({ defa
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
 import { Handle, Hints, Pane } from "./parts";
 import { SIDEBAR_CLOSE, SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
-import { ContextMenu, IconButton, Seg, type MenuItem } from "../ui/ui";
+import { ContextMenu, IconButton, type MenuItem } from "../ui/ui";
 import "./shell.css";
 
 const clampPanel = (h: number) => Math.min(0.9, Math.max(0.1, h));
@@ -122,9 +120,25 @@ export async function restoreSwap(ed: Editors, path: string, text: string) {
 // A native button turns Space into a click itself; the key sequencer must not swallow it.
 export const nativeActivation = (target: Element | null, key: string) => key === "<Space>" && !!target?.closest?.("button");
 
+// The agent panel follows the cursor; subscribing here keeps Workbench itself out of the per-keystroke updates.
+function AgentLooking({ children }: { children(looking: string, selected: string): ReactNode }) {
+  const s = useStatus();
+  const looking =
+    s.path && !s.path.startsWith("/") && !s.path.includes("://") ? `${s.path.slice(s.path.lastIndexOf("/") + 1)}:${s.line}` : "";
+  return <>{children(looking, s.selected ?? "")}</>;
+}
+
+// The start page shows over an empty, untouched editor; typing into it (a new line or column) hides it.
+function WhenBlank({ children }: { children: ReactNode }) {
+  const s = useStatus();
+  return s.path === null && s.lines === 1 && s.col === 1 ? <>{children}</> : null;
+}
+
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
-  const [status, setStatus] = useState<Status>({ pane: 1, path: null, dirty: false, mode: "normal", line: 1, col: 1, lines: 1 });
+  // The status line lives in its own store: a cursor move must not re-render the tree, tabs and panes.
+  const pane = useStatusPane();
+  const path = useStatusPath();
   const lastSplit = useRef(1); // the split pane to go back to from the panel
   const [session] = useState<Session | null>(() => loadSession(ws.root)); // how this folder looked last time
   const ed = useMemo(() => {
@@ -139,7 +153,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     return e;
   }, [files, ws.root, ws.id]);
   // The window title names the open file and the folder, like VS Code: "main.go — ayaz".
-  const titleFile = status.path && !status.path.includes("://") ? status.path.slice(status.path.lastIndexOf("/") + 1) : "";
+  const titleFile = path && !path.includes("://") ? path.slice(path.lastIndexOf("/") + 1) : "";
   useEffect(() => {
     void backend.setTitle(titleFile ? `${titleFile} — ${ws.name}` : ws.name).catch(() => {});
   }, [titleFile, ws.name]);
@@ -366,18 +380,24 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   // Split, file, tab or cursor changed: save at most every 500 ms. Not a debounce: steady status updates
   // (a build writing files) would push it back forever. Leaving the folder saves at once.
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => {
+  const scheduleSave = () => {
     saveTimer.current ??= setTimeout(() => {
       saveTimer.current = undefined;
       saveNow();
     }, 500);
-  }, [layout, status]);
+  };
+  // The status lives in its own store, so a cursor move or a file switch schedules the save from there.
+  useEffect(() => {
+    scheduleSave();
+    return subscribeStatus(scheduleSave);
+  }, [layout]);
   useEffect(
     () => () => {
       clearTimeout(saveTimer.current);
       saveTimer.current = undefined;
       saveNow();
       ed.dropHidden();
+      ed.dispose();
     },
     [ed],
   );
@@ -1412,10 +1432,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
 
   // Leaving the maximized panel (Ctrl-k, a picked file) brings the editors back.
   useEffect(() => {
-    if (status.pane !== PANEL) {
+    if (pane !== PANEL) {
       setMax(false);
     }
-  }, [status.pane]);
+  }, [pane]);
 
   const bindingsRef = useRef(bindings);
   bindingsRef.current = bindings;
@@ -1517,61 +1537,20 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   }
 
   const rs = rects(layout);
-  const peekPane = status.pane > 0 ? status.pane : lastSplit.current;
+  const peekPane = pane > 0 ? pane : lastSplit.current;
+  // The statusline spans the pane in use.
+  const corner = rs.get(pane) ?? rs.get(lastSplit.current) ?? { x: 0, w: 1 };
   const paneStyle = (r: { x: number; y: number; w: number; h: number }) => ({
     left: `${r.x * 100}%`,
     top: `${r.y * 100}%`,
     width: `${r.w * 100}%`,
     height: `${r.h * 100}%`,
   });
-  const modeLabels: Record<string, string> = {
-    standard: "STANDARD",
-    normal: "NORMAL",
-    insert: "INSERT",
-    visual: "VISUAL",
-    replace: "REPLACE",
-    terminal: "TERM",
-    read: "READ",
-    view: "VIEW",
-  };
-  const rawMode = status.mode || (isVim() ? "normal" : "standard");
-  const modeKey = rawMode.trim().split(" ")[0].toLowerCase();
-  const modeLabel = modeLabels[modeKey] || rawMode.toUpperCase();
-  const modeTip = isVim() ? `Vim mode: ${modeLabel}` : `Standard mode: ${modeLabel}`;
-
-  const mode = (
-    <>
-      <span className={`mode ${modeKey}`} title={modeTip}>
-        {modeLabel}
-      </span>
-      {status.recording !== undefined && (
-        <span className="recording" title="Recording a macro: q stops it">
-          recording @{status.recording}
-        </span>
-      )}
-    </>
-  );
   const tip = (text: string, id: string) => {
     const keys = bindings.find((b) => b.command === id)?.keys;
     return keys ? `${text} (${keys})` : text;
   };
   const go = (id: string, arg?: string) => () => run(id, arg);
-  const branchEl = branch && (
-    <Seg
-      className={`branch ${changes > 0 ? "changed" : "clean"}`}
-      title={tip(`Git branch: ${branch}, click to switch`, "git.branch")}
-      onPress={go("git.branch")}
-    >
-      {branch}
-    </Seg>
-  );
-  const ft = status.path && !status.path.startsWith("term://") && !status.path.startsWith("debug://") ? extOf(status.path) : "";
-  const server = status.path && serverFor(status.path)?.[1];
-  const missing = !!server && lspMissing.has(server);
-  const proseSupported = !!(status.path && proseLanguage(status.path));
-  const proseMissing = lspMissing.has("harper");
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  const palette = go("find.commands");
   const tool = (id: string, label: string, glyph: string) => (
     <IconButton key={id} glyph={glyph} label={label} tip={tip(label, id)} onPress={go(id)} />
   );
@@ -1586,141 +1565,6 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }}
     />
   );
-  const diagnostics = (diag.errors > 0 || diag.warnings > 0) && (
-    <Seg
-      className="diag"
-      onPress={go("lsp.diagnostics")}
-      title={tip(`${plural(diag.errors, "error")}, ${plural(diag.warnings, "warning")}`, "lsp.diagnostics")}
-    >
-      <span className={diag.errors ? "e" : "e zero"}>{diag.errors}</span>
-      <span className={diag.warnings ? "w" : "w zero"}>{diag.warnings}</span>
-    </Seg>
-  );
-  const copy = copyLabel(copying);
-  // The two corners under the pane in use. Left: mode and messages. Right: only what has something to say right now;
-  // what merely describes the file is in the card (<C-g>).
-  const corner = rs.get(status.pane) ?? rs.get(lastSplit.current) ?? { x: 0, w: 1 };
-  const line = (
-    <div className="corners" style={{ marginLeft: `${corner.x * 100}%`, width: `${corner.w * 100}%` }}>
-      {mode}
-      {branchEl}
-      {branch && (
-        <StatuslineGit
-          changes={changes}
-          ahead={upstream.ahead}
-          behind={upstream.behind}
-          onChanges={() => {
-            setChangesRequest((n) => n + 1);
-            run("git.status");
-          }}
-          onPush={go("git.push")}
-          onPull={go("git.pull")}
-        />
-      )}
-      <span className="meta">
-        {debug !== "idle" && (
-          <span className="debug" title="Debugger: <Space>dq stops it">
-            DEBUG {debug}
-          </span>
-        )}
-        {agentStatus !== "idle" && (
-          <Seg className="lsp" onPress={go("agent.thread")} title="Agent: <Space>Ix stops it, <Space>It shows the thread">
-            agent {agentStatus === "working" ? "working…" : agentStatus}
-          </Seg>
-        )}
-        {server && missing && (
-          <Seg className="lsp missing" onPress={palette} title={`${server} not found in PATH`}>
-            {server} missing
-          </Seg>
-        )}
-        {proseOn() && proseSupported && (proseMissing || !!status.prose) && (
-          <Seg
-            className="lsp"
-            onPress={go("prose.toggle")}
-            title={proseMissing ? `harper-ls not found in PATH` : tip("Prose check (harper-ls)", "prose.toggle")}
-          >
-            {proseMissing ? "prose: not installed" : `prose ${status.prose}`}
-          </Seg>
-        )}
-        {status.search && (
-          <Seg className="search" title="Match under the cursor / all matches of the last search">
-            [{status.search}]
-          </Seg>
-        )}
-        {status.selected && (
-          <Seg className="selected" title="Selection">
-            {status.selected}
-          </Seg>
-        )}
-        {status.plain && <Seg title="A line over 20,000 characters: syntax highlighting is off for this file">plain text</Seg>}
-        {status.info && <Seg className="info">{status.info}</Seg>}
-        {copy && <Seg title={copy.title}>⇣ Copying {copy.percent}%</Seg>}
-        {updateState === "ready" ? (
-          <Seg className="update-ready" onPress={() => setShowUpdateDialog(true)} title="Update ready! Click to restart Ayaz">
-            ↻ Restart to update
-          </Seg>
-        ) : updateState === "downloading" ? (
-          <Seg
-            className="update-downloading"
-            onPress={() => setShowUpdateDialog(true)}
-            title={`Downloading update: ${updateProgress?.percent ?? 0}%`}
-          >
-            ↓ {updateProgress?.percent ?? 0}%
-          </Seg>
-        ) : updateInfo?.available ? (
-          <Seg
-            className="update-available"
-            onPress={() => setShowUpdateDialog(true)}
-            title={`Update available: v${updateInfo.latestVersion} (click to view)`}
-          >
-            ↑ v{updateInfo.latestVersion}
-          </Seg>
-        ) : null}
-        {diagnostics}
-      </span>
-    </div>
-  );
-  const isTerm = status.path?.startsWith("term://") ?? false;
-  const facts: [string, ReactNode][] = [["File", isTerm ? `terminal ${status.path!.slice(7)}` : (status.path ?? "[No Name]")]];
-  if (status.scopes) {
-    facts.push([
-      "Inside",
-      status.scopes.map((sc, i) => (
-        <button
-          key={i}
-          type="button"
-          className="breadcrumb-scope"
-          title={`Jump to ${sc.text}`}
-          onMouseDown={(e) => {
-            e.preventDefault();
-            const v = ed.activeView();
-            if (v) {
-              v.dispatch({ selection: { anchor: sc.at }, effects: EditorView.scrollIntoView(sc.at, { y: "center" }) });
-              v.focus();
-            }
-          }}
-        >
-          {sc.text}
-        </button>
-      )),
-    ]);
-  }
-  facts.push(["Position", <span className="location">{status.info ?? `${status.line}:${status.col}`}</span>]);
-  if (ft) {
-    facts.push(["Language", <span className="filetype">{ft}</span>]);
-  }
-  if (status.indent) {
-    facts.push(["Indent", status.indent]);
-  }
-  if (status.eol) {
-    facts.push(["Line endings", status.eol]);
-  }
-  if (status.words !== undefined) {
-    facts.push(["Words", plural(status.words, "word")]);
-  }
-  if (server) {
-    facts.push(["Language server", missing ? `${server} (not found in PATH)` : server]);
-  }
   return (
     <div
       className={`workbench${max && panel === "shown" ? " max" : ` dock-${dock}`}${sidebar ? ` sidebar-${side}` : " nosidebar"}${agentOpen ? " with-agent" : ""}${zen ? " zen" : ""}${panes(layout).length === 1 ? " single-pane" : ""}`}
@@ -1818,7 +1662,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           <Tree
             ref={tree}
             files={files}
-            activePath={status.path}
+            activePath={path}
             onOpen={(p) => run("file.open", p)}
             git={git}
             onLeave={() => {
@@ -2028,7 +1872,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             <Pane
               key={id}
               id={id}
-              active={id === status.pane}
+              active={id === pane}
               covered={peekShown !== null && id === peekPane}
               style={paneStyle(r)}
               edge={{ left: r.x > 0, top: r.y > 0 }}
@@ -2123,23 +1967,25 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }}
             />
           ))}
-          {status.path === null && status.lines === 1 && status.col === 1 && panes(layout).length === 1 && (
-            <StartHub
-              name={ws.name}
-              root={ws.root}
-              branch={branch}
-              changes={changes}
-              files={ed.recent().slice(0, 5)}
-              covered={peekShown !== null}
-              keys={(id) => {
-                const own = (bindings ?? []).filter((b) => b.command === id).map((b) => prettyKeys(b.keys, isMac));
-                return mainKey(own, isVim());
-              }}
-              run={run}
-              switchTo={switchProject}
-            />
+          {panes(layout).length === 1 && (
+            <WhenBlank>
+              <StartHub
+                name={ws.name}
+                root={ws.root}
+                branch={branch}
+                changes={changes}
+                files={ed.recent().slice(0, 5)}
+                covered={peekShown !== null}
+                keys={(id) => {
+                  const own = (bindings ?? []).filter((b) => b.command === id).map((b) => prettyKeys(b.keys, isMac));
+                  return mainKey(own, isVim());
+                }}
+                run={run}
+                switchTo={switchProject}
+              />
+            </WhenBlank>
           )}
-          {peek && sideTab === "files" && peekFile && peekFile !== status.path && rs.has(peekPane) && (
+          {peek && sideTab === "files" && peekFile && peekFile !== path && rs.has(peekPane) && (
             <PeekPreview files={files} path={peekFile} style={paneStyle(rs.get(peekPane)!)} onShown={setPeekShown} />
           )}
           {borders(layout).map((b) => (
@@ -2164,56 +2010,56 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         </div>
       </div>
       {agentOpen && (
-        <AgentPanel
-          entries={agent.entries}
-          status={agentStatus}
-          agent={agentName(settings().agent.command)}
-          ws={ws.root}
-          options={agent.options}
-          usage={agent.usage}
-          onSet={(id, v) => void agent.setOption(id, v)}
-          onOption={(id) => run("agent.option", id)}
-          looking={
-            status.path && !status.path.startsWith("/") && !status.path.includes("://")
-              ? `${status.path.slice(status.path.lastIndexOf("/") + 1)}:${status.line}`
-              : ""
-          }
-          input={agentInput}
-          onAsk={(t, imgs, list) => {
-            agent.attachImages(imgs);
-            agent.attachFiles(list);
-            return run("agent.ask", t || (imgs.length ? "See the image" : (list[0]?.name ?? "See the attached file")));
-          }}
-          canImage={agent.takesImages}
-          onStop={() => agent.cancel()}
-          onNew={() => void agent.reset()}
-          onSelect={() => run("agent.select")}
-          onHistory={() => run("agent.history")}
-          commands={agent.commands}
-          find={async (q) =>
-            (await files.find(q, 5, false)).map((m) => ({
-              label: m.path,
-              positions: m.positions ?? [],
-              icon: fileIcon(m.path),
-              dim: Array.from(m.path.slice(0, m.path.lastIndexOf("/") + 1)).length,
-              dir: true,
-            }))
-          }
-          selected={status.selected ?? ""}
-          changed={agent.changed}
-          heading={agent.title}
-          mode={agent.mode}
-          modes={agent.modes}
-          onMode={(m) => void agent.setMode(m as "ask" | "auto" | "plan")}
-          onKeep={() => run("agent.accept")}
-          onUndo={() => run("agent.reject")}
-          onClearSelection={() => {
-            const v = ed.activeView();
-            v?.dispatch({ selection: { anchor: v.state.selection.main.head } });
-          }}
-          onClose={() => showAgent(false, false)}
-          onBack={() => ed.focus(ed.active)}
-        />
+        <AgentLooking>
+          {(looking, selected) => (
+            <AgentPanel
+              entries={agent.entries}
+              status={agentStatus}
+              agent={agentName(settings().agent.command)}
+              ws={ws.root}
+              options={agent.options}
+              usage={agent.usage}
+              onSet={(id, v) => void agent.setOption(id, v)}
+              onOption={(id) => run("agent.option", id)}
+              looking={looking}
+              input={agentInput}
+              onAsk={(t, imgs, list) => {
+                agent.attachImages(imgs);
+                agent.attachFiles(list);
+                return run("agent.ask", t || (imgs.length ? "See the image" : (list[0]?.name ?? "See the attached file")));
+              }}
+              canImage={agent.takesImages}
+              onStop={() => agent.cancel()}
+              onNew={() => void agent.reset()}
+              onSelect={() => run("agent.select")}
+              onHistory={() => run("agent.history")}
+              commands={agent.commands}
+              find={async (q) =>
+                (await files.find(q, 5, false)).map((m) => ({
+                  label: m.path,
+                  positions: m.positions ?? [],
+                  icon: fileIcon(m.path),
+                  dim: Array.from(m.path.slice(0, m.path.lastIndexOf("/") + 1)).length,
+                  dir: true,
+                }))
+              }
+              selected={selected}
+              changed={agent.changed}
+              heading={agent.title}
+              mode={agent.mode}
+              modes={agent.modes}
+              onMode={(m) => void agent.setMode(m as "ask" | "auto" | "plan")}
+              onKeep={() => run("agent.accept")}
+              onUndo={() => run("agent.reject")}
+              onClearSelection={() => {
+                const v = ed.activeView();
+                v?.dispatch({ selection: { anchor: v.state.selection.main.head } });
+              }}
+              onClose={() => showAgent(false, false)}
+              onBack={() => ed.focus(ed.active)}
+            />
+          )}
+        </AgentLooking>
       )}
       {panel && (
         <div
@@ -2316,7 +2162,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           </header>
           <Pane
             id={PANEL}
-            active={status.pane === PANEL}
+            active={pane === PANEL}
             style={{ inset: "var(--head) 0 0 0" }}
             edge={{ left: false, top: false }}
             mount={(el) => {
@@ -2326,19 +2172,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           />
         </div>
       )}
-      <footer className="statusline" data-position={`${status.line}:${status.col}`}>
-        {line}
-      </footer>
-      {card && (
-        <dl className="filecard" aria-label="File info">
-          {facts.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <Statusline
+        bindings={bindings}
+        run={run}
+        ed={ed}
+        branch={branch}
+        changes={changes}
+        upstream={upstream}
+        debug={debug}
+        agentStatus={agentStatus}
+        copying={copying}
+        updateState={updateState}
+        updateInfo={updateInfo}
+        updateProgress={updateProgress}
+        diag={diag}
+        lspMissing={lspMissing}
+        corner={corner}
+        card={card}
+        onChanges={() => {
+          setChangesRequest((n) => n + 1);
+          run("git.status");
+        }}
+        onUpdate={() => setShowUpdateDialog(true)}
+      />
       {plus && (
         <ContextMenu
           at={{ x: plus.x - 220, y: plus.y }}

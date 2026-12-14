@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Mirac61/ayaz/internal/proc"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/github"
@@ -46,9 +47,12 @@ func ResolveGitHubToken() string {
 	if t := os.Getenv("GITHUB_TOKEN"); t != "" {
 		return strings.TrimSpace(t)
 	}
-	// Try gh CLI if installed and authenticated
-	cmd := exec.Command("gh", "auth", "token")
-	out, err := cmd.Output()
+	// Try gh CLI if installed and authenticated. This runs before the first window, so no shell start to find gh.
+	gh, err := proc.LookPathFast("gh")
+	if err != nil {
+		return ""
+	}
+	out, err := exec.Command(gh, "auth", "token").Output()
 	if err == nil {
 		tok := strings.TrimSpace(string(out))
 		if tok != "" {

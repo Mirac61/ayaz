@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { RenderingCancelledException } from "pdfjs-dist";
 import { createRenderer, renderTask, type RenderJob, type Renderer } from "../pdfRender";
 import { textPdf } from "../../spikes/pdfS8";
@@ -105,4 +105,34 @@ test("renderTask: cancel calls onError like pdf.js' RenderTask", async () => {
   t.cancel();
   await expect(t.promise).rejects.toBeInstanceOf(RenderingCancelledException);
   expect(got).toBeInstanceOf(RenderingCancelledException);
+});
+
+test("dispose asks the worker to close its document first, then ends it well before the fallback timer", async () => {
+  const sent: unknown[] = [];
+  let ended = 0;
+  const Real = Worker;
+  const stub = class extends Real {
+    override postMessage(m: unknown, ...rest: unknown[]) {
+      sent.push(m);
+      (super.postMessage as (m: unknown, ...r: unknown[]) => void)(m, ...rest);
+    }
+    override terminate() {
+      ended++;
+      super.terminate();
+    }
+  };
+  vi.stubGlobal("Worker", stub);
+  try {
+    const rr = createRenderer();
+    await rr.open(textPdf(1));
+    await rr.render(job({})).promise;
+    const t0 = performance.now();
+    rr.dispose();
+    expect(sent[sent.length - 1]).toEqual({ close: true });
+    expect(ended).toBe(0);
+    await vi.waitFor(() => expect(ended).toBe(1), { timeout: 1800 });
+    expect(performance.now() - t0).toBeLessThan(1800);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

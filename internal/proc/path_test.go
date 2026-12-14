@@ -1,11 +1,15 @@
 package proc
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestParseZshrcPaths(t *testing.T) {
@@ -188,5 +192,214 @@ func TestDiscoverDeveloperPathsDotnetTools(t *testing.T) {
 	}
 	if !has() {
 		t.Fatal(".dotnet/tools not discovered")
+	}
+}
+
+func TestLookInFindsExecutablesInGivenDirs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ayaz-fake-tool"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ayaz-not-exec"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	t.Setenv("PATH", "/nonexistent")
+	dirs := strings.Join([]string{"", ".", "/nonexistent", dir}, string(os.PathListSeparator))
+
+	if p, err := lookIn("ayaz-fake-tool", dirs); err != nil || p != filepath.Join(dir, "ayaz-fake-tool") {
+		t.Fatalf("lookIn = %q, %v", p, err)
+	}
+	// a relative or empty entry must never resolve to a program in the current folder
+	if p, err := lookIn("ayaz-fake-tool", strings.Join([]string{"", "."}, string(os.PathListSeparator))); err == nil {
+		t.Errorf("lookIn through relative entries = %q, want an error", p)
+	}
+	for _, name := range []string{"ayaz-not-exec", "ayaz-missing", "../ayaz-fake-tool"} {
+		if p, err := lookIn(name, dirs); err == nil {
+			t.Errorf("lookIn(%q) = %q, want an error", name, p)
+		}
+	}
+}
+
+func TestPathFollowsAChangedProcessPath(t *testing.T) {
+	t.Setenv("PATH", "/only/this")
+	if got := Path(); got != "/only/this" {
+		t.Fatalf("Path = %q, want the changed PATH untouched", got)
+	}
+	if env := Env(); env[len(env)-1] != "PATH=/only/this" {
+		t.Fatalf("Env ends with %q", env[len(env)-1])
+	}
+}
+
+func TestWarmPathRacesSafelyWithReaders(t *testing.T) {
+	WarmPath()
+	want := Path()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if got := Path(); got != want {
+				t.Errorf("Path changed between calls: %q vs %q", got, want)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestStaticPathsNeedNoShell(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, "go", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(staticPaths(home), bin) {
+		t.Errorf("staticPaths(%q) = %v, want it to include %q", home, staticPaths(home), bin)
+	}
+}
+
+func TestLookInKeepsPathOrder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	first, second := t.TempDir(), t.TempDir()
+	for _, d := range []string{first, second} {
+		if err := os.WriteFile(filepath.Join(d, "ayaz-twin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirs := strings.Join([]string{first, second}, string(os.PathListSeparator))
+	if p, _ := lookIn("ayaz-twin", dirs); p != filepath.Join(first, "ayaz-twin") {
+		t.Fatalf("lookIn = %q, want the first directory's", p)
+	}
+}
+
+// The developer directories come before the app's own PATH, and a child gets them in its environment.
+func TestLookPathAndToolPreferDeveloperDirs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	dev, app := t.TempDir(), t.TempDir()
+	for _, d := range []string{dev, app} {
+		if err := os.WriteFile(filepath.Join(d, "ayaz-twin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", app)
+	oldStart, oldEnriched := startPath, enrichedPath
+	startPath = app
+	enrichedPath = func() string { return dev + string(os.PathListSeparator) + app }
+	t.Cleanup(func() { startPath, enrichedPath = oldStart, oldEnriched })
+
+	if p, err := LookPath("ayaz-twin"); err != nil || p != filepath.Join(dev, "ayaz-twin") {
+		t.Fatalf("LookPath = %q, %v; want the developer directory's", p, err)
+	}
+	cmd := Tool("ayaz-twin")
+	if cmd.Path != filepath.Join(dev, "ayaz-twin") {
+		t.Fatalf("Tool Path = %q", cmd.Path)
+	}
+	if got, want := cmd.Env[len(cmd.Env)-1], "PATH="+dev+string(os.PathListSeparator)+app; got != want {
+		t.Fatalf("Tool env ends with %q, want %q", got, want)
+	}
+}
+
+func TestToolFindsTheProgramAndHandsOnPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ayaz-echo-path"), []byte("#!/bin/sh\nprintf %s \"$PATH\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin")
+	cmd := Tool("ayaz-echo-path")
+	if cmd.Path != filepath.Join(dir, "ayaz-echo-path") {
+		t.Fatalf("Path = %q", cmd.Path)
+	}
+	out, err := cmd.Output()
+	if err != nil || string(out) != os.Getenv("PATH") {
+		t.Fatalf("the program saw PATH %q (%v), want %q", out, err, os.Getenv("PATH"))
+	}
+	if cmd := ToolContext(t.Context(), "ayaz-echo-path"); cmd.Path != filepath.Join(dir, "ayaz-echo-path") {
+		t.Fatalf("ToolContext Path = %q", cmd.Path)
+	}
+	// a program that is nowhere stays a plain name: Start reports it
+	if cmd := Tool("ayaz-no-such-program"); cmd.Start() == nil {
+		t.Fatal("a missing program must not start")
+	}
+}
+
+func TestLookPathFastNeedsNoShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	home := t.TempDir()
+	bin := filepath.Join(home, "go", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ayaz-fast-tool"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "/nonexistent")
+	if p, err := LookPathFast("ayaz-fast-tool"); err != nil || p != filepath.Join(bin, "ayaz-fast-tool") {
+		t.Fatalf("LookPathFast = %q, %v", p, err)
+	}
+}
+
+// An execute bit of another class does not make a file runnable for this user: the search goes on to the next candidate.
+func TestLookInSkipsFilesThisUserCannotRun(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX permission bits and a user that is not root")
+	}
+	first, second := t.TempDir(), t.TempDir()
+	// owner: rw-, group: --x: the owner cannot run it
+	if err := os.WriteFile(filepath.Join(first, "ayaz-twin"), []byte("#!/bin/sh\n"), 0o610); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(second, "ayaz-twin"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dirs := strings.Join([]string{first, second}, string(os.PathListSeparator))
+	if p, err := lookIn("ayaz-twin", dirs); err != nil || p != filepath.Join(second, "ayaz-twin") {
+		t.Fatalf("lookIn = %q, %v, want the second directory's", p, err)
+	}
+}
+
+// The first PATH resolution may wait for the interactive shell; a caller with a deadline gets the start PATH instead.
+func TestPathBeforeStopsAtTheDeadline(t *testing.T) {
+	// On Windows init has already changed PATH, which pathBefore would return at once
+	t.Setenv("PATH", startPath)
+	release := make(chan struct{})
+	defer close(release)
+	saved := enrichedPath
+	enrichedPath = func() string { <-release; return "/enriched" }
+	defer func() { enrichedPath = saved }()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if got := pathBefore(ctx); got != startPath {
+		t.Fatalf("pathBefore = %q, want the start PATH %q", got, startPath)
+	}
+}
+
+// A program the shell started can keep its stdout open after the shell was killed at the timeout; the query still returns.
+func TestQueryShellPathReturnsWhenAChildHoldsThePipe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh")
+	}
+	shell := filepath.Join(t.TempDir(), "slow-shell")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\nsleep 10 &\nsleep 10\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if got := queryShellPath(shell); got != nil {
+		t.Fatalf("queryShellPath = %v, want nil", got)
+	}
+	if d := time.Since(start); d > 4*time.Second {
+		t.Fatalf("queryShellPath took %v, want about its 1.2 s timeout", d)
 	}
 }
