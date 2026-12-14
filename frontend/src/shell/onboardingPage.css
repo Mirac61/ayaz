@@ -1,4 +1,4 @@
-/* The first-start page (StartSetup.tsx): the window's band on top, one column of settings rows below, as on the
+/* The first-start page (OnboardingPage.tsx): the window's band on top, one column of settings rows below, as on the
    Settings page (rows on hairlines, no cards). Sizes and colours come from theme/tokens.css. */
 .setup-backdrop {
   position: fixed;

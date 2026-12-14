@@ -5,7 +5,7 @@ import { AyazLogo } from "./AyazLogo";
 import { recentFolders } from "./folders";
 import { KeyBinding } from "./KeyBinding";
 import { ago, branchText } from "./startPage";
-import "./startHub.css";
+import "./welcomePage.css";
 
 const short = (p: string) => p.replace(/^(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^/\\]+/, "~");
 
@@ -23,7 +23,7 @@ interface Props {
 
 // What an empty window shows: where you are (folder, branch, changes), the first things to do, the folders and files
 // you were in last. Mouse shortcuts to the same commands the keys run; the keys are printed next to each.
-export function StartHub({ name, root, branch, changes, files, covered, keys, run, switchTo }: Props) {
+export function WelcomePage({ name, root, branch, changes, files, covered, keys, run, switchTo }: Props) {
   // Branch and age of the other recent folders, one `git status` each; a folder that is gone just has no detail.
   const others = recentFolders()
     .filter((f) => f.root !== root)

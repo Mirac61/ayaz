@@ -1,4 +1,4 @@
-/* The empty window's start hub (StartHub.tsx): one 360 px column on the editor surface, no cards. */
+/* The empty window's start hub (WelcomePage.tsx): one 360 px column on the editor surface, no cards. */
 .hub {
   width: 360px;
   max-width: calc(100% - 32px);

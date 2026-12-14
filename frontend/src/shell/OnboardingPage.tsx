@@ -8,7 +8,7 @@ import { resolveTheme, synVar, themeVars } from "../theme/themes";
 import { AyazLogo } from "./AyazLogo";
 import { AGENTS } from "./commands/agent";
 import { FONT_SIZE, initialSetup, SETUP_FONTS, SETUP_THEMES, type SetupChoice } from "./onboarding";
-import "./startSetup.css";
+import "./onboardingPage.css";
 
 interface Props {
   // The choice is written first (only what differs from start); the page closes only when that worked.
@@ -23,7 +23,7 @@ const MOD = isMac ? "⌘" : "Ctrl";
 
 // The first start: one page over the window with the few settings someone coming from another editor changes first,
 // in the manner of Zed's onboarding. Rows on hairlines as on the Settings page.
-export function StartSetup({ finish, later, restoreFocus }: Props) {
+export function OnboardingPage({ finish, later, restoreFocus }: Props) {
   // what the page opened with: Finish writes only the fields that differ, so a settings.json edited meanwhile keeps the rest
   const [start] = useState<SetupChoice>(() => initialSetup(settings(), isVim()));
   const [choice, setChoice] = useState(start);

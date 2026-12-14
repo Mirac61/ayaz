@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import "../../theme/tokens.css";
 import "../shell.css";
 import { loadSettings, restoreThemeOverride, setThemeOverride, themeOverride } from "../../core/settings";
-import { StartSetup } from "../StartSetup";
+import { OnboardingPage } from "../OnboardingPage";
 
 const mount = () => {
   const host = document.body.appendChild(document.createElement("div"));
@@ -31,7 +31,7 @@ test("the page offers six themes, shortcuts, vim, editor and agent rows, and Fin
   const { root, done } = mount();
   const bg = windowBg();
   try {
-    root.render(createElement(StartSetup, { finish, later() {}, restoreFocus() {} }));
+    root.render(createElement(OnboardingPage, { finish, later() {}, restoreFocus() {} }));
     await vi.waitFor(() => expect(radio("Frostnacht")).toBeDefined());
     const themes = [...document.querySelectorAll(".setup-themes [role=radio]")].map((t) => t.getAttribute("aria-label"));
     expect(themes).toEqual(["Frostnacht", "Graphite", "Kanagawa", "Tokyo Night", "Catppuccin Mocha", "Gruvbox Dark"]);
@@ -87,7 +87,7 @@ test("arrow keys move the theme, Esc and Skip put the page off without a choice"
   const later = vi.fn();
   const { root, done } = mount();
   try {
-    root.render(createElement(StartSetup, { finish, later, restoreFocus() {} }));
+    root.render(createElement(OnboardingPage, { finish, later, restoreFocus() {} }));
     await vi.waitFor(() => expect(radio("Frostnacht")).toBeDefined());
     radio("Frostnacht").focus();
     radio("Frostnacht").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
@@ -115,7 +115,7 @@ test("Cmd/Ctrl+Enter finishes, a failed save keeps the page, a click outside (a 
   const { root, done } = mount();
   try {
     root.render(
-      createElement(StartSetup, {
+      createElement(OnboardingPage, {
         finish: (c) =>
           finish()
             .catch(() => {})
@@ -153,7 +153,7 @@ test("when the page closes the focus goes where the window asks for it", async (
   const restoreFocus = vi.fn();
   const { root, done } = mount();
   try {
-    root.render(createElement(StartSetup, { finish: async () => {}, later() {}, restoreFocus }));
+    root.render(createElement(OnboardingPage, { finish: async () => {}, later() {}, restoreFocus }));
     await vi.waitFor(() => expect(radio("Frostnacht")).toBeDefined());
     root.render(createElement("div"));
     await vi.waitFor(() => expect(document.querySelector(".setup")).toBeNull());
@@ -167,7 +167,7 @@ test("with the theme following the system the page leaves the theme to Settings"
   loadSettings('{ "themeFollowsSystem": true }');
   const { root, done } = mount();
   try {
-    root.render(createElement(StartSetup, { finish: async () => {}, later() {}, restoreFocus() {} }));
+    root.render(createElement(OnboardingPage, { finish: async () => {}, later() {}, restoreFocus() {} }));
     await vi.waitFor(() => expect(radio("VS Code")).toBeDefined());
     expect(document.querySelector(".setup-themes")).toBeNull();
     expect(document.querySelector(".setup-label")!.textContent).toContain("follows the system");
@@ -180,7 +180,7 @@ test("with the theme following the system the page leaves the theme to Settings"
 test("Up and Down move a whole row in the theme grid", async () => {
   const { root, done } = mount();
   try {
-    root.render(createElement(StartSetup, { finish: async () => {}, later() {}, restoreFocus() {} }));
+    root.render(createElement(OnboardingPage, { finish: async () => {}, later() {}, restoreFocus() {} }));
     await vi.waitFor(() => expect(radio("Frostnacht")).toBeDefined());
     radio("Frostnacht").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(radio("Tokyo Night").getAttribute("aria-checked")).toBe("true"));
@@ -193,7 +193,7 @@ test("after Finish the saved theme stays, even over a theme picked before the pa
   setThemeOverride("graphite");
   const { root, done } = mount();
   try {
-    root.render(createElement(StartSetup, { finish: async () => {}, later() {}, restoreFocus() {} }));
+    root.render(createElement(OnboardingPage, { finish: async () => {}, later() {}, restoreFocus() {} }));
     await vi.waitFor(() => expect(radio("Kanagawa")).toBeDefined());
     radio("Kanagawa").click();
     // what a real Finish leaves behind: settings.json answered and naming the theme

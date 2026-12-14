@@ -1,8 +1,8 @@
 import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
-import { StartHub } from "./StartHub";
+import { WelcomePage } from "./WelcomePage";
 import { finishSetup } from "./onboarding";
-import { StartSetup } from "./StartSetup";
+import { OnboardingPage } from "./OnboardingPage";
 import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCommitHorizontal, ListChevronsDownUp } from "lucide-react";
@@ -2029,7 +2029,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           ))}
           {panes(layout).length === 1 && (
             <WhenBlank>
-              <StartHub
+              <WelcomePage
                 name={ws.name}
                 root={ws.root}
                 branch={branch}
@@ -2327,7 +2327,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       )}
       <Notifications />
       {!keysAsked && (
-        <StartSetup
+        <OnboardingPage
           finish={async (choice, start) => {
             try {
               await finishSetup(choice, start);
