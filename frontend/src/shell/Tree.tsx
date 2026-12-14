@@ -6,6 +6,18 @@ import { revealLabel } from "../core/keymap";
 import { PREVIEW } from "../core/viewers";
 import { useIconPack } from "../theme/iconPacks";
 import { fileIcon, folderIcon } from "../theme/icons";
+import {
+  Copy,
+  ExternalLink,
+  FilePlus,
+  FolderOpen,
+  FolderPlus,
+  ChevronsDownUp,
+  Globe,
+  Pencil,
+  Trash2,
+  CopyPlus,
+} from "lucide-react";
 import { ContextMenu, type MenuItem } from "../ui/ui";
 
 interface Row {
@@ -455,9 +467,10 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
     e.preventDefault();
   };
 
-  const cmd = (label: string, id: string, hint?: string, arg?: string): MenuItem => ({
+  const cmd = (label: string, id: string, hint?: string, arg?: string, more?: Partial<MenuItem>): MenuItem => ({
     label,
     hint,
+    ...more,
     run: () => onCommand(id, arg),
   });
 
@@ -472,16 +485,16 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
       x: e.clientX,
       y: e.clientY,
       items: [
-        ...(r.dir ? [] : [{ label: "Open", hint: "Enter", run: () => onOpen(r.path) }]),
-        ...(isHtml ? [{ label: "Open in Browser", hint: "p", glyph: "\uf0ac", run: () => onOpen(PREVIEW + r.path) }] : []),
-        cmd("New file…", "file.new", "a"),
-        cmd("New folder…", "file.new", undefined, "dir"),
-        cmd("Rename…", "file.rename", "r"),
-        ...(r.dir ? [] : [cmd("Duplicate…", "file.duplicate", "c")]),
-        cmd("Copy relative path", "file.copyPath", "y"),
-        cmd("Copy absolute path", "file.copyAbsPath", "Y"),
-        cmd(revealLabel(), "file.reveal", "s"),
-        cmd("Move to trash…", "file.trash", "d"),
+        ...(r.dir ? [] : [{ label: "Open", hint: "↵", icon: <ExternalLink />, run: () => onOpen(r.path) }]),
+        ...(isHtml ? [{ label: "Open in Browser", hint: "p", icon: <Globe />, run: () => onOpen(PREVIEW + r.path) }] : []),
+        cmd("New file…", "file.new", "a", undefined, { icon: <FilePlus />, sep: !r.dir }),
+        cmd("New folder…", "file.new", undefined, "dir", { icon: <FolderPlus /> }),
+        cmd("Rename…", "file.rename", "r", undefined, { icon: <Pencil />, sep: true }),
+        ...(r.dir ? [] : [cmd("Duplicate…", "file.duplicate", "c", undefined, { icon: <CopyPlus /> })]),
+        cmd("Copy relative path", "file.copyPath", "y", undefined, { icon: <Copy />, sep: true }),
+        cmd("Copy absolute path", "file.copyAbsPath", "Y", undefined, { icon: <Copy /> }),
+        cmd(revealLabel(), "file.reveal", "s", undefined, { icon: <FolderOpen /> }),
+        cmd("Move to trash…", "file.trash", "d", undefined, { icon: <Trash2 />, sep: true, danger: true }),
       ],
     });
   };
@@ -500,9 +513,9 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
       x: e.clientX,
       y: e.clientY,
       items: [
-        cmd("New file…", "file.new", "a"),
-        cmd("New folder…", "file.new", undefined, "dir"),
-        { label: "Collapse all folders", run: () => setExpanded(new Set()) },
+        cmd("New file…", "file.new", "a", undefined, { icon: <FilePlus /> }),
+        cmd("New folder…", "file.new", undefined, "dir", { icon: <FolderPlus /> }),
+        { label: "Collapse all folders", icon: <ChevronsDownUp />, sep: true, run: () => setExpanded(new Set()) },
       ],
     });
   };

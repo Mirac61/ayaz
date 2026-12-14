@@ -85,7 +85,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
       return fail(noServer(ws.id, ed.current()?.path));
     }
     if (!locs.length) {
-      return say(`No ${dir} calls`);
+      return info?.(`No ${dir} calls`);
     }
     q.set(dir === "incoming" ? "Incoming calls" : "Outgoing calls", await q.withText(locs));
   };
@@ -154,7 +154,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
           return fail(noServer(ws.id, ed.current()?.path));
         }
         if (!actions.length) {
-          return say("No code actions here");
+          return info?.("No code actions here");
         }
         const byItem = new WeakMap<Item, CodeAction>();
         setPicker({
@@ -228,7 +228,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
             return [{ path, line: d.line + 1, col: d.character, len: 0, text }];
           });
         if (!locs.length) {
-          return say("No diagnostics");
+          return info?.("No diagnostics");
         }
         q.set("Diagnostics", locs, false, false);
       },

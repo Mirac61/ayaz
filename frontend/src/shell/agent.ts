@@ -12,6 +12,7 @@ import { loadHistory, saveConversation, type Saved } from "../agent/history";
 import { Thread, type Entry } from "../agent/thread";
 import { AgentTerminals, type TermLauncher } from "../agent/terminals";
 import type { Transport } from "../agent/transport";
+import { settings } from "../core/settings";
 
 // The coding agent as the workbench uses it: one session per window, its thread shown in the agent panel, its state
 // in the status line. The panel is behind a small interface so this runs in tests.
@@ -298,7 +299,11 @@ export class AgentSession {
       };
       this.client = c;
       await c.initialize();
+      c.mcpServers = settings().agent.mcpServers;
       const s = await c.openSession(this.root);
+      if (c.skipped.length) {
+        this.say(`MCP servers left out: ${c.skipped.join("; ")}`, true);
+      }
       this.sessionId = s.sessionId;
       this.opts = s.options;
       this.hadPlan = !!this.planOption();
@@ -458,7 +463,7 @@ export class AgentSession {
     }
     let sessionId = "";
     try {
-      sessionId = (await c.openSession(this.root)).sessionId;
+      sessionId = (await c.openSession(this.root, false)).sessionId;
       this.sideSessions.add(sessionId);
       this.titling = sessionId;
       this.titleText = "";

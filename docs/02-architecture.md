@@ -256,6 +256,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - Keys in Vim notation: `<Space>`, `<C-x>` (Ctrl), `<D-x>` (Cmd), `<A-x>`, `<S-x>`, `<F1>`.
 - `context`: `normal` (default; Vim normal mode and the file tree) or `global` (everywhere, also insert mode; meant for chords).
 - A binding replaces the default with the same context and keys; `"command": ""` removes it.
+- `"keymapPreset": "vscode"` in `settings.json` puts VS Code's chords (`core/keymap.vscode.json`) between the defaults and `keymap.json`; the start page sets it with "Standard keys".
 - Command IDs: open the palette (`<Space>fk`). A broken file keeps the defaults and shows the reason in the status line.
 
 ### Settings

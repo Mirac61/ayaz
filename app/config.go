@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mirac61/ayaz/internal/proc"
 	"github.com/Mirac61/ayaz/internal/watch"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -315,4 +316,14 @@ func readConfig(name string) (string, error) {
 		return "", nil
 	}
 	return string(b), err
+}
+
+// HasTool reports whether a program (go, npm, rustup) is on the developer PATH, for the "Install" button of a missing
+// language server. Only bare names count: a path would let the page probe the file system.
+func (ConfigService) HasTool(name string) bool {
+	if name == "" || strings.ContainsAny(name, `/\`) {
+		return false
+	}
+	_, err := proc.LookPath(name)
+	return err == nil
 }

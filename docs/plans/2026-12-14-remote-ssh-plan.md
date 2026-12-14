@@ -69,7 +69,7 @@ Titel `<host>: <ordner>`, eigener Farbmarkierung in der Statuszeile („SSH <hos
 Remote-Fenster aus; „Open…“ nutzt den eigenen Picker gegen den entfernten Baum. Lokale Menüs, die nur lokal Sinn ergeben
 („Open folder…“, „Reveal in Finder“), sind ausgegraut. Schließen des Fensters beendet den SSH-Prozess. Der Start-Hub
 listet zuletzt genutzte Remote-Ordner. `app/` (Fenster-Erzeugung), `frontend/src/core/nativeBridge.ts`,
-`frontend/src/shell/StartHub.tsx`, Statuszeile.
+`frontend/src/shell/WelcomePage.tsx`, Statuszeile.
 
 **Akzeptanzkriterien:**
 - Spike-Ergebnis steht im Plan; bei „nein“ wird der Task auf Browser umgeschrieben, bevor Code entsteht.

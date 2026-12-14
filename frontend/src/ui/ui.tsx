@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import "./ui.css";
 
 // The chrome never takes the focus from the editor: buttons use mousedown with preventDefault and tabIndex -1, except
@@ -81,11 +81,15 @@ export interface MenuItem {
   label: string;
   hint?: string; // the key that does the same
   glyph?: string; // Nerd Font glyph before the label
+  icon?: ReactNode; // an SVG icon before the label; wins over glyph
+  sep?: boolean; // a hairline above this item starts a new group
+  danger?: boolean; // red: the item removes something
   run(): void;
 }
 
 const MENU_ROW = 28; // px, --row in tokens.css
-const MENU_W = 240; // min-width 220 plus its border and a little room
+const MENU_W = 244; // min-width 220 plus its border and a little room
+const MENU_SEP = 9; // px, a hairline with its 4 px margins
 
 // A menu at a point. Esc, a click outside or a pick closes it; the pick runs after it is gone.
 export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose(): void }) {
@@ -114,7 +118,10 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   const left = Math.max(0, Math.min(at.x, window.innerWidth - MENU_W));
-  const top = Math.max(0, Math.min(at.y, window.innerHeight - items.length * MENU_ROW - 12));
+  const top = Math.max(
+    0,
+    Math.min(at.y, window.innerHeight - items.length * MENU_ROW - items.filter((it) => it.sep).length * MENU_SEP - 12),
+  );
   const away = (e: SyntheticEvent) => {
     e.preventDefault();
     onClose();
@@ -124,22 +131,25 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
       <div className="ui-backdrop" onMouseDown={away} onContextMenu={away} />
       <menu className="ui-menu" role="menu" style={{ left, top }}>
         {items.map((it, i) => (
-          <button
-            key={it.label}
-            type="button"
-            role="menuitem"
-            className={i === sel ? "sel" : undefined}
-            onMouseEnter={() => setSel(i)}
-            onMouseDown={press(() => {
-              onClose();
-              it.run();
-            })}
-          >
-            <span className="ui-menu-label" data-glyph={it.glyph}>
-              {it.label}
-            </span>
-            {it.hint && <kbd>{it.hint}</kbd>}
-          </button>
+          <Fragment key={it.label}>
+            {it.sep && i > 0 && <div className="ui-menu-sep" role="separator" />}
+            <button
+              type="button"
+              role="menuitem"
+              className={`${i === sel ? "sel" : ""}${it.danger ? " danger" : ""}`.trim() || undefined}
+              onMouseEnter={() => setSel(i)}
+              onMouseDown={press(() => {
+                onClose();
+                it.run();
+              })}
+            >
+              <span className="ui-menu-label" data-glyph={it.icon ? undefined : it.glyph}>
+                {it.icon}
+                {it.label}
+              </span>
+              {it.hint && <kbd>{it.hint}</kbd>}
+            </button>
+          </Fragment>
         ))}
       </menu>
     </>
