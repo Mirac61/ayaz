@@ -348,14 +348,17 @@ export class AgentSession {
       // blocks must not get one: the image is not sent, and the question says so instead of showing it as sent.
       if (images.length && !this.client?.canImage) {
         images.length = 0;
-        if (turn.kind === "user") {
-          delete turn.images;
-        }
+        const at = this.thread.entries.indexOf(turn);
         if (!text.trim() && !files.length) {
-          this.thread.entries.splice(this.thread.entries.indexOf(turn), 1);
+          this.thread.entries.splice(at, 1);
           this.show();
           this.set("idle");
           return this.say("Agent takes no images in a question: nothing was sent", true);
+        }
+        // replaced, not changed: the panel draws an entry again only when it is a new object
+        if (turn.kind === "user" && at >= 0) {
+          const { images: _unsent, ...rest } = turn;
+          this.thread.entries[at] = rest;
         }
         this.show();
         this.say("Agent takes no images in a question: the image was not sent", true);

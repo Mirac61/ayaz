@@ -872,7 +872,8 @@ export function AgentLive({ agent, children }: { agent: { subscribe(fn: () => vo
   const [, tick] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const off = agent.subscribe(tick);
-    tick(); // a change between the first draw and the subscription
+    // a change between the first draw and the subscription
+    tick();
     return off;
   }, [agent]);
   return <>{children()}</>;
