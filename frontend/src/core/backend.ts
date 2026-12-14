@@ -487,8 +487,16 @@ export const backend: Backend = {
       const sock = openStream("search");
       const dec = new TextDecoder();
       let error: string | null = null;
+      let cancelled = false;
       const done = new Promise<string | null>((resolve) => {
-        sock.onopen = () => sock.send(new TextEncoder().encode(JSON.stringify({ ws, query, ...opts })));
+        sock.onopen = () => {
+          // Cancelled while connecting: close now, so the console shows no "closed before the connection" error.
+          if (cancelled) {
+            sock.close();
+          } else {
+            sock.send(new TextEncoder().encode(JSON.stringify({ ws, query, ...opts })));
+          }
+        };
         sock.onmessage = (ev) => {
           const f = JSON.parse(typeof ev.data === "string" ? ev.data : dec.decode(ev.data as ArrayBuffer));
           if (f.error) {
@@ -500,7 +508,13 @@ export const backend: Backend = {
         };
         sock.onclose = () => resolve(error);
       });
-      return { done, cancel: () => sock.close() };
+      const cancel = () => {
+        cancelled = true;
+        if (sock.readyState !== WebSocket.CONNECTING) {
+          sock.close();
+        }
+      };
+      return { done, cancel };
     },
   }),
 };
