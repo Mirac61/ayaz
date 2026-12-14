@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { Space } from "lucide-react";
 import { backend } from "../core/backend";
 import { isMac } from "../core/keymap";
 import { isVim, restoreThemeOverride, setThemeOverride, settings, themeList, themeOverride, themeSpecs } from "../core/settings";
@@ -160,7 +161,11 @@ export function StartSetup({ finish, later, restoreFocus }: Props) {
                   label="Vim mode"
                   hint={
                     <>
-                      Modal editing as in Neovim, Space is the leader: <kbd>␣ f f</kbd> opens a file, <kbd>:w</kbd> saves.
+                      Modal editing as in Neovim, Space is the leader:{" "}
+                      <kbd>
+                        <SpaceKey /> f f
+                      </kbd>{" "}
+                      opens a file, <kbd>:w</kbd> saves.
                     </>
                   }
                 >
@@ -235,7 +240,11 @@ export function StartSetup({ finish, later, restoreFocus }: Props) {
                   label="Agent"
                   hint={
                     <>
-                      Opens next to your code with <kbd>␣ I</kbd>. <AgentStatus command={choice.agent} tools={tools} />
+                      Opens next to your code with{" "}
+                      <kbd>
+                        <SpaceKey /> I
+                      </kbd>
+                      . <AgentStatus command={choice.agent} tools={tools} />
                     </>
                   }
                 >
@@ -259,6 +268,9 @@ export function StartSetup({ finish, later, restoreFocus }: Props) {
     </Dialog.Root>
   );
 }
+
+// Space as the start page and the pickers draw it (KeyBinding.tsx)
+const SpaceKey = () => <Space role="img" aria-label="Space" />;
 
 function Row({ label, hint, children }: { label: string; hint: ReactNode; children: ReactNode }) {
   return (

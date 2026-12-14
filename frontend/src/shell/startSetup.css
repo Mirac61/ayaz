@@ -222,6 +222,11 @@
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
 }
+.setup-hint kbd svg {
+  width: 11px;
+  height: 11px;
+  vertical-align: -1px;
+}
 .setup-ok {
   color: var(--insert);
 }
