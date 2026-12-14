@@ -855,7 +855,14 @@ test("shell changes after a turn are listed; files written through the editor ar
 });
 
 test("Undo puts the file back from its snapshot; a file the agent made is deleted only after the user agrees", async () => {
-  const h = setup({ shell: { changes: [{ path: "README.md", status: "M" }, { path: "out.log", status: "A" }] } });
+  const h = setup({
+    shell: {
+      changes: [
+        { path: "README.md", status: "M" },
+        { path: "out.log", status: "A" },
+      ],
+    },
+  });
   await turn(h);
   await h.s.shellUndo("README.md");
   expect(h.restored).toEqual(["snap1:README.md"]);

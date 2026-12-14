@@ -1209,10 +1209,22 @@ export function AgentPanel(props: {
                   <span className="agent-shell-status">{c.status}</span>
                   {c.path}
                 </button>
-                <button type="button" title="Keep the change" aria-label={`Keep ${c.path}`} tabIndex={-1} onClick={() => props.onShellKeep(c.path)}>
+                <button
+                  type="button"
+                  title="Keep the change"
+                  aria-label={`Keep ${c.path}`}
+                  tabIndex={-1}
+                  onClick={() => props.onShellKeep(c.path)}
+                >
                   <Check />
                 </button>
-                <button type="button" title="Put the file back" aria-label={`Put ${c.path} back`} tabIndex={-1} onClick={() => props.onShellUndo(c.path)}>
+                <button
+                  type="button"
+                  title="Put the file back"
+                  aria-label={`Put ${c.path} back`}
+                  tabIndex={-1}
+                  onClick={() => props.onShellUndo(c.path)}
+                >
                   <X />
                 </button>
               </div>

@@ -233,7 +233,10 @@ export class AgentSession {
     if (!c) {
       return;
     }
-    if (c.status === "A" && (await this.edits.choose(`Delete ${path}?`, ["Delete", "Keep"], new AbortController().signal)) !== 0) {
+    if (
+      c.status === "A" &&
+      (await this.edits.choose(`Delete ${path}?`, ["Delete", "Keep"], new AbortController().signal)) !== 0
+    ) {
       return;
     }
     try {
