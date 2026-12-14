@@ -372,6 +372,8 @@ func TestLookInSkipsFilesThisUserCannotRun(t *testing.T) {
 
 // The first PATH resolution may wait for the interactive shell; a caller with a deadline gets the start PATH instead.
 func TestPathBeforeStopsAtTheDeadline(t *testing.T) {
+	// On Windows init has already changed PATH, which pathBefore would return at once
+	t.Setenv("PATH", startPath)
 	release := make(chan struct{})
 	defer close(release)
 	saved := enrichedPath
