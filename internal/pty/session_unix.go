@@ -18,6 +18,7 @@ type Session struct {
 	tty   *os.File
 	done  chan struct{} // closed by Close: unblocks a reader whose channel nobody drains
 	close sync.Once
+	wait  sync.Once // cmd.Wait runs once, for ExitCode or Close, whichever comes first
 }
 
 // Start runs shell (with args) in dir on a new PTY of the given size.
@@ -74,6 +75,14 @@ func (s *Session) Close() {
 		// pty.Start runs the shell with Setsid, so its pid is the process group id.
 		syscall.Kill(-s.cmd.Process.Pid, syscall.SIGHUP)
 		s.tty.Close()
-		s.cmd.Wait()
+		s.reap()
 	})
+}
+
+func (s *Session) reap() { s.wait.Do(func() { s.cmd.Wait() }) }
+
+// ExitCode waits for the shell and returns its exit code, -1 if a signal ended it.
+func (s *Session) ExitCode() int {
+	s.reap()
+	return s.cmd.ProcessState.ExitCode()
 }

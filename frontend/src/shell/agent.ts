@@ -10,6 +10,7 @@ import {
 } from "../agent/acp";
 import { loadHistory, saveConversation, type Saved } from "../agent/history";
 import { Thread, type Entry } from "../agent/thread";
+import { AgentTerminals, type TermLauncher } from "../agent/terminals";
 import type { Transport } from "../agent/transport";
 import { settings } from "../core/settings";
 
@@ -43,6 +44,8 @@ export interface AgentEdits {
   reject(): string[];
   // signal closes the question without an answer
   choose(title: string, answers: string[], signal: AbortSignal): Promise<number | undefined>;
+  // where the agent's commands run; without it the agent is told it has no terminals
+  terminal?: TermLauncher;
 }
 
 export class AgentSession {
@@ -150,6 +153,10 @@ export class AgentSession {
     }
   };
 
+  private terminals = new AgentTerminals({ open: (command, title, o) => this.edits.terminal!.open(command, title, o) }, (path) =>
+    this.inside(path),
+  );
+
   // The agent reads open buffers (unsaved text too) and writes into buffers, never to disk: the user reviews the edit.
   private host: AgentHost = {
     readTextFile: async (path, line, limit) => {
@@ -231,6 +238,7 @@ export class AgentSession {
     this.gen++;
     this.dismiss();
     this.client?.close();
+    this.terminals.releaseAll();
     this.client = null;
     this.connecting = null;
     this.sessionId = "";
@@ -252,7 +260,7 @@ export class AgentSession {
   private ensure(): Promise<void> {
     this.connecting ??= (async () => {
       const t = this.connect(this.command());
-      const c = new AcpClient(t, this.host);
+      const c = new AcpClient(t, { ...this.host, terminal: this.edits.terminal ? this.terminals : undefined });
       c.onUpdate = (sid, u) => {
         if (this.client !== c) {
           return; // a session that was dropped

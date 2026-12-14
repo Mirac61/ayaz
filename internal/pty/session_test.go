@@ -99,3 +99,21 @@ func TestSessionChunksKeepTheirBytesWhileTheReaderLags(t *testing.T) {
 		t.Fatalf("output differs at byte %d: got %d bytes, want %d; around: %q", i, len(text), want.Len(), text[max(0, i-10):min(len(text), i+10)])
 	}
 }
+
+func TestExitCodeOfAFinishedCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh; the ConPTY side is checked on a real Windows machine")
+	}
+	for _, want := range []int{0, 3} {
+		s, err := Start(t.TempDir(), 80, 24, "/bin/sh", "-c", fmt.Sprintf("echo done; exit %d", want))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range s.Output() { // until the shell is gone
+		}
+		if got := s.ExitCode(); got != want {
+			t.Errorf("exit %d: ExitCode() = %d", want, got)
+		}
+		s.Close() // after ExitCode: must not wait twice
+	}
+}

@@ -75,3 +75,12 @@ func (s *Session) Close() {
 		s.cpty.Wait(context.Background())
 	})
 }
+
+// ExitCode waits for the shell and returns its exit code, -1 if that could not be read.
+func (s *Session) ExitCode() int {
+	code, err := s.cpty.Wait(context.Background())
+	if err != nil {
+		return -1
+	}
+	return int(code)
+}
