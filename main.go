@@ -30,6 +30,7 @@ func main() {
 		return
 	}
 	ws := app.NewWorkspaceService(os.Args[1:])
+	go app.CleanAttachments()
 	updateSvc := app.NewUpdateService()
 	a := application.New(application.Options{
 		Name:        "Ayaz",
@@ -43,7 +44,7 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 			Middleware: func(next http.Handler) http.Handler {
-				return app.Guard(app.MediaMiddleware(fsserve.Middleware(ws.Registry())(next)))
+				return app.Guard(app.UploadMiddleware(ws.Registry())(app.MediaMiddleware(fsserve.Middleware(ws.Registry())(next))))
 			},
 		},
 		ShouldQuit: ws.ShouldQuit, // Cmd+Q asks every window first, like its close button

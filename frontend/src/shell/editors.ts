@@ -8,6 +8,7 @@ import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
+import type { Bytes } from "../core/upload";
 import {
   Buffers,
   DOCS,
@@ -1417,14 +1418,14 @@ export class Editors {
   }
 
   // A viewer's edited copy (an image or a PDF) goes next to the original as a new file: an existing one is never replaced.
-  async saveNew(dir: string, name: string, base64: string): Promise<string> {
+  async saveNew(dir: string, name: string, data: Bytes): Promise<string> {
     const dot = name.lastIndexOf(".");
     const stem = dot > 0 ? name.slice(0, dot) : name,
       ext = dot > 0 ? name.slice(dot) : "";
     for (let n = 1; n <= 50; n++) {
       const path = dir + (n === 1 ? name : `${stem}-${n}${ext}`);
       try {
-        await this.files.writeNew(path, base64);
+        await this.files.writeNew(path, data);
         return path;
       } catch (e) {
         if (!/exist/i.test(String(e))) {
