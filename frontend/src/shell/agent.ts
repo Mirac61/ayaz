@@ -169,9 +169,8 @@ export class AgentSession {
     }
   };
 
-  private terminals = new AgentTerminals(
-    { open: (command, title, o) => this.edits.terminal!.open(command, title, o) },
-    (path) => this.inside(path),
+  private terminals = new AgentTerminals({ open: (command, title, o) => this.edits.terminal!.open(command, title, o) }, (path) =>
+    this.inside(path),
   );
 
   // files the agent wrote through the editor in this turn: they are reviewed there, not as shell changes
