@@ -4,6 +4,8 @@ import type { EditorView } from "@codemirror/view";
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
 import type { Loc } from "../../core/quickfix";
+import { notify } from "../../core/notifications";
+import { copilot } from "../../editor/copilot";
 import { diagnosticsFor } from "../../editor/diagnostics";
 import {
   callHierarchy,
@@ -246,6 +248,49 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
             return say("Skipped formatting (document changed)");
           }
           say("Formatted");
+        } catch (e) {
+          fail(errText(e));
+        }
+      },
+    },
+    {
+      id: "copilot.signIn",
+      title: "Copilot: Sign In",
+      async run() {
+        if (copilot.signingIn) {
+          return fail("Copilot: a sign-in is already running");
+        }
+        const key = "copilot.signIn";
+        try {
+          await copilot.signIn(c.ws.id, c.ws.root, (code, url) => {
+            // only GitHub pages are opened from what a server says
+            if (url.startsWith("https://github.com/")) {
+              void backend.openURL(url).catch(() => {});
+            }
+            void navigator.clipboard?.writeText(code).catch(() => {});
+            notify.add({
+              text: `Copilot: enter the code ${code} at ${url} (it is copied).`,
+              kind: "info",
+              duration: 0,
+              key,
+              action: { label: "Copy code", run: () => void navigator.clipboard?.writeText(code).catch(() => {}) },
+            });
+          });
+          say("Copilot: signed in");
+        } catch (e) {
+          fail(errText(e));
+        } finally {
+          notify.dismissKey(key);
+        }
+      },
+    },
+    {
+      id: "copilot.signOut",
+      title: "Copilot: Sign Out",
+      async run() {
+        try {
+          await copilot.signOut(c.ws.id, c.ws.root);
+          say("Copilot: signed out");
         } catch (e) {
           fail(errText(e));
         }

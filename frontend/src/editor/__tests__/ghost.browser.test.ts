@@ -6,7 +6,7 @@ import { indentWithTab } from "@codemirror/commands";
 import { autocompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { setVim } from "../../core/settings";
 import { editorExtensions, vimExtensions } from "../editor";
-import { ghost, ghostField, setGhostProvider, type GhostProvider } from "../ghost";
+import { ghost, ghostField, ghostSource, setGhostProvider, type GhostProvider } from "../ghost";
 
 let view: EditorView | null = null;
 afterEach(() => {
@@ -326,4 +326,36 @@ test("with Vim, o (mode change and new line in one key) sends one request", asyn
   await new Promise((r) => setTimeout(r, 160));
   expect(calls.length).toBe(1);
   expect(calls.filter((c) => !c.signal.aborted).length).toBe(1);
+});
+
+test("an editor's own source wins over the app-wide provider, and is told what was taken", async () => {
+  const app = provider();
+  const own = provider();
+  const taken: [string, boolean][] = [];
+  const source: GhostProvider = { ...own.p, accepted: (t, whole) => taken.push([t, whole]) };
+  // the line after "ab" is where the cursor stands: one word, then the rest
+  open("ab", app.p, [ghostSource.of(() => source)]);
+  await type("c");
+  await expect.poll(() => own.calls.length).toBe(1);
+  expect(app.calls).toEqual([]);
+  own.calls[0].answer(" one two");
+  await expect.poll(ghostText).toEqual([" one two"]);
+  await type(
+    `{${navigator.platform.includes("Mac") ? "Meta" : "Control"}>}{ArrowRight}{/${navigator.platform.includes("Mac") ? "Meta" : "Control"}}`,
+  );
+  expect(text()).toBe("abc one");
+  expect(taken).toEqual([[" one", false]]);
+  await type("{Tab}");
+  expect(text()).toBe("abc one two");
+  expect(taken).toEqual([
+    [" one", false],
+    [" two", true],
+  ]);
+});
+
+test("a source that has nothing to say (null) leaves it to the app-wide provider", async () => {
+  const app = provider();
+  open("ab", app.p, [ghostSource.of(() => null)]);
+  await type("c");
+  await expect.poll(() => app.calls.length).toBe(1);
 });

@@ -40,6 +40,9 @@ export interface FormValues {
   markdownReadingTimeout: string;
   markdownHybrid: MdElement[];
   vim: boolean;
+  ghostEnabled: boolean;
+  ghostDelay: string;
+  ghostProvider: Settings["ghost"]["provider"];
   agentCommand: string; // not edited here: kept so the agent line is written whole
   agentAuth: AuthLabel;
 }
@@ -72,6 +75,9 @@ export function fromSettings(s: Settings): FormValues {
     markdownReadingTimeout: String(s.markdownReadingTimeout),
     markdownHybrid: [...s.markdownHybrid],
     vim: s.vim,
+    ghostEnabled: s.ghost.enabled,
+    ghostDelay: String(s.ghost.delayMs),
+    ghostProvider: s.ghost.provider,
     agentCommand: s.agent.command,
     agentAuth: authLabel(s.agent.auth),
   };
@@ -104,6 +110,8 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
   const tabWidth = num(f.tabWidth);
   const timeout = num(f.markdownReadingTimeout);
   const opacity = num(f.glassOpacity);
+  const ghostDelay = num(f.ghostDelay);
+  const g = DEFAULTS.ghost;
   return {
     font: f.font.trim() === "" ? undefined : f.font,
     fontSize: fontSize === DEFAULTS.fontSize ? undefined : fontSize,
@@ -135,6 +143,11 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
         ? undefined
         : hybridList(f.markdownHybrid),
     vim: f.vim === DEFAULTS.vim ? undefined : f.vim,
+    // the whole object, or none while all three are the defaults
+    ghost:
+      f.ghostEnabled === g.enabled && ghostDelay === g.delayMs && f.ghostProvider === g.provider
+        ? undefined
+        : { enabled: f.ghostEnabled, delayMs: ghostDelay, provider: f.ghostProvider },
     // the whole line, or none while command and sign-in are the defaults
     agent:
       f.agentCommand === DEFAULTS.agent.command && f.agentAuth === authLabel(DEFAULTS.agent.auth)

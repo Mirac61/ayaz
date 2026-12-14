@@ -1,4 +1,4 @@
-import { Prec, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
+import { Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { completionStatus } from "@codemirror/autocomplete";
 import { getCM } from "@replit/codemirror-vim";
@@ -10,7 +10,22 @@ import { settings } from "../core/settings";
 export interface GhostProvider {
   // The text to insert at pos, or null. Must stop when the signal aborts.
   suggest(doc: Text, pos: number, signal: AbortSignal): Promise<string | null>;
+  // The user took `taken` of the last suggestion; whole when that was the end of it (a provider's feedback channel).
+  accepted?(taken: string, whole: boolean): void;
 }
+
+// A provider that belongs to one editor (it needs the file's path): it wins over the app-wide one while it answers non-null.
+export const ghostSource = Facet.define<() => GhostProvider | null, () => GhostProvider | null>({
+  combine: (fs) => () => {
+    for (const f of fs) {
+      const p = f();
+      if (p) {
+        return p;
+      }
+    }
+    return null;
+  },
+});
 
 interface Ghost {
   at: number;
@@ -220,7 +235,7 @@ class Asker {
   ask() {
     const { view } = this;
     const state = view.state;
-    const provider = this.o.provider();
+    const provider = state.facet(ghostSource)() ?? this.o.provider();
     const sel = state.selection.main;
     if (!provider || !this.o.enabled() || state.readOnly || !sel.empty || state.selection.ranges.length > 1) {
       return;
@@ -276,6 +291,7 @@ function accept(view: EditorView, word: boolean): boolean {
     effects: setGhost.of(rest ? { at: g.at + take.length, text: rest } : null),
     userEvent: "input.ghost",
   });
+  view.state.facet(ghostSource)()?.accepted?.(take, !rest);
   return true;
 }
 

@@ -41,6 +41,8 @@ var lspServers = map[string]string{
 	"terraform":           "terraform-ls serve",
 	"marksman":            "marksman server",
 	"harper":              "harper-ls --stdio",
+	// no file type of its own: the frontend starts it once per workspace for ghost completion
+	"copilot": "copilot-language-server --stdio",
 }
 
 type lspConfig struct {

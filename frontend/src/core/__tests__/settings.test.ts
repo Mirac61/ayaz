@@ -204,14 +204,16 @@ test("onboarded: absent until the keys question is answered, a boolean", () => {
 });
 
 test("ghost: off by default, a partial object keeps the other default, bad values are refused", () => {
-  expect(DEFAULTS.ghost).toEqual({ enabled: false, delayMs: 300 });
-  expect(parseSettings('{"ghost": {"enabled": true}}').ghost).toEqual({ enabled: true, delayMs: 300 });
-  expect(parseSettings('{"ghost": {"delayMs": 0}}').ghost).toEqual({ enabled: false, delayMs: 0 });
+  expect(DEFAULTS.ghost).toEqual({ enabled: false, delayMs: 300, provider: "copilot" });
+  expect(parseSettings('{"ghost": {"enabled": true}}').ghost).toEqual({ enabled: true, delayMs: 300, provider: "copilot" });
+  expect(parseSettings('{"ghost": {"delayMs": 0}}').ghost).toEqual({ enabled: false, delayMs: 0, provider: "copilot" });
   expect(() => parseSettings('{"ghost": true}')).toThrow(/"ghost" must be/);
   expect(() => parseSettings('{"ghost": {"enable": true}}')).toThrow(/unknown setting "enable"/);
   expect(() => parseSettings('{"ghost": {"enabled": "yes"}}')).toThrow(/"ghost.enabled" must be a boolean/);
   expect(() => parseSettings('{"ghost": {"delayMs": -1}}')).toThrow(/"ghost.delayMs"/);
   expect(() => parseSettings('{"ghost": {"delayMs": 9999}}')).toThrow(/"ghost.delayMs"/);
+  expect(parseSettings('{"ghost": {"provider": "copilot"}}').ghost.provider).toBe("copilot");
+  expect(() => parseSettings('{"ghost": {"provider": "nope"}}')).toThrow(/"ghost.provider" must be one of "copilot"/);
 });
 
 test("the settings.json written for a new user is the defaults", () => {

@@ -6,6 +6,7 @@ import { baseKeymap, isMac, mergeKeymap, parseUserKeymap, withLeader } from "../
 import {
   availableThemes,
   DEFAULTS,
+  GHOST_PROVIDERS,
   loadSettings,
   parseSettings,
   settings as currentSettings,
@@ -1116,6 +1117,34 @@ export function SettingsPage({ ws }: { ws: Info }) {
               <div className="settings-group" aria-label="Editing">
                 <Row label="Vim mode" hint="Off gives modeless typing. <Space>uv switches for this session.">
                   <Switch label="Vim mode" on={form.vim} onChange={(v) => set("vim", v)} />
+                </Row>
+                <Row
+                  label="Ghost completion"
+                  hint="Grey suggestions behind the cursor: Tab takes them, Esc drops them. Needs a provider that is set up."
+                >
+                  <Switch label="Ghost completion" on={form.ghostEnabled} onChange={(v) => set("ghostEnabled", v)} />
+                </Row>
+                <Row
+                  label="Ghost provider"
+                  hint="Copilot: npm i -g @github/copilot-language-server, then run “Copilot: Sign In”."
+                >
+                  <Select
+                    label="Ghost provider"
+                    value={form.ghostProvider}
+                    options={GHOST_PROVIDERS}
+                    labelFor={(v) => (v === "copilot" ? "GitHub Copilot" : v)}
+                    onChange={(v) => set("ghostProvider", v)}
+                  />
+                </Row>
+                <Row label="Ghost delay" hint="Pause in ms before it asks (0–5000).">
+                  <Num
+                    label="Ghost delay"
+                    value={form.ghostDelay}
+                    min={0}
+                    max={5000}
+                    step={50}
+                    onChange={(v) => set("ghostDelay", v)}
+                  />
                 </Row>
               </div>
             )}

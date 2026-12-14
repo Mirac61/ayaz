@@ -681,6 +681,27 @@ test("Revert restores unsaved form changes from disk", async () => {
   expect(host.querySelector(".dirty")).toBeNull();
 });
 
+test("Editing: ghost completion is switched on and its delay set from the form, written as one object", async () => {
+  const host = mount();
+  (await category(host, "Editing")).click();
+  const on = await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Ghost completion"]', "ghost switch");
+  expect(on.getAttribute("aria-checked")).toBe("false");
+  on.click();
+  const delay = await find<HTMLInputElement>(host, 'input[aria-label="Ghost delay"]', "ghost delay");
+  expect(delay.value).toBe("300");
+  await userEvent.fill(delay, "450");
+  expect((await find<HTMLElement>(host, 'button[aria-label="Ghost provider"]', "ghost provider")).textContent).toContain(
+    "GitHub Copilot",
+  );
+
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  const content = (writeText.mock.calls[0] as [string, string, number])[1];
+  expect(JSON.parse(content.replace(/^\/\/.*\n/, "")).ghost).toEqual({ enabled: true, delayMs: 450, provider: "copilot" });
+});
+
 test("Markdown: switching Tables redraws its preview from the form and writes the list", async () => {
   const host = mount();
   (await category(host, "Markdown")).click();

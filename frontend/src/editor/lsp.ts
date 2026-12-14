@@ -755,6 +755,7 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
   },
   "rust-analyzer": { all: "rustup component add rust-analyzer" },
+  copilot: { all: "npm i -g @github/copilot-language-server" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
   vue: { all: "npm i -g @vue/language-server" },
   svelte: { all: "npm i -g svelte-language-server" },
@@ -908,6 +909,7 @@ const DEFAULT_BIN: Record<string, string> = {
   nim: "nimlangserver",
   terraform: "terraform-ls",
   harper: "harper-ls",
+  copilot: "copilot-language-server",
 };
 
 export function installHint(server: string, platform: PlatformId = currentPlatform()): string {
@@ -952,6 +954,9 @@ export function installCommand(server: string): { tool: string; cmd: string } | 
   return { tool, cmd };
 }
 
+const retryHooks = new Set<(ws: string, server: string) => void>();
+export const onRetryServer = (f: (ws: string, server: string) => void) => void retryHooks.add(f);
+
 // The server was installed: forget that it was missing and connect again. False when nothing waits for it.
 export function retryServer(ws: string, server: string): boolean {
   const key = `${ws}:${server}`;
@@ -967,6 +972,7 @@ export function retryServer(ws: string, server: string): boolean {
     old.close();
   }
   again();
+  retryHooks.forEach((f) => f(ws, server));
   return true;
 }
 
@@ -1066,7 +1072,7 @@ type ClientConfig = NonNullable<ConstructorParameters<typeof LSPClient>[0]>;
 // The client the app connects: one place for the transport options the tests must also exercise.
 export function newLspClient(
   root: string,
-  opts: Pick<ClientConfig, "workspace" | "notificationHandlers">,
+  opts: Pick<ClientConfig, "workspace" | "notificationHandlers" | "initializationOptions">,
   server?: string,
 ): LSPClient {
   return new LSPClient({
@@ -1080,8 +1086,14 @@ export function newLspClient(
   });
 }
 
-// One client per (workspace, server), shared by every file it serves.
-function clientFor(ws: string, root: string, server: string): LSPClient {
+// One client per (workspace, server), shared by every file it serves. more: notifications of that one server.
+export function clientFor(
+  ws: string,
+  root: string,
+  server: string,
+  more: ClientConfig["notificationHandlers"] = {},
+  initializationOptions?: unknown,
+): LSPClient {
   const key = `${ws}:${server}`;
   let client = clients.get(key);
   if (client) {
@@ -1091,7 +1103,8 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
     root,
     {
       workspace: (c) => new Files(c, ws, root),
-      notificationHandlers: diagnosticHandlers(ws, server),
+      notificationHandlers: { ...diagnosticHandlers(ws, server), ...more },
+      initializationOptions,
     },
     server,
   );
@@ -1133,8 +1146,13 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
   return client;
 }
 
+// Told when a workspace's clients stop, by whoever keeps state of its own about a client.
+const closeHooks = new Set<(ws: string) => void>();
+export const onCloseLsp = (f: (ws: string) => void) => void closeHooks.add(f);
+
 // Stops the workspace's clients for good: switching folders or closing it (Go stops the servers too).
 export function closeLsp(ws: string) {
+  closeHooks.forEach((f) => f(ws));
   for (const [key, client] of clients) {
     if (!key.startsWith(`${ws}:`)) {
       continue;

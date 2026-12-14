@@ -32,6 +32,7 @@ import { mdHybrid, mdImages, mdlive } from "./mdlive";
 import { pasteImage } from "./pasteImage";
 import { mdLinkCompletion } from "./mdlinks";
 import { mdRender } from "./mdrender";
+import { copilotGhost } from "./copilot";
 import { lspExtension } from "./lsp";
 import { proseCheck, proseLanguage } from "./prose";
 import { gitGutter } from "./gitgutter";
@@ -259,6 +260,7 @@ export async function createState(
       path && ws && root && !path.startsWith("docs://") && !diffSide(path) && !path.startsWith("rev://")
         ? [
             lspExtension(ws, root, path),
+            copilotGhost(ws, root, path),
             prosing.of(proseCheck(ws, root, path)),
             EditorState.transactionExtender.of((tr) => {
               if (!tr.effects.some((e) => e.is(recheckProse))) {
