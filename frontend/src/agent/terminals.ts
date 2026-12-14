@@ -58,7 +58,8 @@ export class AgentTerminals implements TerminalHost {
     }
     // without args the command may already be a whole line ("go test ./...")
     const line = args.length ? [p.command, ...args.map(quote)].join(" ") : p.command;
-    const limit = Number.isInteger(p.outputByteLimit) && (p.outputByteLimit as number) >= 0 ? (p.outputByteLimit as number) : undefined;
+    const limit =
+      Number.isInteger(p.outputByteLimit) && (p.outputByteLimit as number) >= 0 ? (p.outputByteLimit as number) : undefined;
     const term = this.launch.open(line, `Agent: ${line}`, { cwd, env });
     const id = `term-${++this.n}`;
     const entry: { term: AgentTerm; limit?: number; code?: number } = { term, limit };

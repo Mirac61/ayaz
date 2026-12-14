@@ -819,7 +819,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           onExit: () => done(-1), // keep the pane and its output
         });
         // closing the stream ends the shell's process group; the split keeps what it printed
-        const end = () => handle?.ready.then(() => handle?.ws.close(), () => {});
+        const end = () =>
+          handle?.ready.then(
+            () => handle?.ws.close(),
+            () => {},
+          );
         return { text: () => handle?.text() ?? "", exit, kill: end, release: end };
       },
     };

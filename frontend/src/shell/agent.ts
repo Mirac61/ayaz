@@ -152,9 +152,8 @@ export class AgentSession {
     }
   };
 
-  private terminals = new AgentTerminals(
-    { open: (command, title, o) => this.edits.terminal!.open(command, title, o) },
-    (path) => this.inside(path),
+  private terminals = new AgentTerminals({ open: (command, title, o) => this.edits.terminal!.open(command, title, o) }, (path) =>
+    this.inside(path),
   );
 
   // The agent reads open buffers (unsaved text too) and writes into buffers, never to disk: the user reviews the edit.

@@ -113,7 +113,11 @@ test("kill keeps the output readable; release ends the command and forgets the i
 
 test("without a terminal host the methods stay unknown", async () => {
   const a = fakeAgent();
-  const c = new AcpClient(a.transport, { readTextFile: async () => "", writeTextFile: async () => {}, requestPermission: async () => "cancelled" });
+  const c = new AcpClient(a.transport, {
+    readTextFile: async () => "",
+    writeTextFile: async () => {},
+    requestPermission: async () => "cancelled",
+  });
   await c.initialize();
   expect(a.got[0].params.clientCapabilities.terminal).toBe(false);
 });

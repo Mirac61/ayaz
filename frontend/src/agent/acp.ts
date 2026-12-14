@@ -314,7 +314,8 @@ export class AcpClient {
       }
       reply = { id, result: await this.serve(m.method, m.params ?? {}) };
     } catch (e) {
-      const code = e instanceof UnknownMethod ? -32601 : e instanceof BadParams || e instanceof BadTerminalParams ? -32602 : -32000;
+      const code =
+        e instanceof UnknownMethod ? -32601 : e instanceof BadParams || e instanceof BadTerminalParams ? -32602 : -32000;
       reply = { id, error: { code, message: (e as Error).message } };
     }
     this.asking.delete(id);
