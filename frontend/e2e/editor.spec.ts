@@ -7,6 +7,7 @@ const readme = join(e2eWorkspace, "README.md");
 
 // Tree → open → vim edit → :w lands on disk; an external change then blocks the next :w.
 test("open, edit, save, and conflict on external change", async ({ page }) => {
+  writeFileSync(readme, "# E2E workspace\n\nUsed by frontend/e2e.\n");
   await page.goto("/");
   const tree = page.getByRole("tree", { name: "Files" });
   await expect(tree.getByRole("treeitem", { name: "README.md" })).toBeVisible();
