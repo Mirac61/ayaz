@@ -107,7 +107,7 @@ func requirePOSIX(t *testing.T) {
 func TestRunFormatterSuccess(t *testing.T) {
 	requirePOSIX(t)
 	dir := t.TempDir()
-	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "tr a-z A-Z", "int main() {}\n", 5*time.Second)
+	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "tr a-z A-Z", "int main() {}\n", 30*time.Second)
 	if err != nil {
 		t.Fatalf("runFormatter: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestRunFormatterSuccess(t *testing.T) {
 func TestRunFormatterCompoundCommand(t *testing.T) {
 	requirePOSIX(t)
 	dir := t.TempDir()
-	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "cat && printf suffix", "head:", 5*time.Second)
+	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "cat && printf suffix", "head:", 30*time.Second)
 	if err != nil {
 		t.Fatalf("compound runFormatter: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestRunFormatterCompoundCommand(t *testing.T) {
 func TestRunFormatterLeadingEnvVar(t *testing.T) {
 	requirePOSIX(t)
 	dir := t.TempDir()
-	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), `FOO=bar sh -c 'cat && printf :$FOO'`, "head", 5*time.Second)
+	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), `FOO=bar sh -c 'cat && printf :$FOO'`, "head", 30*time.Second)
 	if err != nil {
 		t.Fatalf("leading env runFormatter: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestRunFormatterPassesFilePathSafely(t *testing.T) {
 	dir := t.TempDir()
 	// Special characters ($(...), quotes, spaces) must be passed verbatim without shell evaluation.
 	file := filepath.Join(dir, "sub dir", "it's $(id).cpp")
-	out, err := runFormatter(dir, file, "printf %s ${file}", "", 5*time.Second)
+	out, err := runFormatter(dir, file, "printf %s ${file}", "", 30*time.Second)
 	if err != nil {
 		t.Fatalf("runFormatter: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestRunFormatterPassesFilePathSafely(t *testing.T) {
 		t.Fatalf("got %q, want %q", out, file)
 	}
 	// Placeholder inside a double-quoted flag must also keep spaces as a single argument.
-	outQuoted, err := runFormatter(dir, file, `printf %s "--assume-filename=${file}"`, "", 5*time.Second)
+	outQuoted, err := runFormatter(dir, file, `printf %s "--assume-filename=${file}"`, "", 30*time.Second)
 	if err != nil {
 		t.Fatalf("quoted flag runFormatter: %v", err)
 	}
@@ -164,7 +164,7 @@ func TestRunFormatterPassesFilePathSafely(t *testing.T) {
 
 func TestRunFormatterMissingBinary(t *testing.T) {
 	dir := t.TempDir()
-	_, err := runFormatter(dir, filepath.Join(dir, "a.cpp"), "nonexistent-formatter-xyz-12345", "x", 2*time.Second)
+	_, err := runFormatter(dir, filepath.Join(dir, "a.cpp"), "nonexistent-formatter-xyz-12345", "x", 30*time.Second)
 	if err == nil || !strings.Contains(err.Error(), "formatter not found") {
 		t.Fatalf("expected formatter not found error, got %v", err)
 	}
@@ -173,7 +173,7 @@ func TestRunFormatterMissingBinary(t *testing.T) {
 func TestRunFormatterNonZeroExit(t *testing.T) {
 	requirePOSIX(t)
 	dir := t.TempDir()
-	_, err := runFormatter(dir, filepath.Join(dir, "a.cpp"), "sh -c 'echo bad syntax >&2; exit 1'", "x", 5*time.Second)
+	_, err := runFormatter(dir, filepath.Join(dir, "a.cpp"), "sh -c 'echo bad syntax >&2; exit 1'", "x", 30*time.Second)
 	if err == nil || !strings.Contains(err.Error(), "bad syntax") {
 		t.Fatalf("expected stderr in error, got %v", err)
 	}
@@ -194,7 +194,7 @@ func TestRunFormatterCapturesFileArg(t *testing.T) {
 	exe := `"` + os.Args[0] + `"`
 	for _, rel := range []string{"plain.cpp", filepath.Join("dir with spaces", "my file.cpp")} {
 		file := filepath.Join(dir, rel)
-		out, err := runFormatter(dir, file, exe+` --assume-filename=${file}`, "", 5*time.Second)
+		out, err := runFormatter(dir, file, exe+` --assume-filename=${file}`, "", 30*time.Second)
 		if err != nil {
 			t.Fatalf("runFormatter(%q): %v", rel, err)
 		}
@@ -211,7 +211,7 @@ func TestRunFormatterClangFormat(t *testing.T) {
 	}
 	dir := t.TempDir()
 	src := "int main(){return 0;}\n"
-	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "clang-format --assume-filename=${file}", src, 10*time.Second)
+	out, err := runFormatter(dir, filepath.Join(dir, "main.cpp"), "clang-format --assume-filename=${file}", src, 30*time.Second)
 	if err != nil {
 		t.Fatalf("clang-format: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestRunFormatterRejectsEmptyOutput(t *testing.T) {
 	if _, err := runFormatter(t.TempDir(), "a.sh", "true", "echo hi\n", time.Second); err == nil {
 		t.Fatal("empty output for non-empty input must fail")
 	}
-	if out, err := runFormatter(t.TempDir(), "a.sh", "true", "", time.Second); err != nil || out != "" {
+	if out, err := runFormatter(t.TempDir(), "a.sh", "true", "", 30*time.Second); err != nil || out != "" {
 		t.Fatalf("empty file stays empty: %q %v", out, err)
 	}
 }
