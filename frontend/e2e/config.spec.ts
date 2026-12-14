@@ -189,10 +189,15 @@ test("first start: VS Code keys, Vim off and a theme end the page", async ({ pag
     await page.reload();
     await expect(setup).toBeVisible();
     await setup.getByRole("radio", { name: "Kanagawa" }).click();
+    // VS Code turns the Vim switch off on its own
     await setup.getByRole("radio", { name: "VS Code" }).click();
-    await setup.getByRole("switch", { name: "Vim mode" }).click();
+    await expect(setup.getByRole("switch", { name: "Vim mode" })).toHaveAttribute("aria-checked", "false");
     await setup.getByRole("button", { name: /Finish setup/ }).click();
     await expect(setup).toHaveCount(0);
+    // the window keeps the picked theme once the page is gone, and after a reload
+    const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg-0").trim());
+    const kanagawa = await bg();
+    expect(kanagawa).not.toBe("#0c0f14");
     const text = readFileSync(file, "utf8");
     expect(text).toMatch(/"vim": false/);
     expect(text).toMatch(/"onboarded": true/);
@@ -204,6 +209,7 @@ test("first start: VS Code keys, Vim off and a theme end the page", async ({ pag
     await page.reload();
     await expect(page.locator(".hub")).toBeVisible();
     await expect(setup).toHaveCount(0);
+    expect(await bg()).toBe(kanagawa);
     await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "search.txt" }).click();
     const content = page.locator(".cm-content");
     await expect(content).toBeVisible();

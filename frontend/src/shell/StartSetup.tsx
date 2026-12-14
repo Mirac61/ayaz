@@ -10,8 +10,8 @@ import { FONT_SIZE, initialSetup, SETUP_FONTS, SETUP_THEMES, type SetupChoice } 
 import "./startSetup.css";
 
 interface Props {
-  // The choice is written first; the page closes only when that worked.
-  finish(choice: SetupChoice): Promise<void>;
+  // The choice is written first (only what differs from start); the page closes only when that worked.
+  finish(choice: SetupChoice, start: SetupChoice): Promise<void>;
   // Esc or "Skip for now": nothing is written and the page comes back at the next start.
   later(): void;
   // Where the focus goes when the page is gone (the file tree or the open file).
@@ -23,14 +23,28 @@ const MOD = isMac ? "⌘" : "Ctrl";
 // The first start: one page over the window with the few settings someone coming from another editor changes first,
 // in the manner of Zed's onboarding. Rows on hairlines as on the Settings page.
 export function StartSetup({ finish, later, restoreFocus }: Props) {
-  const [choice, setChoice] = useState<SetupChoice>(() => initialSetup(settings(), isVim()));
+  // what the page opened with: Finish writes only the fields that differ, so a settings.json edited meanwhile keeps the rest
+  const [start] = useState<SetupChoice>(() => initialSetup(settings(), isVim()));
+  const [choice, setChoice] = useState(start);
   const [busy, setBusy] = useState(false);
   const set = (part: Partial<SetupChoice>) => setChoice((c) => ({ ...c, ...part }));
+  // Picking VS Code turns Vim off once, as someone coming from VS Code expects; the switch stays free after that.
+  const vimTouched = useRef(false);
+  // With "themeFollowsSystem" the window paints themeDark/themeLight, so a pick here would not stick: leave it to Settings.
+  const followsSystem = settings().themeFollowsSystem;
 
-  // The window wears the picked theme at once, as the theme picker does; leaving the page puts the old one back
-  // (after Finish settings.json names the new one, so that is what stays).
+  // The window wears the picked theme at once, as the theme picker does. Leaving with Skip puts the old one back; after
+  // Finish settings.json names the new one, so the override goes and the file wins.
   const before = useRef(themeOverride());
-  useEffect(() => () => restoreThemeOverride(before.current), []);
+  useEffect(() => () => restoreThemeOverride(settings().onboarded ? "" : before.current), []);
+  const pickPreset = (preset: SetupChoice["preset"]) => {
+    if (preset === "vscode" && !vimTouched.current) {
+      vimTouched.current = true;
+      set({ preset, vim: false });
+    } else {
+      set({ preset });
+    }
+  };
   const pickTheme = (theme: string) => {
     set({ theme });
     setThemeOverride(theme);
@@ -40,7 +54,7 @@ export function StartSetup({ finish, later, restoreFocus }: Props) {
     if (!busy) {
       setBusy(true);
       // the caller reports a failed save itself; the page stays open
-      void finish(choice)
+      void finish(choice, start)
         .catch(() => {})
         .finally(() => setBusy(false));
     }
@@ -101,28 +115,31 @@ export function StartSetup({ finish, later, restoreFocus }: Props) {
                 </div>
               </div>
 
-              <h2 className="setup-label" id="setup-theme">
-                Theme <span>the window follows as you pick</span>
+              <h2 className="setup-label">
+                Theme <span>{followsSystem ? "follows the system, set in Settings" : "the window follows as you pick"}</span>
               </h2>
-              <Radios
-                className="setup-themes"
-                labelledBy="setup-theme"
-                value={choice.theme}
-                options={SETUP_THEMES.map((id) => ({
-                  id,
-                  label: labels.get(id) ?? id,
-                  body: (
-                    <>
-                      <ThemeSample theme={id} />
-                      <span className="setup-theme-name">
-                        {labels.get(id) ?? id}
-                        {id === SETUP_THEMES[0] && <span>default</span>}
-                      </span>
-                    </>
-                  ),
-                }))}
-                onPick={pickTheme}
-              />
+              {!followsSystem && (
+                <Radios
+                  className="setup-themes"
+                  label="Theme"
+                  columns={3}
+                  value={choice.theme}
+                  options={SETUP_THEMES.map((id) => ({
+                    id,
+                    label: labels.get(id) ?? id,
+                    body: (
+                      <>
+                        <ThemeSample theme={id} />
+                        <span className="setup-theme-name">
+                          {labels.get(id) ?? id}
+                          {id === SETUP_THEMES[0] && <span>default</span>}
+                        </span>
+                      </>
+                    ),
+                  }))}
+                  onPick={pickTheme}
+                />
+              )}
 
               <h2 className="setup-label">Keys</h2>
               <div className="setup-group">
@@ -135,7 +152,7 @@ export function StartSetup({ finish, later, restoreFocus }: Props) {
                       { id: "vscode", label: "VS Code" },
                       { id: "default", label: "Ayaz" },
                     ]}
-                    onPick={(preset) => set({ preset: preset as SetupChoice["preset"] })}
+                    onPick={(preset) => pickPreset(preset as SetupChoice["preset"])}
                   />
                 </Row>
                 <Row
@@ -146,7 +163,14 @@ export function StartSetup({ finish, later, restoreFocus }: Props) {
                     </>
                   }
                 >
-                  <Switch label="Vim mode" on={choice.vim} toggle={() => set({ vim: !choice.vim })} />
+                  <Switch
+                    label="Vim mode"
+                    on={choice.vim}
+                    toggle={() => {
+                      vimTouched.current = true;
+                      set({ vim: !choice.vim });
+                    }}
+                  />
                 </Row>
               </div>
 
@@ -259,14 +283,15 @@ function Switch({ label, on, toggle }: { label: string; on: boolean; toggle(): v
 function Radios({
   className,
   label,
-  labelledBy,
+  columns = 1,
   value,
   options,
   onPick,
 }: {
   className: string;
-  label?: string;
-  labelledBy?: string;
+  label: string;
+  // a grid: Up and Down move a whole row
+  columns?: number;
   value: string;
   options: { id: string; label: string; body?: ReactNode }[];
   onPick(id: string): void;
@@ -274,7 +299,8 @@ function Radios({
   // a value none of the options has (a custom theme or agent) leaves the first one reachable by Tab
   const tabbable = options.some((o) => o.id === value) ? value : options[0].id;
   const move = (e: KeyboardEvent<HTMLButtonElement>, at: number) => {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    const steps: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns };
+    const step = steps[e.key] ?? 0;
     if (!step) {
       return;
     }
@@ -284,7 +310,7 @@ function Radios({
     (e.currentTarget.parentElement?.children[i] as HTMLElement | undefined)?.focus();
   };
   return (
-    <div className={className} role="radiogroup" aria-label={label} aria-labelledby={labelledBy}>
+    <div className={className} role="radiogroup" aria-label={label}>
       {options.map((o, i) => (
         <button
           key={o.id}

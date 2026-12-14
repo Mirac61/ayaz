@@ -2328,9 +2328,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       <Notifications />
       {!keysAsked && (
         <StartSetup
-          finish={async (choice) => {
+          finish={async (choice, start) => {
             try {
-              await finishSetup(choice, settings());
+              await finishSetup(choice, start);
               setKeysAsked(true);
               ed.setVim(choice.vim);
             } catch (e) {

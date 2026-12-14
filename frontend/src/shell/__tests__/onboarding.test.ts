@@ -15,7 +15,7 @@ vi.mock("../../core/backend", () => ({
   },
 }));
 
-import { loadSettings, settings } from "../../core/settings";
+import { DEFAULTS, loadSettings, settings } from "../../core/settings";
 import { finishSetup, initialSetup, setupChanges } from "../onboarding";
 import { needsOnboarding } from "../startPage";
 
@@ -24,20 +24,21 @@ beforeEach(() => {
   loadSettings(template);
 });
 
-const pick = (part = {}) => ({ ...initialSetup(settings(), true), ...part });
+const start = () => initialSetup(settings(), true);
+const pick = (part = {}) => ({ ...start(), ...part });
 
 it("Finish with nothing changed writes only the answer: onboarded and vim; comments stay", async () => {
   expect(needsOnboarding(settings())).toBe(true);
-  await finishSetup(pick(), settings());
+  expect(setupChanges(start(), pick(), "auto")).toEqual({ onboarded: true, vim: true });
+  await finishSetup(pick(), start());
   expect(disk.text).toContain("// Enable Vim modal editing.");
   expect(disk.text).toMatch(/"onboarded": true/);
   expect(disk.text).toMatch(/"vim": true/);
-  expect(setupChanges(settings(), pick())).toEqual({ onboarded: true, vim: true });
   expect(needsOnboarding(settings())).toBe(false);
 });
 
 it("VS Code shortcuts with Vim on: both are kept, they no longer exclude each other", async () => {
-  await finishSetup(pick({ preset: "vscode", vim: true }), settings());
+  await finishSetup(pick({ preset: "vscode", vim: true }), start());
   expect(settings().keymapPreset).toBe("vscode");
   expect(settings().vim).toBe(true);
 });
@@ -45,7 +46,7 @@ it("VS Code shortcuts with Vim on: both are kept, they no longer exclude each ot
 it("theme, font, size, format on save and agent land in settings.json and apply at once", async () => {
   await finishSetup(
     pick({ theme: "kanagawa", font: "JetBrains Mono", fontSize: 15, formatOnSave: true, agent: "opencode acp", vim: false }),
-    settings(),
+    start(),
   );
   const s = settings();
   expect([s.theme, s.font, s.fontSize, s.formatOnSave, s.agent.command, s.vim]).toEqual([
@@ -59,24 +60,43 @@ it("theme, font, size, format on save and agent land in settings.json and apply 
 });
 
 it("a value set back to its default removes the line instead of writing the default", () => {
-  loadSettings('{ "theme": "kanagawa", "keymapPreset": "vscode", "fontSize": 15 }');
-  const changes = setupChanges(settings(), pick({ theme: "frostnacht", preset: "default", fontSize: 13 }));
-  expect(changes).toMatchObject({ onboarded: true });
-  expect("theme" in changes && changes.theme).toBeUndefined();
-  expect("keymapPreset" in changes && changes.keymapPreset).toBeUndefined();
-  expect("fontSize" in changes && changes.fontSize).toBeUndefined();
-  expect(Object.keys(changes).sort()).toEqual(["fontSize", "keymapPreset", "onboarded", "theme", "vim"]);
+  loadSettings('{ "theme": "kanagawa", "keymapPreset": "vscode", "fontSize": 15, "agent": { "command": "opencode acp" } }');
+  const changes = setupChanges(
+    start(),
+    pick({ theme: "frostnacht", preset: "default", fontSize: 13, agent: DEFAULTS.agent.command }),
+    "auto",
+  );
+  expect(Object.keys(changes).sort()).toEqual(["agent", "fontSize", "keymapPreset", "onboarded", "theme", "vim"]);
+  expect([changes.theme, changes.keymapPreset, changes.fontSize, changes.agent]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });
 
 it("a changed agent keeps the sign-in way chosen before", () => {
-  loadSettings('{ "agent": { "command": "npx -y @agentclientprotocol/claude-agent-acp", "auth": "login" } }');
-  expect(setupChanges(settings(), pick({ agent: "opencode acp" })).agent).toEqual({ command: "opencode acp", auth: "login" });
+  expect(setupChanges(start(), pick({ agent: "opencode acp" }), "login").agent).toEqual({
+    command: "opencode acp",
+    auth: "login",
+  });
+});
+
+it("a field the page did not touch keeps what settings.json says now, even if the file changed meanwhile", async () => {
+  const opened = start();
+  // another editor writes a theme while the page is open
+  disk.text = template.replace(/"theme": "[^"]*"/, '"theme": "nord"');
+  expect(disk.text).toContain('"theme": "nord"');
+  loadSettings(disk.text);
+  await finishSetup({ ...opened, fontSize: 15 }, opened);
+  expect(settings().theme).toBe("nord");
+  expect(settings().fontSize).toBe(15);
 });
 
 it("a settings.json that changed meanwhile is not overwritten", async () => {
   const { backend } = await import("../../core/backend");
   vi.mocked(backend.settings).mockResolvedValueOnce("{}");
-  await expect(finishSetup(pick({ vim: false }), settings())).rejects.toThrow("changed");
+  await expect(finishSetup(pick({ vim: false }), start())).rejects.toThrow("changed");
   expect(disk.text).toBe(template);
 });
 

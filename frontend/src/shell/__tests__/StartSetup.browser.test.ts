@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import "../../theme/tokens.css";
 import "../shell.css";
+import { loadSettings, restoreThemeOverride, setThemeOverride, themeOverride } from "../../core/settings";
 import { StartSetup } from "../StartSetup";
 
 const mount = () => {
@@ -45,17 +46,34 @@ test("the page offers six themes, shortcuts, vim, editor and agent rows, and Fin
     radio("Kanagawa").click();
     // the window follows the pick at once
     await vi.waitFor(() => expect(windowBg()).not.toBe(bg));
+    const vim = () => document.querySelector<HTMLElement>('[role="switch"][aria-label="Vim mode"]')!;
+    expect(vim().getAttribute("aria-checked")).toBe("true");
+    // VS Code turns Vim off once, as someone coming from VS Code expects ...
     radio("VS Code").click();
-    const vim = document.querySelector<HTMLElement>('[role="switch"][aria-label="Vim mode"]')!;
-    const vimWas = vim.getAttribute("aria-checked") === "true";
-    vim.click();
+    await vi.waitFor(() => expect(vim().getAttribute("aria-checked")).toBe("false"));
+    // ... and the switch stays free: on again, and a second VS Code pick leaves it alone
+    vim().click();
+    radio("Ayaz").click();
+    radio("VS Code").click();
+    await vi.waitFor(() => expect(radio("VS Code").getAttribute("aria-checked")).toBe("true"));
+    expect(vim().getAttribute("aria-checked")).toBe("true");
+    document.querySelector<HTMLElement>('[role="switch"][aria-label="Format on save"]')!.click();
     document.querySelector<HTMLButtonElement>('[aria-label="Larger"]')!.click();
     radio("OpenCode").click();
     await vi.waitFor(() => expect(radio("OpenCode").getAttribute("aria-checked")).toBe("true"));
 
     button("Finish setup").click();
     expect(finish).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: "kanagawa", preset: "vscode", vim: !vimWas, fontSize: 14, agent: "opencode acp" }),
+      expect.objectContaining({
+        theme: "kanagawa",
+        preset: "vscode",
+        vim: true,
+        formatOnSave: true,
+        fontSize: 14,
+        agent: "opencode acp",
+      }),
+      // what the page opened with, so only the changed fields are written
+      expect.objectContaining({ theme: "frostnacht", preset: "default", fontSize: 13 }),
     );
   } finally {
     done();
@@ -142,5 +160,50 @@ test("when the page closes the focus goes where the window asks for it", async (
     expect(restoreFocus).toHaveBeenCalled();
   } finally {
     done();
+  }
+});
+
+test("with the theme following the system the page leaves the theme to Settings", async () => {
+  loadSettings('{ "themeFollowsSystem": true }');
+  const { root, done } = mount();
+  try {
+    root.render(createElement(StartSetup, { finish: async () => {}, later() {}, restoreFocus() {} }));
+    await vi.waitFor(() => expect(radio("VS Code")).toBeDefined());
+    expect(document.querySelector(".setup-themes")).toBeNull();
+    expect(document.querySelector(".setup-label")!.textContent).toContain("follows the system");
+  } finally {
+    done();
+    loadSettings("{}");
+  }
+});
+
+test("Up and Down move a whole row in the theme grid", async () => {
+  const { root, done } = mount();
+  try {
+    root.render(createElement(StartSetup, { finish: async () => {}, later() {}, restoreFocus() {} }));
+    await vi.waitFor(() => expect(radio("Frostnacht")).toBeDefined());
+    radio("Frostnacht").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(radio("Tokyo Night").getAttribute("aria-checked")).toBe("true"));
+  } finally {
+    done();
+  }
+});
+
+test("after Finish the saved theme stays, even over a theme picked before the page opened", async () => {
+  setThemeOverride("graphite");
+  const { root, done } = mount();
+  try {
+    root.render(createElement(StartSetup, { finish: async () => {}, later() {}, restoreFocus() {} }));
+    await vi.waitFor(() => expect(radio("Kanagawa")).toBeDefined());
+    radio("Kanagawa").click();
+    // what a real Finish leaves behind: settings.json answered and naming the theme
+    loadSettings('{ "onboarded": true, "theme": "kanagawa" }');
+    root.render(createElement("div"));
+    await vi.waitFor(() => expect(document.querySelector(".setup")).toBeNull());
+    expect(themeOverride()).toBe("");
+  } finally {
+    done();
+    restoreThemeOverride("");
+    loadSettings("{}");
   }
 });
