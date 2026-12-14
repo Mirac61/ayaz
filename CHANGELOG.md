@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.25.1](https://github.com/Mirac61/ayaz/compare/v0.25.0...v0.25.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **agent:** don't keep a second Claude process alive for the title ([63ecf23](https://github.com/Mirac61/ayaz/commit/63ecf233b35652d422412d0c5922e91a8796e434))
+* **agent:** don't keep a second Claude process alive for the title ([8c56c00](https://github.com/Mirac61/ayaz/commit/8c56c00c48d21d3674d273cc28bcb68539bbd0e6))
+* **editor:** address CodeRabbit review on vim undo, tree reveal and max layout ([819d935](https://github.com/Mirac61/ayaz/commit/819d935edbca07f3be800f48724143a0f1a865df))
+* **editor:** improve daily-use workflows ([52b8661](https://github.com/Mirac61/ayaz/commit/52b8661519fb4f0ea3c9a97fc9f672c9d5b5f800))
+* **editor:** improve daily-use workflows ([fe21358](https://github.com/Mirac61/ayaz/commit/fe2135807e6aafac310936c4d5f0eec3bdb7f5c5))
+* **server:** open streams as WebSockets so a closed tab ends its processes ([e9122da](https://github.com/Mirac61/ayaz/commit/e9122da63beb78414ef3a861a74647e4246185d7))
+* **server:** open streams as WebSockets so a closed tab ends its processes ([decfd22](https://github.com/Mirac61/ayaz/commit/decfd22ca7e1b2dd1358ce856291081653800913))
+* **tree:** keep the cursor on the active file when its row shifts ([400961b](https://github.com/Mirac61/ayaz/commit/400961be51b724235be6dc5d6fb5150b6e6236e8))
+
+
+### Performance Improvements
+
+* **agent:** run the Claude adapter without an npx process beside it ([d7466c9](https://github.com/Mirac61/ayaz/commit/d7466c95edba81e33646306d045db2a1ddad63b2))
+* **agent:** run the Claude adapter without an npx process beside it ([459cc60](https://github.com/Mirac61/ayaz/commit/459cc6030a81d7992d03285362962e84e4106e82))
+
 ## [0.25.0](https://github.com/Mirac61/ayaz/compare/v0.24.1...v0.25.0) (2026-12-13)
 
 
