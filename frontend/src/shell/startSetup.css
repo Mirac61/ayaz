@@ -1,0 +1,183 @@
+/* The first-start page (StartSetup.tsx): one centred column over the whole window, like Zed's onboarding. */
+.setup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: var(--bg-1);
+}
+.setup {
+  position: fixed;
+  inset: 0;
+  z-index: 901;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  color: var(--fg-2);
+  font: var(--text-md) var(--font-ui);
+  outline: none;
+}
+.setup-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  padding: 72px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+.setup-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--edge);
+}
+.setup-logo {
+  flex: none;
+}
+.setup-title {
+  flex: 1;
+  min-width: 0;
+}
+.setup-name {
+  margin: 0;
+  font: 500 20px/1.3 var(--font-ui);
+  color: var(--fg-1);
+}
+.setup-tagline {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--fg-3);
+}
+.setup-finish,
+.setup-later {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--row-lg);
+  padding: 0 14px;
+  font: var(--text-md) var(--font-ui);
+  color: var(--fg-1);
+  background: var(--bg-2);
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease);
+}
+.setup-finish:hover:not(:disabled),
+.setup-later:hover {
+  border-color: var(--accent);
+}
+.setup-finish:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.setup-finish kbd,
+.setup-later kbd {
+  color: var(--fg-4);
+  font: var(--text-xs) var(--font-mono);
+}
+.setup-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.setup-label {
+  margin: 0;
+  font: 500 var(--text-lg) var(--font-ui);
+  color: var(--fg-1);
+}
+.setup-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.setup-tile {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  text-align: left;
+  color: var(--fg-3);
+  background: var(--bg-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.setup-tile:hover {
+  background: var(--hover);
+}
+.setup-tile.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-2));
+}
+.setup-tile:focus-visible,
+.setup-finish:focus-visible,
+.setup-later:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.setup-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 18px;
+  color: var(--accent);
+}
+.setup-tile-name {
+  font: 500 var(--text-lg) var(--font-ui);
+  color: var(--fg-1);
+}
+.setup-tile-head svg {
+  width: 15px;
+  height: 15px;
+}
+.setup-tile-text {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.setup-tile-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: var(--text-xs);
+  color: var(--fg-4);
+}
+.setup-tile-keys kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 6px;
+  margin-right: 4px;
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-2);
+  background: var(--bg-3);
+  border-radius: var(--radius-sm);
+}
+.setup-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-4);
+}
+.setup-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 20px;
+  border-top: 1px solid var(--edge);
+}
+.setup-later {
+  background: none;
+  color: var(--fg-3);
+  border-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .setup-tiles {
+    grid-template-columns: 1fr;
+  }
+}

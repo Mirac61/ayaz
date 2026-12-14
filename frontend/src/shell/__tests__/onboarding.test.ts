@@ -16,7 +16,7 @@ vi.mock("../../core/backend", () => ({
 }));
 
 import { loadSettings, settings } from "../../core/settings";
-import { chooseKeys } from "../onboarding";
+import { chooseKeys, initialChoice } from "../onboarding";
 import { needsOnboarding } from "../startPage";
 
 beforeEach(() => {
@@ -24,9 +24,9 @@ beforeEach(() => {
   loadSettings(template);
 });
 
-it("standard keys: writes vim false and onboarded, keeps the comments, applies it", async () => {
+it("VS Code: vim off, the vscode preset, onboarded; comments stay; applied at once", async () => {
   expect(needsOnboarding(settings())).toBe(true);
-  await chooseKeys(false);
+  await chooseKeys("vscode");
   expect(disk.text).toContain("// Enable Vim modal editing.");
   expect(disk.text).toMatch(/"vim": false/);
   expect(disk.text).toMatch(/"onboarded": true/);
@@ -36,8 +36,8 @@ it("standard keys: writes vim false and onboarded, keeps the comments, applies i
   expect(needsOnboarding(settings())).toBe(false);
 });
 
-it("vim keys: vim stays on, the question is answered", async () => {
-  await chooseKeys(true);
+it("Vim / Neovim: vim stays on, no preset, the question is answered", async () => {
+  await chooseKeys("vim");
   expect(disk.text).toContain("// Enable Vim modal editing.");
   expect(disk.text).toMatch(/"vim": true/);
   expect(disk.text).toMatch(/"onboarded": true/);
@@ -49,6 +49,21 @@ it("vim keys: vim stays on, the question is answered", async () => {
 it("a settings.json that changed meanwhile is not overwritten", async () => {
   const { backend } = await import("../../core/backend");
   vi.mocked(backend.settings).mockResolvedValueOnce("{}");
-  await expect(chooseKeys(false)).rejects.toThrow("changed");
+  await expect(chooseKeys("plain")).rejects.toThrow("changed");
   expect(disk.text).toBe(template);
+});
+
+it("Plain: vim off and no preset, even after VS Code was chosen before", async () => {
+  await chooseKeys("vscode");
+  await chooseKeys("plain");
+  expect(settings().vim).toBe(false);
+  expect(settings().keymapPreset).toBe("default");
+  expect(disk.text).not.toMatch(/"keymapPreset": "vscode"/);
+});
+
+it("the page starts on the tile that matches settings.json", () => {
+  expect(initialChoice({ vim: true, keymapPreset: "default" })).toBe("vim");
+  expect(initialChoice({ vim: true, keymapPreset: "vscode" })).toBe("vim");
+  expect(initialChoice({ vim: false, keymapPreset: "vscode" })).toBe("vscode");
+  expect(initialChoice({ vim: false, keymapPreset: "default" })).toBe("plain");
 });
