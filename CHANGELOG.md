@@ -1,5 +1,271 @@
 # Changelog
 
+## [0.26.0](https://github.com/Mirac61/ayaz/compare/v0.25.1...v0.26.0) (2026-12-14)
+
+
+### Features
+
+* **editor:** drop pictures from the Finder into a Markdown file ([76af1cd](https://github.com/Mirac61/ayaz/commit/76af1cd975c2e93eeed5bf779cf75462b4e925d5))
+
+
+### Bug Fixes
+
+* address review of dev (viewer saves, upload streaming, plantuml timer) ([992ce9f](https://github.com/Mirac61/ayaz/commit/992ce9fc38e16caf669aca80a81ddbb7061c6bc7))
+* **proc:** address CodeRabbit review on PATH lookup and the retained-chunk test ([5d55336](https://github.com/Mirac61/ayaz/commit/5d55336dc3de6286641ee0e4c723ee25351ea550))
+* **shell:** address CodeRabbit review on counters, session save and editor load ([25c9a97](https://github.com/Mirac61/ayaz/commit/25c9a9768a0fed7f21bdfe34c69f0e271bece446))
+* **tasks:** read .vscode/tasks.json only when the root has a .vscode folder ([#286](https://github.com/Mirac61/ayaz/issues/286)) ([fe5225a](https://github.com/Mirac61/ayaz/commit/fe5225a13d730da93bf4d50870d2451424e6290a))
+
+
+### Performance Improvements
+
+* **agent:** redraw only the agent panel while an answer streams ([#282](https://github.com/Mirac61/ayaz/issues/282)) ([ce29b28](https://github.com/Mirac61/ayaz/commit/ce29b28440a323f870ed8868b3e312b6782dc4e3))
+* **editor:** build prose text on demand and skip blame on big unsaved files ([#283](https://github.com/Mirac61/ayaz/issues/283)) ([5c96212](https://github.com/Mirac61/ayaz/commit/5c9621204f042eea5a56cc0b9b4514f89ced0206))
+* **editor:** share Git texts and drop large closed buffers ([#275](https://github.com/Mirac61/ayaz/issues/275)) ([a513391](https://github.com/Mirac61/ayaz/commit/a513391f7510610583b8cf84107c06a3aab7018f))
+* **media:** serve the start picture and theme pictures by URL ([#280](https://github.com/Mirac61/ayaz/issues/280)) ([faa4ddc](https://github.com/Mirac61/ayaz/commit/faa4ddc39a5d9263eb7c34012d171d395499117e))
+* **plantuml:** keep one warm plantuml process for single diagrams ([#278](https://github.com/Mirac61/ayaz/issues/278)) ([ae4d46b](https://github.com/Mirac61/ayaz/commit/ae4d46b4f60b1d682813bd02983b8683e46c3673))
+* **search,git:** reuse search buffers and cache the git prefix ([3d04340](https://github.com/Mirac61/ayaz/commit/3d043401f530904a5f90b21a28d195664d5cbf72))
+* **shell:** draw only visible history rows and skip idle DOM work ([#284](https://github.com/Mirac61/ayaz/issues/284)) ([b29f698](https://github.com/Mirac61/ayaz/commit/b29f6988336a2b7cfcccd6f48782acecc8b856ff))
+* **shell:** smaller start chunk and quieter keystroke renders ([4b35782](https://github.com/Mirac61/ayaz/commit/4b3578275e8a8262b3735029bb2204779c77cb8d))
+* **startup:** resolve the developer PATH lazily and trim PTY and LSP allocations ([a020e24](https://github.com/Mirac61/ayaz/commit/a020e24d2d981a506c0db224d17ecc4423071922))
+* **upload:** send pasted images and dropped files as binary POSTs ([#281](https://github.com/Mirac61/ayaz/issues/281)) ([47c6dd1](https://github.com/Mirac61/ayaz/commit/47c6dd16e69b094bee7936d40f2765c109f6a97e))
+* **viewers:** end PDF workers with the viewer and release image canvases sooner ([#279](https://github.com/Mirac61/ayaz/issues/279)) ([d8c5c18](https://github.com/Mirac61/ayaz/commit/d8c5c18c3291a31dfa417d054f98f00c6b5f1e27))
+
+## [0.25.1](https://github.com/Mirac61/ayaz/compare/v0.25.0...v0.25.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **agent:** don't keep a second Claude process alive for the title ([63ecf23](https://github.com/Mirac61/ayaz/commit/63ecf233b35652d422412d0c5922e91a8796e434))
+* **agent:** don't keep a second Claude process alive for the title ([8c56c00](https://github.com/Mirac61/ayaz/commit/8c56c00c48d21d3674d273cc28bcb68539bbd0e6))
+* **editor:** address CodeRabbit review on vim undo, tree reveal and max layout ([819d935](https://github.com/Mirac61/ayaz/commit/819d935edbca07f3be800f48724143a0f1a865df))
+* **editor:** improve daily-use workflows ([52b8661](https://github.com/Mirac61/ayaz/commit/52b8661519fb4f0ea3c9a97fc9f672c9d5b5f800))
+* **editor:** improve daily-use workflows ([fe21358](https://github.com/Mirac61/ayaz/commit/fe2135807e6aafac310936c4d5f0eec3bdb7f5c5))
+* **server:** open streams as WebSockets so a closed tab ends its processes ([e9122da](https://github.com/Mirac61/ayaz/commit/e9122da63beb78414ef3a861a74647e4246185d7))
+* **server:** open streams as WebSockets so a closed tab ends its processes ([decfd22](https://github.com/Mirac61/ayaz/commit/decfd22ca7e1b2dd1358ce856291081653800913))
+* **tree:** keep the cursor on the active file when its row shifts ([400961b](https://github.com/Mirac61/ayaz/commit/400961be51b724235be6dc5d6fb5150b6e6236e8))
+
+
+### Performance Improvements
+
+* **agent:** run the Claude adapter without an npx process beside it ([d7466c9](https://github.com/Mirac61/ayaz/commit/d7466c95edba81e33646306d045db2a1ddad63b2))
+* **agent:** run the Claude adapter without an npx process beside it ([459cc60](https://github.com/Mirac61/ayaz/commit/459cc6030a81d7992d03285362962e84e4106e82))
+
+## [0.25.0](https://github.com/Mirac61/ayaz/compare/v0.24.1...v0.25.0) (2026-12-13)
+
+
+### Features
+
+* **debug:** start a GDB debug server and run GDB over DAP ([650e9d6](https://github.com/Mirac61/ayaz/commit/650e9d6f96e1d91640795aea655077404019338f))
+* **debug:** start a GDB debug server and run GDB over DAP ([d6db570](https://github.com/Mirac61/ayaz/commit/d6db5701b6dd5f54aa064550f19f848447cbfb99))
+* **lang:** highlight Zig and Gleam ([bb4cb5e](https://github.com/Mirac61/ayaz/commit/bb4cb5e895558c065f47ee0d7a3054a7942a3db2))
+* **lang:** highlight Zig and Gleam ([19ca9e5](https://github.com/Mirac61/ayaz/commit/19ca9e5f04b53dd9970a511df53f895c3549a323))
+* **packs:** install themes and icon packs from the catalogue ([7ba3b2e](https://github.com/Mirac61/ayaz/commit/7ba3b2ebe209f53eb53ae48ed6bff54d20b4e7eb))
+* **packs:** install themes and icon packs from the catalogue ([cc099ed](https://github.com/Mirac61/ayaz/commit/cc099ed75021e98166699a60803cb8056579d62d))
+* **packs:** one Packs list with the catalogue under the installed packs ([9cfe243](https://github.com/Mirac61/ayaz/commit/9cfe2430c6c5751710001ec0b32050584e143c6f))
+* **packs:** preview the catalogue pack a row selects ([f3453c8](https://github.com/Mirac61/ayaz/commit/f3453c870f15db6f6e4dcdc7957beed7fd08eee5))
+
+
+### Bug Fixes
+
+* **debug:** busy ports, relative GDB paths and the J-Link command line server ([1ff2160](https://github.com/Mirac61/ayaz/commit/1ff2160add4b923b326e73ff4a01911e3d9faa36))
+* **debug:** check the debug server for every adapter ([5f58e0a](https://github.com/Mirac61/ayaz/commit/5f58e0ad597185678c6f2899f9eb9a37c004afea))
+* **debug:** do not hold the last-line lock while output is sent ([cd681af](https://github.com/Mirac61/ayaz/commit/cd681af767530f7c030183bd557098acec00bcb0))
+* **debug:** end, reap and find the debug server and GDB reliably ([54c5fa9](https://github.com/Mirac61/ayaz/commit/54c5fa90d05ca62d0ec88828c90123728555f50f))
+* **debug:** quote the GDB path for cmd.exe and bound the probe ([f6d95b7](https://github.com/Mirac61/ayaz/commit/f6d95b7733bf68f0c3b4b76694756f7173bc219f))
+* **debug:** split server output, follow process exit and never signal a reaped group ([bd2247f](https://github.com/Mirac61/ayaz/commit/bd2247ff7635afa3b1c6d18739b1046915a7f20f))
+* **docs:** escape the pipes in the settings table ([d1a48ca](https://github.com/Mirac61/ayaz/commit/d1a48ca7904583fb8fe07dedb3f3a5bbb411537e))
+* **editor:** no error from sticky scroll in an editor outside the document ([70fdef2](https://github.com/Mirac61/ayaz/commit/70fdef2ca4ffb80b487b57f1517be99853912e87))
+* **editor:** sticky scroll no longer shifts the code ([e8bb212](https://github.com/Mirac61/ayaz/commit/e8bb21225b79931ea90401343b7bf335a03eecb6))
+* **editor:** sticky scroll no longer shifts the code ([ad61b4f](https://github.com/Mirac61/ayaz/commit/ad61b4f6a8c9ab45eb99c1a3e4c78bbf77212411))
+* **lang:** a Zig character escape is one string ([69db2dd](https://github.com/Mirac61/ayaz/commit/69db2ddb33166e671673cf41f46ef0c3d08d2e11))
+* **lang:** a Zig discard is not a type, and echo is a Gleam keyword ([ed81134](https://github.com/Mirac61/ayaz/commit/ed8113420960afc7b2f8385c68d5cc3f34697aeb))
+* **packs:** finish the gallery's keyboard and list-refresh paths ([1a24acd](https://github.com/Mirac61/ayaz/commit/1a24acddeea39639d4e4c852546e5dc9d58882a6))
+* **packs:** keep installs across remounts and show the catalogue's real state ([bb40da9](https://github.com/Mirac61/ayaz/commit/bb40da9f6433cf92f394ad5ff1a532261a65fee8))
+* **packs:** keep the backup when the old pack cannot be restored ([74db1fe](https://github.com/Mirac61/ayaz/commit/74db1fecd16c652a60fba1a529a6d3a120cc019a))
+* **packs:** keep the old pack and let the newest list read win ([056085f](https://github.com/Mirac61/ayaz/commit/056085f2d337db3a3258c0dbf1cbc4980bd19b25))
+* **packs:** scope chips react, code sample per language, quiet installed check ([d4f8045](https://github.com/Mirac61/ayaz/commit/d4f80458bacf6040e9b67c9cfa138a30d58e91e0))
+* **packs:** share the pack-read count between galleries ([8198ced](https://github.com/Mirac61/ayaz/commit/8198ced0ad3d1fdbcb3d4ea57add32c13f8ecdcc))
+* **packs:** skeleton rows, one selection at a time, install on double click ([c7c9c0c](https://github.com/Mirac61/ayaz/commit/c7c9c0c44eabd79d774ad66e7c522117cf0884d6))
+* **sticky:** a jump that brings the rows keeps the cursor below them ([1ab7301](https://github.com/Mirac61/ayaz/commit/1ab73017e8007c304295c72d42a622e35ebbd23d))
+* **sticky:** Ctrl-e scrolls a full line again with pinned rows ([e6173e0](https://github.com/Mirac61/ayaz/commit/e6173e00eb717510b4f2261979677762cd50a2d2))
+* **sticky:** Vim's zt keeps the cursor line below the pinned rows ([3c7c5e4](https://github.com/Mirac61/ayaz/commit/3c7c5e486e1d05dcf20e7748caa58892ed9dc163))
+* **tests:** open a failing test in its subfolder from the quickfix list ([a05258c](https://github.com/Mirac61/ayaz/commit/a05258cbe76c246d6c68e84e6973d1c6ecf07344))
+* **tests:** open a failing test in its subfolder from the quickfix list ([2c3b90c](https://github.com/Mirac61/ayaz/commit/2c3b90c04cba51e8b3049b96ff7b34ef9b9cce69))
+* **tests:** read node --test skip and todo lines ([8c8d962](https://github.com/Mirac61/ayaz/commit/8c8d962fec9d9cff18fde9f198d83319d5caf29d))
+* **tests:** read the node --test result markers ([aa4d2ba](https://github.com/Mirac61/ayaz/commit/aa4d2bac477e67921d1f34bdb01970d70404bfdc))
+* **tests:** read the node --test result markers ([32f7ad0](https://github.com/Mirac61/ayaz/commit/32f7ad0c715a480fbbf8195ad861b19604f72796))
+* **tests:** resolve a JavaScript runner's paths from its folder ([a309401](https://github.com/Mirac61/ayaz/commit/a3094019379627f9773068b6717228c31c4fa032))
+* **themes:** no drawn horizon behind a transparent preview ([7ca37c1](https://github.com/Mirac61/ayaz/commit/7ca37c14a135693044bc2bd5fc122d8845f100a6))
+
+## [0.24.1](https://github.com/Mirac61/ayaz/compare/v0.24.0...v0.24.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **shell:** empty-tree context menu, Windows labels and readable glass ([fc19ee6](https://github.com/Mirac61/ayaz/commit/fc19ee6c88b43ba6bc91f6a5a36f460756e8666c))
+* **shell:** keep the command line's colon when typing ([eb1a0d6](https://github.com/Mirac61/ayaz/commit/eb1a0d60496e117a195fe366597eecadcd103e2b))
+* **shell:** open the empty tree menu, Windows labels and readable glass ([348f1a5](https://github.com/Mirac61/ayaz/commit/348f1a52ff203c714086afcafc7ea899e45c8576))
+* **themes:** keep Linux glass readable without a native blur ([e0e9135](https://github.com/Mirac61/ayaz/commit/e0e913545f2427759251985c73e82ce3187a46b6))
+
+## [0.24.0](https://github.com/Mirac61/ayaz/compare/v0.23.0...v0.24.0) (2026-12-12)
+
+
+### Features
+
+* **agent:** diagrams, tables, images and files in the agent panel ([0583713](https://github.com/Mirac61/ayaz/commit/0583713eb78a8d82f731fcefd04ece6d5ac7b532))
+* **agent:** draw a Markdown table in the answer as a table ([29dd8d7](https://github.com/Mirac61/ayaz/commit/29dd8d7c0ec6e48b6af9c31ec70441b2b39975be))
+* **agent:** draw mermaid and plantuml fences in the answer as pictures ([3d1cbe7](https://github.com/Mirac61/ayaz/commit/3d1cbe72bf06fc6a2cf48321299e201481cffbd4))
+* **agent:** draw the answer's Markdown as headings, lists and quotes ([7aab691](https://github.com/Mirac61/ayaz/commit/7aab691489516a3aff325e56c313d3de748f3289))
+* **agent:** drop a PDF or any file on the panel and send it as a link ([add8a23](https://github.com/Mirac61/ayaz/commit/add8a23cae0845aa7461a8dbbdc0ed58881e0cfa))
+* **agent:** paste an image into the question and send it to the agent ([a23257d](https://github.com/Mirac61/ayaz/commit/a23257d7df700871baad497b1558dea059b52cdf))
+* **agent:** ring the question field in the accent while a file hovers the panel ([26b5650](https://github.com/Mirac61/ayaz/commit/26b565031d248deb6a0d4ded2c1e8bb5bdaec10f))
+* **agent:** run the drop ring along the whole question band, edge to edge ([7ddefbf](https://github.com/Mirac61/ayaz/commit/7ddefbf2223b789d300c4ac2765c4417bfd1a2d0))
+* **icons:** pick an icon pack in the settings ([f855963](https://github.com/Mirac61/ayaz/commit/f85596367479e69b54f282f5af93cad1852b34f1))
+* interactive icon-pack preview ([294a840](https://github.com/Mirac61/ayaz/commit/294a84098404638ade80eb12aa0af9ed42d7789e))
+* **linux:** install Ayaz for the user with a self-extracting .run ([7e0727b](https://github.com/Mirac61/ayaz/commit/7e0727b977f76fa0d59ca08c1b8845ef45c3ebcf))
+* **release:** ship a dmg, an NSIS installer and deb/rpm packages ([e20194e](https://github.com/Mirac61/ayaz/commit/e20194efdec625d360cf1adbd9ce2fa2a3015001))
+* **settings:** a Themes page with the installed themes ([6cd8c60](https://github.com/Mirac61/ayaz/commit/6cd8c601700fb77d49b4ab1b2ea37f36e5f3720d))
+* **settings:** a Themes page with the installed themes ([f24cc5d](https://github.com/Mirac61/ayaz/commit/f24cc5dd402dd2987f4d0c1ef972925796ed35ed))
+* **settings:** a transparent window with a picture per theme ([64c6c37](https://github.com/Mirac61/ayaz/commit/64c6c37b56744f1967bec9bd0011f8c5bbc14274))
+* **settings:** a transparent window with a picture per theme ([7490043](https://github.com/Mirac61/ayaz/commit/74900430ffaba0a1613a6d7d62b304773db6f699))
+* **settings:** code, Markdown and a picture in the preview ([61d0a81](https://github.com/Mirac61/ayaz/commit/61d0a813d527974fe714e9d658b403b06316fc6d))
+* **settings:** code, Markdown and a picture in the preview ([f412faa](https://github.com/Mirac61/ayaz/commit/f412faaad490587bea5e04ea96c59da2a7d1b88c))
+* **settings:** follow the desktop and apply a theme at once ([9e626cd](https://github.com/Mirac61/ayaz/commit/9e626cd92772aea0a21989bdbd1418d8eba4cfdb))
+* **settings:** follow the desktop and apply a theme at once ([4191c14](https://github.com/Mirac61/ayaz/commit/4191c142be722027711c414d8ddf7238ef089e21))
+* **settings:** pair themes and open preview files ([2517f27](https://github.com/Mirac61/ayaz/commit/2517f27d2e27d376f0773aa0b47482707a6428a4))
+* **settings:** the theme preview is a window ([6f6eea5](https://github.com/Mirac61/ayaz/commit/6f6eea52e377830a3868982e68dc5cbe0807c7fd))
+* **settings:** the theme preview is a window ([48607be](https://github.com/Mirac61/ayaz/commit/48607be9c6fbbc00a61be4facc3ead93079c09f3))
+* **theme:** read theme packs from the config folder ([7747095](https://github.com/Mirac61/ayaz/commit/7747095fb9f37bea266f64bc23ee941b6f4e81db))
+* **tree:** open the new-file prompt from the free space under the rows ([d421e26](https://github.com/Mirac61/ayaz/commit/d421e2698f24032ba73aafb06ae3d5ef4602423f))
+* **viewers:** edit images and PDF pages ([eca4b1e](https://github.com/Mirac61/ayaz/commit/eca4b1e67e244a1e3827d9d2b02d678ecedd710d))
+
+
+### Bug Fixes
+
+* address CodeRabbit findings in PR 242 ([c02e04e](https://github.com/Mirac61/ayaz/commit/c02e04edddb60937cc7beeeb4744013805388b1b))
+* **agent:** arm Send for attachments and keep wrapped list items together ([224d019](https://github.com/Mirac61/ayaz/commit/224d01960e301180969d73628bc3c2c861064f4c))
+* **agent:** give the answer semantic headings and a token indent step ([a42cec5](https://github.com/Mirac61/ayaz/commit/a42cec53717e441e106deca5dadf55b558c4095c))
+* **agent:** keep a list together across blank lines ([90592d3](https://github.com/Mirac61/ayaz/commit/90592d305a10b888fa09fd242d1f99c82948c9cd))
+* **agent:** keep an image away from an agent that takes none ([4be19fe](https://github.com/Mirac61/ayaz/commit/4be19fe6ca668014cd9732af828f3b2e0a13a364))
+* **agent:** keep table cells whole so a wide table scrolls instead of squeezing ([43bacb8](https://github.com/Mirac61/ayaz/commit/43bacb8b38cb9496f3e693748ebbfde9e623b521))
+* **agent:** keep the file chips when the history drops the images ([2839874](https://github.com/Mirac61/ayaz/commit/283987457a583bde7dfb0727c5ca0384c77af162))
+* **agent:** let only the question area answer a drag, not the whole panel ([2c5591c](https://github.com/Mirac61/ayaz/commit/2c5591c42d0685e3b0f4ebd80d82b587901163a3))
+* **agent:** name the workspace of a dropped file so only its panel takes it ([b2844a7](https://github.com/Mirac61/ayaz/commit/b2844a7b5ad27185ae5f2d88296b894e22ace491))
+* **agent:** render answer Markdown in one pass and nest lists ([f4b8012](https://github.com/Mirac61/ayaz/commit/f4b80126bf8160824a8738933f0263f6c2795fbb))
+* **agent:** render italic, links and bold across line breaks ([ce545d2](https://github.com/Mirac61/ayaz/commit/ce545d22dc8e0fec91c3d8adba11da43bfbe6df0))
+* **agent:** take a dropped image as an image, not as a bare link ([33e84dd](https://github.com/Mirac61/ayaz/commit/33e84dd02ffce45e89dee47494702867133e0dd0))
+* **agent:** take a Finder drop through the native event, like the file tree ([d894bec](https://github.com/Mirac61/ayaz/commit/d894becfaf74b21aceed4d56a2a61f645b88cf9f))
+* **browser:** keep https in the :browse command path ([27569cb](https://github.com/Mirac61/ayaz/commit/27569cb02d821208bc3f82eee647b427ae437674))
+* **browser:** keep popups sandboxed and point logins to the system browser ([8272d66](https://github.com/Mirac61/ayaz/commit/8272d66fa23e4654d7716534dca5f271bec175e2))
+* **browser:** let a tab keep the address it navigated to ([cb3779d](https://github.com/Mirac61/ayaz/commit/cb3779d09e2721f41fa2b62827e6deb47292cd9b))
+* **browser:** make Load anyway reachable by keyboard ([75c6eb4](https://github.com/Mirac61/ayaz/commit/75c6eb4fc0138eaf7e43207074c3e5e9ca9ececa))
+* **config:** check the write and the close of an attachment ([7088469](https://github.com/Mirac61/ayaz/commit/7088469864e3f752a82e50d1d12d135c96607498))
+* **config:** keep two attachments apart and the 20 MB limit on the read ([500344a](https://github.com/Mirac61/ayaz/commit/500344a5a63bfdd59b17ba8d9541952d2589a9aa))
+* **editors:** keep the no-remount guard on browser tabs only ([e6afe7a](https://github.com/Mirac61/ayaz/commit/e6afe7aba56776ba9119f26000d247f285c63c99))
+* **keymap:** let the image and PDF editors keep [ and ] from the sequences ([8f411db](https://github.com/Mirac61/ayaz/commit/8f411db3350d806fe22348b99ec9a526481ec0bc))
+* **linux:** declare the PolyForm Shield license in package metadata ([c762e5b](https://github.com/Mirac61/ayaz/commit/c762e5b58b51498bc6cd05890734733f664390f7))
+* **pdf:** cap the edit canvas at the normal viewer's pixel budget ([97075ec](https://github.com/Mirac61/ayaz/commit/97075ec2c8b02a8324bee4bcc581ea3920070831))
+* **pdf:** the bar's container query sees the pane width ([b99a3a0](https://github.com/Mirac61/ayaz/commit/b99a3a02e6ce37ec63d6e1d22ff6a9f593e994ee))
+* **release:** build dmg, setup.exe and deb/rpm in release-local.sh ([b0ab514](https://github.com/Mirac61/ayaz/commit/b0ab51475483b52e5ecbe7d507e6b852bd87a6d2))
+* **release:** default the Windows installer to a per-user install ([5465ab1](https://github.com/Mirac61/ayaz/commit/5465ab118bfd56e106a37d3fa5d978e357f10727))
+* **release:** put NSIS on the runner PATH and guard makensis ([0187225](https://github.com/Mirac61/ayaz/commit/01872250938254d21a322a598087523c0bfbeda6))
+* **release:** stamp the release tag into the NSIS installer ([47d8f51](https://github.com/Mirac61/ayaz/commit/47d8f51237e5568905b180f35cda7ca3932339f6))
+* resolve leftover merge conflict markers ([02eda9e](https://github.com/Mirac61/ayaz/commit/02eda9ef5001ea0efd931cbf9ec255cb1e0fb262))
+* **settings:** a pack folder named like a built-in never blocks the built-in ([c814c7f](https://github.com/Mirac61/ayaz/commit/c814c7f7f5f651531900ee6dc97e6a7b1bdf3642))
+* **settings:** a removed pack in a follow-system slot falls back, not throws ([40426ef](https://github.com/Mirac61/ayaz/commit/40426ef3b89f776eab2ecf0688e7e8e9166cac1b))
+* **settings:** an immediate theme write keeps an unsaved JSON draft ([ce0674f](https://github.com/Mirac61/ayaz/commit/ce0674f1316e12e86831a4ca705cc5febd452d04))
+* **settings:** confirm pack removal, honest gallery tests, sharper rows ([cbfbc7e](https://github.com/Mirac61/ayaz/commit/cbfbc7edc32c828cfe6f5696c0b57a89f4b28eba))
+* **settings:** distinguishable slot checks, Esc and healthy slot dropdowns ([4ff31a0](https://github.com/Mirac61/ayaz/commit/4ff31a0e24364d2fa128d440a54d0b4958f9c3fd))
+* **settings:** Esc restores the applied theme in the gallery ([fba0cf4](https://github.com/Mirac61/ayaz/commit/fba0cf41d1c28f7c154e5ec7da0950509e48970e))
+* **settings:** honest Themes docs, named themes in the Window dropdown ([97e16ba](https://github.com/Mirac61/ayaz/commit/97e16badd4679e9324ba4d7b5363d770c88144cb))
+* **settings:** keep a broken settings theme in the file and repair a removed icon pack ([903c3ef](https://github.com/Mirac61/ayaz/commit/903c3ef47e3e95f7bd49cc7551982e00253a738d))
+* **settings:** keep a built-in usable when a pack folder shadows it ([18be78f](https://github.com/Mirac61/ayaz/commit/18be78f4b3baefc33446d610455c58080098435a))
+* **settings:** keep follow-system themes live and previews reversible ([1e74800](https://github.com/Mirac61/ayaz/commit/1e74800ed9ca1a5d438a3c347c6217dc725abef0))
+* **settings:** keep the narrow stacking rule and complete the pack tabs ([dc22f58](https://github.com/Mirac61/ayaz/commit/dc22f58c1a85260be8b7245eabe9b843f0719650))
+* **settings:** keep the theme gallery usable around removals ([cbe6bfa](https://github.com/Mirac61/ayaz/commit/cbe6bfaa71d7b5e4eb5805f2de02af36379f256b))
+* **settings:** keep the theme gallery usable at narrow widths ([d7a167f](https://github.com/Mirac61/ayaz/commit/d7a167fe69854644505dc896d7b1f81d589f2b1f))
+* **settings:** normalize HSL hue units and focus the restored row ([50ac7aa](https://github.com/Mirac61/ayaz/commit/50ac7aad91de1fdb7132c25d70d20f4046b8c290))
+* **settings:** read the theme picture only when shown, fall back on error ([58bb374](https://github.com/Mirac61/ayaz/commit/58bb374571818ee04b1f93bc0c35bfad220b3261))
+* **settings:** removing the active pack writes the fallback theme at once ([6aad873](https://github.com/Mirac61/ayaz/commit/6aad87384f9fabec5207692c812ee8928939a26f))
+* **settings:** restore the desktop's slot on Esc, not the theme's tone ([e98ecbf](https://github.com/Mirac61/ayaz/commit/e98ecbfc28d3e1aba52b425532db54c6738d0b36))
+* **settings:** the CodeRabbit findings of the icon-pack preview ([9c4a77e](https://github.com/Mirac61/ayaz/commit/9c4a77eb42382f2c4ba1e8323b2a2a534017743b))
+* **settings:** the Window theme dropdown yields to Follow system ([f679b6c](https://github.com/Mirac61/ayaz/commit/f679b6ccf51cf4c150eccb36b45f597b195872a2))
+* **shell:** keep browser tab histories independent ([a52cf81](https://github.com/Mirac61/ayaz/commit/a52cf81f3b3147b637cbfe13d25073ff1ee1736d))
+* **shell:** saveNew errors name the file, and closed tabs forget their view state ([4d5cc4a](https://github.com/Mirac61/ayaz/commit/4d5cc4a44e900dee2a12c95e0c8f8b7f08a45f12))
+* **theme:** atomic picture writes, a read limit and a fixed extension order ([1a9d495](https://github.com/Mirac61/ayaz/commit/1a9d4957d273ffb37f676bfde7ebe109cad5149d))
+* **theme:** keep prototype names out of the theme maps ([f44eef8](https://github.com/Mirac61/ayaz/commit/f44eef8275674ece32e112564774d2e5129d8071))
+* **theme:** reject unknown pack keys, list linked folders, keep settings.json when a pack goes away ([2abc2ee](https://github.com/Mirac61/ayaz/commit/2abc2ee1ca934ed6ea08211ce58a1ad88849025d))
+* **theme:** treat none as zero in CSS colors ([95b5f32](https://github.com/Mirac61/ayaz/commit/95b5f32dd02af462b8037acc97926227b9b91edc))
+* **viewers:** diagrams get no save tool ([41e5d66](https://github.com/Mirac61/ayaz/commit/41e5d668b0c8e81160477b26f47621c503bee7f4))
+* **viewers:** keep a PDF edit on its page and document version ([cecba0a](https://github.com/Mirac61/ayaz/commit/cecba0a952d3c6802d8f9408292547648cb9a434))
+* **viewers:** keep an edit across a tab click and bound the image canvas ([64c9446](https://github.com/Mirac61/ayaz/commit/64c94469d72ff271e4e4b061a6470c02ef507614))
+* **viewers:** save only an edit, and turn with the brackets through undo ([c189a41](https://github.com/Mirac61/ayaz/commit/c189a41be6adb7be88ddcda3f6cbcf4d3cb1c63e))
+
+
+### Performance Improvements
+
+* **viewers:** tone drags filter a cached base and keep a marked crop ([fa90d21](https://github.com/Mirac61/ayaz/commit/fa90d21850a319fda9c73544456a6fa52c4bf981))
+
+## [0.23.0](https://github.com/Mirac61/ayaz/compare/v0.22.0...v0.23.0) (2026-12-11)
+
+
+### Features
+
+* **git:** changed count and pending push in the statusline ([26af3a1](https://github.com/Mirac61/ayaz/commit/26af3a170e96a9805feefb2ce2b7cb0f38137636))
+* **git:** history of selected lines, copy and open actions on commits ([e72a24d](https://github.com/Mirac61/ayaz/commit/e72a24ddf303928d990adc5f86f580073a3d4ba3))
+* **git:** history of selected lines, copy and open actions on commits ([46b85db](https://github.com/Mirac61/ayaz/commit/46b85db3c9ec9f9c0cf8aae1be844ee9d84fa7d4))
+* **git:** open a commit's files in the history and show their diff ([63c3b2b](https://github.com/Mirac61/ayaz/commit/63c3b2bce947c72b4af6f4d464574c6ae36ad0b0))
+* **git:** open a commit's files in the history and show their diff ([d3e5d76](https://github.com/Mirac61/ayaz/commit/d3e5d76f8897ab18f5753ddade9daf82ddfe400d))
+* **git:** report how far the branch is from its upstream ([6c1837a](https://github.com/Mirac61/ayaz/commit/6c1837a7d6a3dd6da51b8419a15e4bcca4ce89cc))
+* **git:** show the changed count and a pending push in the statusline ([ab18c35](https://github.com/Mirac61/ayaz/commit/ab18c350051ef086d055f22d3a11b96f7dbe802a))
+* **shell:** readable command keys, a Commands page and Cmd+K as a second Space ([11cf739](https://github.com/Mirac61/ayaz/commit/11cf739abc73f25bc8a30cc5e795c6ace0285107))
+* **shell:** readable command keys, a Commands page and Cmd+K as a second Space ([70626a2](https://github.com/Mirac61/ayaz/commit/70626a2f2c88a00b9f1623fa890f3db966aa35c4))
+* **vim:** vim patterns in searches, :retab, text objects and five more languages ([45a2354](https://github.com/Mirac61/ayaz/commit/45a2354e43085a89e78725ef8a5f8d04feaa478e))
+* **vim:** vim patterns in searches, :retab, text objects and five more languages ([febf119](https://github.com/Mirac61/ayaz/commit/febf119dc9aab3d57a425b7ce91704ba31171ed0))
+
+
+### Bug Fixes
+
+* address CodeRabbit findings from PR [#225](https://github.com/Mirac61/ayaz/issues/225) ([1c41a1c](https://github.com/Mirac61/ayaz/commit/1c41a1ca3a160ec1931410cdcc95e17a0ec0f820))
+* **agent:** a block rejected in a split pane still rejects the file ([5d8f4bd](https://github.com/Mirac61/ayaz/commit/5d8f4bd7abb86fc0cb72d4f09fa6f09c36e63fb1))
+* **agent:** follow the mode on every option update ([49afb4d](https://github.com/Mirac61/ayaz/commit/49afb4dc87a190b37b9dcbabd5ccddb5773e7d7c))
+* **agent:** keep an empty new file unsaved, guard redo, quiet fish tracing ([11f334f](https://github.com/Mirac61/ayaz/commit/11f334fee309b51f36b5943c7d8b13b55da6e398))
+* **agent:** the CodeRabbit findings of the undo PR ([059d2ae](https://github.com/Mirac61/ayaz/commit/059d2aee07af1982a6156cc1d879523df83a4c29))
+* **agent:** undo, permissions, API key and session state ([ec3f88c](https://github.com/Mirac61/ayaz/commit/ec3f88c9af9428207f0072623e32dfa71bd99155))
+* **agent:** undo, permissions, API key and session state ([c70e1f8](https://github.com/Mirac61/ayaz/commit/c70e1f80cbef7d9f890cd90ddcfe99402a1b63e6))
+* **ci:** scan for Go vulnerabilities with Go 1.27.5 ([6f56842](https://github.com/Mirac61/ayaz/commit/6f56842fa0054f6c67bcbc868e69b0aff184a13c))
+* **ci:** scan for Go vulnerabilities with Go 1.27.5 ([dec7e0c](https://github.com/Mirac61/ayaz/commit/dec7e0c8bff2834ca6dd817c27b7f1b002c1907a))
+* **editors:** restore a new file's state and forget a dropped buffer ([6b44bf1](https://github.com/Mirac61/ayaz/commit/6b44bf1ffe9ea573cece5d92269aa59f9770f4f9))
+* **git:** address the review of the commit diff ([d5ca80a](https://github.com/Mirac61/ayaz/commit/d5ca80ab4a9bde857b73b09d0d75940ac538ae76))
+* **git:** keep the last line and link a commit's file to its commit ([e0e3ccb](https://github.com/Mirac61/ayaz/commit/e0e3ccb90db8fe5895910d52c9dc77fd30efe03a))
+* **git:** line history only on committed text, keep an empty last line of V ([6937c71](https://github.com/Mirac61/ayaz/commit/6937c710ccb36e1937a4d13c77fb536b5bc15d57))
+* **git:** pair only the two sides of one commit's file ([80de7c0](https://github.com/Mirac61/ayaz/commit/80de7c0e2b1f0b4c7b2918e824148daa75dda92c))
+* **git:** take the review findings on the statusline counts ([531a9f7](https://github.com/Mirac61/ayaz/commit/531a9f703c9c5fe89d4915dfe8fee81adbb59942))
+* **git:** tighten the review fixes and prove the image case ([dbc8aa8](https://github.com/Mirac61/ayaz/commit/dbc8aa8a37862cdbb257072adb0decd4704b1e8b))
+* **keymap:** take only the leader mirrors out of the terminal ([99f81c9](https://github.com/Mirac61/ayaz/commit/99f81c9e83f93319f9417f1e3449e61c5cdc9276))
+* **lang:** end the nim definition marker at a backtick ([01e082f](https://github.com/Mirac61/ayaz/commit/01e082f3101d2589eaf5574292b08b08a424cd5c))
+* the remaining CodeRabbit findings of PR [#225](https://github.com/Mirac61/ayaz/issues/225) ([edbb5e1](https://github.com/Mirac61/ayaz/commit/edbb5e1841fc85ccdc30774244e2a6edd5ff858d))
+* the second round of CodeRabbit findings ([e4929ed](https://github.com/Mirac61/ayaz/commit/e4929edc41e3a2db67750a06518d379ed6975c9f))
+* **vim:** escape a bare /, keep the register on read-only, prefer the sibling tag ([27abdd4](https://github.com/Mirac61/ayaz/commit/27abdd4cbcf73bb3305770ed0550c8df0f037320))
+* **vim:** fill the register for d} and dG ([f8a2fa1](https://github.com/Mirac61/ayaz/commit/f8a2fa132d8b5b9294b6cd586db08def13ac8136))
+
+## [0.22.0](https://github.com/Mirac61/ayaz/compare/v0.21.0...v0.22.0) (2026-12-10)
+
+
+### Features
+
+* Accept ours/theirs/both buttons for merge conflicts, docs for diff and merge ([43832a4](https://github.com/Mirac61/ayaz/commit/43832a4cabc7767082e83c230ec77365dc4b16fe))
+* diff and merge view, conflict buttons and folder switcher ([25298f4](https://github.com/Mirac61/ayaz/commit/25298f4f549a898197ea1dc0f7c0d4950d8a4758))
+* **diff:** diff split against the index with &lt;Space&gt;gI ([1eb29e6](https://github.com/Mirac61/ayaz/commit/1eb29e6a754c164ab115f9008077ebdb31ee6c1c))
+* mark changed lines in the diff split and scroll both sides line by line ([7ca41d6](https://github.com/Mirac61/ayaz/commit/7ca41d64198cb00da4173410017ced59e2044c04))
+* merge view with ours, result and theirs (&lt;Space&gt;mv) ([e5587ad](https://github.com/Mirac61/ayaz/commit/e5587ad22c57e905d2bfa126279171074fb7479b))
+* **shell:** tidier folder switcher with a direct Open folder key ([#205](https://github.com/Mirac61/ayaz/issues/205)) ([2ee5457](https://github.com/Mirac61/ayaz/commit/2ee54579f6e4a756f1dcb57e3bbacbaed877da98))
+
+
+### Bug Fixes
+
+* CodeRabbit findings of the release PR ([#214](https://github.com/Mirac61/ayaz/issues/214)) ([9d87770](https://github.com/Mirac61/ayaz/commit/9d87770a0c2245951571d1a9427cfc655083382a))
+
 ## [0.21.0](https://github.com/Mirac61/ayaz/compare/v0.20.0...v0.21.0) (2026-12-09)
 
 
