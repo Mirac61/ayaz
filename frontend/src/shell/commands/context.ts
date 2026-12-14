@@ -26,6 +26,7 @@ export interface Ctx {
   // The project's tasks: settings.json, Makefile, Taskfile.yml …
   tasks(): Promise<ProjectTask[]>;
   say(text: string): void;
+  info?(text: string): void;
   fail(text: string): void;
   setPicker(p: PickerSource | null): void;
   // A one-line prompt in the picker: the item is what was typed, Enter runs act with it.

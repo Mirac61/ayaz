@@ -1,6 +1,6 @@
 # 02 – Architecture
 
-Updated 2026-11-28 · Based on [01-research.md](01-research.md)
+Updated 2026-12-13 · Based on [01-research.md](01-research.md)
 
 ## Principles
 
@@ -46,6 +46,7 @@ ayaz/
       theme/              # tokens (CSS variables, CM6, xterm)
       docs/               # in-app docs, opened as `docs://` tabs
       spikes/             # M0 measurements (latency, fps, PDF RAM)
+      **/__tests__/       # each folder's Vitest tests (*.test.ts, *.browser.test.ts)
   build/                  # per-platform packaging
   docs/
 ```
@@ -64,7 +65,7 @@ ayaz/
 | `pty` | start a shell session (from settings, default `$SHELL -l`, cwd = root), I/O, resize, batch output, report exit | `creack/pty` |
 | `lsp` | start/stop a server per (workspace, language), framing, restart with backoff, find servers via `PATH`/config | stdlib |
 | `dap` | start a debug adapter, framing, stream, output events | stdlib |
-| `acp` | start a coding agent (Agent Client Protocol) as a child process, one JSON message per line, stream, environment for its sign-in | `proc` |
+| `acp` | start a coding agent (Agent Client Protocol) as a child process, one JSON message per line, stream, environment for its sign-in; the Claude adapter runs as `node <its script>` instead of under `npx` (saves an npm process of about 100 MB) | `proc` |
 | `git` | status, blame, diff against HEAD, stage/reset hunks, branch (runs `git`) | stdlib |
 | `proc` | find tools through the login shell's `PATH`, platform process flags | stdlib |
 | `app` | Wails services, stream handlers, event names, windows, settings/keymap/snippets files | Wails + all of the above |
@@ -75,7 +76,7 @@ ayaz/
 |---|---|
 | `core/commands` | `register(id, handler, meta)`, `run(id, args)`, list for the palette |
 | `core/keymap` | key → command ID, per context (`editor`, `terminal`, `pdf`, `image`, `tree`, `picker`) |
-| `core/backend.ts` | the only import of bindings/runtime; knows its workspace ID and adds it to every call |
+| `core/backend.ts` | the only import of bindings/runtime; knows its workspace ID and adds it to every call. Without a native bridge (`core/nativeBridge.ts`, the server build in a browser) streams open as WebSockets, so a closed tab ends its agent, terminals and servers at once |
 | `core/viewers` | provider registry, picks a provider per file |
 | `core/buffers` | buffer store (EditorState, path, mtime, dirty) |
 | `core/gitGraph` | `layout(commits)`: lane per commit and line segments per row for the history graph (pure) |

@@ -52,3 +52,23 @@ test("search, quickfix, replace", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect.poll(() => readFileSync(join(e2eWorkspace, "search.txt"), "utf8")).toBe("delta alpha\ndelta gamma\n");
 });
+
+// In the server build streams must be WebSockets: on the poll transport Go notices a closed tab only after Wails'
+// 10-minute grace, and the tab's agent, terminals and language servers run on until then.
+test("search streams over a WebSocket, never the poll transport", async ({ page }) => {
+  const polls: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/wails/stream/poll")) {
+      polls.push(r.url());
+    }
+  });
+  await page.goto("/");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  const socket = page.waitForEvent("websocket", (ws) => ws.url().includes("/wails/stream/ws?name=search"));
+  await page.keyboard.type(" fw");
+  // once in search.txt, before and after the first test replaces beta
+  await page.keyboard.type("alpha");
+  await socket;
+  await expect(page.getByRole("dialog", { name: /Search in files/ }).getByRole("option")).toHaveCount(1);
+  expect(polls).toEqual([]);
+});

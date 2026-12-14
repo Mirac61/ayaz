@@ -151,18 +151,32 @@ export class AcpClient {
   }
 
   initialize(clientInfo = { name: "ayaz", version: "0" }) {
-    return this.request<{ agentCapabilities?: { promptCapabilities?: { image?: boolean } } }>("initialize", {
+    return this.request<{
+      agentCapabilities?: { promptCapabilities?: { image?: boolean }; sessionCapabilities?: { close?: unknown } };
+    }>("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
       clientInfo,
     }).then((r) => {
       this.canImage = r?.agentCapabilities?.promptCapabilities?.image === true;
+      this.canClose = r?.agentCapabilities?.sessionCapabilities?.close != null;
       return r;
     });
   }
 
   // Whether the agent takes images in a prompt (initialize said so); the panel offers the paste only then.
   canImage = false;
+
+  // Whether the agent ends a session on session/close (initialize said so).
+  canClose = false;
+
+  // Ends a session the client no longer needs. Claude's adapter runs one CLI process (with its MCP servers) per
+  // session, so an unclosed side session keeps hundreds of MB alive until the agent ends.
+  async closeSession(sessionId: string) {
+    if (this.canClose && !this.done) {
+      await this.request("session/close", { sessionId });
+    }
+  }
 
   // the transport closed or close() was called: nothing can be asked anymore
   get ended() {
