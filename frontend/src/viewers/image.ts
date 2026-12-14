@@ -3,6 +3,7 @@
 // imageEdit.ts and saves a PNG copy next to the file.
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import {
+  base64Of,
   clampCrop,
   dims,
   draw,
@@ -249,8 +250,12 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     cv.width = c.width;
     cv.height = c.height;
     cv.getContext("2d")!.drawImage(c, 0, 0);
-    inkLayer.width = c.width;
-    inkLayer.height = c.height;
+    // The tone copy lives for one frame; a slider drag makes one per frame.
+    const w = c.width,
+      h = c.height;
+    c.width = c.height = 0;
+    inkLayer.width = w;
+    inkLayer.height = h;
     paintInk(); // committed strokes are on the canvas now; only the one under the pointer stays here
     layout();
   };
@@ -311,12 +316,18 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     saveBtn.disabled = true;
     try {
       const c = draw(baseSrc, size, ops, tone);
-      const url = c.toDataURL("image/png");
-      // An over-large canvas returns "data:,"; saving that would write an empty file and still say "saved".
-      if (!url.startsWith("data:image/png")) {
+      let blob: Blob | null;
+      try {
+        // Encoded off the main thread, unlike toDataURL; the canvas goes as soon as it is encoded.
+        blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/png"));
+      } finally {
+        c.width = c.height = 0;
+      }
+      // An over-large canvas gives no blob; saving that would write an empty file and still say "saved".
+      if (!blob?.size) {
         throw new Error("the picture is too large for the canvas");
       }
-      note = `saved ${await ctx.saveNew(`${stem()}-edited.png`, url.split(",")[1])}`;
+      note = `saved ${await ctx.saveNew(`${stem()}-edited.png`, await base64Of(blob))}`;
     } catch (e) {
       note = `can't save: ${e instanceof Error ? e.message : e}`;
     }

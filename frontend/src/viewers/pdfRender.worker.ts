@@ -5,7 +5,8 @@ import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { RenderJob } from "./pdfRender";
 
 // pdf.js builds its worker from window.location, which a worker lacks, and would fall back to an in-thread one; hand it the port.
-pdfjs.GlobalWorkerOptions.workerPort = new Worker(workerSrc, { type: "module" });
+const workerPort = new Worker(workerSrc, { type: "module" });
+pdfjs.GlobalWorkerOptions.workerPort = workerPort;
 
 class OffscreenCanvasFactory {
   create(w: number, h: number) {
@@ -29,7 +30,7 @@ class OffscreenCanvasFactory {
   }
 }
 
-type Msg = { open: string } | { id: number; job: RenderJob } | { id: number; cancel: true };
+type Msg = { open: string } | { id: number; job: RenderJob } | { id: number; cancel: true } | { close: true };
 
 let task: pdfjs.PDFDocumentLoadingTask | null = null,
   gen = 0;
@@ -41,6 +42,19 @@ const cancelled = new Set<number>(); // cancelled before their render started
 
 self.onmessage = async (e: MessageEvent<Msg>) => {
   const m = e.data;
+  if ("close" in m) {
+    gen++;
+    for (const r of running.values()) {
+      r.cancel();
+    }
+    // The document goes first, then the pdf.js worker it ran in, then this one.
+    await opening.catch(() => {});
+    await task?.destroy().catch(() => {});
+    task = null;
+    workerPort.terminate();
+    postMessage({ closed: true });
+    return;
+  }
   if ("open" in m) {
     const g = ++gen;
     const created = opening.then(async () => {
