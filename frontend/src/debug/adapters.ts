@@ -1,5 +1,5 @@
 import { settings } from "../core/settings";
-import { extOf } from "../lang/registry";
+import { extOf } from "../lang/ext";
 
 export interface DebugIO {
   list(dir: string): Promise<{ name: string; dir: boolean }[]>;

@@ -8,10 +8,119 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
+
+// startPath is the PATH the app started with. enrichedPath adds the developer bin directories to it, worked out once
+// on first use instead of before main. It is not written back with os.Setenv: a late Setenv would race with children
+// that read the environment.
+var (
+	startPath    = os.Getenv("PATH")
+	enrichedPath = sync.OnceValue(func() string { return EnrichPath(startPath) })
+)
+
+// Path is the PATH child processes should get: the enriched start PATH, or the process PATH if that was changed since.
+func Path() string {
+	if cur := os.Getenv("PATH"); cur != startPath {
+		return cur
+	}
+	return enrichedPath()
+}
+
+// pathBefore is Path(), but gives the start PATH when ctx ends before the developer directories are known: the first
+// call may wait for the interactive shell, and a caller with a deadline must not wait longer than that.
+func pathBefore(ctx context.Context) string {
+	if cur := os.Getenv("PATH"); cur != startPath {
+		return cur
+	}
+	done := make(chan string, 1)
+	resolve := enrichedPath
+	go func() { done <- resolve() }()
+	select {
+	case p := <-done:
+		return p
+	case <-ctx.Done():
+		return startPath
+	}
+}
+
+// Env is the environment for a child process that starts user tools itself (git hooks, filters, signing).
+func Env() []string { return append(os.Environ(), "PATH="+Path()) }
+
+// WarmPath works out the enriched PATH in the background, so the first terminal or language server does not wait for it.
+func WarmPath() {
+	// On Windows init already wrote it into PATH.
+	if runtime.GOOS == "windows" {
+		return
+	}
+	warm := enrichedPath
+	go func() { _ = warm() }()
+}
+
+// LookPath is exec.LookPath on Path(): the developer directories come before the app's own PATH, as they did when they
+// were written into it at start, so a Finder-started app finds Homebrew's git before /usr/bin/git. The result is a path,
+// so exec.Command does not look it up again.
+func LookPath(name string) (string, error) {
+	if runtime.GOOS == "windows" || strings.ContainsRune(name, filepath.Separator) {
+		return exec.LookPath(name)
+	}
+	return lookIn(name, Path())
+}
+
+// LookPathFast is LookPath without the shell query for the PATH, for callers on the startup path: it only checks
+// directories that need a stat, then the app's own PATH.
+func LookPathFast(name string) (string, error) {
+	dirs := append(staticPaths(homeDir()), filepath.SplitList(os.Getenv("PATH"))...)
+	return lookIn(name, strings.Join(dirs, string(os.PathListSeparator)))
+}
+
+// Tool is exec.Command for a program on the developer PATH (git, a debug server), with that PATH in its environment,
+// so the tools it starts itself (git hooks, filters, `env node`) are found too.
+func Tool(name string, args ...string) *exec.Cmd {
+	return toolCommand(exec.Command, name, args)
+}
+
+// ToolContext is Tool that ends with ctx.
+func ToolContext(ctx context.Context, name string, args ...string) *exec.Cmd {
+	return toolCommand(func(name string, args ...string) *exec.Cmd { return exec.CommandContext(ctx, name, args...) }, name, args)
+}
+
+func toolCommand(command func(string, ...string) *exec.Cmd, name string, args []string) *exec.Cmd {
+	if p, err := LookPath(name); err == nil {
+		name = p
+	}
+	cmd := command(name, args...)
+	cmd.Env = Env()
+	return cmd
+}
+
+// lookIn finds the executable name in the absolute directories of the PATH list dirs, in order. A relative or empty
+// entry is skipped: it would run a program from the current folder.
+func lookIn(name, dirs string) (string, error) {
+	if name == "" || strings.ContainsRune(name, filepath.Separator) {
+		return "", exec.ErrNotFound
+	}
+	for _, dir := range filepath.SplitList(dirs) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		// exec.LookPath on the full path checks that this user can run the file (and PATHEXT on Windows), so an
+		// unusable earlier candidate does not hide a usable later one.
+		if p, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
+			return p, nil
+		}
+	}
+	return "", exec.ErrNotFound
+}
+
+func homeDir() string {
+	home, _ := os.UserHomeDir()
+	return home
+}
 
 // ProgramOf returns the first shell word of command with its quotes removed: `'/a b/agent' --stdio` gives `/a b/agent`.
 func ProgramOf(command string) string {
@@ -172,6 +281,8 @@ func queryShellPath(shell string) []string {
 
 	cmd := exec.CommandContext(ctx, shell, "-i", "-c", `printf "__AYAZ_PATH__%s__AYAZ_PATH__" "$PATH"`)
 	cmd.Stdin = nil
+	// A program the shell started may hold the pipe open after the shell was killed at the timeout.
+	cmd.WaitDelay = 200 * time.Millisecond
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = nil
@@ -285,10 +396,13 @@ func filterExistingDirs(paths []string) []string {
 // DiscoverDeveloperPaths collects binary directories from .zshrc, Mason, mise, nvm, brew and standard tool paths.
 func DiscoverDeveloperPaths() []string {
 	home, _ := os.UserHomeDir()
-	var candidates []string
+	// .zshrc paths first (highest priority: user's personal shell configuration)
+	return filterExistingDirs(append(detectZshrcPaths(home), staticPaths(home)...))
+}
 
-	// 1. Zshrc paths (highest priority: user's personal shell configuration)
-	candidates = append(candidates, detectZshrcPaths(home)...)
+// staticPaths are the developer directories that need no shell to find: Mason, mise, nvm, brew and standard tool paths.
+func staticPaths(home string) []string {
+	var candidates []string
 
 	// 2. Mason paths (~/.local/share/nvim/mason/bin)
 	candidates = append(candidates, detectMasonPaths(home)...)

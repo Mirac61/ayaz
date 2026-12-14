@@ -13,6 +13,20 @@ K8 with `AYAZ_SPIKE=k8 scripts/ram.sh bin/ayaz <fresh copy of testdata/e2e-ws>`,
 
 The patch halves the live page canvases but does not lower the process footprint: WebKit keeps the freed canvas memory (or the cost is the 200-page DOM and its layers, not the canvases). Not shipped; the build-time patch of a third-party module is not worth it without a measured win. A wide-pane run (the earlier 1237×875 measurement) may weight canvases more; it was not repeated here.
 
+## 2026-12-13 · Start chunk, editor off the start page (macOS)
+
+The start page pulled the whole CodeMirror/LSP stack in through small eager imports: `setPlatform` in `main.tsx`, `extOf`/`setUserServers` in `core/settings.ts` and `core/viewers.ts`, and `Workbench` plus `closeLsp`/`closeProse` in `shell/Shell.tsx`. `extOf`, the user server config and the platform live in import-free modules now; `Workbench` and the close calls load with the folder.
+
+| | Before | After |
+|---|---|---|
+| Start chunk (`index-*.js`) | 1,537 KB, 504 KB gzip | 366 KB, 117 KB gzip |
+| Editor chunks (`shell-*.js` + `Workbench-*.js`) | part of the start chunk | 547 KB, loaded when a folder opens |
+
+Notes:
+- `vite build --mode production`, same machine, Vite 8; no app timing yet. K1 with a folder likely stays the same, the editor chunks are on its critical path.
+- Every new window without a folder parses about a quarter of the JS it did before.
+- Prose word count: `WordCounts` (`core/words.ts`) keeps the last number while typing and recounts 300 ms after the last edit. A 500 KB Markdown file was scanned (~2.3 ms) per keystroke before.
+
 ## 2026-11-25 · Start chunk (macOS)
 
 xterm, the docs text and the rarely opened dialogs moved out of the start chunk (`import()`), the spikes too. `AYAZ_EXIT_ON_READY=1 ./bin/ayaz testdata/e2e-ws`, 40 runs each, `origin/dev` against the change, taken one after the other on a busy machine (load ~4.7).

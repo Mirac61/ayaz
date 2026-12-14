@@ -1,5 +1,6 @@
 import { backend } from "./backend";
-import { extOf, setUserServers, type UserServer } from "../lang/registry";
+import { extOf } from "../lang/ext";
+import { setUserServers, type UserServer } from "../lang/userServers";
 import { applyIconPack, installIconPacks, type PackIconFile } from "../theme/iconPacks";
 import { adapters } from "./tests";
 import {

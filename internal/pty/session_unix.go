@@ -3,6 +3,7 @@
 package pty
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"sync"
@@ -41,12 +42,12 @@ func (s *Session) Output() <-chan []byte {
 	ch := make(chan []byte, 64)
 	go func() {
 		defer close(ch)
+		buf := make([]byte, 32<<10)
 		for {
-			b := make([]byte, 32<<10)
-			n, err := s.tty.Read(b)
+			n, err := s.tty.Read(buf)
 			if n > 0 {
 				select {
-				case ch <- b[:n]:
+				case ch <- bytes.Clone(buf[:n]):
 				case <-s.done: // nobody reads any more (the stream closed): do not block here forever
 					return
 				}

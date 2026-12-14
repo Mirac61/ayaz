@@ -132,7 +132,7 @@ func (s *WorkspaceService) Clone(ctx context.Context, repoURL string) (*Info, er
 	}
 
 	targetDir := filepath.Join(parentDir, base)
-	cmd := exec.CommandContext(ctx, "git", "clone", repoURL, targetDir)
+	cmd := proc.ToolContext(ctx, "git", "clone", repoURL, targetDir)
 	proc.SetHideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -942,7 +942,7 @@ func (s *WorkspaceService) WriteText(ws, path, content string, expectedMtime int
 	if err != nil {
 		return 0, err
 	}
-	old, rerr := w.ReadText(path) // for the local history; a new file has none; outside the lock, a stalled read blocks only this save
+	old, rerr := readForHistory(w, path)
 	textWriteMu.Lock()
 	mtime, err := w.WriteText(path, content, expectedMtime)
 	textWriteMu.Unlock()
@@ -950,6 +950,19 @@ func (s *WorkspaceService) WriteText(ws, path, content string, expectedMtime int
 		keepOld(w.Root, path, old.Content, content)
 	}
 	return mtime, err
+}
+
+// readForHistory reads path's current text for the local history. A file over historyMaxSize keeps no history,
+// so it is not read at all. A new file has none; the read is outside the lock, so a stalled one blocks only this save.
+func readForHistory(w *workspace.Workspace, path string) (workspace.TextFile, error) {
+	p, err := w.Resolve(path)
+	if err != nil {
+		return workspace.TextFile{}, err
+	}
+	if st, err := os.Stat(p); err == nil && st.Size() > historyMaxSize {
+		return workspace.TextFile{}, errHistoryTooBig
+	}
+	return w.ReadText(path)
 }
 
 // Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;
