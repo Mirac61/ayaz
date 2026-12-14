@@ -382,6 +382,9 @@ class Img extends WidgetType {
     i.src = this.src;
     i.alt = this.alt;
     i.className = "cm-md-img";
+    // pictures far below the screen are not fetched or decoded before they come near
+    i.loading = "lazy";
+    i.decoding = "async";
     i.addEventListener("load", () => view.requestMeasure()); // the line just grew
     return i;
   }

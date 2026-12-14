@@ -77,7 +77,7 @@ import {
 import { setEditorConfig } from "../core/editorconfig";
 import { selectionSize, WordCounts } from "../core/words";
 import { SearchCounts } from "../core/searchcount";
-import { blameText, clearBlame, showBlame } from "../editor/blame";
+import { blameText, blameWaitsForSave, clearBlame, showBlame } from "../editor/blame";
 import { scopesAt } from "../editor/vim/structure";
 import { header } from "../editor/sticky";
 import { Waits } from "./waits";
@@ -318,6 +318,11 @@ export class Editors {
     }
     const v = p.view,
       b = p.buf;
+    // An unsaved big file would be copied and sent whole for every pause: no blame until it is saved.
+    if (blameWaitsForSave(isDirty(b), v.state.doc.length)) {
+      clearBlame(v);
+      return;
+    }
     const head = v.state.selection.main.head;
     const line = v.state.doc.lineAt(head).number;
     this.blameTimer = setTimeout(async () => {

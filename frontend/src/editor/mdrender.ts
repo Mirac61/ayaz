@@ -148,7 +148,11 @@ export function drawDiagrams(root: ParentNode) {
     const kind = box.dataset.kind as DiagramKind;
     const show = (svg: string) =>
       box.replaceChildren(
-        Object.assign(document.createElement("img"), { src: svgUrl(svg), alt: `${kind} diagram`, ...svgSize(svg) }),
+        Object.assign(document.createElement("img"), {
+          src: svgUrl(svg),
+          alt: `${kind} diagram`,
+          ...svgSize(svg),
+        }),
       );
     // Already drawn: put it in at once, so the redraw after typing keeps its height and the scroll position.
     const ready = cachedSvg(kind, src);

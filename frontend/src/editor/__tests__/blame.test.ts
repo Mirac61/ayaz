@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { ago, blameField, blameText, show } from "../blame";
+import { ago, blameField, blameText, blameWaitsForSave, show } from "../blame";
 
 const NOW = 1_800_000_000;
 
@@ -27,4 +27,11 @@ test("show effect sets the blame decoration and null removes it", () => {
   expect(s.field(blameField).size).toBe(1);
   s = s.update({ effects: show.of(null) }).state;
   expect(s.field(blameField).size).toBe(0);
+});
+
+test("a big unsaved file waits for its save, a big saved one and a small unsaved one do not", () => {
+  expect(blameWaitsForSave(true, 1_048_577)).toBe(true);
+  expect(blameWaitsForSave(true, 1_048_576)).toBe(false);
+  expect(blameWaitsForSave(false, 5_000_000)).toBe(false);
+  expect(blameWaitsForSave(true, 10)).toBe(false);
 });
