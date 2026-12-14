@@ -142,7 +142,7 @@ export function Shell() {
       );
     }
     return (
-      <Deferred onFail={() => show(null)} what="editor">
+      <Deferred onFail={() => void backend.closeWindow()} what="editor">
         <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={initial} />
       </Deferred>
     );

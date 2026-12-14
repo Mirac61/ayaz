@@ -25,6 +25,8 @@ export function countWords(doc: Text): number | null {
 export class WordCounts {
   private last: { path: string; doc: Text; count: number | null } | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  // The document the timer will count: a cursor move calls again with it and must not push the recount back.
+  private pending: { path: string; doc: Text } | null = null;
 
   constructor(
     private readonly onChange: () => void,
@@ -36,8 +38,12 @@ export class WordCounts {
     if (last && last.path === path && last.doc === doc) {
       return last.count;
     }
+    if (this.timer && this.pending?.path === path && this.pending.doc === doc) {
+      return last?.count ?? null;
+    }
     clearTimeout(this.timer);
     this.timer = undefined;
+    this.pending = null;
     // First sight of a file: the status line has no older count to show.
     if (!last || last.path !== path) {
       const count = countWords(doc);
@@ -45,8 +51,10 @@ export class WordCounts {
       return count;
     }
     // An edit: keep the last count until typing pauses, then tell the status line about the new one.
+    this.pending = { path, doc };
     this.timer = setTimeout(() => {
       this.timer = undefined;
+      this.pending = null;
       const count = countWords(doc);
       this.last = { path, doc, count };
       this.onChange();
@@ -57,6 +65,7 @@ export class WordCounts {
   clear() {
     clearTimeout(this.timer);
     this.timer = undefined;
+    this.pending = null;
     this.last = null;
   }
 }

@@ -59,6 +59,8 @@ export class SearchCounts {
   private shown: string | null = null;
   private head = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  // What the timer will scan: a cursor move calls again with it and must not push the rescan back.
+  private pending: { owner: string; doc: Text; key: string } | null = null;
 
   constructor(
     private readonly onChange: () => void,
@@ -76,16 +78,23 @@ export class SearchCounts {
     if (last && last.owner === owner && last.doc === doc && last.query === key) {
       return (this.shown = at(last.starts, last.more, head));
     }
+    const p = this.pending;
+    if (this.timer && last && p && p.owner === owner && p.doc === doc && p.key === key) {
+      return this.shown;
+    }
     clearTimeout(this.timer);
     this.timer = undefined;
+    this.pending = null;
     // Another file or a new search: count now.
     if (!last || last.owner !== owner || last.query !== key) {
       this.last = scan(owner, doc, query);
       return (this.shown = at(this.last.starts, this.last.more, head));
     }
     // The same file and search, edited: keep the last number until typing pauses.
+    this.pending = { owner, doc, key };
     this.timer = setTimeout(() => {
       this.timer = undefined;
+      this.pending = null;
       this.last = scan(owner, doc, query);
       this.shown = at(this.last.starts, this.last.more, this.head);
       this.onChange();
@@ -96,6 +105,7 @@ export class SearchCounts {
   clear() {
     clearTimeout(this.timer);
     this.timer = undefined;
+    this.pending = null;
     this.last = null;
     this.shown = null;
   }

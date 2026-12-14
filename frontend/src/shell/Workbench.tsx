@@ -33,7 +33,7 @@ import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import { Statusline } from "./Statusline";
-import { setStatus, useStatus, useStatusPane, useStatusPath } from "./status";
+import { setStatus, subscribeStatus, useStatus, useStatusPane, useStatusPath } from "./status";
 import { Editors, PANEL, revPanePlan } from "./editors";
 import { borders, close, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
 import { isVim, loadSettings, settings, settingsError } from "../core/settings";
@@ -126,6 +126,12 @@ function AgentLooking({ children }: { children(looking: string, selected: string
   const looking =
     s.path && !s.path.startsWith("/") && !s.path.includes("://") ? `${s.path.slice(s.path.lastIndexOf("/") + 1)}:${s.line}` : "";
   return <>{children(looking, s.selected ?? "")}</>;
+}
+
+// The start page shows over an empty, untouched editor; typing into it (a new line or column) hides it.
+function WhenBlank({ children }: { children: ReactNode }) {
+  const s = useStatus();
+  return s.path === null && s.lines === 1 && s.col === 1 ? <>{children}</> : null;
 }
 
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
@@ -374,12 +380,17 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   // Split, file, tab or cursor changed: save at most every 500 ms. Not a debounce: steady status updates
   // (a build writing files) would push it back forever. Leaving the folder saves at once.
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => {
+  const scheduleSave = () => {
     saveTimer.current ??= setTimeout(() => {
       saveTimer.current = undefined;
       saveNow();
     }, 500);
-  }, [layout, status]);
+  };
+  // The status lives in its own store, so a cursor move or a file switch schedules the save from there.
+  useEffect(() => {
+    scheduleSave();
+    return subscribeStatus(scheduleSave);
+  }, [layout]);
   useEffect(
     () => () => {
       clearTimeout(saveTimer.current);
@@ -1956,21 +1967,23 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
               }}
             />
           ))}
-          {path === null && panes(layout).length === 1 && (
-            <StartHub
-              name={ws.name}
-              root={ws.root}
-              branch={branch}
-              changes={changes}
-              files={ed.recent().slice(0, 5)}
-              covered={peekShown !== null}
-              keys={(id) => {
-                const own = (bindings ?? []).filter((b) => b.command === id).map((b) => prettyKeys(b.keys, isMac));
-                return mainKey(own, isVim());
-              }}
-              run={run}
-              switchTo={switchProject}
-            />
+          {panes(layout).length === 1 && (
+            <WhenBlank>
+              <StartHub
+                name={ws.name}
+                root={ws.root}
+                branch={branch}
+                changes={changes}
+                files={ed.recent().slice(0, 5)}
+                covered={peekShown !== null}
+                keys={(id) => {
+                  const own = (bindings ?? []).filter((b) => b.command === id).map((b) => prettyKeys(b.keys, isMac));
+                  return mainKey(own, isVim());
+                }}
+                run={run}
+                switchTo={switchProject}
+              />
+            </WhenBlank>
           )}
           {peek && sideTab === "files" && peekFile && peekFile !== path && rs.has(peekPane) && (
             <PeekPreview files={files} path={peekFile} style={paneStyle(rs.get(peekPane)!)} onShown={setPeekShown} />

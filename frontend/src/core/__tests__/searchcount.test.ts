@@ -74,3 +74,25 @@ test("SearchCounts counts at once for another file or another query", () => {
     vi.useRealTimers();
   }
 });
+
+test("SearchCounts: cursor moves on the edited document do not push the rescan back", () => {
+  vi.useFakeTimers();
+  try {
+    const changes: number[] = [];
+    const counts = new SearchCounts(() => changes.push(1));
+    counts.count("a.md", doc, /beta/, 6);
+    const edited = doc.replace(doc.length, doc.length, Text.of(["\nbeta"]));
+    counts.count("a.md", edited, /beta/, 6);
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(100);
+      counts.count("a.md", edited, /beta/, 6);
+    }
+    expect(changes).toHaveLength(0);
+    vi.advanceTimersByTime(100); // 300 ms after the edit, not after the last cursor move
+    expect(changes).toHaveLength(1);
+    expect(counts.count("a.md", edited, /beta/, 6)).toBe("1/4");
+    counts.clear();
+  } finally {
+    vi.useRealTimers();
+  }
+});

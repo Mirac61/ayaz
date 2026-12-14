@@ -67,3 +67,25 @@ test("selection size: characters within a line, lines across lines, nothing when
   expect(selectionSize(doc, 0, 3)).toBe("3 chars");
   expect(selectionSize(doc, 1, 9)).toBe("3 lines");
 });
+
+test("WordCounts: cursor moves on the edited document do not push the recount back", () => {
+  vi.useFakeTimers();
+  try {
+    const changes: number[] = [];
+    const words = new WordCounts(() => changes.push(1));
+    const first = Text.of(["one two"]);
+    words.count("a.md", first);
+    const edited = first.replace(first.length, first.length, Text.of([" three"]));
+    words.count("a.md", edited);
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(100);
+      expect(words.count("a.md", edited)).toBe(2);
+    }
+    expect(changes).toHaveLength(0);
+    vi.advanceTimersByTime(100); // 300 ms after the edit, not after the last cursor move
+    expect(changes).toHaveLength(1);
+    expect(words.count("a.md", edited)).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

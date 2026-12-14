@@ -18,16 +18,16 @@ export function setStatus(next: Status) {
 // Before another folder's Workbench mounts: nothing of the old one may show on its first frame.
 export const resetStatus = () => setStatus({ pane: 1, path: null, dirty: false, mode: "normal", line: 1, col: 1, lines: 1 });
 
-const subscribe = (listener: () => void) => {
+export const subscribeStatus = (listener: () => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 };
 
-export const useStatus = (): Status => useSyncExternalStore(subscribe, statusNow);
+export const useStatus = (): Status => useSyncExternalStore(subscribeStatus, statusNow);
 
 // Selectors that return primitives: React bails out when the value did not change, so the shell re-renders on a file
 // switch or a focus change, not on line and column.
-export const useStatusPane = (): number => useSyncExternalStore(subscribe, () => current.pane);
-export const useStatusPath = (): string | null => useSyncExternalStore(subscribe, () => current.path);
+export const useStatusPane = (): number => useSyncExternalStore(subscribeStatus, () => current.pane);
+export const useStatusPath = (): string | null => useSyncExternalStore(subscribeStatus, () => current.path);
