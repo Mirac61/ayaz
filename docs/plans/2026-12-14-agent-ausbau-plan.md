@@ -1,6 +1,6 @@
 # Plan: Agent mit MCP, Terminal und Review von Shell-Änderungen
 
-Status: Plan, nicht begonnen
+Status: fertig (MCP, Terminals und Shell-Review sind auf dev; abgeglichen 2026-12-15).
 Stand 2026-12-14. Grundlage ist der offene Punkt „Agent (M93)“ in `docs/05-roadmap.md`: Ayaz prüft nur Dateien, die der
 Agent über `fs/write_text_file` schreibt; die Terminal-Fähigkeit ist aus, und MCP-Server werden nicht weitergegeben.
 
