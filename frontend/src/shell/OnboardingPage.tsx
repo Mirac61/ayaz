@@ -254,17 +254,25 @@ export function OnboardingPage({ finish, later, restoreFocus }: Props) {
                 <Row
                   label="Agents"
                   hint={
-                    <>
-                      Claude and OpenCode both work, nothing to pick. Open the panel with{" "}
-                      <kbd>
-                        <SpaceKey /> I
-                      </kbd>{" "}
-                      and switch with{" "}
-                      <kbd>
-                        <SpaceKey /> I a
-                      </kbd>
-                      .
-                    </>
+                    choice.preset === "vscode" ? (
+                      // the VS Code preset has no chord for the agent: the palette is where VS Code users look
+                      <>
+                        Claude and OpenCode both work, nothing to pick. Run <i>Agent: ask</i> or <i>Agent: choose which agent</i>{" "}
+                        from the command palette <kbd>{MOD} ⇧ P</kbd>.
+                      </>
+                    ) : (
+                      <>
+                        Claude and OpenCode both work, nothing to pick. Open the panel with{" "}
+                        <kbd>
+                          <SpaceKey /> I
+                        </kbd>{" "}
+                        and switch with{" "}
+                        <kbd>
+                          <SpaceKey /> I a
+                        </kbd>
+                        .
+                      </>
+                    )
                   }
                 >
                   <span className="setup-status">

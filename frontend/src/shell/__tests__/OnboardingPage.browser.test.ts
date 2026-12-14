@@ -51,6 +51,8 @@ test("the page offers six themes, shortcuts, vim and editor rows, and Finish pas
     // VS Code turns Vim off once, as someone coming from VS Code expects ...
     radio("VS Code").click();
     await vi.waitFor(() => expect(vim().getAttribute("aria-checked")).toBe("false"));
+    // the agent row names the palette then: the VS Code preset has no chord for the agent
+    expect(document.body.textContent).toContain("command palette");
     // ... and the switch stays free: on again, and a second VS Code pick leaves it alone
     vim().click();
     radio("Ayaz").click();
