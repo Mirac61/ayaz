@@ -46,6 +46,23 @@ export interface AgentEdits {
   choose(title: string, answers: string[], signal: AbortSignal): Promise<number | undefined>;
   // where the agent's commands run; without it the agent is told it has no terminals
   terminal?: TermLauncher;
+  // reviewing what the agent's shell commands changed; without it nothing is checked
+  shell?: ShellReview;
+}
+
+// A file the agent changed through the shell (not through fs/write_text_file), against the working tree before its turn.
+export interface ShellChange {
+  path: string;
+  status: "M" | "A" | "D";
+  snap: string; // the snapshot taken before the turn that changed it
+}
+
+// What reviewing shell changes needs: snapshots of the working tree (git), and the diff view.
+export interface ShellReview {
+  snapshot(): Promise<string>; // "" outside a git repository
+  changedSince(snap: string): Promise<{ path: string; status: string }[]>;
+  restore(snap: string, path: string): Promise<void>;
+  open(c: ShellChange): void;
 }
 
 export class AgentSession {
@@ -157,6 +174,80 @@ export class AgentSession {
     this.inside(path),
   );
 
+  // files the agent wrote through the editor in this turn: they are reviewed there, not as shell changes
+  private wrote = new Set<string>();
+  private shellList: ShellChange[] = [];
+  private shellHinted = false;
+
+  // The files its shell commands changed that nobody has decided on yet.
+  get shellChanges(): readonly ShellChange[] {
+    return this.shellList;
+  }
+
+  private async snapshot(): Promise<string> {
+    this.wrote.clear();
+    const shell = this.edits.shell;
+    if (!shell) {
+      return "";
+    }
+    const snap = await shell.snapshot().catch(() => "");
+    if (!snap && !this.shellHinted) {
+      this.shellHinted = true;
+      this.say("Shell changes cannot be reviewed outside a git repository");
+    }
+    return snap;
+  }
+
+  // After a turn: what differs from its snapshot, except what went through the editor. A file already listed keeps its
+  // older snapshot, so Undo goes back to what it was before the agent first touched it.
+  private async collectShell(snap: string) {
+    if (!snap) {
+      return;
+    }
+    try {
+      for (const c of await this.edits.shell!.changedSince(snap)) {
+        if (!this.wrote.has(c.path) && !this.shellList.some((x) => x.path === c.path) && "MAD".includes(c.status)) {
+          this.shellList.push({ path: c.path, status: c.status as ShellChange["status"], snap });
+        }
+      }
+    } catch (e) {
+      this.say(`Agent: could not compare the files after the turn: ${(e as Error).message}`, true);
+    }
+    this.show();
+  }
+
+  shellShow(path: string) {
+    const c = this.shellList.find((x) => x.path === path);
+    if (c) {
+      this.edits.shell?.open(c);
+    }
+  }
+
+  shellKeep(path: string) {
+    this.shellList = this.shellList.filter((x) => x.path !== path);
+    this.show();
+  }
+
+  // Puts the file back as it was before the turn; a file the agent made is deleted only after the user says so.
+  async shellUndo(path: string) {
+    const c = this.shellList.find((x) => x.path === path);
+    if (!c) {
+      return;
+    }
+    if (
+      c.status === "A" &&
+      (await this.edits.choose(`Delete ${path}?`, ["Delete", "Keep"], new AbortController().signal)) !== 0
+    ) {
+      return;
+    }
+    try {
+      await this.edits.shell!.restore(c.snap, c.path);
+      this.shellKeep(path);
+    } catch (e) {
+      this.say(`Agent: could not put ${path} back: ${(e as Error).message}`, true);
+    }
+  }
+
   // The agent reads open buffers (unsaved text too) and writes into buffers, never to disk: the user reviews the edit.
   private host: AgentHost = {
     readTextFile: async (path, line, limit) => {
@@ -165,6 +256,7 @@ export class AgentSession {
     },
     writeTextFile: async (path, text) => {
       const rel = this.inside(path);
+      this.wrote.add(rel);
       await this.edits.write(rel, text);
       this.show();
     },
@@ -398,7 +490,12 @@ export class AgentSession {
       } else if (ctx) {
         blocks.push({ type: "text", text: `(I am looking at ${ctx.path}, line ${ctx.line})` });
       }
-      await this.client!.prompt(this.sessionId, blocks);
+      const snap = await this.snapshot();
+      try {
+        await this.client!.prompt(this.sessionId, blocks);
+      } finally {
+        await this.collectShell(snap);
+      }
       if (gen === this.gen) {
         this.set("idle");
         void this.writeTitle(gen);

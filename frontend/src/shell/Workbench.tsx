@@ -61,6 +61,7 @@ import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyProgress, type DropCopies } from "./dropCopies";
 import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
+import { Text } from "@codemirror/state";
 import { errText, inTree, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
@@ -534,6 +535,22 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         (t, error) => (error ? fail(t) : sayRef.current(t)),
         {
           terminal: { open: (command, title, o) => termLauncherRef.current!.open(command, title, o) },
+          shell: {
+            snapshot: () => files.gitSnapshot(),
+            changedSince: (snap) => files.gitChangedSince(snap),
+            restore: (snap, path) => files.gitRestoreFile(snap, path),
+            // the file against its text from before the turn; a deleted file shows that old text, read-only
+            open: async (c) => {
+              if (c.status === "D") {
+                return void (await ed.open(`rev://${c.snap}/${c.path}`));
+              }
+              await ed.open(c.path);
+              const old = c.status === "M" ? await files.gitFileAt(c.path, c.snap).catch(() => null) : null;
+              if (old?.tracked) {
+                ed.diffWith(Text.of(old.text.replace(/\r\n/g, "\n").split("\n")));
+              }
+            },
+          },
           buffer: (p) => ed.bufferText(p),
           write: (p, text) => ed.agentWrite(p, text),
           pending: () => ed.agentPending,
@@ -2163,6 +2180,10 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                   }
                   selected={selected}
                   changed={agent.changed}
+                  shellChanged={agent.shellChanges}
+                  onShellOpen={(p) => agent.shellShow(p)}
+                  onShellKeep={(p) => agent.shellKeep(p)}
+                  onShellUndo={(p) => void agent.shellUndo(p)}
                   heading={agent.title}
                   mode={agent.mode}
                   modes={agent.modes}

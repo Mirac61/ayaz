@@ -20,6 +20,8 @@ function setup(
     buffers?: Record<string, string>;
     // holds a permission question open until the test resolves it
     choose?: () => Promise<void>;
+    // what the working tree looks like after the turn, per file, against the snapshot "snap1" ("" = no git repository)
+    shell?: { snapshot?: string; changes?: { path: string; status: string }[] };
   } = {},
 ) {
   const a = over.agent ?? fakeAgent();
@@ -31,6 +33,8 @@ function setup(
   const kept: string[] = [];
   const picks: (number | undefined)[] = [];
   const asked: string[][] = [];
+  const restored: string[] = [];
+  const opened: string[] = [];
   const s = new AgentSession(
     "/ws",
     { changed: (t) => void thread.push(toMarkdown(t)) },
@@ -50,11 +54,19 @@ function setup(
         await over.choose?.();
         return picks.length ? picks.shift() : 0;
       },
+      ...(over.shell && {
+        shell: {
+          snapshot: async () => over.shell!.snapshot ?? "snap1",
+          changedSince: async () => over.shell!.changes ?? [],
+          restore: async (snap: string, path: string) => void restored.push(`${snap}:${path}`),
+          open: (c) => void opened.push(c.path),
+        },
+      }),
     },
   );
   // no wait for an own title from the agent, unless a test sets one
   s.titleWait = 0;
-  return { a, s, thread, status, said, writes, kept, picks, asked, connects: () => connects };
+  return { a, s, thread, status, said, writes, kept, picks, asked, restored, opened, connects: () => connects };
 }
 
 test("ask connects once, streams into the thread and ends idle", async () => {
@@ -814,4 +826,60 @@ test("a dropped file rides as a resource_link with its path, name, type and size
   expect(a.got.filter((m) => m.method === "session/prompt" && m.params.sessionId === "s1")[1].params.prompt).toEqual([
     { type: "text", text: "thanks" },
   ]);
+});
+
+async function turn(h: ReturnType<typeof setup>) {
+  const p = h.s.ask("run it");
+  await tick();
+  h.a.end();
+  await p;
+}
+
+test("shell changes after a turn are listed; files written through the editor are not listed twice", async () => {
+  const h = setup({
+    agent: fakeAgent({ edit: { path: "/ws/a.txt", text: "new" } }),
+    shell: {
+      changes: [
+        { path: "README.md", status: "M" },
+        { path: "a.txt", status: "M" },
+        { path: "out.log", status: "A" },
+      ],
+    },
+  });
+  await turn(h);
+  expect(h.s.shellChanges.map((c) => `${c.status} ${c.path}`)).toEqual(["M README.md", "A out.log"]);
+  h.s.shellShow("README.md");
+  expect(h.opened).toEqual(["README.md"]);
+  h.s.shellKeep("README.md");
+  expect(h.s.shellChanges.map((c) => c.path)).toEqual(["out.log"]);
+});
+
+test("Undo puts the file back from its snapshot; a file the agent made is deleted only after the user agrees", async () => {
+  const h = setup({
+    shell: {
+      changes: [
+        { path: "README.md", status: "M" },
+        { path: "out.log", status: "A" },
+      ],
+    },
+  });
+  await turn(h);
+  await h.s.shellUndo("README.md");
+  expect(h.restored).toEqual(["snap1:README.md"]);
+  h.picks.push(1); // "Keep"
+  await h.s.shellUndo("out.log");
+  expect(h.restored).toEqual(["snap1:README.md"]);
+  expect(h.s.shellChanges.map((c) => c.path)).toEqual(["out.log"]);
+  h.picks.push(0); // "Delete"
+  await h.s.shellUndo("out.log");
+  expect(h.restored).toEqual(["snap1:README.md", "snap1:out.log"]);
+  expect(h.s.shellChanges).toEqual([]);
+});
+
+test("outside a git repository the user is told once and no list appears", async () => {
+  const h = setup({ shell: { snapshot: "", changes: [{ path: "x", status: "M" }] } });
+  await turn(h);
+  await turn(h);
+  expect(h.s.shellChanges).toEqual([]);
+  expect(h.said.filter((t) => t.includes("cannot be reviewed outside a git repository"))).toHaveLength(1);
 });

@@ -4007,6 +4007,32 @@ body.dragging {
   color: var(--fg-2);
 }
 
+.agent-shell-head {
+  padding: 0 4px 2px 2px;
+  font-size: var(--text-sm);
+  color: var(--fg-4);
+}
+/* the file name is the row's wide button; the keep and undo icons stay square beside it */
+.agent-selected .agent-shell-file {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+  width: auto;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-2);
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.agent-shell-status {
+  flex: none;
+  color: var(--fg-4);
+}
+
 /* the agent's edit: one small icon button per action on a block, like the editor's other controls */
 .cm-editor .cm-chunkButtons {
   display: flex;

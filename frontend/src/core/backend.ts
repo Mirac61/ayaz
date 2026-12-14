@@ -246,6 +246,10 @@ export interface Files {
   gitLineLog(path: string, from: number, to: number): Promise<LogCommit[]>;
   gitCommitURL(rev: string): Promise<string>;
   gitCommitFiles(rev: string): Promise<CommitFile[]>; // rev: a hash, optionally ^ or ~N
+  // A tree object of the working tree as it is now ("" outside a repository), the files that differ from one, and a file put back.
+  gitSnapshot(): Promise<string>;
+  gitChangedSince(snap: string): Promise<{ path: string; status: string }[]>;
+  gitRestoreFile(snap: string, path: string): Promise<void>;
   gitFileAt(path: string, rev: string): Promise<HeadFile>; // tracked=false when the file did not exist at rev
   gitBranches(): Promise<string[]>; // local branches, latest commit first, then remote-only ones as origin/x
   gitBranchList?(): Promise<BranchInfo[]>; // branches with remote and merged flags for the picker filters
@@ -473,6 +477,10 @@ export const backend: Backend = {
     gitLineLog: async (path, from, to) => (await WorkspaceService.GitLineLog(ws, path, from, to, 0)) ?? [],
     gitCommitURL: (rev) => WorkspaceService.GitCommitURL(ws, rev),
     gitCommitFiles: async (rev) => (await WorkspaceService.GitCommitFiles(ws, rev)) ?? [],
+    gitSnapshot: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitSnapshot", ws),
+    gitChangedSince: async (snap) =>
+      (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitChangedSince", ws, snap)) ?? [],
+    gitRestoreFile: (snap, path) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitRestoreFile", ws, snap, path),
     gitFileAt: (path, rev) => WorkspaceService.GitFileAt(ws, path, rev),
     gitBranches: async () => (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBranches", ws)) ?? [],
     gitBranchList: async () => (await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitBranchList", ws)) ?? [],
