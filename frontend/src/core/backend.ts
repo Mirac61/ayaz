@@ -3,6 +3,7 @@ import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
 import { hasNativeBridge } from "./nativeBridge";
+import { mediaPicture } from "./media";
 import type { PackThemeFile } from "../theme/themes";
 import type {
   CatalogPack,
@@ -132,7 +133,7 @@ export interface Backend {
   installPack(kind: "themes" | "icons", id: string): Promise<void>;
   // While a pack installs: bytes written of the catalogue's size. Returns the unsubscribe function.
   onPackProgress(fn: (p: PackProgress) => void): () => void;
-  themeBackground(id: string): Promise<string>; // the picture of one theme as a data URL, "" if none
+  themeBackground(id: string): Promise<string>; // the picture of one theme as a URL (a data URL without /media/), "" if none
   chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
   removeThemeBackground(id: string): Promise<void>;
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
@@ -143,7 +144,7 @@ export interface Backend {
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
   readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
-  background(): Promise<string>; // the start page's own picture as a data URL, "" without one
+  background(): Promise<string>; // the start page's own picture as a URL (a data URL without /media/), "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
   removeBackground(): Promise<void>;
   // The agent's API key lives in the system keychain, or a file of its own; it can be set, asked for and removed, never read here.
@@ -322,7 +323,8 @@ export const backend: Backend = {
         fn(e.data);
       }
     }),
-  themeBackground: (id) => ConfigService.ThemeBackground(id),
+  themeBackground: (id) =>
+    mediaPicture(`/media/theme-background/${encodeURIComponent(id)}`, () => ConfigService.ThemeBackground(id)),
   chooseThemeBackground: (id) => ConfigService.ChooseThemeBackground(id),
   removeThemeBackground: (id) => ConfigService.RemoveThemeBackground(id),
   saveSettings: (was, text) => ConfigService.SaveSettings(was, text),
@@ -333,7 +335,7 @@ export const backend: Backend = {
   // a dropped image, read as base64 so the panel can show it and send it as an image block
   readBase64: (path) => ConfigService.ReadBase64(path),
   openSettings: () => ConfigService.OpenSettings(),
-  background: () => ConfigService.Background(),
+  background: () => mediaPicture("/media/background", () => ConfigService.Background()),
   chooseBackground: () => ConfigService.ChooseBackground(),
   removeBackground: () => ConfigService.RemoveBackground(),
   agentKeySet: (key) => ConfigService.AgentKeySet(key),

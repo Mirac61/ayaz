@@ -41,8 +41,10 @@ func main() {
 			application.NewService(updateSvc),
 		},
 		Assets: application.AssetOptions{
-			Handler:    application.AssetFileServerFS(assets),
-			Middleware: func(next http.Handler) http.Handler { return app.Guard(fsserve.Middleware(ws.Registry())(next)) },
+			Handler: application.AssetFileServerFS(assets),
+			Middleware: func(next http.Handler) http.Handler {
+				return app.Guard(app.MediaMiddleware(fsserve.Middleware(ws.Registry())(next)))
+			},
 		},
 		ShouldQuit: ws.ShouldQuit, // Cmd+Q asks every window first, like its close button
 		Mac: application.MacOptions{
