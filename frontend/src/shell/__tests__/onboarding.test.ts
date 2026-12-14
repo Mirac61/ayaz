@@ -16,7 +16,7 @@ vi.mock("../../core/backend", () => ({
 }));
 
 import { loadSettings, settings } from "../../core/settings";
-import { chooseKeys, initialChoice } from "../onboarding";
+import { finishSetup, initialSetup, setupChanges } from "../onboarding";
 import { needsOnboarding } from "../startPage";
 
 beforeEach(() => {
@@ -24,46 +24,63 @@ beforeEach(() => {
   loadSettings(template);
 });
 
-it("VS Code: vim off, the vscode preset, onboarded; comments stay; applied at once", async () => {
+const pick = (part = {}) => ({ ...initialSetup(settings(), true), ...part });
+
+it("Finish with nothing changed writes only the answer: onboarded and vim; comments stay", async () => {
   expect(needsOnboarding(settings())).toBe(true);
-  await chooseKeys("vscode");
+  await finishSetup(pick(), settings());
   expect(disk.text).toContain("// Enable Vim modal editing.");
-  expect(disk.text).toMatch(/"vim": false/);
   expect(disk.text).toMatch(/"onboarded": true/);
-  expect(settings().vim).toBe(false);
-  // standard keys come with VS Code's chords
-  expect(settings().keymapPreset).toBe("vscode");
+  expect(disk.text).toMatch(/"vim": true/);
+  expect(setupChanges(settings(), pick())).toEqual({ onboarded: true, vim: true });
   expect(needsOnboarding(settings())).toBe(false);
 });
 
-it("Vim / Neovim: vim stays on, no preset, the question is answered", async () => {
-  await chooseKeys("vim");
-  expect(disk.text).toContain("// Enable Vim modal editing.");
-  expect(disk.text).toMatch(/"vim": true/);
-  expect(disk.text).toMatch(/"onboarded": true/);
+it("VS Code shortcuts with Vim on: both are kept, they no longer exclude each other", async () => {
+  await finishSetup(pick({ preset: "vscode", vim: true }), settings());
+  expect(settings().keymapPreset).toBe("vscode");
   expect(settings().vim).toBe(true);
-  expect(settings().keymapPreset).toBe("default");
-  expect(needsOnboarding(settings())).toBe(false);
+});
+
+it("theme, font, size, format on save and agent land in settings.json and apply at once", async () => {
+  await finishSetup(
+    pick({ theme: "kanagawa", font: "JetBrains Mono", fontSize: 15, formatOnSave: true, agent: "opencode acp", vim: false }),
+    settings(),
+  );
+  const s = settings();
+  expect([s.theme, s.font, s.fontSize, s.formatOnSave, s.agent.command, s.vim]).toEqual([
+    "kanagawa",
+    "JetBrains Mono",
+    15,
+    true,
+    "opencode acp",
+    false,
+  ]);
+});
+
+it("a value set back to its default removes the line instead of writing the default", () => {
+  loadSettings('{ "theme": "kanagawa", "keymapPreset": "vscode", "fontSize": 15 }');
+  const changes = setupChanges(settings(), pick({ theme: "frostnacht", preset: "default", fontSize: 13 }));
+  expect(changes).toMatchObject({ onboarded: true });
+  expect("theme" in changes && changes.theme).toBeUndefined();
+  expect("keymapPreset" in changes && changes.keymapPreset).toBeUndefined();
+  expect("fontSize" in changes && changes.fontSize).toBeUndefined();
+  expect(Object.keys(changes).sort()).toEqual(["fontSize", "keymapPreset", "onboarded", "theme", "vim"]);
+});
+
+it("a changed agent keeps the sign-in way chosen before", () => {
+  loadSettings('{ "agent": { "command": "npx -y @agentclientprotocol/claude-agent-acp", "auth": "login" } }');
+  expect(setupChanges(settings(), pick({ agent: "opencode acp" })).agent).toEqual({ command: "opencode acp", auth: "login" });
 });
 
 it("a settings.json that changed meanwhile is not overwritten", async () => {
   const { backend } = await import("../../core/backend");
   vi.mocked(backend.settings).mockResolvedValueOnce("{}");
-  await expect(chooseKeys("plain")).rejects.toThrow("changed");
+  await expect(finishSetup(pick({ vim: false }), settings())).rejects.toThrow("changed");
   expect(disk.text).toBe(template);
 });
 
-it("Plain: vim off and no preset, even after VS Code was chosen before", async () => {
-  await chooseKeys("vscode");
-  await chooseKeys("plain");
-  expect(settings().vim).toBe(false);
-  expect(settings().keymapPreset).toBe("default");
-  expect(disk.text).not.toMatch(/"keymapPreset": "vscode"/);
-});
-
-it("the page starts on the tile that matches settings.json", () => {
-  expect(initialChoice({ vim: true, keymapPreset: "default" })).toBe("vim");
-  expect(initialChoice({ vim: true, keymapPreset: "vscode" })).toBe("vim");
-  expect(initialChoice({ vim: false, keymapPreset: "vscode" })).toBe("vscode");
-  expect(initialChoice({ vim: false, keymapPreset: "default" })).toBe("plain");
+it("the page starts from today's settings and the editor's vim state", () => {
+  loadSettings('{ "theme": "nord", "keymapPreset": "vscode", "fontSize": 16 }');
+  expect(initialSetup(settings(), false)).toMatchObject({ theme: "nord", preset: "vscode", fontSize: 16, vim: false });
 });

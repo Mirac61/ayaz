@@ -1,7 +1,7 @@
 import { mdLinks } from "../editor/mdrender";
 import { setDropHandler } from "./dnd";
 import { StartHub } from "./StartHub";
-import { chooseKeys, KEY_CHOICES } from "./onboarding";
+import { finishSetup } from "./onboarding";
 import { StartSetup } from "./StartSetup";
 import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -2330,9 +2330,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         <StartSetup
           finish={async (choice) => {
             try {
-              await chooseKeys(choice);
+              await finishSetup(choice, settings());
               setKeysAsked(true);
-              ed.setVim(KEY_CHOICES.find((c) => c.id === choice)!.vim);
+              ed.setVim(choice.vim);
             } catch (e) {
               fail(errText(e));
             }

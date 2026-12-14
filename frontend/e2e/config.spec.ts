@@ -173,7 +173,7 @@ test("hiding the git history is saved in the config folder", async ({ page }) =>
 });
 
 // The first start asks which keys to use; the answer goes into settings.json and the page never comes back.
-test("first start: VS Code keys end Vim and the page", async ({ page }) => {
+test("first start: VS Code keys, Vim off and a theme end the page", async ({ page }) => {
   test.setTimeout(30_000);
   const file = join(e2eConfig, "settings.json");
   const setup = page.getByRole("dialog", { name: "Welcome to Ayaz" });
@@ -184,17 +184,20 @@ test("first start: VS Code keys end Vim and the page", async ({ page }) => {
     await expect(page.locator(".hub")).toBeVisible();
     await expect(setup).toHaveCount(0);
 
-    // never asked: the page, and Finish writes vim false, the preset and onboarded true into the explained file
+    // never asked: the page, and Finish writes the answers and onboarded true into the explained file
     rmSync(file, { force: true });
     await page.reload();
     await expect(setup).toBeVisible();
-    await setup.getByRole("radio", { name: /VS Code/ }).click();
+    await setup.getByRole("radio", { name: "Kanagawa" }).click();
+    await setup.getByRole("radio", { name: "VS Code" }).click();
+    await setup.getByRole("switch", { name: "Vim mode" }).click();
     await setup.getByRole("button", { name: /Finish setup/ }).click();
     await expect(setup).toHaveCount(0);
     const text = readFileSync(file, "utf8");
     expect(text).toMatch(/"vim": false/);
     expect(text).toMatch(/"onboarded": true/);
     expect(text).toMatch(/"keymapPreset": "vscode"/);
+    expect(text).toMatch(/"theme": "kanagawa"/);
     expect(text).toContain("// Enable Vim modal editing");
 
     // it stays gone after a reload, and a file takes typed letters as text
