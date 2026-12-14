@@ -18,6 +18,14 @@ test("a served picture is its URL, versioned by the file's time", async () => {
   expect(binding).not.toHaveBeenCalled();
 });
 
+test("the size is part of the version, so two changes in one second differ", async () => {
+  const headers = { "Content-Type": "image/png", "Last-Modified": "Mon, 14 Dec 2026 00:00:00 GMT" };
+  vi.stubGlobal("fetch", answer(200, { ...headers, "Content-Length": "10" }));
+  const a = await mediaPicture("/media/background", binding);
+  vi.stubGlobal("fetch", answer(200, { ...headers, "Content-Length": "11" }));
+  expect(await mediaPicture("/media/background", binding)).not.toBe(a);
+});
+
 test("no picture is an empty string, a too large one is an error", async () => {
   vi.stubGlobal("fetch", answer(404, { "Content-Type": "text/plain; charset=utf-8" }));
   expect(await mediaPicture("/media/background", binding)).toBe("");

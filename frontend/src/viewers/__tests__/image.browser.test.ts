@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 import { mountImage } from "../image";
 import { viewerFor, type ViewContext } from "../../core/viewers";
 import { defaultKeymap, keyName, keysFor, Sequencer, viewerOwnsKey, withLeader } from "../../core/keymap";
-import { base64Of, draw, drawOps, withTone, type Op } from "../imageEdit";
+import { draw, drawOps, withTone, type Op } from "../imageEdit";
 // The tool row takes its 36 px from the viewer and its buttons from ui.css, as in the app.
 import "../../theme/tokens.css";
 import "../../ui/ui.css";
@@ -747,10 +747,10 @@ test("save waits for edit mode: no copy of the untouched picture", async () => {
 });
 
 test("a crop keeps the marked part and a save writes a PNG", async () => {
-  const saved: { name: string; base64: string }[] = [];
+  const saved: { name: string; data: Blob }[] = [];
   const h = mount(svg(800, 600), {
-    saveNew: async (name, base64) => {
-      saved.push({ name, base64 });
+    saveNew: async (name, data) => {
+      saved.push({ name, data: data as Blob });
       return "pic-edited.png";
     },
   });
@@ -776,7 +776,7 @@ test("a crop keeps the marked part and a save writes a PNG", async () => {
   btn("Save a PNG copy next to the file").click();
   await vi.waitFor(() => expect(saved.length).toBe(1));
   expect(saved[0].name).toBe("image-edited.png"); // this picture has no file name to take
-  expect(atob(saved[0].base64).slice(1, 4)).toBe("PNG");
+  expect(new TextDecoder().decode(new Uint8Array(await saved[0].data.arrayBuffer()).slice(1, 4))).toBe("PNG");
   expect(h.status()).toContain("saved pic-edited.png");
 });
 
@@ -830,12 +830,6 @@ test("drawOps gives back the canvases of the steps before the result", () => {
   expect([out.width, out.height]).toEqual([10, 20]);
   // the first three were the base and two intermediate steps: nothing is left in them
   expect(made.slice(0, 3).map((c) => c.width * c.height)).toEqual([0, 0, 0]);
-});
-
-test("base64Of is the blob's bytes in base64", async () => {
-  const bytes = new Uint8Array([137, 80, 78, 71, 0, 255, 1]);
-  expect(await base64Of(new Blob([bytes]))).toBe(btoa(String.fromCharCode(...bytes)));
-  expect(await base64Of(new Blob([]))).toBe("");
 });
 
 test("a save the canvas cannot encode says so and writes nothing", async () => {

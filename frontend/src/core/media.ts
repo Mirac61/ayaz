@@ -1,5 +1,5 @@
 // A picture the backend serves under /media/ (app/media.go): it reaches the page as a streamed file, not as one huge
-// base64 string over the binding. The version in the URL is the file's modification time, so a changed picture is a new URL.
+// base64 string over the binding. The version in the URL is the file's modification time and size, so a changed picture is a new URL.
 export async function mediaPicture(path: string, viaBinding: () => Promise<string>): Promise<string> {
   let r: Response;
   try {
@@ -17,5 +17,9 @@ export async function mediaPicture(path: string, viaBinding: () => Promise<strin
   if (!r.ok || !(r.headers.get("Content-Type") ?? "").startsWith("image/")) {
     return viaBinding();
   }
-  return `${path}?v=${Date.parse(r.headers.get("Last-Modified") ?? "") || Date.now()}`;
+  // The time has whole seconds only: the size tells two changes within one second apart.
+  const version = [Date.parse(r.headers.get("Last-Modified") ?? "") || Date.now(), r.headers.get("Content-Length")].filter(
+    Boolean,
+  );
+  return `${path}?v=${version.join("-")}`;
 }

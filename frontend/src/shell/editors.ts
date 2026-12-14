@@ -1378,7 +1378,7 @@ export class Editors {
       onNavigate: (address) => this.browserNavigated(id, address),
       openURL: (u) => browsable(u) && void backend.openURL(u),
       getContent: () => this.buffers.get(cleanPath)?.state.doc.toString() ?? null,
-      saveNew: (name, base64) => this.saveNew(cleanPath.slice(0, cleanPath.lastIndexOf("/") + 1), name, base64),
+      saveNew: (name, data) => this.saveNew(cleanPath.slice(0, cleanPath.lastIndexOf("/") + 1), name, data),
       state: this.viewStates.get(path),
       remember: (s) => this.viewStates.set(path, s),
     });

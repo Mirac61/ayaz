@@ -3,8 +3,8 @@ package app
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"strings"
 
@@ -42,24 +42,19 @@ func UploadMiddleware(reg *workspace.Registry) func(http.Handler) http.Handler {
 					http.Error(w, "larger than 64 MB", http.StatusRequestEntityTooLarge)
 					return
 				}
-				data, err := io.ReadAll(io.LimitReader(r.Body, maxUploadFile+1))
-				if err != nil {
-					http.Error(w, "upload interrupted", http.StatusBadRequest)
-					return
-				}
-				if len(data) > maxUploadFile {
-					http.Error(w, "larger than 64 MB", http.StatusRequestEntityTooLarge)
-					return
-				}
-				switch err := ws.WriteNew(rel, data); {
+				var tooBig *http.MaxBytesError
+				switch err := ws.WriteNewFrom(rel, http.MaxBytesReader(w, r.Body, maxUploadFile)); {
 				case err == nil:
 					w.WriteHeader(http.StatusCreated)
 				case errors.Is(err, fs.ErrExist):
 					http.Error(w, "exists", http.StatusConflict)
 				case errors.Is(err, workspace.ErrOutside):
 					http.Error(w, "outside the workspace", http.StatusBadRequest)
+				case errors.As(err, &tooBig):
+					http.Error(w, "larger than 64 MB", http.StatusRequestEntityTooLarge)
 				default:
-					http.Error(w, err.Error(), http.StatusInternalServerError)
+					log.Printf("upload %s: %v", rel, err)
+					http.Error(w, "the file can't be saved", http.StatusInternalServerError)
 				}
 			case r.URL.Path == uploadAttachment:
 				if r.Method != http.MethodPost {
@@ -71,7 +66,8 @@ func UploadMiddleware(reg *workspace.Registry) func(http.Handler) http.Handler {
 				case errors.Is(err, errAttachmentTooBig):
 					http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
 				case err != nil:
-					http.Error(w, err.Error(), http.StatusInternalServerError)
+					log.Printf("upload attachment: %v", err)
+					http.Error(w, "the file can't be saved", http.StatusInternalServerError)
 				default:
 					w.Header().Set("Content-Type", "application/json")
 					_ = json.NewEncoder(w).Encode(map[string]string{"path": path})

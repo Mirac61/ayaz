@@ -278,15 +278,24 @@ func (w *Workspace) create(rel string, dir bool, perm os.FileMode) (*os.File, er
 
 // WriteNew creates a file with data, with its missing parent folders; an existing rel is an error (pasted images never replace one).
 func (w *Workspace) WriteNew(rel string, data []byte) error {
-	if err := w.Create(rel, false); err != nil {
-		return err
-	}
-	p, err := w.entry(rel)
+	return w.WriteNewFrom(rel, bytes.NewReader(data))
+}
+
+// WriteNewFrom is WriteNew with the content streamed from r, so a big upload is never held in memory. A failed read or
+// write leaves no half-written file behind.
+func (w *Workspace) WriteNewFrom(rel string, r io.Reader) error {
+	f, err := w.create(rel, false, 0o644)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(p, data, 0o644); err != nil {
-		os.Remove(p)
+	_, err = io.Copy(f, r)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		if p, perr := w.entry(rel); perr == nil {
+			os.Remove(p)
+		}
 		return err
 	}
 	return nil

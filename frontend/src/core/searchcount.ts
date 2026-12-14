@@ -37,21 +37,6 @@ function at(starts: number[], more: boolean, head: number): string {
   return `${Math.min(Math.max(lo, 1), starts.length)}/${starts.length}${more ? "+" : ""}`;
 }
 
-// One (document, query) pair is kept: the status line asks on every cursor move.
-let cache: Scan | null = null;
-
-// null for a document too big to scan on every cursor move.
-export function searchCount(doc: Text, query: RegExp, head: number): string | null {
-  if (doc.length > MAX_DOC) {
-    return null;
-  }
-  const key = keyOf(query);
-  if (cache?.doc !== doc || cache.query !== key) {
-    cache = scan("", doc, query);
-  }
-  return at(cache.starts, cache.more, head);
-}
-
 // While typing, the offsets of the last scan are off by the edit. The status line keeps the last number until typing
 // pauses, then rescans once; a cursor move on the same document only binary-searches.
 export class SearchCounts {

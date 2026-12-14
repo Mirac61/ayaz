@@ -121,6 +121,7 @@ func renderWarm(shell, source string, timeout time.Duration) (string, error) {
 	}
 	// Quitting (or the idle timer) may have ended it without warmMu.
 	if warm != nil && warm.dead.Load() {
+		warm.stop()
 		warm = nil
 	}
 	if warm == nil {
@@ -219,7 +220,8 @@ func (w *plantumlWorker) render(source string, timeout time.Duration) (string, e
 	w.errTail = nil
 	w.errMu.Unlock()
 	var timedOut atomic.Bool
-	timer := time.AfterFunc(timeout, func() { timedOut.Store(true); _ = proc.Kill(w.cmd) })
+	// dead first: a kill that lands just after a good answer must not leave the next diagram writing to a dead process
+	timer := time.AfterFunc(timeout, func() { timedOut.Store(true); w.dead.Store(true); _ = proc.Kill(w.cmd) })
 	defer timer.Stop()
 	fail := func(err error) (string, error) {
 		if !timer.Stop() && timedOut.Load() {
