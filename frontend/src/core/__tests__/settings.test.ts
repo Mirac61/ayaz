@@ -275,6 +275,14 @@ test("agent.auth: auto by default, login and apikey accepted, anything else refu
   expect(() => parseSettings('{"agent": {"command": "x", "auth": "password"}}')).toThrow('"agent.auth"');
 });
 
+test("agent.mcpServers: a list, empty by default", () => {
+  expect(parseSettings("{}").agent.mcpServers).toEqual([]);
+  expect(parseSettings('{"agent": {"command": "x", "mcpServers": [{"name": "a", "command": "b"}, 5]}}').agent.mcpServers).toEqual(
+    [{ name: "a", command: "b" }],
+  );
+  expect(() => parseSettings('{"agent": {"command": "x", "mcpServers": {}}}')).toThrow('"agent.mcpServers"');
+});
+
 test("theme packs: available before settings.json names one, and gone when its folder is", () => {
   const frost = {
     id: "frost",

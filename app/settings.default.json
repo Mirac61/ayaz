@@ -112,6 +112,11 @@
   "agent": {
     "command": "npx -y @agentclientprotocol/claude-agent-acp",
     // "auth": "auto",
+    // MCP servers the agent gets in every session. "env" and "headers" are { NAME: "value" } objects. A server with
+    // "type": "http" and a "url" needs an agent that runs those; others are left out with a note.
+    // "mcpServers": [
+    //   { "name": "files", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] },
+    // ],
   },
 
   // Your own language servers, or overrides for built-in ones ("gopls", "clangd", ...), keyed by server name.

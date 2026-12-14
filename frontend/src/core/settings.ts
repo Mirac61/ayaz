@@ -43,6 +43,18 @@ export interface FileSettings {
 export const AGENT_AUTH = ["auto", "login", "apikey"] as const;
 export type AgentAuth = (typeof AGENT_AUTH)[number];
 
+// One MCP server for the agent. Unchecked on purpose: entries without a name or command are skipped with a note when
+// the session starts (acpMcpServers), not refused with the whole file.
+export interface McpServerSetting {
+  name?: unknown;
+  command?: unknown;
+  args?: unknown;
+  env?: unknown; // { NAME: "value" }
+  type?: unknown; // "http" for a URL server
+  url?: unknown;
+  headers?: unknown; // { Name: "value" }
+}
+
 export const KEYMAP_PRESETS = ["default", "vscode"] as const;
 
 export interface Settings extends FileSettings {
@@ -78,7 +90,7 @@ export interface Settings extends FileSettings {
   tasks: Record<string, string>; // name → shell command, run with <Space>rr in the folder
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
   servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
-  agent: { command: string; auth: AgentAuth }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
+  agent: { command: string; auth: AgentAuth; mcpServers: McpServerSetting[] }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -126,7 +138,7 @@ export const DEFAULTS: Settings = {
   tasks: {},
   tests: {},
   servers: {},
-  agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto" },
+  agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto", mcpServers: [] },
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -398,6 +410,10 @@ export function parseSettings(json: string): Settings {
     if (auth !== undefined && !AGENT_AUTH.includes(auth as AgentAuth)) {
       throw new Error(`settings.json: "agent.auth" must be one of ${AGENT_AUTH.map((a) => `"${a}"`).join(", ")}`);
     }
+    const mcp = (agent as { mcpServers?: unknown }).mcpServers;
+    if (mcp !== undefined && !Array.isArray(mcp)) {
+      throw new Error('settings.json: "agent.mcpServers" must be a list');
+    }
   }
   if (servers !== undefined && (!servers || typeof servers !== "object" || Array.isArray(servers))) {
     throw new Error('settings.json: "servers" must be an object');
@@ -494,6 +510,9 @@ export function parseSettings(json: string): Settings {
       agent: {
         command: (agent as { command: string }).command.trim(),
         auth: ((agent as { auth?: AgentAuth }).auth ?? DEFAULTS.agent.auth) as AgentAuth,
+        mcpServers: ((agent as { mcpServers?: unknown[] }).mcpServers ?? []).filter(
+          (m): m is McpServerSetting => !!m && typeof m === "object",
+        ),
       },
     }), // checked above
     languages: langs,
