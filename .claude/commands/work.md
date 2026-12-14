@@ -1,5 +1,5 @@
 ---
-description: Waypoint-Task umsetzen, unabhängig reviewen, Findings fixen, committen (kein Push)
+description: Waypoint-Task umsetzen, unabhängig reviewen, Findings fixen, PR gegen dev nur bei grünen Tests
 argument-hint: "[task-id]"
 ---
 
@@ -18,10 +18,15 @@ Du bist der Umsetzer, der `reviewer` ist die Gegenprüfung.
 4. **Umsetzen.** Kleinste saubere Lösung. Tests neben dem Code: Frontend in `__tests__/`, Go als `*_test.go` im Paket. Danach
    `task test`; bei UI/CodeMirror/DOM zusätzlich
    `bun run --cwd frontend test:browser`.
+   **Test-Gate:** Jede neue Logik (Verzweigung, Schleife, Parser, Zustand,
+   Sicherheit) hat mindestens einen Test, der ohne die Änderung fehlschlägt.
+   Sind Tests rot oder fehlt so ein Test, gibt es keinen Commit und keinen PR.
+   Tests nie abschwächen, überspringen oder löschen, um grün zu werden.
 5. **Review.** Erzeuge `git status --short`, `git diff HEAD` (nicht `git diff`,
    das lässt bereits Gestagtes aus) und für jede neue Datei
    `git diff --no-index /dev/null <datei>`. Starte den `reviewer` über das
-   Agent-Tool mit Task, Akzeptanzkriterien, Plan-Auszug und Diff. Schreibe seinen
+   Agent-Tool mit Task, Akzeptanzkriterien, Plan-Auszug, Diff und der
+   Testausgabe; er prüft auch, ob neue Logik getestet ist. Schreibe seinen
    Bericht unverändert nach `.reviews/task-<id>.md`.
 6. **Findings abarbeiten.** BLOCKER und SHOULD-FIX, die klar richtig und im Scope
    sind, behebst du. NITs nur wenn trivial. Tests danach erneut. Jede Änderung
@@ -33,10 +38,14 @@ Du bist der Umsetzer, der `reviewer` ist die Gegenprüfung.
    Commit muss das letzte Review genau den finalen Stand abdecken. Wäre dafür eine
    dritte Runde nötig oder kommt kein Urteil: `waypoint task block <id>`, Bericht
    zeigen, keinen Commit.
-8. **Commit.** Conventional Commit, ohne Push und ohne `gh` (macht das
-   Host-Skript). Kein `DONE` setzen — das passiert nach dem Merge. Bei UI- oder
-   Design-Änderungen nie direkt auf `dev`: committe auf `feat/task-<id>`, damit
-   es als PR läuft und ich es vor dem Merge selbst teste.
+8. **Commit und PR.** Nur wenn das Test-Gate erfüllt ist und das letzte Review
+   PASS sagt. Conventional Commit auf `feat/task-<id>` (von `origin/dev`), nie
+   direkt auf `dev` oder `main`. Ist der Worktree schon auf `feat/task-<id>`
+   ausgecheckt, bleib dort. Branch pushen und PR gegen `dev` öffnen; nennt der
+   System-Prompt eine andere Basis (gestapelter Task), den PR gegen diese; bei UI
+   mit Screenshot in der Beschreibung. Danach CI abwarten: wird sie rot, Fehler
+   beheben (zählt als neue Änderung, also Review neu). Kein `DONE` setzen, das
+   passiert nach dem Merge.
 
 Berichte am Ende: Review-Runden, behobene Findings, deine Entscheidungen, was ich
 manuell prüfen muss (bei UI konkrete Klickschritte), und was nicht geprüft wurde.
