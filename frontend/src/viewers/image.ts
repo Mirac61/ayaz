@@ -13,6 +13,7 @@ import {
   NEUTRAL,
   rect,
   strokeInk,
+  withTone,
   type Ink,
   type Op,
   type Rect,
@@ -239,17 +240,22 @@ export function mountImage(el: HTMLElement, ctx: ViewContext): ViewHandle {
     applyBtn.disabled = true;
     paint();
   };
-  // A tone-only redraw: the steps' canvas is drawn as it is and the tone is a CSS filter (the GPU, no pixel loop per
-  // frame); save() still burns it into the pixels. A marked crop stays.
+  // A tone-only redraw: the steps' canvas is reused, so a slider drag filters the base instead of
+  // drawing every step again per frame, and a marked crop stays.
   const paint = () => {
     if (!steps) {
       return;
     }
-    cv.width = inkLayer.width = steps.width;
-    cv.height = inkLayer.height = steps.height;
-    cv.getContext("2d")!.drawImage(steps, 0, 0);
-    cv.style.filter =
-      tone.b === 1 && tone.c === 1 && tone.s === 1 ? "" : `brightness(${tone.b}) contrast(${tone.c}) saturate(${tone.s})`;
+    const c = withTone(steps, tone);
+    cv.width = c.width;
+    cv.height = c.height;
+    cv.getContext("2d")!.drawImage(c, 0, 0);
+    // The tone copy lives for one frame; a slider drag makes one per frame.
+    const w = c.width,
+      h = c.height;
+    c.width = c.height = 0;
+    inkLayer.width = w;
+    inkLayer.height = h;
     paintInk(); // committed strokes are on the canvas now; only the one under the pointer stays here
     layout();
   };

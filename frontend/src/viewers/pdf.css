@@ -9,8 +9,6 @@
 .pdf-viewer .pdfViewer .page {
   margin: 8px auto;
   border: 0;
-  /* A page's text and canvas layers never lay out or paint outside it. */
-  contain: layout style paint;
 }
 /* The same 36 px bar the image viewer carries; the buttons keep their right end, the pages scroll below.
    Its own container, so the image bar's narrow-pane query sees the pane width here too. */
