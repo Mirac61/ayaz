@@ -331,7 +331,8 @@ export class Editors {
       }
       const doc = isDirty(b) ? v.state.doc.toString() : "";
       const info = await this.files.gitBlame(b.path, line, doc).catch(() => null);
-      if (!info || this.activeView() !== v || v.state.selection.main.head !== head) {
+      // A line nobody committed yet has nothing to tell; <Space>gb still says so.
+      if (!info?.committed || this.activeView() !== v || v.state.selection.main.head !== head) {
         return;
       }
       showBlame(v, blameText(info));

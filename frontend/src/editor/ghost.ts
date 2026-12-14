@@ -30,7 +30,7 @@ class GhostWidget extends WidgetType {
   }
   toDOM() {
     const el = document.createElement(this.block ? "div" : "span");
-    el.className = "cm-ghost";
+    el.className = this.block ? "cm-ghost cm-ghost-block" : "cm-ghost";
     el.textContent = this.text;
     return el;
   }
@@ -39,17 +39,40 @@ class GhostWidget extends WidgetType {
   }
 }
 
-// The first line sits at the cursor; further lines are a block under the cursor's line.
+// The keys, on a row of their own above the further lines of the suggestion, indented like the cursor line: at the end of a long line an
+// inline label would widen the line and scroll the editor sideways.
+class HintWidget extends WidgetType {
+  constructor(readonly indent: string) {
+    super();
+  }
+  eq(o: HintWidget) {
+    return o.indent === this.indent;
+  }
+  toDOM() {
+    const el = document.createElement("div");
+    el.className = "cm-ghost-hint";
+    el.append(this.indent);
+    const keys = document.createElement("span");
+    keys.textContent = "Tab accept · Esc dismiss";
+    el.append(keys);
+    return el;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+// The first line sits at the cursor; the key hint and then the further lines are blocks under the cursor's line.
 function build(doc: Text, at: number, text: string): DecorationSet {
   const nl = text.indexOf("\n");
-  const first = Decoration.widget({ widget: new GhostWidget(nl < 0 ? text : text.slice(0, nl), false), side: 1 }).range(at);
-  if (nl < 0) {
-    return Decoration.set([first]);
+  const line = doc.lineAt(at);
+  const ranges = [Decoration.widget({ widget: new GhostWidget(nl < 0 ? text : text.slice(0, nl), false), side: 1 }).range(at)];
+  if (nl >= 0) {
+    ranges.push(Decoration.widget({ widget: new GhostWidget(text.slice(nl + 1), true), block: true, side: 2 }).range(line.to));
   }
-  const rest = Decoration.widget({ widget: new GhostWidget(text.slice(nl + 1), true), block: true, side: 1 }).range(
-    doc.lineAt(at).to,
-  );
-  return Decoration.set([first, rest], true);
+  const indent = /^\s*/.exec(line.text)![0];
+  ranges.push(Decoration.widget({ widget: new HintWidget(indent), block: true, side: 1 }).range(line.to));
+  return Decoration.set(ranges, true);
 }
 
 const setGhost = StateEffect.define<{ at: number; text: string } | null>();
@@ -99,9 +122,17 @@ const modeOk = (view: EditorView) => {
 const fake: GhostProvider = {
   async suggest(doc, pos) {
     const line = doc.lineAt(pos);
-    return line.text.slice(0, pos - line.from).trim() ? "// ghost: Tab takes it, Esc drops it\n// second line" : null;
+    // At the end of a line the code starts on a new line, indented like this one, as a real provider's text does;
+    // in the middle of a line it is a short piece.
+    if (pos < line.to) {
+      return "return err";
+    }
+    const indent = /^\s*/.exec(line.text)![0];
+    const step = indent.includes(" ") ? "    " : "\t";
+    return `\n${indent}if err != nil {\n${indent}${step}return err\n${indent}}`;
   },
 };
+export const suggestFake = (doc: Text, pos: number) => fake.suggest(doc, pos, new AbortController().signal);
 let current: GhostProvider | null = import.meta.env.DEV ? fake : null;
 export const setGhostProvider = (p: GhostProvider | null) => {
   current = p;
@@ -126,9 +157,19 @@ class Asker {
   }
 
   // Leaving insert mode (Vim takes Esc before our keymap sees it) drops the suggestion and the request.
-  onMode = () => {
+  onMode = (e?: { mode?: string }) => {
     this.cancel();
     this.drop();
+    // Entering insert mode is the moment to type: ask after the pause without a first keystroke.
+    // (a microtask: the cursor update that goes with the mode change cancels timers)
+    if (e?.mode === "insert") {
+      queueMicrotask(() => {
+        if (!this.gone) {
+          clearTimeout(this.timer);
+          this.timer = setTimeout(() => this.ask(), this.o.delayMs());
+        }
+      });
+    }
   };
 
   // Vim can be switched on after the view exists, so the listener follows the plugin.
@@ -159,14 +200,13 @@ class Asker {
     if (completionStatus(u.state) === "active" && u.state.field(ghostField)) {
       this.drop();
     }
-    if (!u.docChanged) {
-      return;
-    }
-    // Only the user's typing asks: not our own insert (Tab), not an edit from outside, and not while a suggestion lives.
-    const typing = u.transactions.some(
-      (t) => (t.isUserEvent("input") && !t.isUserEvent("input.ghost")) || t.isUserEvent("delete"),
-    );
-    if (typing && !u.state.field(ghostField)) {
+    // Only the user asks: typing, or putting the cursor somewhere (click, arrows). Not our own insert (Tab), not an
+    // edit from outside, and not while a suggestion lives.
+    const typing =
+      u.docChanged &&
+      u.transactions.some((t) => (t.isUserEvent("input") && !t.isUserEvent("input.ghost")) || t.isUserEvent("delete"));
+    const moved = !u.docChanged && u.selectionSet && u.transactions.some((t) => t.isUserEvent("select"));
+    if ((typing || moved) && !u.state.field(ghostField)) {
       this.timer = setTimeout(() => this.ask(), this.o.delayMs());
     }
   }
@@ -193,6 +233,8 @@ class Asker {
     if (completionStatus(state) === "active" || !modeOk(view)) {
       return;
     }
+    // one request at a time: a newer one replaces the running one
+    this.ctl?.abort();
     const ctl = new AbortController();
     this.ctl = ctl;
     provider.suggest(state.doc, sel.head, ctl.signal).then(
@@ -267,7 +309,19 @@ export function ghost(opts: GhostOptions = {}): Extension {
       ]),
     ),
     EditorView.baseTheme({
-      ".cm-ghost": { color: "var(--fg-4, #7d879a)", opacity: "0.85", whiteSpace: "pre", pointerEvents: "none" },
+      // readable on the glass backgrounds too: the fg-3 grey, not fg-4, and no fading
+      ".cm-ghost": { color: "var(--fg-3, #939db0)", whiteSpace: "pre", pointerEvents: "none" },
+      // the block sits outside .cm-line, so it takes the line's own side padding
+      ".cm-ghost-block": { padding: "0 2px 0 6px" },
+      ".cm-ghost-hint": {
+        padding: "0 2px 0 6px",
+        whiteSpace: "pre",
+        color: "var(--fg-4, #7d879a)",
+        userSelect: "none",
+        pointerEvents: "none",
+      },
+      // smaller only here: the indent before it must keep the code's tab width
+      ".cm-ghost-hint span": { fontSize: "0.85em" },
     }),
   ];
 }

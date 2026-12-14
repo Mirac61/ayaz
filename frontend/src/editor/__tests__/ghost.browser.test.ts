@@ -55,6 +55,7 @@ function open(doc: string, p: GhostProvider, extra: import("@codemirror/state").
 
 const text = () => view!.state.doc.toString();
 const ghostText = () => [...view!.dom.querySelectorAll(".cm-ghost")].map((e) => e.textContent);
+const hint = () => view!.dom.querySelector(".cm-ghost-hint")?.textContent;
 const type = (s: string) => userEvent.keyboard(s);
 
 test("after the pause the suggestion shows grey, and Tab takes it with the cursor at its end", async () => {
@@ -65,6 +66,7 @@ test("after the pause the suggestion shows grey, and Tab takes it with the curso
   expect(calls[0].pos).toBe(3);
   calls[0].answer("def");
   await expect.poll(ghostText).toEqual(["def"]);
+  expect(hint()).toBe("Tab accept · Esc dismiss");
   expect(text()).toBe("abc");
   await type("{Tab}");
   expect(text()).toBe("abcdef");
@@ -82,6 +84,8 @@ test("a multi-line suggestion shows its first line at the cursor and the rest be
   await expect.poll(() => calls.length).toBe(1);
   calls[0].answer("1\nline2\nline3");
   await expect.poll(ghostText).toEqual(["1", "line2\nline3"]);
+  // the key hint sits above the suggested code
+  expect(view!.dom.querySelector(".cm-ghost-hint")?.nextElementSibling?.classList.contains("cm-ghost-block")).toBe(true);
   await type("{Tab}");
   expect(text()).toBe("ab1\nline2\nline3");
   expect(view!.state.selection.main.head).toBe(text().length);
@@ -95,6 +99,8 @@ test("with text behind the cursor only the first line of a suggestion shows and 
   await expect.poll(() => calls.length).toBe(1);
   calls[0].answer("1\n2");
   await expect.poll(ghostText).toEqual(["1"]);
+  // the hint is a row of its own, so the rest of the line is not pushed aside
+  expect(hint()).toBe("Tab accept · Esc dismiss");
   await type("{Tab}");
   expect(text()).toBe("ax1b");
 });
@@ -170,7 +176,7 @@ test("moving the cursor drops the suggestion", async () => {
 test("with Vim it asks only in insert mode", async () => {
   setVim(true);
   const { p, calls } = provider();
-  open("abc", p, [vimExtensions(true)]);
+  open("abc", p, [vimExtensions(true)], 60);
   // normal mode: 0x deletes a character, which is a command and not typing
   await type("0x");
   expect(text()).toBe("bc");
@@ -197,7 +203,7 @@ test("settings.json's ghost.enabled is off by default: nothing asks", async () =
   expect(ask).not.toHaveBeenCalled();
 });
 
-test("a click during the pause cancels it: the suggestion would belong to another spot", async () => {
+test("a cursor move during the pause drops the pending ask for the old spot", async () => {
   const { p, calls } = provider();
   open("a", p, [], 80);
   await type("b");
@@ -209,7 +215,7 @@ test("a click during the pause cancels it: the suggestion would belong to anothe
 test("with Vim, Esc on column 0 drops the suggestion and leaves insert mode", async () => {
   setVim(true);
   const { p, calls } = provider();
-  open("", p, [vimExtensions(true)]);
+  open("", p, [vimExtensions(true)], 60);
   // q, then deleted again: an empty line with the cursor on column 0
   await type("iq");
   await expect.poll(() => calls.length).toBe(1);
@@ -281,4 +287,43 @@ test("during a dead key or IME composition nothing is asked or shown, afterwards
   calls[0].answer("zz");
   await new Promise((r) => setTimeout(r, 30));
   expect(ghostText()).toEqual([]);
+});
+
+test("the dev fake starts its code on a new line, indented like the cursor line", async () => {
+  const { suggestFake } = await import("../ghost");
+  const doc = EditorState.create({ doc: "\t\tx := 1" }).doc;
+  const text = await suggestFake(doc, doc.length);
+  expect(text?.split("\n")).toEqual(["", "\t\tif err != nil {", "\t\t\treturn err", "\t\t}"]);
+});
+
+test("putting the cursor somewhere asks after the pause, without typing", async () => {
+  const { p, calls } = provider();
+  open("one\ntwo", p);
+  view!.dispatch({ selection: { anchor: 3 }, userEvent: "select.pointer" });
+  await expect.poll(() => calls.length).toBe(1);
+  expect(calls[0].pos).toBe(3);
+  calls[0].answer("zz");
+  await expect.poll(ghostText).toEqual(["zz"]);
+});
+
+test("with Vim, entering insert mode asks after the pause", async () => {
+  setVim(true);
+  const { p, calls } = provider();
+  open("abc", p, [vimExtensions(true)]);
+  await new Promise((r) => setTimeout(r, 40));
+  expect(calls.length).toBe(0);
+  await type("A");
+  await expect.poll(() => calls.length).toBe(1);
+  calls[0].answer("zz");
+  await expect.poll(ghostText).toEqual(["zz"]);
+});
+
+test("with Vim, o (mode change and new line in one key) sends one request", async () => {
+  setVim(true);
+  const { p, calls } = provider();
+  open("abc", p, [vimExtensions(true)], 40);
+  await type("o");
+  await new Promise((r) => setTimeout(r, 160));
+  expect(calls.length).toBe(1);
+  expect(calls.filter((c) => !c.signal.aborted).length).toBe(1);
 });

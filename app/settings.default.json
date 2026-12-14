@@ -119,8 +119,9 @@
     // ],
   },
 
-  // Grey completion ahead of the cursor. Off by default, and it shows nothing until a provider is set up. "delayMs" is the pause after typing before it asks. Tab takes
-  // the suggestion, Cmd/Ctrl+Right one word, Esc drops it.
+  // Grey completion ahead of the cursor. Off by default, and it shows nothing until a provider is set up.
+  // "delayMs" is the pause before it asks: after typing, a click or entering insert mode.
+  // Tab takes the suggestion, Cmd/Ctrl+Right one word, Esc drops it.
   "ghost": { "enabled": false, "delayMs": 300 },
 
   // Your own language servers, or overrides for built-in ones ("gopls", "clangd", ...), keyed by server name.
