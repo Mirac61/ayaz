@@ -87,6 +87,17 @@ describe("ProseClient", () => {
       contentChanges: [{ text: "Hello world." }],
     });
 
+    // A text given as a function is built once, when the debounce fires, not per keystroke.
+    const build = vi.fn(() => "Lazy text.");
+    client.change("file:///r/a.md", build);
+    client.change("file:///r/a.md", build);
+    expect(build).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(400);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(sent.filter((m) => m.method === "textDocument/didChange").pop()?.params.contentChanges).toEqual([
+      { text: "Lazy text." },
+    ]);
+
     const diag = {
       uri: "file:///r/a.md",
       diagnostics: [{ range: { start: { line: 0, character: 6 }, end: { line: 0, character: 11 } }, message: "Spelling" }],

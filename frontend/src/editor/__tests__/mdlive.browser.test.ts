@@ -181,6 +181,9 @@ test("an image shows as <img> through /fs/, raw while the cursor is on it", asyn
   const img = view!.contentDOM.querySelector<HTMLImageElement>(".cm-md-img")!;
   expect(img.getAttribute("src")).toBe("/fs/w1/a/pic.png");
   expect(img.alt).toBe("logo");
+  // far-away pictures wait until they come near, and decode off the main thread
+  expect(img.loading).toBe("lazy");
+  expect(img.decoding).toBe("async");
   await userEvent.keyboard("k");
   expect(view!.contentDOM.querySelector(".cm-md-img")).toBeNull();
   expect(lines()[0]).toBe("![logo](a/pic.png)");

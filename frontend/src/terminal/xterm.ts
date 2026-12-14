@@ -26,12 +26,13 @@ const defaultRenderer = () => (new URLSearchParams(location.search).get("rendere
 // The buffer as text; a line the terminal wrapped joins the one before it.
 function bufferText(t: Terminal): string {
   const b = t.buffer.active;
-  let out = "";
+  // one join at the end: a 10,000-line scrollback is not copied again for every line
+  const parts: string[] = [];
   for (let i = 0; i < b.length; i++) {
     const l = b.getLine(i)!;
-    out += (i && !l.isWrapped ? "\n" : "") + l.translateToString(true);
+    parts.push((i && !l.isWrapped ? "\n" : "") + l.translateToString(true));
   }
-  return out;
+  return parts.join("");
 }
 
 // path:line:col in the output as links. Plain clicks, like the URLs next to them.

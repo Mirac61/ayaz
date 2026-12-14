@@ -172,6 +172,8 @@ export function revPanePlan(left: string, right: string, before?: number, after?
 }
 
 const KEEP_CLOSED = 15;
+// Inline blame sends the text of an unsaved file along; beyond this size it waits for the save.
+const BLAME_DIRTY_MAX = 1_048_576;
 
 type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
 
@@ -299,6 +301,11 @@ export class Editors {
     }
     const v = p.view,
       b = p.buf;
+    // An unsaved big file would be copied and sent whole for every pause: no blame until it is saved.
+    if (isDirty(b) && v.state.doc.length > BLAME_DIRTY_MAX) {
+      clearBlame(v);
+      return;
+    }
     const head = v.state.selection.main.head;
     const line = v.state.doc.lineAt(head).number;
     this.blameTimer = setTimeout(async () => {
