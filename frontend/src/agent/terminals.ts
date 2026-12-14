@@ -82,7 +82,11 @@ export class AgentTerminals implements TerminalHost {
 
   output(p: Record<string, unknown>) {
     const t = this.get(p);
-    let output = t.term.text();
+    // The screen text ends in the pane's own "[process exited]" notice and the blank rows below it, which the command never printed.
+    let output = t.term
+      .text()
+      .replace(/\[process exited\]\s*$/, "")
+      .replace(/\n\s*$/, "\n");
     let truncated = false;
     if (t.limit !== undefined) {
       const bytes = new TextEncoder().encode(output);
