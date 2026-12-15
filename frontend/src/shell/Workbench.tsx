@@ -1111,6 +1111,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         () => files.list(""),
         async (n) => (await files.readText(n)).content,
         settings().tasks,
+        settings().packageManager,
       );
     // expand is off for generated commands, whose quoted file names may contain ${line} themselves
     const runTask = (

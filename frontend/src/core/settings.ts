@@ -56,6 +56,7 @@ export interface McpServerSetting {
 }
 
 export const KEYMAP_PRESETS = ["default", "vscode"] as const;
+export const PACKAGE_MANAGERS = ["npm", "pnpm", "bun"] as const;
 
 export interface Settings extends FileSettings {
   font: string; // put in front of the built-in monospace fonts, which stay as fallbacks (Nerd Font glyphs)
@@ -77,6 +78,7 @@ export interface Settings extends FileSettings {
   markdownReadingTimeout: number; // in seconds, default 300 (5 minutes): if a markdown file hasn't been edited/created within this time, open in reading mode
   vim: boolean; // enable Neovim modal editing; when false, uses standard modeless editing
   keymapPreset: (typeof KEYMAP_PRESETS)[number]; // bindings between the built-in ones and keymap.json ("vscode": VS Code's chords)
+  packageManager: (typeof PACKAGE_MANAGERS)[number]; // what "Install" uses for a language server from the npm registry
   onboarded?: boolean; // set by the first-start page; absent means it still shows (not part of DEFAULTS)
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
@@ -127,6 +129,7 @@ export const DEFAULTS: Settings = {
   markdownReadingTimeout: 300,
   vim: true,
   keymapPreset: "default",
+  packageManager: "npm",
   glassOpacity: 1,
   theme: DEFAULT_THEME,
   iconPack: "",
@@ -259,6 +262,7 @@ export function parseSettings(json: string): Settings {
     markdownReadingTimeout,
     vim,
     keymapPreset,
+    packageManager,
     onboarded,
     glass,
     glassOpacity,
@@ -299,6 +303,9 @@ export function parseSettings(json: string): Settings {
   }
   if (keymapPreset !== undefined && !(KEYMAP_PRESETS as readonly unknown[]).includes(keymapPreset)) {
     throw new Error(`settings.json: "keymapPreset" must be one of ${KEYMAP_PRESETS.join(", ")}`);
+  }
+  if (packageManager !== undefined && !(PACKAGE_MANAGERS as readonly unknown[]).includes(packageManager)) {
+    throw new Error(`settings.json: "packageManager" must be one of ${PACKAGE_MANAGERS.join(", ")}`);
   }
   if (glassOpacity !== undefined && (typeof glassOpacity !== "number" || glassOpacity < 0.3 || glassOpacity > 1)) {
     throw new Error('settings.json: "glassOpacity" must be a number from 0.3 to 1');
@@ -493,6 +500,7 @@ export function parseSettings(json: string): Settings {
     ...(markdownReadingTimeout !== undefined && { markdownReadingTimeout: markdownReadingTimeout as number }),
     ...(vim !== undefined && { vim: vim as boolean }),
     ...(keymapPreset !== undefined && { keymapPreset: keymapPreset as Settings["keymapPreset"] }), // checked above
+    ...(packageManager !== undefined && { packageManager: packageManager as Settings["packageManager"] }), // checked above
     ...(onboarded !== undefined && { onboarded: onboarded as boolean }), // checked above
     ...(glass !== undefined && { glass: glass as boolean }),
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),
