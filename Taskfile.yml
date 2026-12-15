@@ -40,7 +40,9 @@ tasks:
     summary: Runs the Go benchmarks locally (no CI job); compare with the budgets in docs/00-vision.md
     cmds:
       - echo "Budgets - BenchmarkFind = K9 (<= 30 ms per query), BenchmarkBuildWalk = K10 (<= 1 s), BenchmarkK15 = K15 (<= 100 ms first hits / <= 2 s done)"
-      - go test -run '^$' -bench . -benchmem ./internal/...
+      - go test -run '^$' -bench 'Find|BuildWalk' -benchmem ./internal/...
+      # K15 can take ~2 s per run, so the 1 s default would stop after a single iteration.
+      - go test -run '^$' -bench K15 -benchtime 3x -benchmem ./internal/search
 
   lint:
     summary: Lints and format-checks Go (golangci-lint) and the frontend (prettier, oxlint)

@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.27.0](https://github.com/Mirac61/ayaz/compare/v0.26.0...v0.27.0) (2026-12-14)
+
+
+### Features
+
+* **agent:** hand the MCP servers of settings.json to the agent ([f7a88d2](https://github.com/Mirac61/ayaz/commit/f7a88d29a2b9eca33a8f6a9f2ac779044980f611))
+* **agent:** hand the MCP servers of settings.json to the agent ([6b9305d](https://github.com/Mirac61/ayaz/commit/6b9305d809f6259ff78d1067df635d54df38d3f6))
+* **agent:** review the files the agent's shell commands changed ([4e535aa](https://github.com/Mirac61/ayaz/commit/4e535aa4ad0952dc571be30e436d787b14cd1ceb))
+* **agent:** review the files the agent's shell commands changed ([5118c66](https://github.com/Mirac61/ayaz/commit/5118c661af49584b24cb3cbde136112ad3f8ba3a))
+* **agent:** run the agent's commands in Ayaz terminals ([d05b2c1](https://github.com/Mirac61/ayaz/commit/d05b2c1b863a1380388b8877bc1b3cdc63b551fb))
+* **agent:** run the agent's commands in Ayaz terminals ([b708a6b](https://github.com/Mirac61/ayaz/commit/b708a6bd7c9748bc370eef857de1a33117081d7c))
+* **keymap:** add a VS Code keymap preset ([2177a8a](https://github.com/Mirac61/ayaz/commit/2177a8af55fd8520c1e1cf5d0c07dcb7362e1a3f))
+* **keymap:** add a VS Code keymap preset ([f897ff4](https://github.com/Mirac61/ayaz/commit/f897ff4e341094b0ed7f2439761a3d8c9beaba68))
+* **lsp:** install a missing language server from its warning ([16072ea](https://github.com/Mirac61/ayaz/commit/16072eace91d59a1ed047faadd1b06c0a619e392))
+* **lsp:** install a missing language server from its warning ([5ae6046](https://github.com/Mirac61/ayaz/commit/5ae60462eb42b4f4085477312e55bfdd0f1eaa0d))
+* **onboarding:** full-window first-start page with three keyboard tiles ([0ba8601](https://github.com/Mirac61/ayaz/commit/0ba86014c22b795e2f57d82946f17f2ed7885d0b))
+* **onboarding:** full-window first-start setup page ([dc58d7b](https://github.com/Mirac61/ayaz/commit/dc58d7b80471190771516726dd77e84b613e3d38))
+* **onboarding:** setup page with theme, keys, editor and agent rows ([b9257e6](https://github.com/Mirac61/ayaz/commit/b9257e65dd11bd8e61ad6c970a92a7647e2e3f4e))
+* **onboarding:** the agent hint names the command palette with the VS Code preset ([221cde6](https://github.com/Mirac61/ayaz/commit/221cde6c945c3e9b99089535891d987fff67fc55))
+* **start:** ask for Vim or standard keys on the first start ([c9d367f](https://github.com/Mirac61/ayaz/commit/c9d367f568eeaee84faf8c63b4b95fd4423c336b))
+* **start:** ask for Vim or standard keys on the first start ([2787231](https://github.com/Mirac61/ayaz/commit/2787231f63c5f8ea08d05a71cfd16fd87f38118a))
+* **ui:** context menus with icons and groups, calmer toasts ([58c73ce](https://github.com/Mirac61/ayaz/commit/58c73ce7fb71a4854620e2f6e9d7d28c36ca8ff8))
+* **ui:** context menus with icons and groups, calmer toasts ([0962a5c](https://github.com/Mirac61/ayaz/commit/0962a5c8a34ca09c773296c561d094397395db29))
+
+
+### Bug Fixes
+
+* **agent:** MCP env values and args must be strings, malformed servers are skipped ([fbdea1d](https://github.com/Mirac61/ayaz/commit/fbdea1d66f4cda3881593c211672cb3052ebdad6))
+* **agent:** name unsupported MCP server types and skip non-string env values ([60e6eb6](https://github.com/Mirac61/ayaz/commit/60e6eb6a9a9a7f93a22f995b15a9f8e713ed8fad))
+* **agent:** terminal output without the exit notice and trailing blank rows ([e7920ed](https://github.com/Mirac61/ayaz/commit/e7920ed3013fe5f056fcd6aba3fe7ab1c00de84d))
+* **onboarding:** a click on the chosen VS Code leaves Vim alone ([39c77e8](https://github.com/Mirac61/ayaz/commit/39c77e8020df3067cc2b7526ef866b97dfbdf533))
+* **onboarding:** address review of the setup page ([d229d5c](https://github.com/Mirac61/ayaz/commit/d229d5c71f75e3b568266b79a3a559cc3ef4404d))
+* **onboarding:** draw Space as the start page does ([4fe4543](https://github.com/Mirac61/ayaz/commit/4fe4543d4577c621764f8916c3dbc8b677f93159))
+* **onboarding:** solid page with glass, live font preview, no agent pick, fonts by Nerd Font name ([ce59177](https://github.com/Mirac61/ayaz/commit/ce59177c4d2bd6a283f5f494f7971d9dcb0f25f2))
+* **onboarding:** the page grows with the font size, keys do not wrap ([0b6db20](https://github.com/Mirac61/ayaz/commit/0b6db205ad1c74eaa2d8e19ece2922467337c350))
+* **search:** cancel a connecting search stream after it opens ([9340a88](https://github.com/Mirac61/ayaz/commit/9340a8817da0a8c962ed49b21e0573cd822f9542))
+* **search:** cancel a connecting search stream after it opens ([a8f4323](https://github.com/Mirac61/ayaz/commit/a8f4323c243968c2c2b855770460708c82c5a480))
+* **shell:** load the start page styles without the editor chunk ([d62facc](https://github.com/Mirac61/ayaz/commit/d62facc49c6e83d6feab8d007bc4fca487e6d0ee))
+* **shell:** load the start page styles without the editor chunk ([d35e38a](https://github.com/Mirac61/ayaz/commit/d35e38afad346dbfb02300a7413b64e1e532007e))
+* **shell:** show empty results as info, not as a success toast ([858f922](https://github.com/Mirac61/ayaz/commit/858f9225da50a51444d2930aba7c71635355a0b7))
+* **shell:** show empty results as info, not as a success toast ([3134c4e](https://github.com/Mirac61/ayaz/commit/3134c4e868354bf8f69e0974bb3e53c14d493709))
+
 ## [0.26.0](https://github.com/Mirac61/ayaz/compare/v0.25.1...v0.26.0) (2026-12-14)
 
 
