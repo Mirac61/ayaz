@@ -65,7 +65,7 @@ A code editor that feels like Neovim, shows Markdown, PDFs and images properly, 
 
 ## Performance budgets
 
-These are the single source for all budget numbers. How each one is measured is in [03](03-performance.md).
+This table is the single source for the budget numbers below. How each one is measured is in [03](03-performance.md). The frontend start chunk has its own gzip budget, which `scripts/bundle-size.sh` holds and checks.
 
 Reference machines: my Mac (Apple Silicon) and the Hyprland PC with Intel UHD. The numbers are starting points. In M0 they get checked against a baseline (Neovim in a terminal, VSCodium, Obsidian on the same machines) and adjusted if needed.
 
