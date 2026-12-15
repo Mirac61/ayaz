@@ -267,13 +267,33 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
             if (url.startsWith("https://github.com/")) {
               void backend.openURL(url).catch(() => {});
             }
-            void navigator.clipboard?.writeText(code).catch(() => {});
-            notify.add({
-              text: `Copilot: enter the code ${code} at ${url} (it is copied).`,
-              kind: "info",
-              duration: 0,
-              key,
-              action: { label: "Copy code", run: () => void navigator.clipboard?.writeText(code).catch(() => {}) },
+            // the system clipboard, not the page's: it works without focus and says when it fails
+            const copy = () =>
+              backend.copy(code).then(
+                () => true,
+                () => false,
+              );
+            const show = (copied: boolean) =>
+              notify.add({
+                text: `Copilot: enter the code ${code} at ${url}${copied ? " (it is copied)" : ""}.`,
+                kind: "info",
+                duration: 0,
+                key,
+                action: {
+                  label: "Copy code",
+                  run: () =>
+                    void copy().then((ok) => {
+                      if (!ok) {
+                        fail("Copilot: copying the code failed");
+                      }
+                    }),
+                },
+              });
+            void copy().then((ok) => {
+              if (!ok) {
+                fail("Copilot: copying the code failed"); // the sign-in goes on: the code can be typed by hand
+              }
+              show(ok);
             });
           });
           say("Copilot: signed in");

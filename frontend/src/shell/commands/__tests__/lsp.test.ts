@@ -95,6 +95,7 @@ function copilotCmd(id: string) {
 
 test("copilot.signIn shows the code, opens only a github page, and clears the toast on success and on failure", async () => {
   const open = vi.spyOn(backend, "openURL").mockResolvedValue();
+  const copy = vi.spyOn(backend, "copy").mockResolvedValue();
   const add = vi.spyOn(notify, "add");
   const dismiss = vi.spyOn(notify, "dismissKey");
   const signIn = vi.spyOn(copilot, "signIn").mockImplementation(async (_w, _r, show) => {
@@ -103,8 +104,11 @@ test("copilot.signIn shows the code, opens only a github page, and clears the to
   });
   const ok = copilotCmd("copilot.signIn");
   await ok.cmd.run("");
+  await vi.waitFor(() => expect(add.mock.calls.length).toBe(2));
   expect(add.mock.calls[0][0]).toMatchObject({ key: "copilot.signIn", duration: 0 });
   expect(add.mock.calls[0][0].text).toContain("ABCD");
+  expect(add.mock.calls[0][0].text).toContain("copied");
+  expect(copy).toHaveBeenCalledWith("ABCD");
   expect(open).toHaveBeenCalledTimes(1);
   expect(open).toHaveBeenCalledWith("https://github.com/login/device");
   expect(ok.say).toHaveBeenCalledWith("Copilot: signed in");
@@ -116,6 +120,25 @@ test("copilot.signIn shows the code, opens only a github page, and clears the to
   await bad.cmd.run("");
   expect(bad.fail).toHaveBeenCalledWith("timed out");
   expect(dismiss).toHaveBeenCalledWith("copilot.signIn");
+});
+
+test("copilot.signIn reports a failed copy without stopping the sign-in", async () => {
+  vi.spyOn(backend, "openURL").mockResolvedValue();
+  vi.spyOn(backend, "copy").mockRejectedValue(new Error("no clipboard"));
+  const add = vi.spyOn(notify, "add");
+  vi.spyOn(copilot, "signIn").mockImplementation(async (_w, _r, show) => {
+    show("ABCD", "https://github.com/login/device");
+  });
+  const { cmd, say, fail } = copilotCmd("copilot.signIn");
+  await cmd.run("");
+  await vi.waitFor(() => expect(add).toHaveBeenCalled());
+  expect(add.mock.calls[0][0].text).toContain("ABCD");
+  expect(add.mock.calls[0][0].text).not.toContain("copied");
+  expect(fail).toHaveBeenCalledWith("Copilot: copying the code failed");
+  expect(say).toHaveBeenCalledWith("Copilot: signed in");
+  // the toast's action reports a failed copy too
+  add.mock.calls[0][0].action!.run();
+  await vi.waitFor(() => expect(fail).toHaveBeenCalledTimes(2));
 });
 
 test("copilot.signIn refuses a second run, and sign out reports", async () => {
