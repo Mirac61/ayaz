@@ -32,6 +32,7 @@ ayaz/
     dap/                  # debug adapter (Delve) process + framing
     git/                  # runs `git`: status, blame, hunks, stage, branch
     proc/                 # login-shell PATH lookup, platform process flags
+    remote/               # SSH tunnel + remote server bootstrap (`ayaz remote`)
   app/                    # Wails services, streams, event bridge, windows, settings/keymap/snippets (config.go + *.default.json)
   frontend/               # Bun + Vite + React + TS
     src/

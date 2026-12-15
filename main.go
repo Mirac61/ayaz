@@ -23,6 +23,13 @@ func main() {
 	}
 	updater.HandleHelperMode()
 
+	if len(os.Args) > 1 && os.Args[1] == "remote" {
+		if err := app.RunRemote(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	// `ayaz file[:line]` goes to the running app and ends here; with --wait it ends once the file is closed there.
 	cwd, _ := os.Getwd()
 	req := app.ParseOpen(os.Args[1:], cwd)
