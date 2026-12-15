@@ -1,5 +1,6 @@
 import { startDrag } from "./dnd";
 import { EditorDiffs } from "./editorDiffs";
+import { followAddress, mountViewer, toggleTarget } from "./editorViewers";
 import { getOriginalDoc } from "@codemirror/merge";
 import { EditorState, Transaction, Annotation, Text, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -30,7 +31,7 @@ import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
 import { resolveLink } from "../terminal/links";
 import { openTerminal, setTermZoom, termFontSize, termZoom, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { BROWSER, PREVIEW, fsUrl, rememberBrowse, viewerFor, type ViewHandle } from "../core/viewers";
+import { BROWSER, PREVIEW, rememberBrowse, viewerFor, type ViewHandle } from "../core/viewers";
 import "../viewers/browser";
 import "../viewers/html";
 import "../viewers/image";
@@ -40,7 +41,6 @@ import "../viewers/pdf";
 import { backend } from "../core/backend";
 import { notify } from "../core/notifications";
 import { Jumps, type Spot } from "./jumps";
-import { browsable } from "../editor/mdlive";
 import { historyRoute, viewPath, vimEx } from "../editor/vim/setup";
 import {
   breakpoints as breakpointsOf,
@@ -1134,26 +1134,14 @@ export class Editors {
     if (!path) {
       return false;
     }
-    if (path.startsWith(PREVIEW)) {
-      void this.open(path.slice(PREVIEW.length), this.active, true);
-      return true;
-    }
-    if (!path.includes("://") && !path.startsWith("/") && /\.html?$/i.test(path)) {
-      // same check as :browse, so INDEX.HTML toggles too
-      if (p?.viewer) {
-        void this.open(path, this.active, true);
-      } else {
-        this.showViewer(this.active, PREVIEW + path);
-      }
-      return true;
-    }
-    if (!path.endsWith(".svg") && !diagramKind(path)) {
+    const to = toggleTarget(path, !!p?.viewer);
+    if (to.to === "reading") {
       return this.toggleReading();
     }
-    if (p?.viewer) {
-      void this.open(path, this.active, true);
+    if (to.to === "source") {
+      void this.open(to.path, this.active, true);
     } else {
-      this.showViewer(this.active, path);
+      this.showViewer(this.active, to.path);
     } // shows the file on disk, unsaved edits stay in the buffer
     return true;
   }
@@ -1316,16 +1304,13 @@ export class Editors {
     const body = document.createElement("div");
     body.className = "pane-body";
     el.append(body);
-    const cleanPath = path.startsWith(PREVIEW) ? path.slice(PREVIEW.length) : path;
-    p.viewer = viewerFor(path)!.mount(body, {
-      url: path.startsWith(BROWSER) ? path.slice(BROWSER.length) : fsUrl(this.wsId, cleanPath),
+    p.viewer = mountViewer(body, path, {
+      wsId: this.wsId,
+      buffers: this.buffers,
+      states: this.viewStates,
       onStatus: () => id === this.active && this.emit(),
       onNavigate: (address) => this.browserNavigated(id, address),
-      openURL: (u) => browsable(u) && void backend.openURL(u),
-      getContent: () => this.buffers.get(cleanPath)?.state.doc.toString() ?? null,
-      saveNew: (name, data) => this.saveNew(cleanPath.slice(0, cleanPath.lastIndexOf("/") + 1), name, data),
-      state: this.viewStates.get(path),
-      remember: (s) => this.viewStates.set(path, s),
+      saveNew: (dir, name, data) => this.saveNew(dir, name, data),
     });
     el.addEventListener("focusin", () => this.setActive(id));
     if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW)) {
@@ -1348,16 +1333,7 @@ export class Editors {
     const from = p.title;
     p.title = to;
     rememberBrowse(address);
-    const list = this.tabs.get(id),
-      at = list?.indexOf(from) ?? -1;
-    if (list && at >= 0) {
-      const dup = list.indexOf(to); // the destination may already have its own tab
-      if (dup >= 0) {
-        list.splice(at, 1); // this tab joins it, so the address is listed once
-      } else {
-        list[at] = to;
-      }
-    }
+    followAddress(this.tabs.get(id), from, to);
     // Only the navigating pane's own alternate follows the address: other panes' alternates and the closed
     // list are independent histories and keep the addresses they had.
     if (this.alternates.get(id) === from) {
