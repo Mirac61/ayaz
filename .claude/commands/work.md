@@ -33,12 +33,15 @@ Du bist der Umsetzer, der `reviewer` ist die Gegenprüfung.
    Commit muss das letzte Review genau den finalen Stand abdecken. Wäre dafür eine
    dritte Runde nötig oder kommt kein Urteil: `waypoint task block <id>`, Bericht
    zeigen, keinen Commit.
-8. **Commit, Push, PR.** Conventional Commit. Dann nur den eigenen Branch
-   `feat/task-<id>` pushen (nie `--force`) und mit `gh pr create` einen PR gegen
-   die Basis des Tasks öffnen, ohne vorher zu fragen. Nie mergen
-   (`gh pr merge` ist verboten). Kein `DONE` setzen — das passiert nach dem Merge. Bei UI- oder
-   Design-Änderungen nie direkt auf `dev`: arbeite auf `feat/task-<id>`, damit
-   es als PR läuft und ich es vor dem Merge selbst teste.
+8. **Commit, Push, PR.** Conventional Commit auf `feat/task-<id>` (bei jedem
+   Task, nie direkt auf `dev`), damit es als PR läuft und ich es vor dem Merge
+   selbst teste. Dann ausschließlich `git push -u origin feat/task-<id>`, ohne
+   weitere Push-Optionen (kein `-f`, `--force-with-lease`, `+refspec`,
+   `--delete`, keine anderen Branches), und `gh pr create` gegen die Basis des
+   Tasks, ohne vorher zu fragen. Basis = der Branch, von dem `feat/task-<id>`
+   abgeht; bei gestapelten Tasks der Branch des Vorgängers. Sonst nur lesende
+   `gh`-Befehle: kein `gh pr merge`, `gh pr edit`, keine Labels wie
+   `automerge`. Kein `DONE` setzen — das passiert nach dem Merge.
 
 Berichte am Ende: Review-Runden, behobene Findings, deine Entscheidungen, was ich
 manuell prüfen muss (bei UI konkrete Klickschritte), und was nicht geprüft wurde.

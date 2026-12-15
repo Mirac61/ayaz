@@ -8,9 +8,10 @@
 - Schnelles Gesamt-Gate: `task test`
 
 ## Harte Verbote
-- Nach bestandenem Review pushst du nur deinen eigenen Branch (`feat/task-<id>`, nie `--force`) und öffnest mit `gh pr create` einen PR gegen die Basis des Tasks, ohne vorher zu fragen. Andere `gh`-Befehle nur lesend.
-- Niemals mergen (`gh pr merge`, `git merge` in `dev`/`main`), niemals nach `main`/`dev` pushen, keine Tags/Releases/Version-Bumps. Mergen macht der Mensch.
-- Stoppen und fragen nur bei einer echten Rückfrage (siehe `/work`, Schritt 3); sonst durchlaufen bis zum offenen PR.
+- Im interaktiven `/work`-Ablauf und in Cockpit-Läufen gilt: Nach bestandenem Review ist ausschließlich `git push -u origin feat/task-<id>` (bzw. `git push` auf diesen Branch) erlaubt, ohne weitere Push-Optionen (kein `-f`, `--force-with-lease`, `+refspec`, `--delete`, keine anderen Branches). Danach `gh pr create` gegen die Basis des Tasks, ohne vorher zu fragen. Basis des Tasks ist der Branch, von dem `feat/task-<id>` abgeht; bei gestapelten Tasks der Branch des Vorgängers. Sonst nur lesende `gh`-Befehle.
+- Niemals mergen oder ändern (`gh pr merge`, `gh pr edit`, Labels wie `automerge`, `git merge` in `dev`/`main`), niemals nach `main`/`dev` pushen, keine Tags/Releases/Version-Bumps. Mergen macht der Mensch.
+- Night-Runner (`scripts/agent-night.sh`) ausgenommen: Dort darf der Agent weder `git push` noch `gh` ausführen; Review, Push und PR übernimmt der Host. `git commit` mit sauberen Conventional Commits ist überall erlaubt.
+- Stoppen und fragen nur bei einer echten Rückfrage, also den Fällen aus `/work` Schritt 3, bei DECISION (Schritt 6) und beim Blockieren (Schritt 7); sonst durchlaufen bis zum offenen PR.
 - Niemals bestehende Tests abschwächen, `test.fails` ergänzen oder Assertions löschen, um grün zu werden.
 - Niemals `frontend/bun.lock`, `frontend/package.json`, `go.mod` oder `go.sum` ändern.
 - Niemals `.waypoint.json` von Hand editieren.
