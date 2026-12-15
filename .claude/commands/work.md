@@ -38,14 +38,18 @@ Du bist der Umsetzer, der `reviewer` ist die Gegenprüfung.
    Commit muss das letzte Review genau den finalen Stand abdecken. Wäre dafür eine
    dritte Runde nötig oder kommt kein Urteil: `waypoint task block <id>`, Bericht
    zeigen, keinen Commit.
-8. **Commit und PR.** Nur wenn das Test-Gate erfüllt ist und das letzte Review
-   PASS sagt. Conventional Commit auf `feat/task-<id>` (von `origin/dev`), nie
-   direkt auf `dev` oder `main`. Ist der Worktree schon auf `feat/task-<id>`
-   ausgecheckt, bleib dort. Branch pushen und PR gegen `dev` öffnen; nennt der
-   System-Prompt eine andere Basis (gestapelter Task), den PR gegen diese; bei UI
-   mit Screenshot in der Beschreibung. Danach CI abwarten: wird sie rot, Fehler
-   beheben (zählt als neue Änderung, also Review neu). Kein `DONE` setzen, das
-   passiert nach dem Merge.
+8. **Commit, Push, PR.** Nur wenn das Test-Gate erfüllt ist und das letzte
+   Review PASS sagt. Conventional Commit auf `feat/task-<id>` (von
+   `origin/dev`), nie direkt auf `dev` oder `main`. Ist der Worktree schon auf
+   `feat/task-<id>` ausgecheckt, bleib dort. Dann ausschließlich
+   `git push -u origin feat/task-<id>`, ohne weitere Push-Optionen (kein `-f`,
+   `--force-with-lease`, `+refspec`, `--delete`, keine anderen Branches), und
+   `gh pr create` gegen `dev`, ohne vorher zu fragen; nennt der System-Prompt
+   eine andere Basis (gestapelter Task), den PR gegen diese; bei UI mit
+   Screenshot in der Beschreibung. Sonst nur lesende `gh`-Befehle: kein
+   `gh pr merge`, `gh pr edit`, keine Labels wie `automerge`. Danach CI
+   abwarten: wird sie rot, Fehler beheben (zählt als neue Änderung, also Review
+   neu). Kein `DONE` setzen, das passiert nach dem Merge.
 
 Berichte am Ende: Review-Runden, behobene Findings, deine Entscheidungen, was ich
 manuell prüfen muss (bei UI konkrete Klickschritte), und was nicht geprüft wurde.

@@ -1,0 +1,7 @@
+{
+  "users": [
+    { "id": 1, "name": "Ada", "roles": ["admin", "dev"], "active": true },
+    { "id": 2, "name": "Linus", "roles": ["dev"], "active": true },
+    { "id": 3, "name": "Grace", "roles": [], "active": false, "note": null }
+  ]
+}
