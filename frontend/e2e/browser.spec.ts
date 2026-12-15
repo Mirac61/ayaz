@@ -35,7 +35,7 @@ test("browser tab: local page, tab title, no remote addresses", async ({ page })
     const lateport = (late.address() as AddressInfo).port;
     await new Promise((done) => late.close(done));
     await browse(lateport);
-    await expect(page.locator(".browser-waiting-title")).toContainText(`Nothing is listening on localhost:${lateport}`);
+    await expect(page.locator(".browser-waiting-title")).toContainText(`No answer from localhost:${lateport}`);
     await new Promise<void>((done) => late.listen(lateport, "127.0.0.1", done));
     await expect(page.frameLocator("iframe[title=Browser]").locator("h1")).toHaveText("now up", { timeout: 8000 });
     late.close();

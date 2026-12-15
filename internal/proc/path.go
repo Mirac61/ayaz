@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -470,5 +471,13 @@ func EnrichPath(currentPath string) string {
 	}
 
 	result = append(result, existing...)
+	// Where "Install" puts servers: listed even while missing, so the first install is found without a restart.
+	if home := homeDir(); home != "" {
+		for _, dir := range []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, "go", "bin"), filepath.Join(home, ".dotnet", "tools"), filepath.Join(home, ".bun", "bin")} {
+			if !seen[dir] && !slices.Contains(existing, dir) {
+				result = append(result, dir)
+			}
+		}
+	}
 	return strings.Join(result, string(os.PathListSeparator))
 }

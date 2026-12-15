@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { backend, type Info } from "../core/backend";
 import { baseKeymap, isMac, mergeKeymap, parseUserKeymap, withLeader } from "../core/keymap";
 import {
+  PACKAGE_MANAGERS,
   availableThemes,
   DEFAULTS,
   GHOST_PROVIDERS,
@@ -46,7 +47,7 @@ const FILE = "settings.json";
 const KEYMAP = "keymap.json";
 
 const SECTIONS = [
-  { id: "editor", title: "Editor", hint: "Text, indentation and what the editor does on save." },
+  { id: "editor", title: "Editor", hint: "Text, indentation, saving and the package manager." },
   { id: "server", title: "Language server", hint: "What the server shows while you type." },
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
   { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
@@ -933,6 +934,17 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 </Row>
                 <Row label="Sticky scroll" hint="The enclosing function stays on top of the editor.">
                   <Switch label="Sticky scroll" on={form.stickyScroll} onChange={(v) => set("stickyScroll", v)} />
+                </Row>
+                <Row
+                  label="Package manager"
+                  hint="For “Install” on language servers, and for package.json scripts in projects without a lockfile."
+                >
+                  <Select
+                    label="Package manager"
+                    value={form.packageManager}
+                    options={PACKAGE_MANAGERS}
+                    onChange={(v) => set("packageManager", v)}
+                  />
                 </Row>
               </div>
             )}

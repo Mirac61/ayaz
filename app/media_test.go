@@ -24,6 +24,12 @@ func TestMediaServesTheBackgroundsAsFiles(t *testing.T) {
 	if got := serveMedia(t, "GET", "/media/background").Code; got != http.StatusNotFound {
 		t.Errorf("no picture = %d, want 404", got)
 	}
+	// The page asks with HEAD whether there is a picture: a 404 there would be logged as an error in the console.
+	for _, path := range []string{"/media/background", "/media/theme-background?id=none"} {
+		if got := serveMedia(t, "HEAD", path).Code; got != http.StatusNoContent {
+			t.Errorf("HEAD %s without picture = %d, want 204", path, got)
+		}
+	}
 	os.WriteFile(filepath.Join(dir, "background.png"), []byte("png-bytes"), 0o644)
 	os.MkdirAll(filepath.Join(dir, "theme-backgrounds"), 0o755)
 	os.WriteFile(filepath.Join(dir, "theme-backgrounds", "dusk.webp"), []byte("webp-bytes"), 0o644)

@@ -287,7 +287,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `markdownHybrid` (`["tables", "code"]` by default) lists the Markdown elements the live view renders (`headings`, `text`, `links`, `lists`, `code`, `tables`, `images`); the rest stays source. `[]` is all source. The reading view and the docs are not affected. The settings window's Markdown page sets it per element (`Hybrid`/`Editor`) with a live preview drawn by `mdlive` itself (`shell/MdPreview.tsx`); the default set writes no line.
 - The Git tab's Stash page (`shell/GitStash`) calls `internal/git/stash.go`; entries are addressed by hash, never by `stash@{n}`.
 - `gitHistory` (`true` by default) shows the Git tab's History page; its `⋯` menu and `git.toggleHistory` write the same key.
-- `tasks` maps names to shell commands for `<Space>rr`, which also reads `Makefile`, `Taskfile.yml` and shell/process tasks from `.vscode/tasks.json` (in priority order: `settings.json` before Makefile before Taskfile before VS Code).
+- `tasks` maps names to shell commands for `<Space>rr`, which also reads `package.json` scripts (run with the lockfile's package manager, else `packageManager`), `Makefile`, `Taskfile.yml` and shell/process tasks from `.vscode/tasks.json` (in priority order: `settings.json` before package.json before Makefile before Taskfile before VS Code).
 - `prose` (`false` by default; `<Space>up` toggles it per session) enables spelling and grammar checks in Markdown, Typst and plain text files through `harper-ls`.
 - `breadcrumb` (default `true`) shows the file path and enclosing classes/functions above the editor.
 - Built in: `go` indents with tabs and formats on save, `md` wraps. A broken file keeps the defaults and says why in the status line.
@@ -346,7 +346,7 @@ Three ways, in order of effort:
 | Another language | [Adding a language](#adding-a-language): `legacyLanguages` fallback, `servers` in `settings.json`, or a curated row in `lang/registry.ts` + `app/lsp.go` | none |
 | Another debug adapter | `debug/` adapter + `app/dap.go`, same pattern as `lsp` | none |
 | Another coding agent | `agent.command` in `settings.json` (any program that speaks ACP on stdio); `internal/acp`, `app/acp.go`, `agent/`, `shell/agent.ts` | none |
-| Project tasks | `tasks` in `settings.json`, `Makefile`, `Taskfile.yml` and `.vscode/tasks.json` (`core/projectTasks.ts`, `settings.json` > Makefile > Taskfile > VS Code; runs in a terminal) + quickfix parser | none |
+| Project tasks | `tasks` in `settings.json`, `package.json` scripts, `Makefile`, `Taskfile.yml` and `.vscode/tasks.json` (`core/projectTasks.ts`, `settings.json` > package.json > Makefile > Taskfile > VS Code; runs in a terminal) + quickfix parser | none |
 | New Vim motions | `editor/vim/` | none |
 | New file type | a new provider in `viewers/` | none |
 
@@ -362,7 +362,7 @@ Wails bindings can be called by any code in the WebView, including iframes. With
 - `fsserve`/`workspace` reject everything outside the root: `..`, URL-encoded variants, symlinks pointing out.
 - `http(s)://` links open in the system browser, never in the WebView.
 - LSP servers and the shell run with the user's rights, like in every editor.
-- The coding agent runs with the user's rights too, and Ayaz cannot sandbox it. What Ayaz controls: no terminal for the agent, files only through Ayaz inside the workspace (`..` and outside paths refused), edits land in the buffer and reach the disk only after keep and `:w`, and permission questions are a list. Auto mode answers every question with "allow once". The API key is in the system keychain, or in a file only the user can read where there is none, never in `settings.json`, and the frontend cannot read it back.
+- The coding agent runs with the user's rights too, and Ayaz cannot sandbox it. What Ayaz controls: the agent's commands run in Ayaz terminals (paths checked against the workspace), files go through Ayaz inside the workspace (`..` and outside paths refused), edits land in the buffer and reach the disk only after keep and `:w`, files its own shell changes are listed after the turn with undo, MCP servers come only from `agent.mcpServers` in `settings.json`, and permission questions are a list. Auto mode answers every question with "allow once". The API key is in the system keychain, or in a file only the user can read where there is none, never in `settings.json`, and the frontend cannot read it back.
 
 ## Decisions (ADRs)
 

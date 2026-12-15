@@ -29,7 +29,7 @@ import { lspCompletion } from "./completion";
 import { documentHighlight } from "./highlight";
 import { SEMANTIC_CAPABILITY, semanticTokens } from "./semantic";
 import { currentPlatform, type PlatformId } from "./platform";
-import { fileSettings } from "../core/settings";
+import { fileSettings, settings, type Settings } from "../core/settings";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -912,7 +912,31 @@ const DEFAULT_BIN: Record<string, string> = {
   copilot: "copilot-language-server",
 };
 
-export function installHint(server: string, platform: PlatformId = currentPlatform()): string {
+// An npm-registry server, installed with the manager from settings.json. A distro's npm keeps its global folder for root,
+// and the install terminal runs one command: no password prompt, only EACCES. So npm and pnpm go to ~/.local, which is
+// on the servers' PATH. pnpm insists that folder is on PATH, also after a login profile reset it; "=~" would not expand.
+function forPlatform(cmd: string, platform: PlatformId, pm: Settings["packageManager"]): string {
+  const pkgs = /^npm i -g (.+)$/.exec(cmd)?.[1];
+  if (!pkgs) {
+    return cmd;
+  }
+  // shortcut: Windows gets the plain global install, untested; pnpm may want "pnpm setup" there first
+  if (pm === "bun" || platform === "windows") {
+    return pm === "npm" ? cmd : `${pm} add -g ${pkgs}`;
+  }
+  if (pm === "npm") {
+    return `npm i -g --prefix ~/.local ${pkgs}`;
+  }
+  // it imports a package it does not declare: with pnpm's strict node_modules it installs, then dies on start
+  const linker = pkgs === "yaml-language-server" ? "--config.node-linker=hoisted " : "";
+  return `env PATH="$HOME/.local/bin:$PATH" pnpm add -g --config.global-bin-dir="$HOME/.local/bin" ${linker}${pkgs}`;
+}
+
+export function installHint(
+  server: string,
+  platform: PlatformId = currentPlatform(),
+  pm: Settings["packageManager"] = settings().packageManager,
+): string {
   const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
   const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
   // A configured command that points at another executable wins: installing the default server would not fix it.
@@ -924,7 +948,7 @@ export function installHint(server: string, platform: PlatformId = currentPlatfo
     return "";
   }
   if (entry.all) {
-    return entry.all;
+    return forPlatform(entry.all, platform, pm);
   }
   if (entry[platform]) {
     return entry[platform]!;
@@ -937,7 +961,7 @@ export function installHint(server: string, platform: PlatformId = currentPlatfo
 
 // The programs whose entry in INSTALL_TABLE is one command that installs the server, run as it stands in a terminal.
 // Everything else there is advice to read (brew, winget, "download … and put it in PATH") and gets no button.
-const INSTALL_TOOLS = new Set(["go", "npm", "dotnet", "rustup", "nimble"]);
+const INSTALL_TOOLS = new Set(["go", "npm", "pnpm", "bun", "dotnet", "rustup", "nimble"]);
 
 // Every server the table knows, for the test that says which of them get a button.
 export const installableServers = () => Object.keys(INSTALL_TABLE);
@@ -946,8 +970,9 @@ export const installableServers = () => Object.keys(INSTALL_TABLE);
 // file, never from settings or the network; null when the entry is advice, or settings.json runs another executable.
 export function installCommand(server: string): { tool: string; cmd: string } | null {
   const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
-  const cmd = entry?.all;
-  const tool = cmd?.split(/\s+/)[0];
+  const cmd = entry?.all && forPlatform(entry.all, currentPlatform(), settings().packageManager);
+  // "env PATH=… pnpm": the program to look for is pnpm
+  const tool = cmd?.startsWith("env ") ? "pnpm" : cmd?.split(/\s+/)[0];
   if (!cmd || !tool || !INSTALL_TOOLS.has(tool) || installHint(server) !== cmd) {
     return null;
   }

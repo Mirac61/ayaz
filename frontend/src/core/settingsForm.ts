@@ -43,6 +43,7 @@ export interface FormValues {
   ghostEnabled: boolean;
   ghostDelay: string;
   ghostProvider: Settings["ghost"]["provider"];
+  packageManager: Settings["packageManager"];
   agentCommand: string; // not edited here: kept so the agent line is written whole
   agentAuth: AuthLabel;
 }
@@ -78,6 +79,7 @@ export function fromSettings(s: Settings): FormValues {
     ghostEnabled: s.ghost.enabled,
     ghostDelay: String(s.ghost.delayMs),
     ghostProvider: s.ghost.provider,
+    packageManager: s.packageManager,
     agentCommand: s.agent.command,
     agentAuth: authLabel(s.agent.auth),
   };
@@ -148,6 +150,7 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
       f.ghostEnabled === g.enabled && ghostDelay === g.delayMs && f.ghostProvider === g.provider
         ? undefined
         : { enabled: f.ghostEnabled, delayMs: ghostDelay, provider: f.ghostProvider },
+    packageManager: f.packageManager === DEFAULTS.packageManager ? undefined : f.packageManager,
     // the whole line, or none while command and sign-in are the defaults
     agent:
       f.agentCommand === DEFAULTS.agent.command && f.agentAuth === authLabel(DEFAULTS.agent.auth)

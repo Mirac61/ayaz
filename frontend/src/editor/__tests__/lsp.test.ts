@@ -205,8 +205,8 @@ test("installHint: platform-specific installation commands for Windows, macOS, a
 });
 
 test("installHint: Vue, Svelte, Elixir, Nim and Terraform", () => {
-  expect(installHint("vue", "linux")).toBe("npm i -g @vue/language-server");
-  expect(installHint("svelte", "darwin")).toBe("npm i -g svelte-language-server");
+  expect(installHint("vue", "linux")).toBe("npm i -g --prefix ~/.local @vue/language-server");
+  expect(installHint("svelte", "darwin")).toBe("npm i -g --prefix ~/.local svelte-language-server");
   expect(installHint("nim", "windows")).toBe("nimble install nimlangserver");
   expect(installHint("elixir", "darwin")).toBe("brew install elixir-ls");
   expect(installHint("elixir", "windows")).toContain("elixir-ls.bat");

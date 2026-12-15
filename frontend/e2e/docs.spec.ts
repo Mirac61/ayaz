@@ -6,7 +6,7 @@ test("F1 opens the docs, categories open topics, Esc closes", async ({ page }) =
   await expect(page.getByRole("tree", { name: "Files" })).toBeFocused(); // the app is ready for keys
   await page.keyboard.press("F1");
   const docs = page.getByRole("dialog", { name: "Ayaz Docs" });
-  await expect(docs.getByRole("article")).toContainText("A code editor that feels like Neovim");
+  await expect(docs.getByRole("article")).toContainText("A calm code editor for people who keep their hands on the keyboard.");
 
   await docs.getByRole("button", { name: /Git Suite/ }).click();
   await expect(docs.getByRole("article")).toContainText("Git Remote Suite in Ayaz");
