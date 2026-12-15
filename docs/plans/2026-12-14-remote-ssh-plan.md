@@ -1,8 +1,10 @@
 # Plan: Remote-Entwicklung über SSH
 
 Status: Plan, nicht begonnen
-Stand 2026-12-14. Ziel: `ayaz remote user@host:/pfad` öffnet einen Ordner auf einem anderen Rechner in einem nativen
-Ayaz-Fenster: Dateien, Suche, Git, LSP und Terminals laufen dort, die Oberfläche lokal.
+Stand 2026-12-14, abgeglichen 2026-12-15 gegen `origin/dev` (Stand `808f041`). Ziel: `ayaz remote user@host:/pfad` öffnet einen
+Ordner auf einem anderen Rechner in einem nativen Ayaz-Fenster: Dateien, Suche, Git, LSP und Terminals laufen dort, die
+Oberfläche lokal. Am Code ist nichts davon umgesetzt: es gibt kein `internal/remote`, kein `ayaz remote` in `app/cli.go`,
+kein Token für den Server-Build und kein Fenster auf einem Tunnel.
 
 Grundlage ist der Server-Build (`task build:server`, `-tags server`). Darin laufen die Go-Dienste ohne Fenster, und das
 Frontend spricht ohne native Brücke über WebSockets mit ihnen (`frontend/src/core/backend.ts`, `nativeBridge.ts`).
@@ -12,8 +14,12 @@ Leitplanken: Branch von `origin/dev`, ein PR je Task gegen `dev`. `package.json`
 bleiben unverändert: SSH läuft über das System-`ssh` per `exec`, nicht über eine Go-SSH-Bibliothek. UI-Tasks werden erst
 nach Miracs Test gemergt.
 
-**Sicherheit zuerst:** Der Server-Build öffnet Terminals. Heute prüft er nur die Origin (`app/guard.go`). Task 1 muss
-gemergt sein, bevor ein Remote-Binary irgendwo ausgeliefert wird.
+**Sicherheit zuerst:** Der Server-Build öffnet Terminals. Heute prüft er nur die Origin (`app/guard.go`, `ownOrigin`).
+Task 1 muss gemergt sein, bevor ein Remote-Binary irgendwo ausgeliefert wird.
+Stand 2026-12-15: Der Server-Build hat weiterhin kein Token und keine 401; die Adresse kommt aus `WAILS_SERVER_HOST` und
+`WAILS_SERVER_PORT` (so startet es `frontend/playwright.config.ts`). Das Docker-Image setzt `WAILS_SERVER_HOST=0.0.0.0`
+(`build/docker/Dockerfile.server`), dort ist der Server also bewusst von außen erreichbar — für Task 1 heißt das: die
+Bindung an `127.0.0.1` darf nicht stillschweigend gelten, wenn jemand den Server-Build im Docker benutzt.
 
 Größtes Risiko: Task 3 (natives Wails-Fenster auf einer entfernten Adresse). Er beginnt mit einem Spike; scheitert der,
 fällt der Plan auf „Systembrowser öffnen“ zurück, und Task 3 wird entsprechend umgeschrieben.
