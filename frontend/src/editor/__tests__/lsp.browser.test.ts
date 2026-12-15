@@ -899,5 +899,5 @@ test("formatDocument names the install command when the formatter is missing", a
         throw new Error("formatter not found: prettier");
       },
     }),
-  ).rejects.toThrow("prettier is not installed: npm i -g prettier");
+  ).rejects.toThrow("prettier is not installed: npm i -g --prefix ~/.local prettier");
 });

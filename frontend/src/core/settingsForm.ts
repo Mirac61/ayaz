@@ -40,6 +40,7 @@ export interface FormValues {
   markdownReadingTimeout: string;
   markdownHybrid: MdElement[];
   vim: boolean;
+  packageManager: Settings["packageManager"];
   agentCommand: string; // not edited here: kept so the agent line is written whole
   agentAuth: AuthLabel;
 }
@@ -72,6 +73,7 @@ export function fromSettings(s: Settings): FormValues {
     markdownReadingTimeout: String(s.markdownReadingTimeout),
     markdownHybrid: [...s.markdownHybrid],
     vim: s.vim,
+    packageManager: s.packageManager,
     agentCommand: s.agent.command,
     agentAuth: authLabel(s.agent.auth),
   };
@@ -135,6 +137,7 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
         ? undefined
         : hybridList(f.markdownHybrid),
     vim: f.vim === DEFAULTS.vim ? undefined : f.vim,
+    packageManager: f.packageManager === DEFAULTS.packageManager ? undefined : f.packageManager,
     // the whole line, or none while command and sign-in are the defaults
     agent:
       f.agentCommand === DEFAULTS.agent.command && f.agentAuth === authLabel(DEFAULTS.agent.auth)
