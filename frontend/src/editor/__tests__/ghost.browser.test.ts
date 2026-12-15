@@ -105,6 +105,22 @@ test("with text behind the cursor only the first line of a suggestion shows and 
   expect(text()).toBe("ax1b");
 });
 
+test("a truncated suggestion is reported as partial acceptance, not whole", async () => {
+  const own = provider();
+  const taken: [string, boolean][] = [];
+  const source: GhostProvider = { ...own.p, accepted: (t, whole) => taken.push([t, whole]) };
+  open("ab", own.p, [ghostSource.of(() => source)]);
+  view!.dispatch({ selection: { anchor: 1 } });
+  await type("x");
+  await expect.poll(() => own.calls.length).toBe(1);
+  own.calls[0].answer("1\n2");
+  await expect.poll(ghostText).toEqual(["1"]);
+  await type("{Tab}");
+  expect(text()).toBe("ax1b");
+  // the provider's "\n2" was never shown, so Tab took only part of its answer
+  expect(taken).toEqual([["1", false]]);
+});
+
 test("typing the start of the suggestion shrinks it without asking again, other typing drops it", async () => {
   const { p, calls } = provider();
   open("x", p);
