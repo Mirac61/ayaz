@@ -8,8 +8,9 @@
 - Schnelles Gesamt-Gate: `task test`
 
 ## Harte Verbote
-- Niemals `git push` oder `gh` ausführen (übernimmt das Host-Skript). `git commit` mit sauberen Conventional Commits ist erlaubt.
-- Niemals nach `main` pushen oder mergen, keine Tags/Releases/Version-Bumps.
+- Nach bestandenem Review pushst du nur deinen eigenen Branch (`feat/task-<id>`, nie `--force`) und öffnest mit `gh pr create` einen PR gegen die Basis des Tasks, ohne vorher zu fragen. Andere `gh`-Befehle nur lesend.
+- Niemals mergen (`gh pr merge`, `git merge` in `dev`/`main`), niemals nach `main`/`dev` pushen, keine Tags/Releases/Version-Bumps. Mergen macht der Mensch.
+- Stoppen und fragen nur bei einer echten Rückfrage (siehe `/work`, Schritt 3); sonst durchlaufen bis zum offenen PR.
 - Niemals bestehende Tests abschwächen, `test.fails` ergänzen oder Assertions löschen, um grün zu werden.
 - Niemals `frontend/bun.lock`, `frontend/package.json`, `go.mod` oder `go.sum` ändern.
 - Niemals `.waypoint.json` von Hand editieren.

@@ -1,5 +1,5 @@
 ---
-description: Waypoint-Task umsetzen, unabhängig reviewen, Findings fixen, committen (kein Push)
+description: Waypoint-Task umsetzen, unabhängig reviewen, Findings fixen, committen, pushen, PR öffnen
 argument-hint: "[task-id]"
 ---
 
@@ -33,9 +33,11 @@ Du bist der Umsetzer, der `reviewer` ist die Gegenprüfung.
    Commit muss das letzte Review genau den finalen Stand abdecken. Wäre dafür eine
    dritte Runde nötig oder kommt kein Urteil: `waypoint task block <id>`, Bericht
    zeigen, keinen Commit.
-8. **Commit.** Conventional Commit, ohne Push und ohne `gh` (macht das
-   Host-Skript). Kein `DONE` setzen — das passiert nach dem Merge. Bei UI- oder
-   Design-Änderungen nie direkt auf `dev`: committe auf `feat/task-<id>`, damit
+8. **Commit, Push, PR.** Conventional Commit. Dann nur den eigenen Branch
+   `feat/task-<id>` pushen (nie `--force`) und mit `gh pr create` einen PR gegen
+   die Basis des Tasks öffnen, ohne vorher zu fragen. Nie mergen
+   (`gh pr merge` ist verboten). Kein `DONE` setzen — das passiert nach dem Merge. Bei UI- oder
+   Design-Änderungen nie direkt auf `dev`: arbeite auf `feat/task-<id>`, damit
    es als PR läuft und ich es vor dem Merge selbst teste.
 
 Berichte am Ende: Review-Runden, behobene Findings, deine Entscheidungen, was ich

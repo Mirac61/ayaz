@@ -1,0 +1,12 @@
+name: try-ws
+version: 1
+server:
+  host: 127.0.0.1
+  port: 8080
+features:
+  - search
+  - preview
+  - terminal
+limits:
+  max_file_mb: 5
+  ignore: [".git", "node_modules", "target"]
