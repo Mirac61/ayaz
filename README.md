@@ -135,6 +135,7 @@ They live in `~/Library/Application Support/ayaz` (macOS), `~/.config/ayaz` (Lin
 ```sh
 wails3 dev                            # hot reload
 task test                             # Go, typecheck, Node and browser tests
+task bench                            # Go benchmarks, local only, prints the K9/K10/K15 budgets
 bun run --cwd frontend test:browser   # browser tests (WebKit, also in CI)
 bun run --cwd frontend e2e            # Playwright against the server build; CI runs the editor/tree/search/git smoke set
 ```

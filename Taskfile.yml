@@ -36,6 +36,12 @@ tasks:
       - '{{.PACKAGE_MANAGER}} run --cwd frontend test:browser'
       - bash scripts/review-gate-test.sh
 
+  bench:
+    summary: Runs the Go benchmarks locally (no CI job); compare with the budgets in docs/00-vision.md
+    cmds:
+      - echo "Budgets - BenchmarkFind = K9 (<= 30 ms per query), BenchmarkBuildWalk = K10 (<= 1 s), BenchmarkK15 = K15 (<= 100 ms first hits / <= 2 s done)"
+      - go test -run '^$' -bench . -benchmem ./internal/...
+
   lint:
     summary: Lints and format-checks Go (golangci-lint) and the frontend (prettier, oxlint)
     cmds:
