@@ -131,6 +131,8 @@ func TestProjectRoot(t *testing.T) {
 		if got := projectRoot(loose); got != filepath.Dir(loose) {
 			t.Errorf("outside a repo: projectRoot = %q, want %q", got, filepath.Dir(loose))
 		}
+	} else {
+		t.Log("temp dir sits inside a repo; projectRoot fallback not checked")
 	}
 }
 
@@ -151,7 +153,8 @@ func hasGitAbove(dir string) bool {
 func gitInit(t *testing.T, root string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
+		t.Log("no git; Find falls back to a directory walk")
+		return
 	}
 	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
