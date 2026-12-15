@@ -1,6 +1,6 @@
 import { Prec, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { completionStatus } from "@codemirror/autocomplete";
+import { completionStatus, hasNextSnippetField, hasPrevSnippetField } from "@codemirror/autocomplete";
 import { getCM } from "@replit/codemirror-vim";
 import { settings } from "../core/settings";
 
@@ -103,11 +103,13 @@ export const ghostField = StateField.define<Ghost | null>({
         return null;
       }
       const at = g.at + typed.length;
-      return tr.newSelection.main.head === at && tr.newSelection.ranges.length === 1
+      const next = tr.newSelection;
+      return next.main.head === at && next.main.empty && next.ranges.length === 1
         ? make(tr.newDoc, at, g.text.slice(typed.length))
         : null;
     }
-    return tr.newSelection.main.head === g.at && tr.newSelection.ranges.length === 1 ? g : null;
+    const next = tr.newSelection;
+    return next.main.head === g.at && next.main.empty && next.ranges.length === 1 ? g : null;
   },
   provide: (f) => EditorView.decorations.from(f, (g) => g?.deco ?? Decoration.none),
 });
@@ -117,6 +119,8 @@ const modeOk = (view: EditorView) => {
   const cm = getCM(view);
   return !cm || !!(cm.state.vim as { insertMode?: boolean } | undefined)?.insertMode;
 };
+
+const inSnippet = (state: EditorState) => hasNextSnippetField(state) || hasPrevSnippetField(state);
 
 // shortcut: a canned answer for trying the display, in dev builds only; the real providers come with their own tasks.
 const fake: GhostProvider = {
@@ -230,30 +234,33 @@ class Asker {
       this.timer = setTimeout(() => this.ask(), this.o.delayMs());
       return;
     }
-    if (completionStatus(state) === "active" || !modeOk(view)) {
+    if (completionStatus(state) === "active" || !modeOk(view) || inSnippet(state)) {
       return;
     }
     // one request at a time: a newer one replaces the running one
     this.ctl?.abort();
     const ctl = new AbortController();
     this.ctl = ctl;
-    provider.suggest(state.doc, sel.head, ctl.signal).then(
-      (text) => {
-        // A late answer belongs to a document that has moved on.
-        if (ctl.signal.aborted || !text || view.state.doc !== state.doc || view.state.selection.main.head !== sel.head) {
-          return;
-        }
-        if (view.composing || completionStatus(view.state) === "active" || !modeOk(view)) {
-          return;
-        }
-        // With text behind the cursor only the first line shows: the rest of the line would land after the last one.
-        const shown = sel.head < state.doc.lineAt(sel.head).to ? text.split("\n")[0] : text;
-        if (shown) {
-          view.dispatch({ effects: setGhost.of({ at: sel.head, text: shown }) });
-        }
-      },
-      () => {},
-    );
+    Promise.resolve()
+      .then(() => provider.suggest(state.doc, sel.head, ctl.signal))
+      .then(
+        (text) => {
+          // A late answer belongs to a document that has moved on.
+          const cur = view.state.selection.main;
+          if (ctl.signal.aborted || !text || view.state.doc !== state.doc || cur.head !== sel.head || !cur.empty) {
+            return;
+          }
+          if (view.composing || completionStatus(view.state) === "active" || !modeOk(view) || inSnippet(view.state)) {
+            return;
+          }
+          // With text behind the cursor only the first line shows: the rest of the line would land after the last one.
+          const shown = sel.head < state.doc.lineAt(sel.head).to ? text.split("\n")[0] : text;
+          if (shown) {
+            view.dispatch({ effects: setGhost.of({ at: sel.head, text: shown }) });
+          }
+        },
+        () => {},
+      );
   }
 
   destroy() {
@@ -265,7 +272,7 @@ class Asker {
 
 function accept(view: EditorView, word: boolean): boolean {
   const g = view.state.field(ghostField);
-  if (!g || !modeOk(view)) {
+  if (!g || !modeOk(view) || !view.state.selection.main.empty || inSnippet(view.state)) {
     return false;
   }
   const take = word ? (/^\s*(?:[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]+)/u.exec(g.text)?.[0] ?? g.text) : g.text;
@@ -298,7 +305,7 @@ export function ghost(opts: GhostOptions = {}): Extension {
         {
           key: "Escape",
           run(v) {
-            if (!hasGhost(v.state)) {
+            if (!hasGhost(v.state) || inSnippet(v.state)) {
               return false;
             }
             v.dispatch({ effects: setGhost.of(null) });

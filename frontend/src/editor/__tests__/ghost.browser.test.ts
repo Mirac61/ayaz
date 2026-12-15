@@ -3,7 +3,14 @@ import { userEvent } from "vitest/browser";
 import { EditorState, type Text } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
-import { autocompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
+import {
+  autocompletion,
+  completionStatus,
+  hasNextSnippetField,
+  hasPrevSnippetField,
+  snippet,
+  startCompletion,
+} from "@codemirror/autocomplete";
 import { setVim } from "../../core/settings";
 import { editorExtensions, vimExtensions } from "../editor";
 import { ghost, ghostField, setGhostProvider, type GhostProvider } from "../ghost";
@@ -145,6 +152,61 @@ test("Tab without a suggestion behaves as before", async () => {
   await type("{Tab}");
   // what Tab did before ghost completion: indent the line
   expect(text()).toBe("  a");
+});
+
+test("a non-empty selection drops the suggestion and keeps late answers away", async () => {
+  const { p, calls } = provider();
+  open("ab", p);
+  await type("c");
+  await expect.poll(() => calls.length).toBe(1);
+  // A selection that ends at the same head as the pending request.
+  view!.dispatch({ selection: { anchor: 2, head: 3 } });
+  calls[0].answer("def");
+  await new Promise((r) => setTimeout(r, 30));
+  expect(ghostText()).toEqual([]);
+  // And one made while the suggestion is already showing.
+  view!.dispatch({ selection: { anchor: 3 } });
+  await type("x");
+  await expect.poll(() => calls.length).toBe(2);
+  calls[1].answer("yz");
+  await expect.poll(ghostText).toEqual(["yz"]);
+  view!.dispatch({ selection: { anchor: 3, head: 4 } });
+  expect(ghostText()).toEqual([]);
+  expect(text()).toBe("abcx");
+});
+
+test("a provider that throws synchronously is ignored", async () => {
+  let calls = 0;
+  const p: GhostProvider = {
+    suggest: () => {
+      calls++;
+      if (calls === 1) {
+        throw new Error("boom");
+      }
+      return Promise.resolve("ok");
+    },
+  };
+  open("a", p);
+  await type("b");
+  await expect.poll(() => calls).toBe(1);
+  await type("c");
+  await expect.poll(() => calls).toBe(2);
+  await expect.poll(ghostText).toEqual(["ok"]);
+});
+
+test("a snippet's Tab and Esc stay with the snippet", async () => {
+  const { p, calls } = provider();
+  open("x", p);
+  snippet("wrap(${1:one}, ${2:two})${0}")(view!, null as never, 0, 1);
+  await type("x");
+  await new Promise((r) => setTimeout(r, 50));
+  expect(calls.length).toBe(0);
+  await type("{Tab}");
+  await type("y");
+  expect(text()).toBe("wrap(x, y)");
+  expect(hasNextSnippetField(view!.state) || hasPrevSnippetField(view!.state)).toBe(true);
+  await type("{Escape}");
+  expect(hasNextSnippetField(view!.state) || hasPrevSnippetField(view!.state)).toBe(false);
 });
 
 test("a new keystroke aborts the running request, and a late answer is ignored", async () => {
