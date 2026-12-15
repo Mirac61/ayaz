@@ -6,6 +6,7 @@ import { Text } from "@codemirror/state";
 const streams: unknown[] = [];
 type Status = { lang: string; state: string; command: string };
 const listeners: ((s: Status) => void)[] = [];
+let unsubs = 0;
 const status = (s: Status) => listeners.forEach((f) => f(s));
 vi.mock("../../core/backend", () => ({
   backend: {
@@ -16,7 +17,13 @@ vi.mock("../../core/backend", () => ({
     },
     onLspStatus: (_ws: string, fn: (s: Status) => void) => {
       listeners.push(fn);
-      return () => {};
+      return () => {
+        unsubs++;
+        const i = listeners.indexOf(fn);
+        if (i >= 0) {
+          listeners.splice(i, 1);
+        }
+      };
     },
   },
 }));
@@ -48,4 +55,16 @@ test("the server starts once per workspace for files of any language, and not ag
 
   closeLsp("w1");
   expect(copilot.info.state).toBe("unknown");
+});
+
+test("a workspace's copilot status listener leaves on close, and a reopen registers one again", async () => {
+  const before = listeners.length;
+  await ask("main.go");
+  expect(listeners.length).toBe(before + 2); // copilot's and the client's own
+  const closes = unsubs;
+  closeLsp("w1");
+  expect(unsubs).toBe(closes + 1); // copilot's listener left with the workspace
+  await ask("main.go");
+  status({ lang: "copilot", state: "missing", command: "copilot-language-server" });
+  expect(copilot.info.state).toBe("not-installed");
 });

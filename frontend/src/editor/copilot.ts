@@ -333,12 +333,14 @@ export class Copilot {
   }
 }
 
-const watched = new Set<string>();
+const watched = new Map<string, () => void>(); // ws -> unsubscribe, so a reopen does not stack listeners
 
 export const copilot: Copilot = new Copilot((ws, root) => {
   if (!watched.has(ws)) {
-    watched.add(ws);
-    backend.onLspStatus(ws, (s) => s.lang === "copilot" && s.state === "missing" && copilot.missing());
+    watched.set(
+      ws,
+      backend.onLspStatus(ws, (s) => s.lang === "copilot" && s.state === "missing" && copilot.missing()),
+    );
   }
   return clientFor(
     ws,
@@ -352,6 +354,7 @@ export const copilot: Copilot = new Copilot((ws, root) => {
 onRetryServer((_ws, server) => server === "copilot" && copilot.installed());
 
 onCloseLsp((ws) => {
+  watched.get(ws)?.();
   watched.delete(ws);
   copilot.reset();
 });
