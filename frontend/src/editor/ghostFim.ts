@@ -25,12 +25,13 @@ export function fimProvider(): GhostProvider {
       const prefix = doc.sliceString(Math.max(0, pos - BEFORE), pos);
       const suffix = doc.sliceString(pos, Math.min(doc.length, pos + AFTER));
       const reply = await backend.ghostSuggest({ prefix, suffix, endpoint, model });
+      if (reply.notice) {
+        // The reason the provider failed, at most once per session: a toast, not an error on every keystroke. It is
+        // shown even for an overtaken request, since Go won't send it again.
+        notify.warn(reply.notice);
+      }
       if (signal.aborted) {
         return null; // a newer request has taken over
-      }
-      if (reply.notice) {
-        // The reason the provider failed, at most once per session: a toast, not an error on every keystroke.
-        notify.warn(reply.notice);
       }
       return reply.text || null;
     },

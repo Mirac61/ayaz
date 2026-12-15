@@ -1,8 +1,9 @@
 # Plan: Ghost-Completion (Copilot, eigener Key, Ollama)
 
-Status: fertig (Tasks 179 „Graue Vorschläge“, 180 „Copilot als Anbieter“ und 181 „Eigener API-Key und Ollama“ sind fertig; abgeglichen 2026-12-15).
-Stand 2026-12-15. Ziel: graue Vorschläge beim Tippen wie in VS Code, ohne dass Ayaz selbst Kosten hat. Der Nutzer bringt
-sein Konto oder seinen Key mit. Reihenfolge: zuerst die Anzeige, dann Copilot, dann eigener Key und Ollama.
+Status: umgesetzt (Anzeige und Copilot sind auf dev; eigener Key und Ollama im PR zu Task 181; Stand 2026-12-15).
+Stand 2026-12-14, abgeglichen 2026-12-15 gegen `origin/dev` (Stand `808f041`). Ziel: graue Vorschläge beim Tippen wie in
+VS Code, ohne dass Ayaz selbst Kosten hat. Der Nutzer bringt sein Konto oder seinen Key mit. Reihenfolge: zuerst die
+Anzeige, dann Copilot, dann eigener Key und Ollama.
 
 Leitplanken: Branch von `origin/dev`, ein PR je Task gegen `dev`. `package.json`, `bun.lock`, `go.mod` und `go.sum`
 bleiben unverändert; nötig ist nichts Neues (CodeMirror-Decorations, vorhandener LSP-Stream, `fetch`). UI-Tasks werden
@@ -16,6 +17,13 @@ Fakten:
 - Claude-Login (Pro/Max) ist in fremden Apps nicht erlaubt; Claude geht nur per API-Key.
 
 ## Task: Graue Vorschläge im Editor
+
+**Umgesetzt (PR #313, `9aca8a6` „grey ghost suggestions behind the cursor“, `169b9dc` „ghost hint row, asks on cursor and
+insert mode“, `c0ebc1e` „keep ghost completion out of snippets and selections“).** Abweichungen vom Plan: Der Vorschlag
+zeigt eine eigene Hinweiszeile („Tab accept · Esc dismiss“) unter der Cursorzeile statt eines Blocks direkt am Cursor;
+gefragt wird auch beim Setzen des Cursors und beim Eintritt in den Insert-Mode, nicht nur nach dem Tippen. Der
+Dev-Fake-Anbieter (`suggestFake` in `frontend/src/editor/ghost.ts`) ist nur in Dev-Builds aktiv. Tests in
+`frontend/src/editor/__tests__/ghost.browser.test.ts`.
 
 **Ziel & betroffene Dateien:** Eine CodeMirror-Extension, die einen Vorschlag als graues Widget hinter dem Cursor zeigt
 (mehrzeilig als Block-Widget). `Tab` übernimmt ganz, `Cmd/Ctrl+→` übernimmt ein Wort, `Esc` und jedes andere Tippen,
@@ -36,11 +44,16 @@ Pause, grauer Text erscheint, `Tab` übernimmt, `Esc` verwirft.
 
 **Auto-Merge: nein**
 
-**Stand 2026-12-15: erledigt.** `frontend/src/editor/ghost.ts` (mit `ghostSource` und `GhostProvider`), Anbindung in
-`frontend/src/editor/editor.ts`, Settings `ghost.enabled`/`ghost.delayMs` in `frontend/src/core/settings.ts` und
-`app/settings.default.json`. Tests in `frontend/src/editor/__tests__/ghost.browser.test.ts`.
-
 ## Task: Copilot als Anbieter
+
+**Umgesetzt (PR #314, `808f041` „Copilot als Anbieter für Ghost-Vorschläge“).** Abweichungen vom Plan: Der Server läuft
+über einen eigenen LSP-Client (`frontend/src/editor/copilot.ts`) mit eigener Textsynchronisation, nicht über den
+`LSPPlugin` des Editors. Der Sign-In nutzt `signIn` plus `workspace/executeCommand` mit dem `finishDeviceFlow`-Befehl
+des Servers; der Status kommt über `didChangeStatus`. Die Statuszeile zeigt ein Textlabel
+(„copilot: signed in / signed out / not installed“) in `frontend/src/shell/copilotItem.ts`, kein Icon. Der Server läuft
+für alle Sprachen, aber Ayaz sendet keine Geheimnisse: Dateien nach Secret-Mustern (`frontend/src/editor/copilot.ts`,
+`isPrivate`) werden nicht angefragt. Tests in `frontend/src/editor/__tests__/copilot.test.ts`,
+`frontend/src/editor/__tests__/copilotClient.test.ts`.
 
 **Ziel & betroffene Dateien:** `copilot-language-server --stdio` als eigener Server-Eintrag über den vorhandenen
 LSP-Weg (`app/lsp.go`, gilt für alle Sprachen, ein Prozess pro Workspace). Ein `GhostProvider`, der
@@ -59,12 +72,11 @@ Missing-Hinweis mit dem npm-Befehl in `INSTALL_TABLE`. Settings: `ghost.provider
 **Manual Check:** `npm i -g @github/copilot-language-server`, `ghost.enabled: true`, „Copilot: Sign In“ ausführen und im
 Browser bestätigen: Statuszeile zeigt „signed in“. In einer Go-Datei `func add(a, b int) int {` tippen: grauer Vorschlag.
 
-**Stand 2026-12-15: erledigt.** `frontend/src/editor/copilot.ts` (Device-Flow über `signIn`/`finishDeviceFlow`/`signOut`,
-`textDocument/inlineCompletion`), der Server-Eintrag „copilot“ in `app/lsp.go`, der Install-Hint in
-`frontend/src/editor/lsp.ts`, die Statuszeile in `frontend/src/shell/Statusline.tsx` mit `frontend/src/shell/copilotItem.tsx`.
-Tests in `frontend/src/editor/__tests__/copilot.test.ts` und `copilotClient.test.ts`.
-
 ## Task: Eigener API-Key und Ollama
+
+**Umgesetzt.** Go-Dienst `app/ghost.go` (PR #319). Frontend: `frontend/src/editor/ghostFim.ts`, `ghost.endpoint` und
+`ghost.model` in den Settings, Vorlagen und Key-Feld in `frontend/src/shell/SettingsPage.tsx`. Tests in
+`frontend/src/editor/__tests__/ghostFim.test.ts`.
 
 **Ziel & betroffene Dateien:** Zweiter `GhostProvider` für Fill-in-the-Middle über HTTP. Settings: `ghost.provider:
 "openai-compatible"`, `ghost.endpoint`, `ghost.model`; der Key liegt in der Keychain (vorhandener Weg aus
@@ -73,34 +85,10 @@ Tests in `frontend/src/editor/__tests__/copilot.test.ts` und `copilotClient.test
 dem Webview, damit der Key das Frontend nie erreicht. Kontext: bis 4 000 Zeichen vor und 1 000 nach dem Cursor,
 `max_tokens` klein, Timeout 3 s.
 
-**Stand 2026-12-15 (gegen den Code geprüft):** Die Go-Hälfte ist fertig und gemergt (`app/ghost.go`, `app/ghost_test.go`,
-als Wails-Service in `main.go` registriert). `GhostService.Suggest` schickt `prompt` (die letzten 4 000 Zeichen) und
-`suffix` (die ersten 1 000), `max_tokens` 64, Timeout 3 s; der Key kommt als `Authorization`-Header, nie in den Body.
-Der Key liegt in der Keychain (`ayaz ghost` / `openai-compatible`) und ist an den Origin des Endpoints gebunden: er geht
-nur an `https` und nur an den Host, für den er gespeichert wurde (`GhostKeySet`, `GhostKeyHas`, `GhostKeyClear`).
-Fehler ergeben „kein Vorschlag“ mit höchstens einem Hinweis pro Sitzung.
-
-**Stand 2026-12-15: erledigt (beide Hälften).** Der Go-Dienst steht (`app/ghost.go`, `app/ghost_test.go`, als
-Wails-Service in `main.go` registriert). `GhostService.Suggest` schickt `prompt` (die letzten 4 000 Zeichen) und
-`suffix` (die ersten 1 000), `max_tokens` 64, Timeout 3 s; der Key kommt als `Authorization`-Header, nie in den Body.
-Der Key liegt in der Keychain (`ayaz ghost` / `openai-compatible`) und ist an den Origin des Endpoints gebunden: er geht
-nur an `https` und nur an den Host, für den er gespeichert wurde (`GhostKeySet`, `GhostKeyHas`, `GhostKeyClear`).
-Fehler ergeben „kein Vorschlag“ mit höchstens einem Hinweis pro Sitzung.
-
-Das Frontend fragt den Dienst jetzt an: `frontend/src/editor/ghostFim.ts` (der `GhostProvider` für Fill-in-the-Middle,
-er liest Endpoint und Modell bei jeder Anfrage, ein Provider-Wechsel wirkt sofort), `ghost.provider:
-"openai-compatible"` mit `ghost.endpoint` und `ghost.model` in `frontend/src/core/settings.ts` und
-`frontend/src/core/settingsForm.ts`, der Go-Dienst in `frontend/src/core/backend.ts` (`ghostSuggest`, `ghostKeySet`,
-`ghostKeyHas`, `ghostKeyClear`) und die Felder für Endpunkt, Modell, Vorlagen (Ollama, Codestral) und Key in
-`frontend/src/shell/SettingsPage.tsx`. Die Bindings wurden neu erzeugt (`frontend/bindings/.../ghostservice.ts`).
-Tests in `frontend/src/editor/__tests__/ghostFim.test.ts` und `frontend/src/shell/__tests__/SettingsPage.browser.test.ts`.
-
 **Akzeptanzkriterien:**
-- Go-Test mit `httptest`: Prompt und Suffix landen im Body, der Key nur im Header, die Antwort wird zum Vorschlag. **(erfüllt)**
-- Go-Test: Timeout und HTTP-Fehler ergeben „kein Vorschlag“, keinen Toast pro Tastendruck (ein Hinweis pro Sitzung). **(erfüllt)**
-- Unit-Test: Wechsel von `ghost.provider` zur Laufzeit nimmt den neuen Anbieter ohne Neustart. **(erfüllt)**
+- Go-Test mit `httptest`: Prompt und Suffix landen im Body, der Key nur im Header, die Antwort wird zum Vorschlag.
+- Go-Test: Timeout und HTTP-Fehler ergeben „kein Vorschlag“, keinen Toast pro Tastendruck (ein Hinweis pro Sitzung).
+- Unit-Test: Wechsel von `ghost.provider` zur Laufzeit nimmt den neuen Anbieter ohne Neustart.
 
-**Manual Check:** Ollama mit einem Code-Modell starten (z. B. `ollama run qwen2.5-coder:1.5b`), in den Einstellungen
-(„Editing“) den Provider auf „Ollama / Codestral“ stellen, den Vorlagen-Knopf „Ollama“ anklicken, „Ghost completion“
-einschalten, dann in einer Datei tippen, Pause, Vorschlag kommt. Ollama beenden: kein Fehler-Spam, höchstens ein
-Hinweis. Ein Key (für Codestral) gehört in das Keychain-Feld, nicht in `settings.json`.
+**Manual Check:** Ollama mit einem Code-Modell starten (z. B. `ollama run qwen2.5-coder:1.5b`), Provider auf Ollama
+stellen: in einer Datei tippen, Pause, Vorschlag kommt. Ollama beenden: kein Fehler-Spam, höchstens ein Hinweis.

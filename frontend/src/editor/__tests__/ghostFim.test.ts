@@ -3,9 +3,16 @@ import { Text } from "@codemirror/state";
 
 // The provider asks the Go service; these tests stand in for it.
 const suggest = vi.fn();
+// The notice the provider failed with goes to a toast; these tests watch it.
+const warn = vi.fn();
 vi.mock("../../core/backend", () => ({
   backend: {
     ghostSuggest: (req: unknown) => suggest(req),
+  },
+}));
+vi.mock("../../core/notifications", () => ({
+  notify: {
+    warn: (text: string) => warn(text),
   },
 }));
 
@@ -28,6 +35,7 @@ const withGhost = (json: string) =>
 beforeEach(() => {
   suggest.mockReset();
   suggest.mockResolvedValue({ text: "" });
+  warn.mockReset();
 });
 
 describe("the openai-compatible provider", () => {
@@ -79,6 +87,31 @@ describe("the openai-compatible provider", () => {
     ctl.abort();
     expect(await fimProvider().suggest(doc("a"), 1, ctl.signal)).toBeNull();
   });
+
+  test("the notice of a failure goes to a toast, and the provider gives no suggestion", async () => {
+    withGhost("{}");
+    suggest.mockResolvedValue({ text: "", notice: "Ghost completion: the provider did not answer." });
+    expect(await fimProvider().suggest(doc("a"), 1, signal())).toBeNull();
+    // one toast with the reason, not an error on every keystroke
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("Ghost completion: the provider did not answer.");
+  });
+
+  test("a good answer says nothing", async () => {
+    withGhost("{}");
+    suggest.mockResolvedValue({ text: "return err" });
+    expect(await fimProvider().suggest(doc("a"), 1, signal())).toBe("return err");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("a request that was overtaken drops its text but still shows the session's one notice", async () => {
+    withGhost("{}");
+    suggest.mockResolvedValue({ text: "stale", notice: "too late" });
+    const ctl = new AbortController();
+    ctl.abort();
+    expect(await fimProvider().suggest(doc("a"), 1, ctl.signal)).toBeNull();
+    expect(warn).toHaveBeenCalledWith("too late");
+  });
 });
 
 describe("the provider in the editor", () => {
@@ -96,11 +129,11 @@ describe("the provider in the editor", () => {
 
   test("switching the provider at runtime takes the new one without a restart", () => {
     loadSettings(JSON.stringify({ ghost: { enabled: true, provider: "copilot" } }));
+    // one open editor: the same state before and after the switch
     const state = EditorState.create({ doc: "a", extensions: [fimGhost()] });
     expect(state.facet(ghostSource)()).toBeNull();
     // the settings.json changes while the editor is open
     withGhost("{}");
-    const after = EditorState.create({ doc: "a", extensions: [fimGhost()] });
-    expect(after.facet(ghostSource)()).not.toBeNull();
+    expect(state.facet(ghostSource)()).not.toBeNull();
   });
 });
