@@ -48,6 +48,14 @@ describe("fit", () => {
     expect(fit(doc("foo()"), 4, bad)).toBeNull();
   });
 
+  test("a range that ends before the cursor is dropped: accepting it would lose document text", () => {
+    const item: InlineItem = {
+      insertText: "abcd!",
+      range: { start: { line: 0, character: 0 }, end: { line: 0, character: 2 } },
+    };
+    expect(fit(doc("abcd"), 4, item)).toBeNull();
+  });
+
   test("a range outside the document, or starting after the cursor, is dropped", () => {
     const at = (line: number, character: number) => ({ line, character });
     expect(fit(doc("ab"), 2, { insertText: "x", range: { start: at(5, 0), end: at(5, 1) } })).toBeNull();

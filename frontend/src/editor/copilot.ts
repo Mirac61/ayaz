@@ -44,7 +44,8 @@ export function fit(doc: Text, pos: number, item: InlineItem): { text: string; t
   if (item.range) {
     const from = offsetOf(doc, item.range.start);
     const to = offsetOf(doc, item.range.end);
-    if (from < 0 || to < from || to > doc.length || from > pos) {
+    // to < pos: applying the item would drop the document text between its end and the cursor.
+    if (from < 0 || to < from || to > doc.length || from > pos || to < pos) {
       return null;
     }
     const before = doc.sliceString(from, pos);
