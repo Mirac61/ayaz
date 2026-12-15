@@ -23,6 +23,7 @@ export interface TestAt {
   runner?: "vitest" | "jest" | "bun" | "node";
   pm?: string; // how vitest and jest are started: `bunx`, `pnpm exec` or `npx`
   pkgDir?: string; // the folder of the nearest package.json ("" for the workspace root)
+  modDir?: string; // the folder of the nearest go.mod ("" for the workspace root, unset when there is none)
 }
 export interface TestAdapter {
   id: string;
@@ -51,20 +52,37 @@ const STATUS = { PASS: "pass", FAIL: "fail", SKIP: "skip" } as const;
 export const goAdapter: TestAdapter = {
   id: "go",
   exts: ["go"],
-  command(scope, { file, name, names }) {
-    const slash = file.lastIndexOf("/");
-    const pkg = slash < 0 ? "." : arg(`./${file.slice(0, slash)}`);
+  // The nearest go.mod above the file names the module the test belongs to. Without it `go test` runs in the
+  // workspace root, where a module in a subfolder is out of reach.
+  async detect(file, files) {
+    for (let dir = dirOf(file); ; dir = dirOf(dir)) {
+      const names = (await files.list(dir).catch(() => [])).filter((e) => !e.dir).map((e) => e.name);
+      if (names.includes("go.mod")) {
+        return { modDir: dir };
+      }
+      if (!dir) {
+        return {};
+      }
+    }
+  },
+  command(scope, { file, name, names, modDir = "" }) {
+    // The package path is relative to the module, so a module in a subfolder shortens it.
+    const rel = modDir && file.startsWith(`${modDir}/`) ? file.slice(modDir.length + 1) : file;
+    const slashRel = rel.lastIndexOf("/");
+    const pkg = slashRel < 0 ? "." : arg(`./${rel.slice(0, slashRel)}`);
+    // `go test -C <dir>` changes into the module before it runs (Go 1.20+).
+    const c = modDir ? ` -C ${arg(modDir)}` : "";
     if (scope === "all") {
-      return "go test -v ./...";
+      return `go test${c} -v ./...`;
     }
     if (scope === "file") {
       // go test runs packages, not files: the names this file declares keep the other files' tests out; none found (testsIn knows only *testing.T) runs the package
-      return names?.length ? `go test -v -run ${q(`^(${names.join("|")})$`)} ${pkg}` : `go test -v ${pkg}`;
+      return names?.length ? `go test${c} -v -run ${q(`^(${names.join("|")})$`)} ${pkg}` : `go test${c} -v ${pkg}`;
     }
     if (!name) {
       throw new Error("A nearest test needs a test name");
     }
-    return `go test -v -run ${q(`^${name}$`)} ${pkg}`;
+    return `go test${c} -v -run ${q(`^${name}$`)} ${pkg}`;
   },
   // shortcut: reads the `--- PASS|FAIL|SKIP` lines of `go test -v` as text, not `-json`; upgrade if output gets interleaved
   parse(output) {

@@ -118,6 +118,57 @@ const files = (tree: Record<string, string[]>, pkgs: Record<string, string> = {}
   readText: async (path: string) => ({ path, content: pkgs[path] ?? "", mtime: 1 }),
 });
 
+// A workspace with a Go module in a subfolder: `go.mod` sits next to `src/`, the workspace root has none.
+const goFiles = files({
+  "": ["notes.md", "sub/"],
+  sub: ["go.mod", "src/"],
+  "sub/src": ["p_test.go"],
+});
+
+test("go detect: the go.mod above the file names the module", async () => {
+  expect(await goAdapter.detect!("sub/src/p_test.go", goFiles)).toEqual({ modDir: "sub" });
+  expect(await goAdapter.detect!("sub/p_test.go", goFiles)).toEqual({ modDir: "sub" });
+});
+
+test("go detect: no go.mod anywhere leaves the command in the workspace root", async () => {
+  expect(await goAdapter.detect!("a/p_test.go", files({ "": ["a/"], a: ["p_test.go"] }))).toEqual({});
+  expect(await goAdapter.detect!("p_test.go", files({ "": ["p_test.go"] }))).toEqual({});
+});
+
+test("go detect: a folder that cannot be read does not stop the search", async () => {
+  // the folder of the file is gone; the go.mod one level above is still found
+  expect(await goAdapter.detect!("sub/src/p_test.go", files({ "": ["sub/"], sub: ["go.mod"] }))).toEqual({
+    modDir: "sub",
+  });
+  // every folder fails, so no module is found
+  const broken = {
+    list: async () => {
+      throw new Error("no such folder");
+    },
+    readText: async () => ({ path: "", content: "", mtime: 1 }),
+  };
+  expect(await goAdapter.detect!("a/p_test.go", broken)).toEqual({});
+});
+
+test("go detect: a go.mod in the workspace root needs no -C", async () => {
+  const root = files({ "": ["go.mod", "internal/"], internal: ["p_test.go"] });
+  expect(await goAdapter.detect!("internal/p_test.go", root)).toEqual({ modDir: "" });
+});
+
+test("go commands in a module in a subfolder run there, with the package path inside it", () => {
+  const at = { file: "sub/src/p_test.go", modDir: "sub" };
+  expect(goAdapter.command("nearest", { ...at, name: "TestA" })).toBe("go test -C sub -v -run '^TestA$' ./src");
+  expect(goAdapter.command("file", at)).toBe("go test -C sub -v ./src");
+  expect(goAdapter.command("file", { ...at, names: ["TestA"] })).toBe("go test -C sub -v -run '^(TestA)$' ./src");
+  expect(goAdapter.command("all", at)).toBe("go test -C sub -v ./...");
+  // the module folder itself
+  expect(goAdapter.command("file", { file: "sub/p_test.go", modDir: "sub" })).toBe("go test -C sub -v .");
+});
+
+test("go commands quote a module folder with a space", () => {
+  expect(goAdapter.command("file", { file: "my mod/p_test.go", modDir: "my mod" })).toBe("go test -C 'my mod' -v .");
+});
+
 test("js detect: vitest from the nearest package.json, run from its folder", async () => {
   const f = files(
     { "": ["go.mod", "frontend/"], frontend: ["package.json", "bun.lock", "src/"], "frontend/src": ["a.test.ts"] },

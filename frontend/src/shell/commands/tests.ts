@@ -54,11 +54,16 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
       // A Go test that fails at runtime prints `p_test.go:12`, not its folder; a JavaScript runner prints its paths
       // from the package folder it was started in. The quickfix list needs the workspace-relative path.
       const slash = path.lastIndexOf("/");
+      // `go test -C <module>` prints the paths of a broken build relative to the module, so that folder comes first.
+      const modDir = found.modDir ?? "";
       const problemBase: ProblemBase =
         adapter.id === "js"
           ? { cwd: found.pkgDir ?? "" }
-          : adapter.id === "go" && scope !== "all" && slash >= 0
-            ? { bare: path.slice(0, slash) }
+          : adapter.id === "go"
+            ? {
+                ...(modDir ? { mod: modDir } : {}),
+                ...(scope !== "all" && slash >= 0 ? { bare: path.slice(0, slash) } : {}),
+              }
             : {};
       const run = () => {
         const id = ++runs;

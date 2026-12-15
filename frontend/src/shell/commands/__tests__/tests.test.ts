@@ -20,17 +20,27 @@ func helper() {}
 `;
 
 // A workbench with one open file; the cursor sits on the first occurrence of `at`.
-function setup(path: string, at: string, tests: Record<string, string> = {}) {
+// `tree` is the folder listing of the workspace: the go.mod in the root, so the Go commands stay as they are.
+function setup(
+  path: string,
+  at: string,
+  tests: Record<string, string> = {},
+  tree: Record<string, string[]> = { "": ["go.mod"] },
+) {
   const doc = SRC;
   const state = EditorState.create({ doc, extensions: [go()], selection: { anchor: doc.indexOf(at) } });
   const ran: { name: string; cmd: string }[] = [];
-  const bases: ({ bare?: string; cwd?: string } | undefined)[] = [];
+  const bases: ({ bare?: string; cwd?: string; mod?: string } | undefined)[] = [];
   const failed: string[] = [];
   let onText: ((text: string, done: boolean) => void) | undefined;
   const sinks: NonNullable<typeof onText>[] = []; // every run's callback, oldest first
   let replay: (() => void) | undefined;
   const c = {
     ed: { activePath: () => path, activeView: () => ({ state }) },
+    files: {
+      list: async (dir: string) => (tree[dir] ?? []).map((name) => ({ name, dir: name.endsWith("/") })) as never,
+      readText: async () => ({ content: "" }),
+    },
     task: (t: { name: string; cmd: string }, o?: { onText?: typeof onText; replay?: () => void; problemBase?: ProblemBase }) => {
       ran.push(t);
       bases.push(o?.problemBase);
@@ -49,15 +59,18 @@ function setup(path: string, at: string, tests: Record<string, string> = {}) {
     results,
     sinks,
     run: (id: string) => cmds.get(id)!.run(),
+    // the run starts after the adapter looked at the project
+    settled: (count = 1) => vi.waitFor(() => expect(ran).toHaveLength(count)),
     text: (t: string, done = false) => onText!(t, done),
     // the workbench's <Space>rl
     replay: () => replay!(),
   };
 }
 
-test("test.nearest runs the test under the cursor and stores what the terminal prints", () => {
+test("test.nearest runs the test under the cursor and stores what the terminal prints", async () => {
   const w = setup("internal/p_test.go", 't.Log("a")');
   w.run("test.nearest");
+  await w.settled();
   expect(w.ran).toEqual([{ name: "Test TestA", cmd: "go test -v -run '^TestA$' ./internal" }]);
   expect(w.bases).toEqual([{ bare: "internal" }]);
   w.text("=== RUN   TestA\n--- PASS: TestA (0.00s)\n");
@@ -66,25 +79,49 @@ test("test.nearest runs the test under the cursor and stores what the terminal p
   expect(w.results.get("internal/p_test.go")?.byName.get("TestA")?.status).toBe("fail");
 });
 
-test("test.file and test.all run without a test at the cursor", () => {
+test("test.file and test.all run without a test at the cursor", async () => {
   const w = setup("p_test.go", "helper");
   w.run("test.file");
+  await w.settled(1);
   w.run("test.all");
+  await w.settled(2);
   expect(w.ran.map((t) => t.cmd)).toEqual(["go test -v -run '^(TestA)$' .", "go test -v ./..."]);
   // `./...` runs many packages, so its bare failure lines cannot be resolved against one folder.
   expect(w.bases).toEqual([{}, {}]);
   expect(w.failed).toEqual([]);
 });
 
-test("a test in a subfolder resolves bare failure lines against that folder", () => {
+test("a test in a subfolder resolves bare failure lines against that folder", async () => {
   const w = setup("internal/git/git_test.go", 't.Log("a")');
   w.run("test.nearest");
+  await w.settled();
   expect(w.bases).toEqual([{ bare: "internal/git" }]);
 });
 
-test("test.file runs the package when the file declares no test the editor recognises", () => {
+test("a Go module in a subfolder runs in it, with the package path inside the module", async () => {
+  const tree = { "": ["sub/"], sub: ["go.mod", "src/"], "sub/src": ["p_test.go"] };
+  const w = setup("sub/src/p_test.go", 't.Log("a")', {}, tree);
+  w.run("test.nearest");
+  await w.settled();
+  expect(w.ran).toEqual([{ name: "Test TestA", cmd: "go test -C sub -v -run '^TestA$' ./src" }]);
+  // the failure of a runtime test names only its file; the package folder is still the one in the workspace
+  expect(w.bases).toEqual([{ mod: "sub", bare: "sub/src" }]);
+});
+
+test("test.all in a module in a subfolder runs the module, without the folder of a package", async () => {
+  const tree = { "": ["sub/"], sub: ["go.mod", "src/"], "sub/src": ["p_test.go"] };
+  const w = setup("sub/src/p_test.go", "helper", {}, tree);
+  w.run("test.all");
+  await w.settled();
+  expect(w.ran.map((t) => t.cmd)).toEqual(["go test -C sub -v ./..."]);
+  // `./...` runs many packages, so a runtime failure names no package; only the module folder is known
+  expect(w.bases).toEqual([{ mod: "sub" }]);
+});
+
+test("test.file runs the package when the file declares no test the editor recognises", async () => {
   const d = setup("notests.go", "helper");
   d.run("test.file");
+  await d.settled();
   expect(d.ran.map((t) => t.cmd)).toEqual(["go test -v ."]);
   expect(d.failed).toEqual([]);
 });
@@ -99,30 +136,35 @@ test("test.nearest fails outside a test, and without a runner for the file", () 
   expect([...a.ran, ...b.ran]).toEqual([]);
 });
 
-test("test.last repeats the same command, also before there was one", () => {
+test("test.last repeats the same command, also before there was one", async () => {
   const w = setup("p_test.go", 't.Log("a")');
   w.run("test.last");
   expect(w.failed).toEqual(["No test run yet: <Space>rn"]);
   w.run("test.nearest");
+  await w.settled();
   w.run("test.last");
   expect(w.ran.map((t) => t.cmd)).toEqual(["go test -v -run '^TestA$' .", "go test -v -run '^TestA$' ."]);
 });
 
-test("a tests template of settings.json replaces the command; nearest needs its ${name}", () => {
+test("a tests template of settings.json replaces the command; nearest needs its ${name}", async () => {
   const w = setup("a/p_test.go", 't.Log("a")', { go: "gotestsum -- -run ${name} ./${dir}" });
   w.run("test.nearest");
+  await w.settled(1);
   w.run("test.all");
+  await w.settled(2);
   expect(w.ran.map((t) => t.cmd)).toEqual(["gotestsum -- -run 'TestA' ./'a'", "go test -v ./..."]);
   const v = setup("p_test.go", 't.Log("a")', { go: "gotestsum ./${dir}" });
   v.run("test.nearest");
   expect(v.failed).toEqual(["No ${name} in your tests.go command"]);
   v.run("test.file");
+  await v.settled();
   expect(v.ran.map((t) => t.cmd)).toEqual(["gotestsum ./'.'"]);
 });
 
-test("a run keeps results that left the scrollback, and a newer run of the file silences the older one", () => {
+test("a run keeps results that left the scrollback, and a newer run of the file silences the older one", async () => {
   const w = setup("p_test.go", 't.Log("a")');
   w.run("test.nearest");
+  await w.settled(1);
   w.text("--- FAIL: TestA (0.00s)\n");
   w.text("--- PASS: TestB (0.00s)\n"); // TestA scrolled out
   const r = w.results.get("p_test.go")!.byName;
@@ -133,6 +175,7 @@ test("a run keeps results that left the scrollback, and a newer run of the file 
   w.text("--- PASS: TestA (0.00s)\n");
   expect(w.results.get("p_test.go")!.byName.get("TestA")?.status).toBe("pass");
   w.run("test.nearest");
+  await w.settled(4); // the first run, two replays and the new one
   w.sinks[0]("--- PASS: TestC (0.00s)\n", false);
   expect(w.results.get("p_test.go")!.byName.has("TestC")).toBe(false);
 });
@@ -145,7 +188,7 @@ test("test.nearest in a TS file detects the runner first, then runs the test fro
     selection: { anchor: doc.indexOf("expect") },
   });
   const ran: { name: string; cmd: string }[] = [];
-  const bases: ({ bare?: string; cwd?: string } | undefined)[] = [];
+  const bases: ({ bare?: string; cwd?: string; mod?: string } | undefined)[] = [];
   const c = {
     ed: { activePath: () => "web/src/a.test.ts", activeView: () => ({ state }) },
     files: {
@@ -173,20 +216,23 @@ test("test.nearest in a TS file detects the runner first, then runs the test fro
   expect(ran.map((t) => t.cmd)).toEqual(Array(2).fill(ran[0].cmd));
 });
 
-test("test.all stores only the results of tests this file declares", () => {
+test("test.all stores only the results of tests this file declares", async () => {
   const w = setup("p_test.go", "helper");
   w.run("test.all");
+  await w.settled();
   w.text("--- PASS: TestA (0.00s)\n--- FAIL: TestElsewhere (0.00s)\n", true);
   expect([...w.results.get("p_test.go")!.byName.keys()]).toEqual(["TestA"]);
 });
 
-test("a finished run that did not build says so once, and an overtaken run says nothing", () => {
+test("a finished run that did not build says so once, and an overtaken run says nothing", async () => {
   const out = "FAIL\texample/p [build failed]\nFAIL\n";
   const w = setup("p_test.go", 't.Log("a")');
   w.run("test.nearest");
+  await w.settled(1);
   w.text(out);
   expect(w.failed).toEqual([]);
   w.run("test.nearest");
+  await w.settled(2); // the second run takes over the file
   w.sinks[0](out, true);
   expect(w.failed).toEqual([]);
   w.sinks[1](out, true);
@@ -211,9 +257,10 @@ test("a tests.js template still detects the runner where the built-in command ru
   await vi.waitFor(() => expect(ran[1]).toBe("npx vitest run --reporter=verbose a.test.ts"));
 });
 
-test("a build failure that scrolled out of the terminal is still reported at the end", () => {
+test("a build failure that scrolled out of the terminal is still reported at the end", async () => {
   const w = setup("p_test.go", 't.Log("a")');
   w.run("test.nearest");
+  await w.settled();
   w.sinks[0]("FAIL\texample/p [build failed]\n", false);
   expect(w.failed).toEqual([]);
   w.sinks[0]("--- PASS: TestA (0.00s)\nPASS\n", true);
