@@ -24,6 +24,25 @@ export interface CatalogPack {
 }
 
 /**
+ * GhostReply is the suggestion ("" for none). Notice is set at most once per session, when the provider first fails, so
+ * the editor can say so once instead of on every keystroke.
+ */
+export interface GhostReply {
+    "text": string;
+    "notice"?: string;
+}
+
+/**
+ * GhostRequest is what the editor sends: the text around the cursor and the configured endpoint and model.
+ */
+export interface GhostRequest {
+    "prefix": string;
+    "suffix": string;
+    "endpoint": string;
+    "model": string;
+}
+
+/**
  * HeadFile is a file's text at HEAD; Tracked is false for new files and outside a repository.
  */
 export interface HeadFile {

@@ -4,6 +4,7 @@
 export type {
     Blame,
     BranchInfo,
+    Change,
     CommitFile,
     FileStatus,
     LogCommit,

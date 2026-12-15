@@ -29,6 +29,14 @@ export interface BranchInfo {
 }
 
 /**
+ * Change is one file that differs between a snapshot and the working tree now. Status is "M", "A" or "D".
+ */
+export interface Change {
+    "path": string;
+    "status": string;
+}
+
+/**
  * CommitFile is a file touched by a commit; OldPath is set for renames and copies.
  */
 export interface CommitFile {

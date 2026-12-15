@@ -122,8 +122,10 @@
   // Grey completion ahead of the cursor. Off by default, and it shows nothing until a provider is set up.
   // "delayMs" is the pause before it asks: after typing, a click or entering insert mode.
   // "provider": "copilot" needs `npm i -g @github/copilot-language-server` and the command "Copilot: Sign In".
+  // "provider": "openai-compatible" asks "endpoint" for "model" (Ollama on this machine needs no key, Codestral does;
+  // the key goes into the keychain, never into this file).
   // Tab takes the suggestion, Cmd/Ctrl+Right one word, Esc drops it.
-  "ghost": { "enabled": false, "delayMs": 300, "provider": "copilot" },
+  "ghost": { "enabled": false, "delayMs": 300, "provider": "copilot", "endpoint": "", "model": "" },
 
   // Your own language servers, or overrides for built-in ones ("gopls", "clangd", ...), keyed by server name.
   // "languageId" is optional and defaults to the first extension (without a dot, lowercase).

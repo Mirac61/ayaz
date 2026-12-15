@@ -43,6 +43,8 @@ export interface FormValues {
   ghostEnabled: boolean;
   ghostDelay: string;
   ghostProvider: Settings["ghost"]["provider"];
+  ghostEndpoint: string;
+  ghostModel: string;
   packageManager: Settings["packageManager"];
   agentCommand: string; // not edited here: kept so the agent line is written whole
   agentAuth: AuthLabel;
@@ -79,6 +81,8 @@ export function fromSettings(s: Settings): FormValues {
     ghostEnabled: s.ghost.enabled,
     ghostDelay: String(s.ghost.delayMs),
     ghostProvider: s.ghost.provider,
+    ghostEndpoint: s.ghost.endpoint,
+    ghostModel: s.ghost.model,
     packageManager: s.packageManager,
     agentCommand: s.agent.command,
     agentAuth: authLabel(s.agent.auth),
@@ -145,11 +149,21 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
         ? undefined
         : hybridList(f.markdownHybrid),
     vim: f.vim === DEFAULTS.vim ? undefined : f.vim,
-    // the whole object, or none while all three are the defaults
+    // the whole object, or none while all of it is the default
     ghost:
-      f.ghostEnabled === g.enabled && ghostDelay === g.delayMs && f.ghostProvider === g.provider
+      f.ghostEnabled === g.enabled &&
+      ghostDelay === g.delayMs &&
+      f.ghostProvider === g.provider &&
+      f.ghostEndpoint === g.endpoint &&
+      f.ghostModel === g.model
         ? undefined
-        : { enabled: f.ghostEnabled, delayMs: ghostDelay, provider: f.ghostProvider },
+        : {
+            enabled: f.ghostEnabled,
+            delayMs: ghostDelay,
+            provider: f.ghostProvider,
+            endpoint: f.ghostEndpoint.trim(),
+            model: f.ghostModel.trim(),
+          },
     packageManager: f.packageManager === DEFAULTS.packageManager ? undefined : f.packageManager,
     // the whole line, or none while command and sign-in are the defaults
     agent:

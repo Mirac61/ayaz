@@ -25,6 +25,9 @@ const onPackProgress = vi.hoisted(() => vi.fn(() => () => {}));
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
 const configHook = vi.hoisted(() => ({ fire: (_file: string) => {} })); // the listener for a save in another window
+const ghostKeySet = vi.hoisted(() => vi.fn(async () => {}));
+const ghostKeyHas = vi.hoisted(() => vi.fn(async () => false));
+const ghostKeyClear = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("../../core/backend", () => ({
   backend: {
@@ -53,6 +56,9 @@ vi.mock("../../core/backend", () => ({
     agentKeyPlace: async () => "keychain",
     agentKeySet: async () => {},
     agentKeyClear: async () => {},
+    ghostKeySet,
+    ghostKeyHas,
+    ghostKeyClear,
   },
 }));
 
@@ -101,6 +107,9 @@ beforeEach(() => {
   packCatalog.mockReset().mockResolvedValue({ version: 1, themes: [], icons: [] });
   onPackProgress.mockReset().mockReturnValue(() => {});
   closeWindow.mockClear();
+  ghostKeySet.mockClear();
+  ghostKeyHas.mockClear();
+  ghostKeyClear.mockClear();
   closeHook.ask = () => {};
   configHook.fire = () => {};
 });
@@ -699,7 +708,89 @@ test("Editing: ghost completion is switched on and its delay set from the form, 
   save.click();
   await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
   const content = (writeText.mock.calls[0] as [string, string, number])[1];
-  expect(JSON.parse(content.replace(/^\/\/.*\n/, "")).ghost).toEqual({ enabled: true, delayMs: 450, provider: "copilot" });
+  expect(JSON.parse(content.replace(/^\/\/.*\n/, "")).ghost).toEqual({
+    enabled: true,
+    delayMs: 450,
+    provider: "copilot",
+    endpoint: "",
+    model: "",
+  });
+});
+
+test("Editing: the endpoint and the model show up for the openai-compatible provider and go into settings.json", async () => {
+  const host = mount();
+  (await category(host, "Editing")).click();
+  // with Copilot chosen there is no endpoint to set
+  expect(host.querySelector('input[aria-label="Ghost endpoint"]')).toBeNull();
+
+  await choose(
+    host,
+    await find<HTMLElement>(host, 'button[aria-label="Ghost provider"]', "ghost provider"),
+    "Ollama / Codestral",
+  );
+
+  const endpoint = await find<HTMLInputElement>(host, 'input[aria-label="Ghost endpoint"]', "ghost endpoint");
+  await userEvent.fill(endpoint, "http://localhost:11434");
+  const model = await find<HTMLInputElement>(host, 'input[aria-label="Ghost model"]', "ghost model");
+  await userEvent.fill(model, "qwen2.5-coder:1.5b");
+
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  const content = (writeText.mock.calls[0] as [string, string, number])[1];
+  expect(JSON.parse(content.replace(/^\/\/.*\n/, "")).ghost).toEqual({
+    enabled: false,
+    delayMs: 300,
+    provider: "openai-compatible",
+    endpoint: "http://localhost:11434",
+    model: "qwen2.5-coder:1.5b",
+  });
+});
+
+test("Editing: the presets fill the endpoint and the model", async () => {
+  const host = mount();
+  (await category(host, "Editing")).click();
+  await choose(
+    host,
+    await find<HTMLElement>(host, 'button[aria-label="Ghost provider"]', "ghost provider"),
+    "Ollama / Codestral",
+  );
+
+  const ollama = [...host.querySelectorAll<HTMLButtonElement>(".set-button")].find((b) => b.textContent === "Ollama")!;
+  ollama.click();
+
+  await vi.waitFor(() =>
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Ghost endpoint"]')!.value).toBe("http://localhost:11434"),
+  );
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="Ghost model"]')!.value).toBe("qwen2.5-coder:1.5b");
+});
+
+test("Editing: the ghost key goes to the keychain with the endpoint, never into settings.json", async () => {
+  const host = mount();
+  (await category(host, "Editing")).click();
+  await choose(
+    host,
+    await find<HTMLElement>(host, 'button[aria-label="Ghost provider"]', "ghost provider"),
+    "Ollama / Codestral",
+  );
+  await userEvent.fill(
+    await find<HTMLInputElement>(host, 'input[aria-label="Ghost endpoint"]', "ghost endpoint"),
+    "http://localhost:11434",
+  );
+
+  await userEvent.fill(await find<HTMLInputElement>(host, 'input[aria-label="Ghost API key"]', "ghost key"), "sk-ghost_1234");
+  const saveKey = [...host.querySelectorAll<HTMLButtonElement>(".set-button")].find((b) => b.textContent === "Save")!;
+  saveKey.click();
+
+  await vi.waitFor(() => expect(ghostKeySet).toHaveBeenCalledWith("http://localhost:11434", "sk-ghost_1234"));
+  // the key is not written into the file
+  const save = await find<HTMLButtonElement>(host, ".settings-actions .save", "save button");
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  const content = (writeText.mock.calls[0] as [string, string, number])[1];
+  expect(content).not.toContain("sk-ghost_1234");
 });
 
 test("Markdown: switching Tables redraws its preview from the form and writes the list", async () => {

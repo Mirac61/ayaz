@@ -125,6 +125,13 @@ export function GitBrowseURL(ws: string, path: string, line: number, permalink: 
 }
 
 /**
+ * GitChangedSince lists the files that differ from an earlier GitSnapshot.
+ */
+export function GitChangedSince(ws: string, snap: string): $CancellablePromise<git$0.Change[] | null> {
+    return $Call.ByID(748311669, ws, snap);
+}
+
+/**
  * GitCheckout switches to a local branch.
  */
 export function GitCheckout(ws: string, branch: string): $CancellablePromise<void> {
@@ -245,6 +252,20 @@ export function GitPush(ws: string): $CancellablePromise<void> {
  */
 export function GitRebase(ws: string): $CancellablePromise<void> {
     return $Call.ByID(883503035, ws);
+}
+
+/**
+ * GitRestoreFile puts a file back as it was in an earlier GitSnapshot.
+ */
+export function GitRestoreFile(ws: string, snap: string, path: string): $CancellablePromise<void> {
+    return $Call.ByID(2325253497, ws, snap, path);
+}
+
+/**
+ * GitSnapshot is a tree object of the working tree as it is now, "" outside a repository (see git.Snapshot).
+ */
+export function GitSnapshot(ws: string): $CancellablePromise<string> {
+    return $Call.ByID(1885638471, ws);
 }
 
 /**
@@ -503,7 +524,8 @@ export function SetTitle(title: string): $CancellablePromise<void> {
 /**
  * ShouldQuit runs on Cmd+Q. It quits only once no window is left; otherwise each window with a workspace gets the
  * same "app:close-request" as its close button (unsaved buffers stop it), the others close right away.
- * The app then quits after the last window (ApplicationShouldTerminateAfterLastWindowClosed).
+ * The app then quits after the last window (macOS: ApplicationShouldTerminateAfterLastWindowClosed; Linux asks
+ * ShouldQuit itself when the last window goes).
  */
 export function ShouldQuit(): $CancellablePromise<boolean> {
     return $Call.ByID(2366122077);

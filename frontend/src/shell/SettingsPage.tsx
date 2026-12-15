@@ -7,6 +7,7 @@ import {
   PACKAGE_MANAGERS,
   availableThemes,
   DEFAULTS,
+  GHOST_ENDPOINTS,
   GHOST_PROVIDERS,
   loadSettings,
   parseSettings,
@@ -481,6 +482,44 @@ export function SettingsPage({ ws }: { ws: Info }) {
       setKeyNote("");
     } catch (e) {
       setKeyNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+  // the ghost provider's key: it is bound to the endpoint's origin, so it is asked for and set with it.
+  const [ghostHasKey, setGhostHasKey] = useState(false);
+  const [ghostKeyInput, setGhostKeyInput] = useState("");
+  const [ghostKeyNote, setGhostKeyNote] = useState("");
+  const ghostEndpoint = form.ghostEndpoint.trim();
+  useEffect(() => {
+    if (!ghostEndpoint) {
+      setGhostHasKey(false);
+      return;
+    }
+    let alive = true;
+    backend.ghostKeyHas(ghostEndpoint).then(
+      (has) => alive && setGhostHasKey(has),
+      () => alive && setGhostHasKey(false),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [ghostEndpoint]);
+  const saveGhostKey = async () => {
+    try {
+      await backend.ghostKeySet(ghostEndpoint, ghostKeyInput.trim());
+      setGhostKeyInput("");
+      setGhostHasKey(true);
+      setGhostKeyNote("");
+    } catch (e) {
+      setGhostKeyNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const removeGhostKey = async () => {
+    try {
+      await backend.ghostKeyClear();
+      setGhostHasKey(false);
+      setGhostKeyNote("");
+    } catch (e) {
+      setGhostKeyNote(e instanceof Error ? e.message : String(e));
     }
   };
   const [sidebarW, setSidebarW] = useSidebarWidth(); // the same width as the file tree, dragged the same way
@@ -1138,13 +1177,13 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 </Row>
                 <Row
                   label="Ghost provider"
-                  hint="Copilot: npm i -g @github/copilot-language-server, then run “Copilot: Sign In”."
+                  hint="Copilot: npm i -g @github/copilot-language-server, then run “Copilot: Sign In”. Ollama and Codestral: an endpoint below."
                 >
                   <Select
                     label="Ghost provider"
                     value={form.ghostProvider}
                     options={GHOST_PROVIDERS}
-                    labelFor={(v) => (v === "copilot" ? "GitHub Copilot" : v)}
+                    labelFor={(v) => (v === "copilot" ? "GitHub Copilot" : "Ollama / Codestral")}
                     onChange={(v) => set("ghostProvider", v)}
                   />
                 </Row>
@@ -1158,6 +1197,75 @@ export function SettingsPage({ ws }: { ws: Info }) {
                     onChange={(v) => set("ghostDelay", v)}
                   />
                 </Row>
+                {form.ghostProvider === "openai-compatible" && (
+                  <>
+                    <Row
+                      label="Ghost endpoint"
+                      hint="The OpenAI-compatible endpoint. Ollama runs on http://localhost:11434 and needs no key."
+                    >
+                      <Text
+                        label="Ghost endpoint"
+                        value={form.ghostEndpoint}
+                        placeholder="http://localhost:11434"
+                        onChange={(v) => set("ghostEndpoint", v)}
+                      />
+                    </Row>
+                    <Row label="Ghost model" hint="The model to ask there, e.g. qwen2.5-coder:1.5b.">
+                      <Text
+                        label="Ghost model"
+                        value={form.ghostModel}
+                        placeholder="qwen2.5-coder:1.5b"
+                        onChange={(v) => set("ghostModel", v)}
+                      />
+                    </Row>
+                    <Row label="Endpoint presets" hint="Fills the endpoint and the model above.">
+                      {GHOST_ENDPOINTS.map((p) => (
+                        <button
+                          key={p.endpoint}
+                          type="button"
+                          className="set-button"
+                          onClick={() => {
+                            set("ghostEndpoint", p.endpoint);
+                            set("ghostModel", p.model);
+                          }}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </Row>
+                    <Row
+                      label="Ghost API key"
+                      hint={
+                        ghostKeyNote ||
+                        `${ghostHasKey ? "Kept" : "Goes"} in the system keychain, bound to the endpoint above, never in settings.json.`
+                      }
+                    >
+                      <input
+                        type="password"
+                        aria-label="Ghost API key"
+                        value={ghostKeyInput}
+                        placeholder={ghostHasKey ? "••••••••••••" : "sk-…"}
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(e) => setGhostKeyInput(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && ghostKeyInput.trim() && void saveGhostKey()}
+                      />
+                      <button
+                        type="button"
+                        className="set-button"
+                        disabled={!ghostKeyInput.trim()}
+                        onClick={() => void saveGhostKey()}
+                      >
+                        Save
+                      </button>
+                      {ghostHasKey && (
+                        <button type="button" className="set-button" onClick={() => void removeGhostKey()}>
+                          Remove
+                        </button>
+                      )}
+                    </Row>
+                  </>
+                )}
               </div>
             )}
 
