@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -13,6 +14,9 @@ import (
 func TestFileMethodsRoundTrip(t *testing.T) {
 	t.Setenv("AYAZ_CACHE_DIR", t.TempDir()) // WriteText keeps local history in the cache
 	root := t.TempDir()
+	// Find builds the index from git; the workspace is its own repo so the listing does not depend on
+	// whether the temp dir happens to sit inside a repo.
+	gitInit(t, root)
 	s := NewWorkspaceService(nil)
 	w, err := s.reg.Open(root)
 	if err != nil {
@@ -95,8 +99,8 @@ func TestReadTextRefusesAbsolutePathOutsideLibraries(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := s.ReadText(w.ID, secret); err == nil {
-		t.Errorf("ReadText(%q) = %+v, want an error", secret, f)
+	if f, err := s.ReadText(w.ID, secret); !errors.Is(err, workspace.ErrOutside) {
+		t.Errorf("ReadText(%q) = %+v, %v; want ErrOutside", secret, f, err)
 	}
 }
 
@@ -120,9 +124,36 @@ func TestProjectRoot(t *testing.T) {
 	if got := projectRoot(filepath.Join(repo, "pkg", "deep", "x.go")); got != repo {
 		t.Errorf("inside a repo: projectRoot = %q, want %q", got, repo)
 	}
-	// No .git anywhere above: the file's own folder.
+	// No .git anywhere above: the file's own folder. The temp dir may sit inside a repo (TMPDIR on some CI),
+	// so the fallback is only checked when no ancestor holds a .git.
 	loose := filepath.Join(t.TempDir(), "notes", "a.txt")
-	if got := projectRoot(loose); got != filepath.Dir(loose) {
-		t.Errorf("outside a repo: projectRoot = %q, want %q", got, filepath.Dir(loose))
+	if !hasGitAbove(filepath.Dir(loose)) {
+		if got := projectRoot(loose); got != filepath.Dir(loose) {
+			t.Errorf("outside a repo: projectRoot = %q, want %q", got, filepath.Dir(loose))
+		}
+	}
+}
+
+// hasGitAbove reports whether dir or one of its parents holds a .git.
+func hasGitAbove(dir string) bool {
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			return true
+		}
+		if d == filepath.Dir(d) {
+			return false
+		}
+	}
+}
+
+// gitInit makes root a git repository of its own, so that git ls-files lists the test's files
+// and not those of a repo the temp dir might sit in.
+func gitInit(t *testing.T, root string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
 	}
 }
