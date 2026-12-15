@@ -37,7 +37,7 @@ ayaz/
     src/
       core/               # commands, keymap, backend.ts, viewer registry, buffers, quickfix, settings, tasks
       shell/              # layout, splits, tabs, tree, picker, palette, status line, debugger UI; Workbench and the editor chunks load when a folder opens
-      editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter), ghost completion (ghost, off by default), platform.ts (start-chunk helper)
+      editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter), ghost completion (ghost, off by default; copilot is its provider over its own LSP client), platform.ts (start-chunk helper)
       lang/               # extension → language package + LSP server; ext.ts and userServers.ts stay import-free so settings can use them before CodeMirror loads
       terminal/           # terminal.ts: start-chunk facade; xterm.ts: xterm.js + PTY stream, loaded on first use
       viewers/            # pdf, image, html, browser, diagram (Mermaid, PlantUML)

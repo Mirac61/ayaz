@@ -1,4 +1,4 @@
-import { Prec, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
+import { Facet, Prec, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { completionStatus, hasNextSnippetField, hasPrevSnippetField } from "@codemirror/autocomplete";
 import { getCM } from "@replit/codemirror-vim";
@@ -10,11 +10,28 @@ import { settings } from "../core/settings";
 export interface GhostProvider {
   // The text to insert at pos, or null. Must stop when the signal aborts.
   suggest(doc: Text, pos: number, signal: AbortSignal): Promise<string | null>;
+  // The user took `taken` of the last suggestion; whole when that was all the provider sent, with nothing held back
+  // (a provider's feedback channel).
+  accepted?(taken: string, whole: boolean): void;
 }
+
+// A provider that belongs to one editor (it needs the file's path): it wins over the app-wide one while it answers non-null.
+export const ghostSource = Facet.define<() => GhostProvider | null, () => GhostProvider | null>({
+  combine: (fs) => () => {
+    for (const f of fs) {
+      const p = f();
+      if (p) {
+        return p;
+      }
+    }
+    return null;
+  },
+});
 
 interface Ghost {
   at: number;
   text: string;
+  cut: boolean; // the provider sent more than what shows (text behind the cursor): taking it all is still partial
   deco: DecorationSet;
 }
 
@@ -75,16 +92,17 @@ function build(doc: Text, at: number, text: string): DecorationSet {
   return Decoration.set(ranges, true);
 }
 
-const setGhost = StateEffect.define<{ at: number; text: string } | null>();
+const setGhost = StateEffect.define<{ at: number; text: string; cut?: boolean } | null>();
 
-const make = (doc: Text, at: number, text: string): Ghost | null => (text ? { at, text, deco: build(doc, at, text) } : null);
+const make = (doc: Text, at: number, text: string, cut = false): Ghost | null =>
+  text ? { at, text, cut, deco: build(doc, at, text) } : null;
 
 export const ghostField = StateField.define<Ghost | null>({
   create: () => null,
   update(g, tr) {
     for (const e of tr.effects) {
       if (e.is(setGhost)) {
-        return e.value && make(tr.newDoc, e.value.at, e.value.text);
+        return e.value && make(tr.newDoc, e.value.at, e.value.text, e.value.cut);
       }
     }
     if (!g) {
@@ -105,7 +123,7 @@ export const ghostField = StateField.define<Ghost | null>({
       const at = g.at + typed.length;
       const next = tr.newSelection;
       return next.main.head === at && next.main.empty && next.ranges.length === 1
-        ? make(tr.newDoc, at, g.text.slice(typed.length))
+        ? make(tr.newDoc, at, g.text.slice(typed.length), g.cut)
         : null;
     }
     const next = tr.newSelection;
@@ -224,7 +242,7 @@ class Asker {
   ask() {
     const { view } = this;
     const state = view.state;
-    const provider = this.o.provider();
+    const provider = state.facet(ghostSource)() ?? this.o.provider();
     const sel = state.selection.main;
     if (!provider || !this.o.enabled() || state.readOnly || !sel.empty || state.selection.ranges.length > 1) {
       return;
@@ -256,7 +274,7 @@ class Asker {
           // With text behind the cursor only the first line shows: the rest of the line would land after the last one.
           const shown = sel.head < state.doc.lineAt(sel.head).to ? text.split("\n")[0] : text;
           if (shown) {
-            view.dispatch({ effects: setGhost.of({ at: sel.head, text: shown }) });
+            view.dispatch({ effects: setGhost.of({ at: sel.head, text: shown, cut: shown !== text }) });
           }
         },
         () => {},
@@ -283,6 +301,9 @@ function accept(view: EditorView, word: boolean): boolean {
     effects: setGhost.of(rest ? { at: g.at + take.length, text: rest } : null),
     userEvent: "input.ghost",
   });
+  view.state
+    .facet(ghostSource)()
+    ?.accepted?.(take, !rest && !g.cut);
   return true;
 }
 

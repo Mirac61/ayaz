@@ -80,3 +80,19 @@ test("the agent line is written whole, and not at all for the defaults", () => {
   const back = fromSettings(parseSettings('{"agent": {"command": "opencode acp", "auth": "login"}}'));
   expect([back.agentCommand, back.agentAuth]).toEqual(["opencode acp", "Login"]);
 });
+
+test("ghost is written whole, and not at all while all three are the defaults", () => {
+  const f = fromSettings(DEFAULTS);
+  expect(toChanges(f).ghost).toBeUndefined();
+  expect(toChanges({ ...f, ghostEnabled: true }).ghost).toEqual({ enabled: true, delayMs: 300, provider: "copilot" });
+  // a delay set in the JSON file survives switching the feature on in the form
+  const withDelay = fromSettings(parseSettings('{"ghost": {"delayMs": 500}}'));
+  expect(toChanges({ ...withDelay, ghostEnabled: true }).ghost).toEqual({ enabled: true, delayMs: 500, provider: "copilot" });
+  expect(
+    parseSettings(JSON.stringify({ ghost: toChanges({ ...f, ghostEnabled: true, ghostDelay: "120" }).ghost })).ghost,
+  ).toEqual({
+    enabled: true,
+    delayMs: 120,
+    provider: "copilot",
+  });
+});

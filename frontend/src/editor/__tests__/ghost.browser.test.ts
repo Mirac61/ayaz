@@ -13,7 +13,7 @@ import {
 } from "@codemirror/autocomplete";
 import { setVim } from "../../core/settings";
 import { editorExtensions, vimExtensions } from "../editor";
-import { ghost, ghostField, setGhostProvider, type GhostProvider } from "../ghost";
+import { ghost, ghostField, ghostSource, setGhostProvider, type GhostProvider } from "../ghost";
 
 let view: EditorView | null = null;
 afterEach(() => {
@@ -110,6 +110,22 @@ test("with text behind the cursor only the first line of a suggestion shows and 
   expect(hint()).toBe("Tab accept · Esc dismiss");
   await type("{Tab}");
   expect(text()).toBe("ax1b");
+});
+
+test("a truncated suggestion is reported as partial acceptance, not whole", async () => {
+  const own = provider();
+  const taken: [string, boolean][] = [];
+  const source: GhostProvider = { ...own.p, accepted: (t, whole) => taken.push([t, whole]) };
+  open("ab", own.p, [ghostSource.of(() => source)]);
+  view!.dispatch({ selection: { anchor: 1 } });
+  await type("x");
+  await expect.poll(() => own.calls.length).toBe(1);
+  own.calls[0].answer("1\n2");
+  await expect.poll(ghostText).toEqual(["1"]);
+  await type("{Tab}");
+  expect(text()).toBe("ax1b");
+  // the provider's "\n2" was never shown, so Tab took only part of its answer
+  expect(taken).toEqual([["1", false]]);
 });
 
 test("typing the start of the suggestion shrinks it without asking again, other typing drops it", async () => {
@@ -388,4 +404,36 @@ test("with Vim, o (mode change and new line in one key) sends one request", asyn
   await new Promise((r) => setTimeout(r, 160));
   expect(calls.length).toBe(1);
   expect(calls.filter((c) => !c.signal.aborted).length).toBe(1);
+});
+
+test("an editor's own source wins over the app-wide provider, and is told what was taken", async () => {
+  const app = provider();
+  const own = provider();
+  const taken: [string, boolean][] = [];
+  const source: GhostProvider = { ...own.p, accepted: (t, whole) => taken.push([t, whole]) };
+  // the line after "ab" is where the cursor stands: one word, then the rest
+  open("ab", app.p, [ghostSource.of(() => source)]);
+  await type("c");
+  await expect.poll(() => own.calls.length).toBe(1);
+  expect(app.calls).toEqual([]);
+  own.calls[0].answer(" one two");
+  await expect.poll(ghostText).toEqual([" one two"]);
+  await type(
+    `{${navigator.platform.includes("Mac") ? "Meta" : "Control"}>}{ArrowRight}{/${navigator.platform.includes("Mac") ? "Meta" : "Control"}}`,
+  );
+  expect(text()).toBe("abc one");
+  expect(taken).toEqual([[" one", false]]);
+  await type("{Tab}");
+  expect(text()).toBe("abc one two");
+  expect(taken).toEqual([
+    [" one", false],
+    [" two", true],
+  ]);
+});
+
+test("a source that has nothing to say (null) leaves it to the app-wide provider", async () => {
+  const app = provider();
+  open("ab", app.p, [ghostSource.of(() => null)]);
+  await type("c");
+  await expect.poll(() => app.calls.length).toBe(1);
 });

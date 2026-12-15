@@ -126,6 +126,7 @@ test("installCommand: every server in the table is either a button or advice, no
     "svelte",
     "nim",
     "prettier",
+    "copilot",
   ];
   const all = installableServers();
   expect(all.length).toBeGreaterThan(30);

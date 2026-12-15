@@ -1,9 +1,11 @@
 import { EditorView } from "@codemirror/view";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import type { UpdateInfo } from "../core/backend";
 import type { Binding } from "../core/keymap";
-import { isVim, proseOn } from "../core/settings";
+import { isVim, proseOn, settings } from "../core/settings";
 import type { UpdateProgress, UpdateState } from "../core/updater";
+import { copilot } from "../editor/copilot";
+import { copilotItem } from "./copilotItem";
 import { proseLanguage } from "../editor/prose";
 import { extOf } from "../lang/ext";
 import { serverFor } from "../lang/registry";
@@ -51,6 +53,7 @@ const MODE_LABELS: Record<string, string> = {
 // so a cursor move re-renders this and not the workbench around it.
 export function Statusline(props: Props) {
   const status = useStatus();
+  const cop = useSyncExternalStore(copilot.subscribe, copilot.getInfo);
   const go = (id: string, arg?: string) => () => void props.run(id, arg);
   const tip = (text: string, id: string) => {
     const keys = props.bindings.find((b) => b.command === id)?.keys;
@@ -128,6 +131,15 @@ export function Statusline(props: Props) {
         {props.agentStatus !== "idle" && (
           <Seg className="lsp" onPress={go("agent.thread")} title="Agent: <Space>Ix stops it, <Space>It shows the thread">
             agent {props.agentStatus === "working" ? "working…" : props.agentStatus}
+          </Seg>
+        )}
+        {copilotItem(settings().ghost, cop.state) && (
+          <Seg
+            className={cop.state === "not-installed" ? "lsp missing" : "lsp"}
+            onPress={go(copilotItem(settings().ghost, cop.state)!.run)}
+            title={copilotItem(settings().ghost, cop.state)!.tip}
+          >
+            {copilotItem(settings().ghost, cop.state)!.label}
           </Seg>
         )}
         {server && missing && (

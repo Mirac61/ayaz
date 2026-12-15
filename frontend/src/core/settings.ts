@@ -26,6 +26,10 @@ const isSkin = (v: unknown): v is (typeof MD_SKINS)[number] => (MD_SKINS as read
 // Where the which-key hints show after <Space>: one line over the status line, a bar above it, or a column at the side. First is the default.
 export const WHICH_KEY = ["line", "bar", "column"] as const;
 
+// Where ghost completion gets its text; Ollama and an own key (the next task) come as further names.
+export const GHOST_PROVIDERS = ["copilot"] as const;
+export type GhostProviderName = (typeof GHOST_PROVIDERS)[number];
+
 // The Markdown elements the live view can show rendered ("hybrid"); the others stay source ("editor").
 export const MD_ELEMENTS = ["headings", "text", "links", "lists", "code", "tables", "images"] as const;
 export type MdElement = (typeof MD_ELEMENTS)[number];
@@ -93,7 +97,7 @@ export interface Settings extends FileSettings {
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
   servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
   agent: { command: string; auth: AgentAuth; mcpServers: McpServerSetting[] }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
-  ghost: { enabled: boolean; delayMs: number }; // grey completion ahead of the cursor: on/off, and the pause before it asks
+  ghost: { enabled: boolean; delayMs: number; provider: GhostProviderName }; // grey completion ahead of the cursor: on/off, the pause before it asks, where the text comes from
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -143,7 +147,7 @@ export const DEFAULTS: Settings = {
   tests: {},
   servers: {},
   agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto", mcpServers: [] },
-  ghost: { enabled: false, delayMs: 300 },
+  ghost: { enabled: false, delayMs: 300, provider: "copilot" },
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -412,12 +416,12 @@ export function parseSettings(json: string): Settings {
     }
   }
   if (ghost !== undefined) {
-    const g = ghost as { enabled?: unknown; delayMs?: unknown } | null;
+    const g = ghost as { enabled?: unknown; delayMs?: unknown; provider?: unknown } | null;
     if (!g || typeof g !== "object" || Array.isArray(g)) {
-      throw new Error('settings.json: "ghost" must be { "enabled": true, "delayMs": 300 }');
+      throw new Error('settings.json: "ghost" must be { "enabled": true, "delayMs": 300, "provider": "copilot" }');
     }
     for (const k of Object.keys(g)) {
-      if (k !== "enabled" && k !== "delayMs") {
+      if (k !== "enabled" && k !== "delayMs" && k !== "provider") {
         throw new Error(`settings.json: ghost: unknown setting "${k}"`);
       }
     }
@@ -426,6 +430,9 @@ export function parseSettings(json: string): Settings {
     }
     if (g.delayMs !== undefined && (typeof g.delayMs !== "number" || !(g.delayMs >= 0 && g.delayMs <= 5000))) {
       throw new Error('settings.json: "ghost.delayMs" must be a number of milliseconds from 0 to 5000');
+    }
+    if (g.provider !== undefined && !GHOST_PROVIDERS.includes(g.provider as GhostProviderName)) {
+      throw new Error(`settings.json: "ghost.provider" must be one of ${GHOST_PROVIDERS.map((p) => `"${p}"`).join(", ")}`);
     }
   }
   if (agent !== undefined) {
