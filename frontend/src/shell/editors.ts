@@ -1,5 +1,6 @@
 import { startDrag } from "./dnd";
-import { Chunk, getOriginalDoc } from "@codemirror/merge";
+import { EditorDiffs } from "./editorDiffs";
+import { getOriginalDoc } from "@codemirror/merge";
 import { EditorState, Transaction, Annotation, Text, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { testResults, type FileResults } from "../core/testResults";
@@ -9,19 +10,7 @@ import { indentUnit } from "@codemirror/language";
 import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
 import type { Bytes } from "../core/upload";
-import {
-  Buffers,
-  DOCS,
-  diff,
-  diffSide,
-  isBaseSide,
-  isDiffPair,
-  isDirty,
-  isSiblingSides,
-  isVirtual,
-  parseRev,
-  type Buffer,
-} from "../core/buffers";
+import { Buffers, DOCS, diff, diffSide, isDirty, isVirtual, parseRev, type Buffer } from "../core/buffers";
 import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
@@ -62,19 +51,7 @@ import {
   type Breakpoint,
 } from "../editor/breakpoints";
 import { setDebugLine } from "../editor/debugline";
-import { followLine, lineMap, syncMarks } from "../editor/diffmarks";
-import {
-  agentDiff,
-  closeDiff,
-  noDiff,
-  diffWith,
-  differsFromHead,
-  gitTexts,
-  headEffects,
-  isDiffing,
-  ownDiff,
-  toggleDiff,
-} from "../editor/gitgutter";
+import { agentDiff, closeDiff, noDiff, differsFromHead, isDiffing, ownDiff } from "../editor/gitgutter";
 import { setEditorConfig } from "../core/editorconfig";
 import { selectionSize, WordCounts } from "../core/words";
 import { SearchCounts } from "../core/searchcount";
@@ -191,8 +168,6 @@ export function closedEvictions(
   return closed.filter((path, i) => i < cutoff || sizeOf(path) > maxChars);
 }
 
-type PairMap = { a: Text; b: Text; map: { a: number[]; b: number[] } };
-
 export class Editors {
   readonly buffers: Buffers;
   private panes = new Map<number, Pane>();
@@ -215,15 +190,26 @@ export class Editors {
   private closed: string[] = []; // closed tabs, last on top (Cmd+Shift+T)
   private waits = new Waits(); // `ayaz --wait`: files somebody waits to see closed
   private hidden = new HiddenTerms();
-  private diffTimer: ReturnType<typeof setTimeout> | undefined;
-  // head view → its line map
-  private pairMaps = new WeakMap<EditorView, PairMap>();
+  private diffsOf?: EditorDiffs;
+  // Made on first use, so it can look at the panes and buffers as they are by then.
+  private get diffs(): EditorDiffs {
+    return (this.diffsOf ??= new EditorDiffs({
+      files: () => this.files,
+      buffers: () => this.buffers,
+      panes: () => this.panes.values(),
+      activeView: () => this.activeView(),
+      current: () => this.current(),
+    }));
+  }
+
+  // Fetches the file's text at HEAD and in the index for the git gutter.
+  private loadHead(path: string): Promise<void> {
+    return this.diffs.loadHead(path);
+  }
   private lastEdits = new Map<string, number>(); // path → timestamp in ms when buffer was last modified
   private sourceOpened = new Set<string>(); // paths that have been displayed in an editor at least once
   private viewStates = new Map<string, unknown>(); // path → a viewer's zoom, pan or page, so a tab switch returns to it
   private opens = new Map<number, number>(); // pane → generation of its latest open: an older load must not show over it
-  // the sides of the commit diffs opened so far, each mapped to its counterpart: the paths cannot tell them apart
-  private revPairs = new Map<string, string>();
   // buffer → its latest side refresh: an older read must not show over it
   private refreshSeq = new WeakMap<Buffer, number>();
   onTermExit: (id: number) => void = () => {}; // the shell in split pane id ended, or its last tab closed: the pane closes
@@ -420,7 +406,7 @@ export class Editors {
     p?.el.querySelector(":scope > .pane-body")?.remove();
     p?.el.querySelector(":scope > .pane-term")?.remove(); // an ended terminal's box (a hidden one has moved out)
     this.panes.delete(id);
-    this.refreshDiffMarks();
+    this.diffs.refreshMarks();
     if (closing) {
       this.pushClosed(...(this.tabs.get(id) ?? []).filter((t) => !isTermTab(t)));
       this.tabs.delete(id);
@@ -1116,77 +1102,10 @@ export class Editors {
       }
       if (o.buf === b && isReading(o.view.state) !== isReading(v.state)) {
         o.view.dispatch({ effects: v.scrollSnapshot() });
-      } else if (o.buf && isDiffPair(b.path, o.buf.path, this.revPairs)) {
-        o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
-        this.scrollToLine(v, o.view, isBaseSide(b.path));
-      } else if (o.buf && isSiblingSides(b.path, o.buf.path)) {
-        o.view.scrollDOM.scrollLeft = v.scrollDOM.scrollLeft;
-        this.scrollSibling(v, o.view, diffSide(b.path)!.real);
+      } else {
+        this.diffs.follow(v, b, o);
       }
     }
-  }
-
-  // Ours leads theirs (or the other way round) through the file in the middle: a line of the leader is a line of the
-  // file, which is a line of the follower. Without a file pane there is nothing to go through.
-  private scrollSibling(lead: EditorView, follow: EditorView, real: string) {
-    const file = [...this.panes.values()].find((p) => p.view && p.buf?.path === real)?.view;
-    if (!file) {
-      return;
-    }
-    const toFile = this.pairMap(lead, file).a,
-      fromFile = this.pairMap(follow, file).b;
-    followLine(
-      lead,
-      follow,
-      toFile.map((f) => (f ? fromFile[f - 1] : 0)),
-    );
-  }
-
-  private scrollToLine(lead: EditorView, follow: EditorView, leadIsHead: boolean) {
-    const map = this.pairMap(leadIsHead ? lead : follow, leadIsHead ? follow : lead);
-    followLine(lead, follow, leadIsHead ? map.a : map.b);
-  }
-
-  // The line map of a pair, built again only when one of the texts changed.
-  private pairMap(head: EditorView, file: EditorView) {
-    const a = head.state.doc,
-      b = file.state.doc;
-    let have = this.pairMaps.get(head);
-    if (!have || have.a !== a || have.b !== b) {
-      have = { a, b, map: lineMap(Chunk.build(a, b), a, b) };
-      this.pairMaps.set(head, have);
-    }
-    return have.map;
-  }
-
-  // The head pane and the file pane of every open diff split.
-  private diffPairs(): [EditorView, EditorView][] {
-    const out: [EditorView, EditorView][] = [];
-    for (const h of this.panes.values()) {
-      if (!h.view || !h.buf || !isBaseSide(h.buf.path)) {
-        continue;
-      }
-      for (const f of this.panes.values()) {
-        if (f.view && f.buf && isDiffPair(h.buf.path, f.buf.path, this.revPairs)) {
-          out.push([h.view, f.view]);
-        }
-      }
-    }
-    return out;
-  }
-
-  // Marks the changed lines of both sides, after edits have settled.
-  // shortcut: full rediff per edit burst; upgrade to Chunk.updateA/updateB when big files lag
-  private scheduleDiffMarks() {
-    clearTimeout(this.diffTimer);
-    this.diffTimer = setTimeout(() => this.refreshDiffMarks(), 150);
-  }
-
-  private refreshDiffMarks() {
-    syncMarks(
-      this.diffPairs(),
-      [...this.panes.values()].flatMap((p) => (p.view ? [p.view] : [])),
-    );
   }
 
   // Reading view in the active editor; false if it isn't a Markdown file.
@@ -1682,8 +1601,7 @@ export class Editors {
 
   // The one pair a commit diff may couple: before and after of the same file, also after a rename.
   pairRevSides(left: string, right: string) {
-    this.revPairs.set(left, right);
-    this.revPairs.set(right, left);
+    this.diffs.pairRevSides(left, right);
   }
 
   onDiffSplit?: (path: string) => Promise<void>;
@@ -1841,39 +1759,6 @@ export class Editors {
     void this.loadHead(b.path);
   }
 
-  // The latest load per path, for what needs HEAD right after an open.
-  private heads = new Map<string, Promise<void>>();
-
-  // Fetches the file's text at HEAD and in the index for the git gutter. Library files have none.
-  private loadHead(path: string): Promise<void> {
-    const load = this.fetchHead(path);
-    this.heads.set(path, load);
-    return load;
-  }
-
-  private async fetchHead(path: string) {
-    if (path.startsWith("/") || isVirtual(path)) {
-      return;
-    }
-    const [h, staged] = await Promise.all([
-      this.files.gitHead(path).catch(() => null),
-      this.files.gitIndex(path).catch(() => null),
-    ]);
-    const b = this.buffers.get(path);
-    if (!b) {
-      return;
-    }
-    const { head, index } = gitTexts(h?.tracked ? h.text : null, staged?.tracked ? staged.text : null, b.state.doc);
-    const effects = headEffects(b.state, head, index);
-    const shown = [...this.panes.values()].filter((p) => p.buf === b);
-    for (const p of shown) {
-      p.view!.dispatch({ effects });
-    } // dispatch() keeps b.state in step
-    if (!shown.length) {
-      b.state = b.state.update({ effects }).state;
-    }
-  }
-
   // Gives the file's buffer the test results the runner last reported, unless it has them already.
   private pushResults(path: string) {
     const b = this.buffers.get(path);
@@ -1894,37 +1779,13 @@ export class Editors {
   }
 
   // <Space>gd in the active editor; false when there is nothing to compare with.
-  async toggleDiff(): Promise<boolean> {
-    const v = this.activeView(),
-      path = this.current()?.path;
-    if (!v || !path) {
-      return false;
-    }
-    await this.heads.get(path);
-    // A diff that the reading view hides is shown again, not turned off.
-    const hidden = isReading(v.state) && isDiffing(v.state);
-    if (!hidden && !toggleDiff(v)) {
-      return false;
-    }
-    this.uncover(v);
-    return true;
-  }
-
-  // The reading view covers the editor, a diff in it included.
-  private uncover(v: EditorView) {
-    if (isDiffing(v.state) && isReading(v.state)) {
-      toggleReading(v);
-    }
+  toggleDiff(): Promise<boolean> {
+    return this.diffs.toggle();
   }
 
   // <Space>fh: the active editor against an older text of its file; false without an editor.
   diffWith(original: Text) {
-    const v = this.activeView();
-    if (v) {
-      diffWith(v, original);
-      this.uncover(v);
-    }
-    return !!v;
+    return this.diffs.diffWith(original);
   }
 
   // What the agent wrote and nobody has accepted or rejected yet: the file's text from before, as the agent left it,
@@ -1967,7 +1828,7 @@ export class Editors {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "agent.write" });
     this.agentFiles.set(path, { before, after: view.state.doc, userDocs: [], pendingCreate });
     agentDiff(view, before);
-    this.uncover(view);
+    this.diffs.uncover(view);
   }
 
   // A block's own buttons are decisions about the agent's text, not edits of the user: undo for the whole file still
@@ -2267,7 +2128,7 @@ export class Editors {
     } // a preview pane's reading view stays in that pane
     p.mode = isVim() ? "normal" : "standard";
     this.watchMode(id); // setState recreates the vim plugin
-    this.refreshDiffMarks(); // a buffer that kept its marks must not show them even for a moment
+    this.diffs.refreshMarks(); // a buffer that kept its marks must not show them even for a moment
   }
 
   // Loaded buffers, most recently shown first (followed by any loaded hidden/restored buffers not yet in MRU).
@@ -2681,7 +2542,7 @@ export class Editors {
       p.buf.state = v.state;
       this.agentBlocks(p.buf.path, trs);
       if (trs.some((t) => t.docChanged)) {
-        this.scheduleDiffMarks();
+        this.diffs.scheduleMarks();
         this.lastEdits.set(p.buf.path, Date.now());
         for (const [oid, o] of this.panes) {
           if (oid !== id && o.viewer?.reload && this.pathOf(oid) === p.buf.path) {
