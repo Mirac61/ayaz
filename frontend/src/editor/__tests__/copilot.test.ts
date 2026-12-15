@@ -382,6 +382,15 @@ describe("Copilot sign-in", () => {
     expect(c.info.state).toBe("signed-in");
   });
 
+  test("an empty signIn answer is an error, not a sign-in", async () => {
+    const srv = fakeServer(() => ({}));
+    srv.ready();
+    const c = new Copilot(() => srv.rpc);
+    await expect(c.signIn("w", "/proj", () => {})).rejects.toThrow("unexpected answer");
+    expect(c.info.state).not.toBe("signed-in");
+    expect(c.signingIn).toBe(false);
+  });
+
   test("sign out asks the server and marks the state", async () => {
     const srv = fakeServer();
     srv.ready();

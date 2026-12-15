@@ -199,18 +199,23 @@ export class Copilot {
       // Everything waits against finished: a server that never answers (missing, reset, timeout) must not keep the lock.
       const r = await Promise.race([
         rpc.initializing.then(() =>
-          rpc.request<{ userCode?: string; verificationUri?: string; command?: { command: string; arguments?: unknown[] } }>(
-            "signIn",
-            {},
-          ),
+          rpc.request<{
+            status?: string;
+            userCode?: string;
+            verificationUri?: string;
+            command?: { command: string; arguments?: unknown[] };
+          }>("signIn", {}),
         ),
         finished.then(() => null),
       ]);
       if (!r) {
         return; // finished by status Normal before the code came
       }
+      if (r.status === "AlreadySignedIn") {
+        return void this.set({ state: "signed-in" });
+      }
       if (!r.userCode || !r.command) {
-        return void this.set({ state: "signed-in" }); // already signed in
+        throw new Error("Copilot sign-in: unexpected answer from the server");
       }
       this.set({ state: "signed-out", code: r.userCode });
       showCode(r.userCode, r.verificationUri ?? "https://github.com/login/device");
