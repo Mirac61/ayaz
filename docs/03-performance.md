@@ -37,7 +37,7 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 - `repo50k/`: generated tree with 50,000 files, realistic depth (~6) and names
 
 ### Benchmarks
-- Go benchmarks run locally: `go test -run '^$' -bench . -benchmem ./internal/...`. There is no CI job.
+- Go benchmarks run locally with `task bench` and print the K9/K10/K15 budgets first; K15 runs with `-benchtime 3x` because a single run can take ~2 s. There is no CI job.
 - Frontend benchmarks nightly or manually. CI machines vary too much for hard limits.
 - K1/K2/K6–K8 on the real machines before closing each milestone, results in `docs/perf-log.md`.
 

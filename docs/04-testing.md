@@ -31,6 +31,8 @@ Cut logic so it can be tested in the lowest layer that works.
 
 ## Go
 
+Go benchmarks (`index`, `search`) run with `task bench`, local only; there is no CI job.
+
 | Package | Kind | What |
 |---|---|---|
 | `workspace` | table tests, **fuzzing** | `Resolve`: `..`, `%2e%2e`, absolute paths, symlinks pointing out, Unicode normalization (NFC/NFD on macOS). Atomic write: an abort leaves the original. Registry: closing stops watcher, PTYs and LSP |

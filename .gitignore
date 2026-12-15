@@ -20,3 +20,6 @@ QUESTIONS.md
 .impeccable/
 docs/mockups/
 frontend/.vitest-attachments/
+
+# Generated preview screenshots
+.ayaz-preview/
