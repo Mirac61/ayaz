@@ -1,6 +1,7 @@
 import { startDrag } from "./dnd";
 import { EditorDiffs } from "./editorDiffs";
 import { followAddress, mountViewer, toggleTarget } from "./editorViewers";
+import { lastSearchQuery, recordingRegister, runEx, statusScopes, vimIdleIn, vimMode, watchVim } from "./editorVim";
 import { getOriginalDoc } from "@codemirror/merge";
 import { EditorState, Transaction, Annotation, Text, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -8,7 +9,6 @@ import { testResults, type FileResults } from "../core/testResults";
 import { setTestResults } from "../editor/testgutter";
 import { redo, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
-import { getCM, Vim } from "@replit/codemirror-vim";
 import type { Files } from "../core/backend";
 import type { Bytes } from "../core/upload";
 import { Buffers, DOCS, diff, diffSide, isDirty, isVirtual, parseRev, type Buffer } from "../core/buffers";
@@ -41,7 +41,7 @@ import "../viewers/pdf";
 import { backend } from "../core/backend";
 import { notify } from "../core/notifications";
 import { Jumps, type Spot } from "./jumps";
-import { historyRoute, viewPath, vimEx } from "../editor/vim/setup";
+import { historyRoute, viewPath } from "../editor/vim/setup";
 import {
   breakpoints as breakpointsOf,
   getBreakpoint as getBreakpointOf,
@@ -56,8 +56,6 @@ import { setEditorConfig } from "../core/editorconfig";
 import { selectionSize, WordCounts } from "../core/words";
 import { SearchCounts } from "../core/searchcount";
 import { blameText, blameWaitsForSave, clearBlame, showBlame } from "../editor/blame";
-import { scopesAt } from "../editor/vim/structure";
-import { header } from "../editor/sticky";
 import { Waits } from "./waits";
 import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
@@ -101,11 +99,6 @@ interface Pane {
 // Marks changes copied from another pane showing the same buffer, so they aren't copied back.
 const synced = Annotation.define<boolean>();
 const RECENT_MAX = 100;
-// The register a macro is being recorded into (qq … q), undefined when none.
-const recordingRegister = () => {
-  const m = Vim.getVimGlobalState_().macroModeState;
-  return m.isRecording ? (m.latestRegister ?? "") : undefined;
-};
 const TERM = "term://"; // a terminal's tab, next to the files'
 const isTermTab = (t: string) => t.startsWith(TERM);
 
@@ -1034,12 +1027,7 @@ export class Editors {
     if (!isVim()) {
       return false;
     }
-    const v = this.panes.get(id)?.view;
-    const vim =
-      v &&
-      (getCM(v)?.state.vim as
-        { insertMode?: boolean; visualMode?: boolean; inputState?: { keyBuffer: string[]; operator: unknown } } | undefined);
-    return !!vim && !vim.insertMode && !vim.visualMode && !vim.inputState?.keyBuffer.length && !vim.inputState?.operator;
+    return vimIdleIn(this.panes.get(id)?.view);
   }
 
   // Toggles Vim modal editing on or off across all open editors.
@@ -1062,12 +1050,7 @@ export class Editors {
 
   // Runs a line like "w" or "%s/a/b/" in the active editor, as Vim's command line would.
   ex(line: string) {
-    const v = this.panes.get(this.active)?.view,
-      cm = v && getCM(v);
-    const out = cm ? vimEx(cm, line) : null;
-    if (cm && out !== null) {
-      Vim.handleEx(cm as never, out);
-    }
+    runEx(this.panes.get(this.active)?.view, line);
   }
 
   // Ctrl-\ Ctrl-n in the active terminal.
@@ -2184,17 +2167,12 @@ export class Editors {
       head = st.selection.main.head,
       l = st.doc.lineAt(head),
       unit = st.facet(indentUnit);
-    const scopes = scopesAt(st, head)
-      .slice(-2)
-      .map((s) => ({ at: s.from, text: header(st.doc.lineAt(s.from).text) }));
-    const cm = p.view ? getCM(p.view) : null;
-    const vim = cm ? (cm.state.vim as { mode?: string; insertMode?: boolean; visualMode?: boolean } | undefined) : null;
-    const currentVimMode = vim?.insertMode ? "insert" : vim?.visualMode ? "visual" : vim?.mode || p.mode || "normal";
+    const scopes = statusScopes(st, head);
     this.onStatus({
       pane: this.active,
       path: p.buf?.path ?? null,
       dirty: p.buf ? isDirty(p.buf) : false,
-      mode: isReading(st) ? "read" : isVim() ? currentVimMode : "standard",
+      mode: isReading(st) ? "read" : isVim() ? vimMode(p.view, p.mode) : "standard",
       line: l.number,
       col: head - l.from + 1,
       lines: st.doc.lines,
@@ -2214,8 +2192,7 @@ export class Editors {
   // The "3/12" for Vim's last search; undefined before the first one. :noh clears the highlight but not the query, so
   // the count stays (the overlay is set a moment after the search and no cursor move follows, so it can't be the signal).
   private searchCount(view: EditorView, head: number, owner: string): string | undefined {
-    const vim = getCM(view)?.state.vim as { searchState_?: { getQuery(): RegExp | null } } | undefined;
-    const query = vim?.searchState_?.getQuery();
+    const query = lastSearchQuery(view);
     return (query?.source && this.searches.count(owner, view.state.doc, query, head)) || undefined;
   }
 
@@ -2464,21 +2441,22 @@ export class Editors {
     if (!p?.view) {
       return;
     }
-    const cm = getCM(p.view);
-    cm?.on("vim-mode-change", (e: { mode: string }) => {
-      p.mode = isVim() ? e.mode : "standard";
-      if (id === this.active) {
-        this.emit();
-      }
-    });
-    // qq and q change no text and no mode, so the status line hears about a macro starting or ending here.
-    cm?.on("vim-command-done", () => {
-      if (id === this.active) {
-        if (recordingRegister() !== this.recording) {
+    watchVim(p.view, {
+      mode: (mode) => {
+        p.mode = isVim() ? mode : "standard";
+        if (id === this.active) {
           this.emit();
         }
-        this.emit();
-      }
+      },
+      // qq and q change no text and no mode, so the status line hears about a macro starting or ending here.
+      done: () => {
+        if (id === this.active) {
+          if (recordingRegister() !== this.recording) {
+            this.emit();
+          }
+          this.emit();
+        }
+      },
     });
   }
 
