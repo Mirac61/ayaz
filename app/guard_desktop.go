@@ -4,3 +4,8 @@ package app
 
 // a variable, so the test covers both builds
 var serverBuild = false
+
+// InitServerAuth is a no-op in desktop builds.
+func InitServerAuth() error {
+	return nil
+}

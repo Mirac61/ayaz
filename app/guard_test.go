@@ -59,3 +59,68 @@ func TestGuardWantsTheUploadHeaderToBeOne(t *testing.T) {
 		t.Errorf("upload with X-Ayaz-Upload: yes = %d, want 403", w.Code)
 	}
 }
+
+func TestGuardWithToken(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	h := guardWithToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// No cookie -> 401 for HTTP and WebSocket upgrade.
+	for _, hdrs := range []map[string]string{
+		nil,
+		{"Connection": "Upgrade", "Upgrade": "websocket"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/wails/runtime", nil)
+		for k, v := range hdrs {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("no cookie (%v): got %d, want 401", hdrs, rec.Code)
+		}
+	}
+
+	// Wrong token -> 401.
+	req := httptest.NewRequest(http.MethodGet, "/?token=wrong", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong token: got %d, want 401", rec.Code)
+	}
+
+	// Valid token -> sets HttpOnly SameSite=Strict cookie and redirects without token.
+	req = httptest.NewRequest(http.MethodGet, "/?renderer=dom&token="+token, nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("valid token: got %d, want 302", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/?renderer=dom" {
+		t.Fatalf("redirect location: got %q, want /?renderer=dom", loc)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != serverTokenCookie || cookies[0].Value != token ||
+		!cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+		t.Fatalf("unexpected cookie: %+v", cookies)
+	}
+
+	// Valid cookie -> 200.
+	req = httptest.NewRequest(http.MethodGet, "/wails/runtime", nil)
+	req.AddCookie(cookies[0])
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid cookie: got %d, want 200", rec.Code)
+	}
+
+	// Invalid cookie -> 401.
+	req = httptest.NewRequest(http.MethodGet, "/wails/runtime", nil)
+	req.AddCookie(&http.Cookie{Name: serverTokenCookie, Value: "bad"})
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("invalid cookie: got %d, want 401", rec.Code)
+	}
+}
