@@ -107,7 +107,7 @@ for (const file of ["gitsplit.txt", "gitsplit.md"]) {
   });
 }
 
-// M60: <Space>gb shows who changed the line, at its end; an edited line is "not committed"; moving clears it.
+// M60: <Space>gb shows who changed the line, above it; an edited line is "not committed"; moving clears it.
 test("inline blame", async ({ page }) => {
   const file = "gitblame.txt";
   writeFileSync(join(e2eWorkspace, file), "one\ntwo\n");
