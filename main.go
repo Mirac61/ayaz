@@ -39,6 +39,7 @@ func main() {
 			application.NewService(&app.PingService{}),
 			application.NewService(ws),
 			application.NewService(&app.ConfigService{}),
+			application.NewService(app.NewGhostService()),
 			application.NewService(updateSvc),
 		},
 		Assets: application.AssetOptions{

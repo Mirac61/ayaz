@@ -12,11 +12,11 @@ func keychainSet(service, account, secret string) error {
 		cmd := exec.Command("secret-tool", "store", "--label=Ayaz agent", "service", service, "account", account)
 		cmd.Stdin = strings.NewReader(secret)
 		if cmd.Run() == nil {
-			_ = keyFileClear() // one place only
+			_ = keyFileClearAs(keyFileFor(account)) // one place only
 			return nil
 		}
 	}
-	return keyFileSet(secret)
+	return keyFileSetAs(keyFileFor(account), secret)
 }
 
 func keychainGet(service, account string) (string, error) {
@@ -25,14 +25,14 @@ func keychainGet(service, account string) (string, error) {
 			return strings.TrimSpace(string(out)), nil
 		}
 	}
-	return keyFileGet()
+	return keyFileGetAs(keyFileFor(account))
 }
 
 func keychainClear(service, account string) error {
 	if _, err := exec.LookPath("secret-tool"); err == nil {
 		_ = exec.Command("secret-tool", "clear", "service", service, "account", account).Run()
 	}
-	return keyFileClear()
+	return keyFileClearAs(keyFileFor(account))
 }
 
 // keyPlace says where the key is kept here.
