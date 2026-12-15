@@ -25,3 +25,18 @@ func TestCloseRequestLetsAConfirmedCloseThrough(t *testing.T) {
 		t.Fatal("a window CloseWindow already confirmed must not be asked again")
 	}
 }
+
+// On Linux ShouldQuit runs while the closing window is still listed; the window must already count as closed then,
+// or the app never quits after its last window.
+func TestWindowClosedKeepsTheWindowMarkedClosing(t *testing.T) {
+	s := NewWorkspaceService(nil)
+	s.windows[7] = "ws"
+	s.closing[7] = true
+	s.windowClosed(7)
+	if !s.closing[7] {
+		t.Fatal("closing flag was cleared; ShouldQuit would count the dying window as open")
+	}
+	if _, ok := s.windows[7]; ok {
+		t.Fatal("the window's workspace binding survived the close")
+	}
+}
