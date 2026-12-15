@@ -91,6 +91,7 @@ export interface Settings extends FileSettings {
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
   servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
   agent: { command: string; auth: AgentAuth; mcpServers: McpServerSetting[] }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
+  ghost: { enabled: boolean; delayMs: number }; // grey completion ahead of the cursor: on/off, and the pause before it asks
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -139,6 +140,7 @@ export const DEFAULTS: Settings = {
   tests: {},
   servers: {},
   agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto", mcpServers: [] },
+  ghost: { enabled: false, delayMs: 300 },
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -273,6 +275,7 @@ export function parseSettings(json: string): Settings {
     tests,
     servers,
     agent,
+    ghost,
     languages,
     ...file
   } = data as Record<string, unknown>;
@@ -401,6 +404,23 @@ export function parseSettings(json: string): Settings {
       }
     }
   }
+  if (ghost !== undefined) {
+    const g = ghost as { enabled?: unknown; delayMs?: unknown } | null;
+    if (!g || typeof g !== "object" || Array.isArray(g)) {
+      throw new Error('settings.json: "ghost" must be { "enabled": true, "delayMs": 300 }');
+    }
+    for (const k of Object.keys(g)) {
+      if (k !== "enabled" && k !== "delayMs") {
+        throw new Error(`settings.json: ghost: unknown setting "${k}"`);
+      }
+    }
+    if (g.enabled !== undefined && typeof g.enabled !== "boolean") {
+      throw new Error('settings.json: "ghost.enabled" must be a boolean');
+    }
+    if (g.delayMs !== undefined && (typeof g.delayMs !== "number" || !(g.delayMs >= 0 && g.delayMs <= 5000))) {
+      throw new Error('settings.json: "ghost.delayMs" must be a number of milliseconds from 0 to 5000');
+    }
+  }
   if (agent !== undefined) {
     const cmd = (agent as { command?: unknown } | null)?.command;
     if (typeof cmd !== "string" || !cmd.trim()) {
@@ -515,6 +535,7 @@ export function parseSettings(json: string): Settings {
         ),
       },
     }), // checked above
+    ...(ghost !== undefined && { ghost: { ...DEFAULTS.ghost, ...(ghost as Partial<Settings["ghost"]>) } }), // checked above
     languages: langs,
   };
 }
