@@ -107,6 +107,7 @@ describe("isPrivate", () => {
 // A server that answers by hand, and writes down what it was sent.
 function fakeServer(answer: (method: string, params: any) => unknown = () => ({ items: [] })) {
   const sent: { method: string; params: any }[] = [];
+  const cancelled: unknown[] = [];
   let ready: () => void = () => {};
   const rpc: Rpc = {
     initializing: new Promise<void>((r) => (ready = r)),
@@ -115,8 +116,9 @@ function fakeServer(answer: (method: string, params: any) => unknown = () => ({ 
       return answer(method, params) as never;
     },
     notification: (method, params) => void sent.push({ method, params }),
+    cancelRequest: (params) => void cancelled.push(params),
   };
-  return { rpc, sent, ready: () => ready() };
+  return { rpc, sent, cancelled, ready: () => ready() };
 }
 
 const sig = () => new AbortController().signal;
@@ -180,7 +182,7 @@ describe("Copilot provider", () => {
     expect(first.sent.filter((s) => s.method === "textDocument/didOpen")).toHaveLength(2);
   });
 
-  test("an abort ends the request; a late answer is not used", async () => {
+  test("an abort ends the request and cancels it on the server; a late answer is not used", async () => {
     let release: (v: unknown) => void = () => {};
     const srv = fakeServer(() => new Promise((r) => (release = r)) as never);
     srv.ready();
@@ -190,6 +192,8 @@ describe("Copilot provider", () => {
     await vi.waitFor(() => expect(methods(srv.sent)).toContain("textDocument/inlineCompletion"));
     ctl.abort();
     await expect(asked).rejects.toThrow("aborted");
+    // the library cancels by the params object the request was sent with
+    expect(srv.cancelled).toEqual([srv.sent.find((s) => s.method === "textDocument/inlineCompletion")!.params]);
     release({ items: [{ insertText: "late" }] });
   });
 

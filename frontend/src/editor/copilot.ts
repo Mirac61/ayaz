@@ -21,6 +21,7 @@ export interface Rpc {
   initializing: Promise<unknown>;
   request<R>(method: string, params: unknown): Promise<R>;
   notification(method: string, params: unknown): void;
+  cancelRequest(params: unknown): void; // the library finds the request by the params object it was given
 }
 
 interface Pos {
@@ -263,15 +264,20 @@ export class Copilot {
         await until(rpc.initializing, signal);
         const version = this.sync(rpc, uri, languageId, doc);
         const line = doc.lineAt(pos);
-        const res = await until(
-          rpc.request<{ items?: InlineItem[] } | null>("textDocument/inlineCompletion", {
-            textDocument: { uri, version },
-            position: { line: line.number - 1, character: pos - line.from },
-            context: { triggerKind: 2 },
-            formattingOptions: { tabSize: settings().tabWidth, insertSpaces: !settings().tabs },
-          }),
-          signal,
-        );
+        const params = {
+          textDocument: { uri, version },
+          position: { line: line.number - 1, character: pos - line.from },
+          context: { triggerKind: 2 },
+          formattingOptions: { tabSize: settings().tabWidth, insertSpaces: !settings().tabs },
+        };
+        const req = rpc.request<{ items?: InlineItem[] } | null>("textDocument/inlineCompletion", params);
+        // An overtaken suggestion must not run on server-side: tell the server to cancel it ($/cancelRequest).
+        if (signal.aborted) {
+          rpc.cancelRequest(params);
+        } else {
+          signal.addEventListener("abort", () => rpc.cancelRequest(params), { once: true });
+        }
+        const res = await until(req, signal);
         for (const item of res?.items ?? []) {
           const f = fit(doc, pos, item);
           if (f) {
