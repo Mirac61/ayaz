@@ -39,15 +39,20 @@ func (s *WorkspaceService) bindWindow(ctx context.Context, ws string) {
 			go s.importDropped(ws, dir, e.Context().DroppedFiles())
 		}
 	})
-	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
-		s.mu.Lock()
-		ws := s.windows[id]
-		delete(s.windows, id)
-		delete(s.closing, id)
-		s.mu.Unlock()
-		s.releaseWaits(id)
-		s.Close(ws)
-	})
+	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { s.windowClosed(id) })
+}
+
+// windowClosed tears down what window id held. closing[id] stays set: on Linux the last window's close calls
+// ShouldQuit while the window is still listed, and this listener may have run before that (Wails starts listeners in
+// goroutines). A cleared flag made ShouldQuit count the dying window as open, so the app never quit.
+func (s *WorkspaceService) windowClosed(id uint) {
+	s.mu.Lock()
+	ws := s.windows[id]
+	delete(s.windows, id)
+	s.closing[id] = true
+	s.mu.Unlock()
+	s.releaseWaits(id)
+	s.Close(ws)
 }
 
 // closeRequest decides what a close of window id means: ask is false once CloseWindow let it through, otherwise the
@@ -61,7 +66,8 @@ func (s *WorkspaceService) closeRequest(id uint) (ws string, ask bool) {
 
 // ShouldQuit runs on Cmd+Q. It quits only once no window is left; otherwise each window with a workspace gets the
 // same "app:close-request" as its close button (unsaved buffers stop it), the others close right away.
-// The app then quits after the last window (ApplicationShouldTerminateAfterLastWindowClosed).
+// The app then quits after the last window (macOS: ApplicationShouldTerminateAfterLastWindowClosed; Linux asks
+// ShouldQuit itself when the last window goes).
 func (s *WorkspaceService) ShouldQuit() bool {
 	a := application.Get()
 	open := 0

@@ -42,6 +42,13 @@ test("a browser tab joins the tab that already has the destination", () => {
   expect(list).toEqual(["a", "c"]);
 });
 
+test("followAddress drops the tab when from and to are the same address", () => {
+  // Base behavior kept: the only caller (browserNavigated) guards this case with `p.title === to`.
+  const list = ["a", "b", "c"];
+  followAddress(list, "b", "b");
+  expect(list).toEqual(["a", "c"]);
+});
+
 test("followAddress ignores an unlisted tab and a missing list", () => {
   const list = ["a"];
   followAddress(list, "x", "y");
