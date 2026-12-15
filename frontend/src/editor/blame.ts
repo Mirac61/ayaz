@@ -1,7 +1,8 @@
 import { StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 
-// <Space>gb: who last changed the cursor line, at its end, until the cursor or the text moves.
+// <Space>gb: who last changed the cursor line, on a line above it (the end of the line belongs to ghost completion),
+// until the cursor or the text moves.
 
 export interface BlameInfo {
   hash: string;
@@ -39,16 +40,20 @@ export function blameText(b: BlameInfo, now?: number): string {
 }
 
 class BlameWidget extends WidgetType {
-  constructor(readonly text: string) {
+  constructor(
+    readonly text: string,
+    readonly indent: string,
+  ) {
     super();
   }
   eq(o: BlameWidget) {
-    return o.text === this.text;
+    return o.text === this.text && o.indent === this.indent;
   }
   toDOM() {
-    const s = document.createElement("span");
+    const s = document.createElement("div");
     s.className = "cm-blame";
-    s.textContent = this.text;
+    // starts where the code of the line starts
+    s.textContent = this.indent + this.text;
     return s;
   }
   ignoreEvent() {
@@ -56,7 +61,7 @@ class BlameWidget extends WidgetType {
   }
 }
 
-export const show = StateEffect.define<{ at: number; text: string } | null>();
+export const show = StateEffect.define<{ at: number; text: string; indent?: string } | null>();
 export const blameField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(d, tr) {
@@ -67,7 +72,11 @@ export const blameField = StateField.define<DecorationSet>({
       if (!e.value) {
         return Decoration.none;
       }
-      return Decoration.set(Decoration.widget({ widget: new BlameWidget(e.value.text), side: 1 }).range(e.value.at));
+      return Decoration.set(
+        Decoration.widget({ widget: new BlameWidget(e.value.text, e.value.indent ?? ""), block: true, side: -1 }).range(
+          e.value.at,
+        ),
+      );
     }
     return tr.docChanged || tr.selection ? Decoration.none : d;
   },
@@ -76,10 +85,13 @@ export const blameField = StateField.define<DecorationSet>({
 
 const theme = EditorView.baseTheme({
   ".cm-blame": {
-    color: "var(--syn-comment, #727169)",
-    fontStyle: "italic",
-    paddingLeft: "3ch",
+    // a bluish grey, so it is not mistaken for a comment (same size: tabs in the indent scale with the font)
+    color: "color-mix(in srgb, var(--accent, #8fd0ff) 60%, var(--fg-4, #7d879a))",
+    padding: "0 6px",
     opacity: "0.75",
+    whiteSpace: "pre",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
     userSelect: "none",
     pointerEvents: "none",
   },
@@ -87,9 +99,10 @@ const theme = EditorView.baseTheme({
 
 export const inlineBlame: Extension = [blameField, theme];
 
-// Shows text at the end of the line the cursor is on.
+// Shows text above the line the cursor is on.
 export function showBlame(view: EditorView, text: string) {
-  view.dispatch({ effects: show.of({ at: view.state.doc.lineAt(view.state.selection.main.head).to, text }) });
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  view.dispatch({ effects: show.of({ at: line.from, text, indent: /^\s*/.exec(line.text)![0] }) });
 }
 
 // Clears any active blame decoration on this view.

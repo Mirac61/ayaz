@@ -1,6 +1,6 @@
 # Plan: Umsteiger in der ersten Minute halten
 
-Status: Plan, nicht begonnen
+Status: fertig (Erststart, VS-Code-Tasten, LSP-Installation; abgeglichen 2026-12-15).
 Stand 2026-12-14. Ziel: Wer von VS Code kommt und Ayaz zum ersten Mal öffnet, soll nicht an Vim, an ungewohnten
 Tasten oder einem fehlenden Language Server scheitern.
 

@@ -12,16 +12,28 @@ import (
 // settings.json, so it doesn't travel with dotfiles or into git.
 const keyFileName = "agent-key"
 
-func keyFilePath() (string, error) {
+// keyFileFor names the file of one keychain account: the agent's keeps its name, every other account gets its own.
+func keyFileFor(account string) string {
+	if account == keychainAccount {
+		return keyFileName
+	}
+	return "key-" + account
+}
+
+func keyFilePath() (string, error) { return keyFilePathFor(keyFileName) }
+
+func keyFilePathFor(name string) (string, error) {
 	dir, err := configDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, keyFileName), nil
+	return filepath.Join(dir, name), nil
 }
 
-func keyFileSet(secret string) error {
-	p, err := keyFilePath()
+func keyFileSet(secret string) error { return keyFileSetAs(keyFileName, secret) }
+
+func keyFileSetAs(name, secret string) error {
+	p, err := keyFilePathFor(name)
 	if err != nil {
 		return err
 	}
@@ -33,8 +45,10 @@ func keyFileSet(secret string) error {
 	return os.WriteFile(p, []byte(secret), 0o600)
 }
 
-func keyFileGet() (string, error) {
-	p, err := keyFilePath()
+func keyFileGet() (string, error) { return keyFileGetAs(keyFileName) }
+
+func keyFileGetAs(name string) (string, error) {
+	p, err := keyFilePathFor(name)
 	if err != nil {
 		return "", err
 	}
@@ -48,8 +62,10 @@ func keyFileGet() (string, error) {
 	return "", errors.New("empty key file")
 }
 
-func keyFileClear() error {
-	p, err := keyFilePath()
+func keyFileClear() error { return keyFileClearAs(keyFileName) }
+
+func keyFileClearAs(name string) error {
+	p, err := keyFilePathFor(name)
 	if err != nil {
 		return err
 	}

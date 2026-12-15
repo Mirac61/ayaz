@@ -203,6 +203,17 @@ test("onboarded: absent until the keys question is answered, a boolean", () => {
   expect(() => parseSettings('{"onboarded": "yes"}')).toThrow(/"onboarded" must be a boolean/);
 });
 
+test("ghost: off by default, a partial object keeps the other default, bad values are refused", () => {
+  expect(DEFAULTS.ghost).toEqual({ enabled: false, delayMs: 300 });
+  expect(parseSettings('{"ghost": {"enabled": true}}').ghost).toEqual({ enabled: true, delayMs: 300 });
+  expect(parseSettings('{"ghost": {"delayMs": 0}}').ghost).toEqual({ enabled: false, delayMs: 0 });
+  expect(() => parseSettings('{"ghost": true}')).toThrow(/"ghost" must be/);
+  expect(() => parseSettings('{"ghost": {"enable": true}}')).toThrow(/unknown setting "enable"/);
+  expect(() => parseSettings('{"ghost": {"enabled": "yes"}}')).toThrow(/"ghost.enabled" must be a boolean/);
+  expect(() => parseSettings('{"ghost": {"delayMs": -1}}')).toThrow(/"ghost.delayMs"/);
+  expect(() => parseSettings('{"ghost": {"delayMs": 9999}}')).toThrow(/"ghost.delayMs"/);
+});
+
 test("the settings.json written for a new user is the defaults", () => {
   expect(parseSettings(template)).toEqual(DEFAULTS);
 });

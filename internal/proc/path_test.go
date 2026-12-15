@@ -403,3 +403,16 @@ func TestQueryShellPathReturnsWhenAChildHoldsThePipe(t *testing.T) {
 		t.Fatalf("queryShellPath took %v, want about its 1.2 s timeout", d)
 	}
 }
+
+// An install may create its bin folder after the app started; the server must be found without a restart.
+func TestEnrichPathKeepsInstallDirs(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	parts := filepath.SplitList(EnrichPath("/usr/bin"))
+	for _, dir := range []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, "go", "bin"), filepath.Join(home, ".bun", "bin")} {
+		if !slices.Contains(parts, dir) {
+			t.Errorf("EnrichPath = %v, want it to include %q", parts, dir)
+		}
+	}
+}

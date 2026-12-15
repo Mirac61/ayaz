@@ -1,6 +1,6 @@
-import { stripJsonc } from "./settings";
+import { stripJsonc, type Settings } from "./settings";
 
-// Tasks a project already has: Makefile targets, Taskfile.yml tasks and .vscode/tasks.json, next to "tasks" in settings.json.
+// Tasks a project already has: package.json scripts, Makefile targets, Taskfile.yml tasks and .vscode/tasks.json, next to "tasks" in settings.json.
 export interface ProjectTask {
   name: string;
   cmd: string;
@@ -173,20 +173,44 @@ export async function dotnetTasks(rootFiles: string[], read: (name: string) => P
   return csprojs.length === 1 ? ["build", "run", "watch", "test"].map((v) => ({ name: `dotnet ${v}`, cmd: `dotnet ${v}` })) : [];
 }
 
+// The project's lockfile says which manager runs its scripts; without one, settings.json's does.
+const LOCKFILES = {
+  "pnpm-lock.yaml": "pnpm",
+  "bun.lock": "bun",
+  "bun.lockb": "bun",
+  "package-lock.json": "npm",
+  "yarn.lock": "yarn",
+};
+
+function packageTasks(text: string, names: Set<string>, fallback: string): ProjectTask[] {
+  let scripts: object;
+  try {
+    scripts = JSON.parse(text)?.scripts ?? {};
+  } catch {
+    return []; // a broken package.json has no scripts to offer
+  }
+  const pm = Object.entries(LOCKFILES).find(([file]) => names.has(file))?.[1] ?? fallback;
+  return Object.keys(scripts).map((s) => ({ name: `${pm} run ${s}`, cmd: `${pm} run ${quoteArg(s)}` }));
+}
+
 const MAKEFILES = ["Makefile", "makefile", "GNUmakefile"];
 const TASKFILES = ["Taskfile.yml", "Taskfile.yaml"];
 
-// settings.json's tasks first, then the Makefile's, the Taskfile's and .vscode/tasks.json. Unreadable files add nothing.
+// settings.json's tasks first, then package.json's, the Makefile's, the Taskfile's and .vscode/tasks.json. Unreadable files add nothing.
 export async function projectTasks(
   list: () => Promise<{ name: string; dir: boolean }[]>,
   read: (name: string) => Promise<string>,
   own: Record<string, string>,
+  packageManager: Settings["packageManager"] = "npm",
 ): Promise<ProjectTask[]> {
   const tasks = Object.entries(own).map(([name, cmd]) => ({ name, cmd }));
   const entries = await list().catch(() => []);
   const names = new Set(entries.filter((e) => !e.dir).map((e) => e.name));
   const make = MAKEFILES.find((n) => names.has(n)),
     task = TASKFILES.find((n) => names.has(n));
+  if (names.has("package.json")) {
+    tasks.push(...packageTasks(await read("package.json").catch(() => ""), names, packageManager));
+  }
   if (make) {
     for (const t of makeTargets(await read(make).catch(() => ""))) {
       tasks.push({ name: `make ${t}`, cmd: `make ${t}` });
