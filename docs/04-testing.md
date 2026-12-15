@@ -15,7 +15,7 @@ Updated 2026-12-13
 
 Frontend tests live in a `__tests__/` folder next to the code they cover (`src/core/keymap.ts` → `src/core/__tests__/keymap.test.ts`); Go tests stay beside their package as usual.
 
-`task test` runs Go, typecheck, the Node tests and the browser suite in one go. CI (`ci.yml`, eight Ubuntu jobs plus Windows and ARM jobs that run side by side) adds `golangci-lint`, `govulncheck`, the frontend lint, the installer test and the E2E smoke set (`editor`, `tree`, `search`, `git`). Change anything in the UI, CodeMirror or the DOM: the browser tests run in `task test` and in CI, and are worth running while you iterate. Run the full E2E suite yourself before a release.
+`task test` runs Go, typecheck, the Node tests, the browser suite and the shell script tests in one go. CI (`ci.yml`, eight Ubuntu jobs plus Windows and ARM jobs that run side by side) adds `golangci-lint`, `govulncheck`, the frontend lint, the installer test and the E2E smoke set (`editor`, `tree`, `search`, `git`). Change anything in the UI, CodeMirror or the DOM: the browser tests run in `task test` and in CI, and are worth running while you iterate. Run the full E2E suite yourself before a release.
 
 ## Why these layers
 
@@ -176,7 +176,7 @@ Eleven jobs in `ci.yml` run side by side for every pull request, whatever its ba
 1. **Go Lint & Format:** `golangci-lint`
 2. **Go Tests:** `go test -race ./...`
 3. **Go Vulnerability Check:** `govulncheck`
-4. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`
+4. **Frontend Typecheck, Prettier, oxlint & stylelint:** `bun install --frozen-lockfile`, typecheck, `lint`, `lint:css`, the production build and the bundle budget (`scripts/bundle-size.sh`)
 5. **Frontend Tests:** `bun install --frozen-lockfile`, Node tests
 6. **Frontend Browser Tests:** `bun install --frozen-lockfile`, Playwright WebKit, `bun run test:browser`
 7. **Frontend E2E:** build frontend and server, Playwright WebKit, the smoke specs (`editor`, `tree`, `search`, `git`); traces are uploaded on failure

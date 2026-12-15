@@ -35,6 +35,7 @@ tasks:
       - '{{.PACKAGE_MANAGER}} run --cwd frontend test'
       - '{{.PACKAGE_MANAGER}} run --cwd frontend test:browser'
       - bash scripts/review-gate-test.sh
+      - bash scripts/bundle-size-test.sh
 
   bench:
     summary: Runs the Go benchmarks locally (no CI job); compare with the budgets in docs/00-vision.md
