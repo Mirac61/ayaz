@@ -80,6 +80,12 @@ describe("isPrivate", () => {
   test.each(["main.go", "src/env.ts", "README.md", "/Users/me/proj/src/a.go", "keyboard.ts"])("%s may", (p) =>
     expect(isPrivate("/Users/me/proj", p)).toBe(false),
   );
+  test("a workspace root inside a protected folder keeps its files private", () => {
+    expect(isPrivate("/home/u/.ssh", "config")).toBe(true);
+    expect(isPrivate("/home/u/.aws", "settings.json")).toBe(true);
+    expect(isPrivate("/home/u/proj/.gnupg", "options")).toBe(true);
+    expect(isPrivate("/home/u/proj", "src/main.go")).toBe(false);
+  });
   test("a private file asks nothing", async () => {
     const srv = fakeServer();
     srv.ready();

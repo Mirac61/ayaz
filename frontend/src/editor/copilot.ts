@@ -70,11 +70,14 @@ const SECRET_NAME =
 const SECRET_DIR = /(^|\/)\.(ssh|aws|gnupg)\//;
 
 export function isPrivate(root: string, path: string): boolean {
+  const base = root.replace(/\/$/, "");
   const abs = path.startsWith("/");
-  if (abs && !path.startsWith(root.replace(/\/$/, "") + "/")) {
+  if (abs && !path.startsWith(base + "/")) {
     return true;
   }
-  return SECRET_NAME.test(path.split("/").pop() ?? "") || SECRET_DIR.test(path);
+  // The full path, not just the part inside the workspace: the root itself may sit in a protected folder.
+  const full = abs ? path : `${base}/${path}`;
+  return SECRET_NAME.test(full.split("/").pop() ?? "") || SECRET_DIR.test(full);
 }
 
 const aborted = () => new DOMException("aborted", "AbortError");
