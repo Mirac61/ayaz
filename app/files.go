@@ -69,8 +69,6 @@ func readForHistory(w *workspace.Workspace, path string) (workspace.TextFile, er
 	return w.ReadText(path)
 }
 
-// Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;
-// ignored=true searches files Git ignores too (Q26). File changes drop it, see changed.
 func (s *WorkspaceService) Create(ws, path string, dir bool) error {
 	w, err := s.reg.Get(ws)
 	if err != nil {
@@ -143,6 +141,8 @@ func (s *WorkspaceService) Reveal(ws, path string) error {
 	}
 }
 
+// Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;
+// ignored=true searches files Git ignores too (Q26). File changes drop it, see changed.
 func (s *WorkspaceService) Find(ws, query string, limit int, ignored bool) ([]index.Match, error) {
 	ix, _, err := s.index(ws, ignored)
 	if err != nil {
