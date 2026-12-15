@@ -128,3 +128,21 @@ func TestResolveGitHubToken(t *testing.T) {
 		t.Fatalf("ResolveGitHubToken = %q; want 'test-token-123'", tok)
 	}
 }
+
+// Without a started app the service reports "no update" and refuses to install, instead of panicking.
+func TestUpdateServiceWithoutApp(t *testing.T) {
+	s := NewUpdateService()
+	if s.CurrentVersion() != AppVersion {
+		t.Errorf("CurrentVersion = %q, want %q", s.CurrentVersion(), AppVersion)
+	}
+	info, err := s.Check()
+	if err != nil || info.Available || info.CurrentVersion != AppVersion || info.LatestVersion != AppVersion {
+		t.Errorf("Check = %+v, %v; want no update", info, err)
+	}
+	if err := s.DownloadAndInstall(); err == nil {
+		t.Error("DownloadAndInstall without an app should fail")
+	}
+	if err := s.Restart(); err == nil {
+		t.Error("Restart without an app should fail")
+	}
+}
