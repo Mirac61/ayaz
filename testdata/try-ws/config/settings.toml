@@ -1,0 +1,14 @@
+title = "try-ws"
+
+[editor]
+tab_width = 4
+word_wrap = true
+theme = "dark"
+
+[[bookmarks]]
+name = "Go"
+path = "go/cmd/app/main.go"
+
+[[bookmarks]]
+name = "Rust"
+path = "rust/src/lib.rs"

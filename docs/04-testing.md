@@ -117,7 +117,7 @@ BLOCKER, SHOULD-FIX und offene Entscheidung.
 | Befehl | Was passiert |
 |---|---|
 | `/review [fokus]` | Prüft den aktuellen Diff, ändert nichts |
-| `/work [task-id]` | Setzt einen Waypoint-Task um, reviewt, fixt Findings, committet (kein Push) |
+| `/work [task-id]` | Setzt einen Waypoint-Task um, reviewt, fixt Findings, committet, pusht `feat/task-<id>` und öffnet den PR (kein Merge) |
 | `scripts/agent-night.sh` | Setzt Tasks um, reviewt bis zu drei Runden, öffnet PRs und arbeitet Nachfragen ab |
 
 Im Nachtlauf startet der Host den Reviewer selbst (`claude -p --agent reviewer`)
