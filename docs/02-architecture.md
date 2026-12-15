@@ -362,7 +362,7 @@ Wails bindings can be called by any code in the WebView, including iframes. With
 - `fsserve`/`workspace` reject everything outside the root: `..`, URL-encoded variants, symlinks pointing out.
 - `http(s)://` links open in the system browser, never in the WebView.
 - LSP servers and the shell run with the user's rights, like in every editor.
-- The coding agent runs with the user's rights too, and Ayaz cannot sandbox it. What Ayaz controls: no terminal for the agent, files only through Ayaz inside the workspace (`..` and outside paths refused), edits land in the buffer and reach the disk only after keep and `:w`, and permission questions are a list. Auto mode answers every question with "allow once". The API key is in the system keychain, or in a file only the user can read where there is none, never in `settings.json`, and the frontend cannot read it back.
+- The coding agent runs with the user's rights too, and Ayaz cannot sandbox it. What Ayaz controls: the agent's commands run in Ayaz terminals (paths checked against the workspace), files go through Ayaz inside the workspace (`..` and outside paths refused), edits land in the buffer and reach the disk only after keep and `:w`, files its own shell changes are listed after the turn with undo, MCP servers come only from `agent.mcpServers` in `settings.json`, and permission questions are a list. Auto mode answers every question with "allow once". The API key is in the system keychain, or in a file only the user can read where there is none, never in `settings.json`, and the frontend cannot read it back.
 
 ## Decisions (ADRs)
 
