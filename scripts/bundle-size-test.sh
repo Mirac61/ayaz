@@ -37,28 +37,37 @@ else
   fail "a missing dist is an error (exit $STATUS: $OUT)"
 fi
 
-# 2. A dist without a start chunk is an error too.
-mkdir -p "$TMP_DIR/empty"
-run "$TMP_DIR/empty"
-if [ "$STATUS" -eq 2 ] && [[ "$OUT" == *"no index-*.js"* ]]; then
-  pass "a dist without a start chunk is an error"
+# 2. A dist without a start chunk is an error too: no index.html, or one whose chunk is missing.
+mkdir -p "$TMP_DIR/empty/assets"
+run "$TMP_DIR/empty/assets"
+if [ "$STATUS" -eq 2 ] && [[ "$OUT" == *"no index.html"* ]]; then
+  pass "a dist without index.html is an error"
 else
-  fail "a dist without a start chunk is an error (exit $STATUS: $OUT)"
+  fail "a dist without index.html is an error (exit $STATUS: $OUT)"
 fi
 
-# 3. The chunk with the largest gzip size is measured, other chunks are ignored.
-# index-aaaaaaaa.js is bigger raw and does not compress; index-bbbbbbbb.js is smaller raw
-# but does not compress at all, so it wins on gzip size; elk-cccccccc.js is no start chunk.
+mkdir -p "$TMP_DIR/broken/assets"
+printf '<script type="module" src="/assets/index-missing.js"></script>\n' > "$TMP_DIR/broken/index.html"
+run "$TMP_DIR/broken/assets"
+if [ "$STATUS" -eq 2 ] && [[ "$OUT" == *"is missing"* ]]; then
+  pass "an index.html whose chunk is missing is an error"
+else
+  fail "an index.html whose chunk is missing is an error (exit $STATUS: $OUT)"
+fi
+
+# 3. The chunk index.html loads is measured, other chunks are ignored: index-aaaaaaaa.js
+# is bigger raw and gzip, elk-cccccccc.js is bigger still, but the HTML points at index-bbbbbbbb.js.
 DIST="$TMP_DIR/dist"
 mkdir -p "$DIST"
-head -c 40000 /dev/zero > "$DIST/index-aaaaaaaa.js"
+head -c 40000 /dev/urandom > "$DIST/index-aaaaaaaa.js"
 head -c 10000 /dev/urandom > "$DIST/index-bbbbbbbb.js"
 head -c 90000 /dev/urandom > "$DIST/elk-cccccccc.js"
+printf '<script type="module" crossorigin src="/assets/index-bbbbbbbb.js"></script>\n' > "$TMP_DIR/index.html"
 run "$DIST"
 if [ "$STATUS" -eq 0 ] && [[ "$OUT" == *"index-bbbbbbbb.js"* ]] && [[ "$OUT" != *"index-aaaaaaaa.js"* ]] && [[ "$OUT" != *"elk-cccccccc.js"* ]]; then
-  pass "the chunk with the largest gzip size is measured, the rest is ignored"
+  pass "the chunk index.html loads is measured, the rest is ignored"
 else
-  fail "the chunk with the largest gzip size is measured, the rest is ignored (exit $STATUS: $OUT)"
+  fail "the chunk index.html loads is measured, the rest is ignored (exit $STATUS: $OUT)"
 fi
 
 # 4. A chunk under the budget passes.
@@ -71,6 +80,7 @@ fi
 
 # 5. A chunk over the budget only warns by default, and fails with --strict.
 head -c 800000 /dev/urandom > "$DIST/index-dddddddd.js"
+printf '<script type="module" crossorigin src="/assets/index-dddddddd.js"></script>\n' > "$TMP_DIR/index.html"
 run "$DIST"
 if [ "$STATUS" -eq 0 ] && [[ "$OUT" == *"over the budget"* ]]; then
   pass "an over-budget chunk warns but does not fail"

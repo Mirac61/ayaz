@@ -49,7 +49,7 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 - Go starts indexing, watching and LSP only after `app:ready`, asynchronously.
 - The tree only loads the first level; each folder lists lazily when opened.
 - No web fonts from the network. One local monospace font.
-- The start chunk has a gzip budget, so a chunk that creeps back in is noticed instead of growing unnoticed: `scripts/bundle-size.sh` measures `frontend/dist/assets/index-*.js` after a build and compares it with the threshold the script holds. The CI job `frontend-lint` runs it after the production build.
+- The start chunk has a gzip budget, so a chunk that creeps back in is noticed instead of growing unnoticed: `scripts/bundle-size.sh` measures the start chunk `frontend/dist/index.html` loads after a build and compares it with the threshold the script holds. The CI job `frontend-lint` runs it after the production build.
 
 ### Loading and caching
 - `ReadText` runs in Go. The frontend shows nothing until the answer arrives (no loader under 100 ms).
