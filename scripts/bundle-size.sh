@@ -6,8 +6,9 @@
 #   dist-dir defaults to frontend/dist/assets
 set -eu
 
-# 550 KiB of gzip, counted in bytes so the comparison is exact.
-BUDGET_BYTES=563200
+# 150 KiB of gzip, counted in bytes so the comparison is exact. The start chunk measures
+# ~118 KiB today; the budget sits close enough that a chunk creeping back in trips the warning.
+BUDGET_BYTES=153600
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 strict=0
 dist="$repo_root/frontend/dist/assets"
