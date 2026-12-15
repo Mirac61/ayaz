@@ -57,7 +57,8 @@ const hasGopls = (() => {
   }
 })();
 
-// "theme" picks a built-in theme, "themes" holds your own on top of another; both apply when saved, a wrong name is reported.
+// "theme" picks a built-in theme, "themes" holds your own on top of another; both apply when saved. An unknown name only
+// loses the theme (the default paints), a broken file is reported and changes nothing.
 test("theme and themes in settings.json recolor the chrome, the code and the terminal's page", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "search.txt" }).click();
@@ -79,8 +80,14 @@ test("theme and themes in settings.json recolor the chrome, the code and the ter
   expect(await root.evaluate((el) => getComputedStyle(el).getPropertyValue("--bg-1").trim())).toBe("#282828");
 
   writeFileSync(join(e2eConfig, "settings.json"), JSON.stringify({ onboarded: true, theme: "nope" }));
-  await expect(page.locator(".notification-toast.toast-error", { hasText: 'unknown theme "nope"' })).toBeVisible();
-  expect(await bg()).toBe("#101014"); // the last good theme stays
+  await expect.poll(bg).toBe("#0c0f14");
+  await expect(page.locator(".notification-toast.toast-error")).toHaveCount(0);
+
+  writeFileSync(join(e2eConfig, "settings.json"), JSON.stringify({ onboarded: true, theme: "tokyo-night" }));
+  await expect.poll(bg).toBe("#16161e");
+  writeFileSync(join(e2eConfig, "settings.json"), JSON.stringify({ onboarded: true, theme: 5 }));
+  await expect(page.locator(".notification-toast.toast-error", { hasText: '"theme" must be a theme name' })).toBeVisible();
+  expect(await bg()).toBe("#16161e"); // the last good theme stays
 
   writeFileSync(join(e2eConfig, "settings.json"), ONBOARDED);
   await expect.poll(bg).toBe("#0c0f14");
@@ -142,7 +149,8 @@ test("task: go vet on broken.go fills the quickfix list, <Space>rl runs it again
   await expect(page.getByRole("dialog", { name: "Run task" })).toContainText("go vet ./broken.go");
   await page.keyboard.press("Enter");
   // The quickfix list jumps to the first entry; its message may give way to gopls' own on opening broken.go.
-  await expect(page.locator(".titlebar .tab.active")).toContainText("broken.go", { timeout: 15_000 });
+  // one tab strip per pane: ".on" is the focused one, the task's terminal has its own active tab
+  await expect(page.locator(".titlebar .tabbar.on .tab.active")).toContainText("broken.go", { timeout: 15_000 });
   await expect(status).toHaveAttribute("data-position", "4:2");
   await expect(page.locator("[data-term]")).toContainText("[process exited]"); // the pane stays with the output
 

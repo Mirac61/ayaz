@@ -27,8 +27,11 @@ test("the size is part of the version, so two changes in one second differ", asy
 });
 
 test("no picture is an empty string, a too large one is an error", async () => {
+  vi.stubGlobal("fetch", answer(204));
+  expect(await mediaPicture("/media/background", binding)).toBe("");
   vi.stubGlobal("fetch", answer(404, { "Content-Type": "text/plain; charset=utf-8" }));
   expect(await mediaPicture("/media/background", binding)).toBe("");
+  expect(binding).not.toHaveBeenCalled();
   vi.stubGlobal("fetch", answer(413));
   await expect(mediaPicture("/media/background", binding)).rejects.toThrow("20 MB");
 });

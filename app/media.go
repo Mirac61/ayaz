@@ -73,6 +73,11 @@ func MediaMiddleware(next http.Handler) http.Handler {
 			http.ServeContent(w, r, "", st.ModTime(), f)
 			return
 		}
+		// HEAD only asks whether there is a picture (core/media.ts). The page logs a 404 as a console error, on every start.
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		http.NotFound(w, r)
 	})
 }
