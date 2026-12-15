@@ -294,7 +294,9 @@ function accept(view: EditorView, word: boolean): boolean {
     effects: setGhost.of(rest ? { at: g.at + take.length, text: rest } : null),
     userEvent: "input.ghost",
   });
-  view.state.facet(ghostSource)()?.accepted?.(take, !rest && !g.cut);
+  view.state
+    .facet(ghostSource)()
+    ?.accepted?.(take, !rest && !g.cut);
   return true;
 }
 
