@@ -117,6 +117,7 @@ export class Copilot {
   private listeners = new Set<() => void>();
   private synced = new WeakMap<object, Map<string, Synced>>();
   private waiting: Wake | null = null;
+  private outFail: ((e: Error) => void) | null = null; // a running signOut, failed by missing() and reset()
 
   constructor(private connect: (ws: string, root: string) => Rpc) {}
 
@@ -131,7 +132,9 @@ export class Copilot {
   }
 
   missing() {
-    this.waiting?.fail(new Error("Copilot is not installed"));
+    const e = new Error("Copilot is not installed");
+    this.waiting?.fail(e);
+    this.outFail?.(e);
     this.set({ state: "not-installed" });
   }
 
@@ -154,7 +157,9 @@ export class Copilot {
 
   // Back to the start: the workspace closed, so the server and what it knew are gone.
   reset() {
-    this.waiting?.fail(new Error("Copilot sign-in stopped"));
+    const e = new Error("Copilot sign-in stopped");
+    this.waiting?.fail(e);
+    this.outFail?.(e);
     this.waiting = null;
     this.set({ state: "unknown" });
   }
@@ -226,9 +231,15 @@ export class Copilot {
       throw new Error("Copilot is not installed");
     }
     const rpc = this.connect(ws, root);
-    await rpc.initializing;
-    await rpc.request("signOut", {});
-    this.set({ state: "signed-out" });
+    // The same race as signIn: a missing server or a closed workspace fails at once, not at the request timeout.
+    const stopped = new Promise<never>((_, fail) => (this.outFail = fail));
+    stopped.catch(() => {}); // a failure after we left has nobody to tell
+    try {
+      await Promise.race([rpc.initializing.then(() => rpc.request("signOut", {})), stopped]);
+      this.set({ state: "signed-out" });
+    } finally {
+      this.outFail = null;
+    }
   }
 
   // The provider for one file. Signed out or not installed: no request at all.

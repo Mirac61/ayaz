@@ -310,6 +310,19 @@ describe("Copilot sign-in", () => {
     await expect(c.signOut("w", "/proj")).rejects.toThrow("not installed");
   });
 
+  test("sign out fails at once when the server turns out missing, and when the workspace closes", async () => {
+    const srv = signInServer(); // ready() is never called: initializing stays open
+    const c = new Copilot(() => srv.rpc);
+    const out = c.signOut("w", "/proj");
+    c.missing();
+    await expect(out).rejects.toThrow("not installed");
+
+    c.installed();
+    const again = c.signOut("w", "/proj");
+    c.reset();
+    await expect(again).rejects.toThrow("stopped");
+  });
+
   test("the verification page comes with the code, with a fallback", async () => {
     const srv = fakeServer((m) =>
       m === "signIn" ? { userCode: "X", verificationUri: "https://github.com/login/device", command: { command: "c" } } : null,
