@@ -14,7 +14,9 @@ func TestInitServerAuth(t *testing.T) {
 	t.Setenv("WAILS_SERVER_HOST", "0.0.0.0")
 	t.Setenv("WAILS_SERVER_PORT", "")
 	t.Setenv("AYAZ_SERVER_TOKEN", "")
+	oldToken := serverToken
 	serverToken = ""
+	t.Cleanup(func() { serverToken = oldToken })
 
 	oldStdout := os.Stdout
 	r, w, err := os.Pipe()
