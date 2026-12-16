@@ -76,6 +76,7 @@ Start Ayaz from a terminal:
 ```sh
 ayaz ~/code/project               # open a folder
 ayaz main.go:12                   # jump to a line in the running window of that folder
+ayaz remote user@host:/path       # open a remote folder over SSH
 EDITOR="ayaz --wait" git commit   # git waits until you close the buffer
 ```
 
