@@ -483,7 +483,7 @@ export const backend: Backend = {
       assertWritable();
       return WorkspaceService.Trash(ws, path);
     },
-    reveal: (path) => WorkspaceService.Reveal(ws, path),
+    reveal: (path) => (isRemoteMode() ? Promise.resolve() : WorkspaceService.Reveal(ws, path)),
     gitBranch: () => WorkspaceService.GitBranch(ws),
     gitHead: (path) => WorkspaceService.GitHead(ws, path),
     gitIndex: (path) => WorkspaceService.GitIndex(ws, path),

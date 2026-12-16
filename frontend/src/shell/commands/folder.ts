@@ -16,7 +16,7 @@ export interface FolderOps {
   switchProject(root: string | null): void;
 }
 
-export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[] {
+export function folderCommands({ ws, setPicker, fail }: Ctx, ops: FolderOps): Command[] {
   const { switchProject } = ops;
   return [
     {
@@ -55,11 +55,13 @@ export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[
             ];
           },
           // the global key is off while a picker is open
-          key: {
-            match: (e) =>
-              e.key.toLowerCase() === "o" && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey && !e.metaKey),
-            run: () => void switchProject(null),
-          },
+          key: isRemoteMode()
+            ? undefined
+            : {
+                match: (e) =>
+                  e.key.toLowerCase() === "o" && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey && !e.metaKey),
+                run: () => void switchProject(null),
+              },
           pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === OPEN_KEY ? null : it.label)),
         }),
     },
@@ -67,9 +69,11 @@ export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[
       id: "folder.open",
       title: `Open folder… (${OPEN_KEY})`,
       run: () => {
-        if (!isRemoteMode()) {
-          void switchProject(null);
+        if (isRemoteMode()) {
+          fail("Not available in remote mode");
+          return;
         }
+        void switchProject(null);
       },
     },
   ];

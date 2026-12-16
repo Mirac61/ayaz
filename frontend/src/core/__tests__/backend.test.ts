@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-const { openDialogMock, pingMock } = vi.hoisted(() => ({
+const { openDialogMock, pingMock, revealMock } = vi.hoisted(() => ({
   openDialogMock: vi.fn(async () => ({ root: "/should/not/be/called" })),
   pingMock: vi.fn(async () => "pong"),
+  revealMock: vi.fn(async () => {}),
 }));
 
 vi.mock("../../../bindings/github.com/Mirac61/ayaz/app", () => ({
@@ -11,6 +12,7 @@ vi.mock("../../../bindings/github.com/Mirac61/ayaz/app", () => ({
   UpdateService: {},
   WorkspaceService: {
     OpenDialog: openDialogMock,
+    Reveal: revealMock,
   },
 }));
 
@@ -31,6 +33,7 @@ describe("backend remote mode", () => {
     vi.unstubAllGlobals();
     openDialogMock.mockClear();
     pingMock.mockClear();
+    revealMock.mockClear();
     vi.restoreAllMocks();
   });
 
@@ -84,5 +87,17 @@ describe("backend remote mode", () => {
     const s3 = backend.stream("pty") as unknown as FakeWebSocket;
     s3.emitClose(1006, false);
     expect(notifySpy).toHaveBeenCalledTimes(1);
+  });
+
+  test("files.reveal does not call native Reveal in remote mode", async () => {
+    vi.stubGlobal("window", { location: { search: "?remote=1&host=vm&folder=/proj" } });
+    await backend.files("ws-1").reveal("src/main.ts");
+    expect(revealMock).not.toHaveBeenCalled();
+  });
+
+  test("files.reveal calls native Reveal when not in remote mode", async () => {
+    vi.stubGlobal("window", { location: { search: "" } });
+    await backend.files("ws-1").reveal("src/main.ts");
+    expect(revealMock).toHaveBeenCalledWith("ws-1", "src/main.ts");
   });
 });

@@ -152,6 +152,28 @@ function WhenBlank({ children }: { children: ReactNode }) {
   return s.path === null && s.lines === 1 && s.col === 1 ? <>{children}</> : null;
 }
 
+export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath: () => void; reveal: () => void }): MenuItem[] {
+  return [
+    {
+      label: "Close others",
+      icon: <PanelTopClose />,
+      run: ops.closeOthers,
+    },
+    {
+      label: "Copy relative path",
+      icon: <Copy />,
+      sep: true,
+      run: ops.copyPath,
+    },
+    {
+      label: revealLabel(),
+      icon: <FolderOpen />,
+      disabled: isRemoteMode(),
+      run: ops.reveal,
+    },
+  ];
+}
+
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   // The status line lives in its own store: a cursor move must not re-render the tree, tabs and panes.
@@ -786,10 +808,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         });
       } else {
         items.push(
-          {
-            label: "Close others",
-            icon: <PanelTopClose />,
-            run: async () => {
+          ...fileTabMenuItems({
+            closeOthers: async () => {
               await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
               for (const p of ed.tabPaths(id)) {
                 if (p !== path && !p.startsWith("term://")) {
@@ -797,19 +817,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
                 }
               }
             },
-          },
-          {
-            label: "Copy relative path",
-            icon: <Copy />,
-            sep: true,
-            run: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
-          },
-          {
-            label: revealLabel(),
-            icon: <FolderOpen />,
-            disabled: isRemoteMode(),
-            run: () => void files.reveal(path).catch((e) => fail(errText(e))),
-          },
+            copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
+            reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
+          }),
         );
       }
       setTabMenu({ ...at, items });

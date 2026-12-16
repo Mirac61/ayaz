@@ -4,6 +4,7 @@ import { backend } from "../../core/backend";
 import { diff, isDirty, lf } from "../../core/buffers";
 import type { Command } from "../../core/commands";
 import { revealLabel } from "../../core/keymap";
+import { isRemoteMode } from "../../core/nativeBridge";
 import { browsable, resolveLink } from "../../editor/mdlive";
 import { fileIcon, folderIcon } from "../../theme/icons";
 import { setTreeDropHandler } from "../dnd";
@@ -301,6 +302,9 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
       id: "file.reveal",
       title: revealLabel(),
       async run() {
+        if (isRemoteMode()) {
+          return fail("Not available in remote mode");
+        }
         const t = target();
         if (!t) {
           return fail("No file");
