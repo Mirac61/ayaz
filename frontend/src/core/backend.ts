@@ -178,6 +178,7 @@ export interface Backend {
   // The ghost provider's key: it lives in the keychain, bound to the endpoint's origin, and the request goes out
   // from Go, so the key never reaches the webview.
   ghostSuggest(req: GhostRequest): Promise<GhostReply>;
+  ghostCancel(): Promise<void>;
   ghostKeySet(endpoint: string, key: string): Promise<void>;
   ghostKeyHas(endpoint: string): Promise<boolean>;
   ghostKeyClear(): Promise<void>;
@@ -384,6 +385,7 @@ export const backend: Backend = {
   agentKeyClear: () => ConfigService.AgentKeyClear(),
   agentKeyPlace: async () => ((await ConfigService.AgentKeyPlace()) === "keychain" ? "keychain" : "file"),
   ghostSuggest: (req) => GhostService.Suggest(req),
+  ghostCancel: () => GhostService.Cancel(),
   ghostKeySet: (endpoint, key) => GhostService.GhostKeySet(endpoint, key),
   ghostKeyHas: (endpoint) => GhostService.GhostKeyHas(endpoint),
   ghostKeyClear: () => GhostService.GhostKeyClear(),

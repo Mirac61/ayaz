@@ -14,7 +14,7 @@ export {
     WorkspaceService
 };
 
-export type {
+export {
     CatalogPack,
     GhostReply,
     GhostRequest,

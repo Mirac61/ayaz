@@ -24,7 +24,16 @@ export function fimProvider(): GhostProvider {
       }
       const prefix = doc.sliceString(Math.max(0, pos - BEFORE), pos);
       const suffix = doc.sliceString(pos, Math.min(doc.length, pos + AFTER));
-      const reply = await backend.ghostSuggest({ prefix, suffix, endpoint, model });
+      const onAbort = () => {
+        void backend.ghostCancel();
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      let reply;
+      try {
+        reply = await backend.ghostSuggest({ prefix, suffix, endpoint, model });
+      } finally {
+        signal.removeEventListener("abort", onAbort);
+      }
       if (reply.notice) {
         // The reason the provider failed, at most once per session: a toast, not an error on every keystroke. It is
         // shown even for an overtaken request, since Go won't send it again.

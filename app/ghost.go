@@ -193,6 +193,17 @@ func (s *GhostService) Suggest(req GhostRequest) GhostReply {
 	return GhostReply{Text: text}
 }
 
+// Cancel aborts any in-flight suggestion request.
+func (s *GhostService) Cancel() {
+	s.mu.Lock()
+	cancel := s.cancel
+	s.cancel = nil
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 // failed gives "no suggestion" and, the first time only, the reason.
 func (s *GhostService) failed(notice string) GhostReply {
 	s.mu.Lock()

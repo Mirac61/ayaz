@@ -3,11 +3,13 @@ import { Text } from "@codemirror/state";
 
 // The provider asks the Go service; these tests stand in for it.
 const suggest = vi.fn();
+const cancel = vi.fn(async () => {});
 // The notice the provider failed with goes to a toast; these tests watch it.
 const warn = vi.fn();
 vi.mock("../../core/backend", () => ({
   backend: {
     ghostSuggest: (req: unknown) => suggest(req),
+    ghostCancel: () => cancel(),
   },
 }));
 vi.mock("../../core/notifications", () => ({
@@ -35,6 +37,7 @@ const withGhost = (json: string) =>
 beforeEach(() => {
   suggest.mockReset();
   suggest.mockResolvedValue({ text: "" });
+  cancel.mockClear();
   warn.mockReset();
 });
 
@@ -86,6 +89,23 @@ describe("the openai-compatible provider", () => {
     const ctl = new AbortController();
     ctl.abort();
     expect(await fimProvider().suggest(doc("a"), 1, ctl.signal)).toBeNull();
+  });
+
+  test("aborting an in-flight request cancels the Go call", async () => {
+    withGhost("{}");
+    let resolveSuggest!: (v: { text: string }) => void;
+    suggest.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolveSuggest = r;
+        }),
+    );
+    const ctl = new AbortController();
+    const pending = fimProvider().suggest(doc("a"), 1, ctl.signal);
+    ctl.abort();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    resolveSuggest({ text: "late" });
+    expect(await pending).toBeNull();
   });
 
   test("the notice of a failure goes to a toast, and the provider gives no suggestion", async () => {

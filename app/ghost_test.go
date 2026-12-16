@@ -347,3 +347,23 @@ func TestGhostKeyHasOnlyForItsOwnEndpoint(t *testing.T) {
 		t.Error("no key stored")
 	}
 }
+
+func TestGhostCancelAbortsInFlightSuggest(t *testing.T) {
+	started := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+
+	s := testGhost("", "")
+	done := make(chan GhostReply, 1)
+	go func() {
+		done <- s.Suggest(GhostRequest{Prefix: "a", Endpoint: srv.URL, Model: "m"})
+	}()
+	<-started
+	s.Cancel()
+	if rep := <-done; rep.Text != "" || rep.Notice != "" {
+		t.Fatalf("canceled request should be silent, got %+v", rep)
+	}
+}

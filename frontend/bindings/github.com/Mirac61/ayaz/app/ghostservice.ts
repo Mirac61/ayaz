@@ -3,11 +3,18 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
+
+/**
+ * Cancel aborts any in-flight suggestion request.
+ */
+export function Cancel(): $CancellablePromise<void> {
+    return $Call.ByID(2615901897);
+}
 
 /**
  * GhostKeyClear removes the key; none stored is fine.
@@ -36,5 +43,10 @@ export function GhostKeySet(endpoint: string, key: string): $CancellablePromise<
  * slow or stopped server can't flood the editor with toasts. A newer request cancels the one in flight.
  */
 export function Suggest(req: $models.GhostRequest): $CancellablePromise<$models.GhostReply> {
-    return $Call.ByID(1817206043, req);
+    return $Call.ByID(1817206043, req).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = $models.GhostReply.createFrom;
