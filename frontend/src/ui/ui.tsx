@@ -84,6 +84,7 @@ export interface MenuItem {
   icon?: ReactNode; // an SVG icon before the label; wins over glyph
   sep?: boolean; // a hairline above this item starts a new group
   danger?: boolean; // red: the item removes something
+  disabled?: boolean; // greyed out and non-interactive
   run(): void;
 }
 
@@ -136,11 +137,15 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
             <button
               type="button"
               role="menuitem"
+              disabled={it.disabled}
               className={`${i === sel ? "sel" : ""}${it.danger ? " danger" : ""}`.trim() || undefined}
-              onMouseEnter={() => setSel(i)}
+              onMouseEnter={() => !it.disabled && setSel(i)}
               // also on a move: a menu that opens under a resting pointer gets no enter until the pointer leaves and returns
-              onMouseMove={() => setSel(i)}
+              onMouseMove={() => !it.disabled && setSel(i)}
               onMouseDown={press(() => {
+                if (it.disabled) {
+                  return;
+                }
                 onClose();
                 it.run();
               })}

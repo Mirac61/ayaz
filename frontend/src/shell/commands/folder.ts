@@ -1,6 +1,7 @@
 // The folder switcher: the recent list, a typed path and the open-folder dialog.
 import type { Command } from "../../core/commands";
 import { isMac } from "../../core/keymap";
+import { isRemoteMode } from "../../core/nativeBridge";
 import { folderIcon } from "../../theme/icons";
 import { forgetFolder, recentFolders, switchableFolders, typedFolder } from "../folders";
 import type { Ctx } from "./context";
@@ -36,12 +37,13 @@ export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[
             }));
             const needle = q.toLowerCase();
             const typed = typedFolder(q, all);
-            const dialog = { label: "Open folder…", hint: OPEN_KEY, icon: folderIcon(true) };
+            const remote = isRemoteMode();
+            const dialog = remote ? null : { label: "Open folder…", hint: OPEN_KEY, icon: folderIcon(true) };
             const shown = recent
               .filter((it) => !needle || it.label.toLowerCase().includes(needle) || it.hint.toLowerCase().includes(needle))
               .slice(0, FOLDER_ROWS);
             if (!needle) {
-              return [dialog, ...shown];
+              return [...(dialog ? [dialog] : []), ...shown];
             }
             // a folder whose path ends in the typed text is meant by it; a longer sibling comes after the typed path
             const meant = shown.filter((it) => [it.root, it.hint].some((p) => p.toLowerCase().endsWith(needle)));
@@ -49,7 +51,7 @@ export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[
               ...meant,
               ...(typed ? [{ label: `Open ${q.trim()}`, hint: "path", root: typed, icon: folderIcon(false) }] : []),
               ...shown.filter((it) => !meant.includes(it)),
-              dialog,
+              ...(dialog ? [dialog] : []),
             ];
           },
           // the global key is off while a picker is open
@@ -61,6 +63,14 @@ export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[
           pick: (it) => switchProject((it as { root?: string }).root ?? (it.hint === OPEN_KEY ? null : it.label)),
         }),
     },
-    { id: "folder.open", title: `Open folder… (${OPEN_KEY})`, run: () => void switchProject(null) },
+    {
+      id: "folder.open",
+      title: `Open folder… (${OPEN_KEY})`,
+      run: () => {
+        if (!isRemoteMode()) {
+          void switchProject(null);
+        }
+      },
+    },
   ];
 }

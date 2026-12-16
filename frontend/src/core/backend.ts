@@ -2,7 +2,7 @@
 import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
-import { hasNativeBridge } from "./nativeBridge";
+import { hasNativeBridge, isRemoteMode } from "./nativeBridge";
 import { mediaPicture } from "./media";
 import { fsUploadUrl, upload, type Bytes } from "./upload";
 import type { PackThemeFile } from "../theme/themes";
@@ -289,7 +289,7 @@ export const backend: Backend = {
   ready: () => void Events.Emit("app:ready"),
   quit: () => Application.Quit(),
   initialWorkspace: () => WorkspaceService.Initial(),
-  openFolderDialog: () => WorkspaceService.OpenDialog(),
+  openFolderDialog: () => (isRemoteMode() ? Promise.resolve(null) : WorkspaceService.OpenDialog()),
   openFolder: (root) => WorkspaceService.Open(root),
   folderSummary: (root) => WorkspaceService.FolderSummary(root),
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),

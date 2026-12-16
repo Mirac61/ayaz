@@ -103,6 +103,7 @@ const WhatsNewDialog = lazy(() => import("./WhatsNewDialog").then((m) => ({ defa
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
 import { Handle, Hints, Pane } from "./parts";
 import { SIDEBAR_CLOSE, SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
+import { isRemoteMode } from "../core/nativeBridge";
 import { ContextMenu, IconButton, type MenuItem } from "../ui/ui";
 import "./shell.css";
 
@@ -803,7 +804,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             sep: true,
             run: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
           },
-          { label: revealLabel(), icon: <FolderOpen />, run: () => void files.reveal(path).catch((e) => fail(errText(e))) },
+          {
+            label: revealLabel(),
+            icon: <FolderOpen />,
+            disabled: isRemoteMode(),
+            run: () => void files.reveal(path).catch((e) => fail(errText(e))),
+          },
         );
       }
       setTabMenu({ ...at, items });

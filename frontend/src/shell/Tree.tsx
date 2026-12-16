@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { flushSync } from "react-dom";
 import type { Entry, Files } from "../core/backend";
 import { revealLabel } from "../core/keymap";
+import { isRemoteMode } from "../core/nativeBridge";
 import { PREVIEW } from "../core/viewers";
 import { useIconPack } from "../theme/iconPacks";
 import { fileIcon, folderIcon } from "../theme/icons";
@@ -493,7 +494,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
         ...(r.dir ? [] : [cmd("Duplicate…", "file.duplicate", "c", undefined, { icon: <CopyPlus /> })]),
         cmd("Copy relative path", "file.copyPath", "y", undefined, { icon: <Copy />, sep: true }),
         cmd("Copy absolute path", "file.copyAbsPath", "Y", undefined, { icon: <Copy /> }),
-        cmd(revealLabel(), "file.reveal", "s", undefined, { icon: <FolderOpen /> }),
+        cmd(revealLabel(), "file.reveal", "s", undefined, { icon: <FolderOpen />, disabled: isRemoteMode() }),
         cmd("Move to trash…", "file.trash", "d", undefined, { icon: <Trash2 />, sep: true, danger: true }),
       ],
     });
