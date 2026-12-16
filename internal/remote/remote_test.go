@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseTarget(t *testing.T) {
@@ -246,4 +247,53 @@ exit 0
 	if sess.LocalURL != "http://127.0.0.1:18888/?token=tok123" {
 		t.Fatalf("unexpected LocalURL: %q", sess.LocalURL)
 	}
+}
+
+func TestSessionReconnectsOnTunnelDrop(t *testing.T) {
+	binDir := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "calls.log")
+	sshScript := fmt.Sprintf(`#!/bin/sh
+echo "ssh $*" >> %q
+if [ "$2" = "uname" ]; then
+  echo "Linux x86_64"
+  exit 0
+fi
+if [ "$2" = "test" ]; then
+  exit 0
+fi
+if [ "$1" = "-L" ]; then
+  echo "AYAZ_URL=http://127.0.0.1:19999/?token=tok123"
+  exit 1
+fi
+if [ "$1" = "-N" ] && [ "$2" = "-L" ]; then
+  sleep 10
+  exit 0
+fi
+exit 0
+`, logFile)
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	sess, err := Start(context.Background(), Config{
+		Target:    "user@vm:/srv/proj",
+		Version:   "0.26.0",
+		LocalPort: 18889,
+	})
+	if err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		logged, _ := os.ReadFile(logFile)
+		if strings.Contains(string(logged), "ssh -N -L 18889:127.0.0.1:18889 user@vm") {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	logged, _ := os.ReadFile(logFile)
+	t.Fatalf("expected ssh -N -L reconnect call, log:\n%s", logged)
 }

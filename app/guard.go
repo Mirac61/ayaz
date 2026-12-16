@@ -35,7 +35,7 @@ func Guard(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 	if serverBuild && serverToken != "" {
-		return guardWithToken(serverToken, originGuard)
+		return serverIdleTracker.Middleware(guardWithToken(serverToken, originGuard))
 	}
 	return originGuard
 }

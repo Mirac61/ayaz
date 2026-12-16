@@ -19,9 +19,17 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 )
 
-const defaultReleaseBase = "https://github.com/Mirac61/ayaz/releases/download"
+const (
+	defaultReleaseBase     = "https://github.com/Mirac61/ayaz/releases/download"
+	defaultReconnectWindow = 60 * time.Second
+	defaultInitialBackoff  = 500 * time.Millisecond
+	maxReconnectBackoff    = 10 * time.Second
+)
 
 // Config configures a remote SSH session.
 type Config struct {
@@ -36,16 +44,80 @@ type Config struct {
 // Session represents a running remote Ayaz server over an SSH tunnel.
 type Session struct {
 	LocalURL string
+	ctx      context.Context
+	host     string
+	forward  string
+	mu       sync.Mutex
 	cmd      *exec.Cmd
+	closed   atomic.Bool
+	doneCh   chan struct{}
 }
 
-// Close stops the underlying SSH process.
+// Close stops the underlying SSH process and any reconnect loop.
 func (s *Session) Close() error {
-	if s == nil || s.cmd == nil || s.cmd.Process == nil {
+	if s == nil {
 		return nil
 	}
-	_ = s.cmd.Process.Kill()
-	return s.cmd.Wait()
+	s.closed.Store(true)
+	s.mu.Lock()
+	cmd := s.cmd
+	s.mu.Unlock()
+	if cmd != nil && cmd.Process != nil {
+		_ = cmd.Process.Kill()
+	}
+	if s.doneCh != nil {
+		<-s.doneCh
+	}
+	return nil
+}
+
+func (s *Session) supervise() {
+	defer close(s.doneCh)
+	for {
+		s.mu.Lock()
+		cmd := s.cmd
+		s.mu.Unlock()
+		if cmd == nil {
+			return
+		}
+		_ = cmd.Wait()
+		if s.closed.Load() || s.ctx.Err() != nil {
+			return
+		}
+		if !s.reconnect() {
+			return
+		}
+	}
+}
+
+func (s *Session) reconnect() bool {
+	deadline := time.Now().Add(defaultReconnectWindow)
+	backoff := defaultInitialBackoff
+	for time.Now().Before(deadline) {
+		if s.closed.Load() || s.ctx.Err() != nil {
+			return false
+		}
+		select {
+		case <-time.After(backoff):
+		case <-s.ctx.Done():
+			return false
+		}
+		if s.closed.Load() || s.ctx.Err() != nil {
+			return false
+		}
+		cmd := exec.CommandContext(s.ctx, "ssh", "-N", "-L", s.forward, s.host)
+		if err := cmd.Start(); err == nil {
+			s.mu.Lock()
+			s.cmd = cmd
+			s.mu.Unlock()
+			return true
+		}
+		backoff *= 2
+		if backoff > maxReconnectBackoff {
+			backoff = maxReconnectBackoff
+		}
+	}
+	return false
 }
 
 // ParseTarget splits "user@host:/path" or "host:/path" into host and path.
@@ -217,7 +289,11 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 	}
 
 	forward := fmt.Sprintf("%d:127.0.0.1:%d", localPort, remotePort)
-	cmd := exec.CommandContext(ctx, "ssh", "-L", forward, host, remoteBin, "--workspace", workspace)
+	remoteCmd := fmt.Sprintf(
+		"if command -v setsid >/dev/null 2>&1; then exec setsid %s --workspace %s; else exec nohup %s --workspace %s; fi",
+		remoteBin, workspace, remoteBin, workspace,
+	)
+	cmd := exec.CommandContext(ctx, "ssh", "-L", forward, host, "sh", "-c", remoteCmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -239,7 +315,16 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 				return nil, err
 			}
 			localURL := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", localPort, url.QueryEscape(token))
-			return &Session{LocalURL: localURL, cmd: cmd}, nil
+			sess := &Session{
+				LocalURL: localURL,
+				ctx:      ctx,
+				host:     host,
+				forward:  forward,
+				cmd:      cmd,
+				doneCh:   make(chan struct{}),
+			}
+			go sess.supervise()
+			return sess, nil
 		}
 	}
 	if err := scanner.Err(); err != nil {

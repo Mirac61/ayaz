@@ -3,6 +3,7 @@ import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@
 import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
 import { hasNativeBridge, isRemoteMode } from "./nativeBridge";
+import { ReconnectManager } from "./reconnect";
 import { mediaPicture } from "./media";
 import { fsUploadUrl, upload, type Bytes } from "./upload";
 import type { PackThemeFile } from "../theme/themes";
@@ -269,6 +270,16 @@ export interface Files {
 // Wails switches the server build's streams to WebSockets only in a prelude of its own /wails/runtime.js, which the
 // bundled runtime never loads. Without it streams poll, and Go notices a closed tab only after Wails' 10-minute grace:
 // its agent (one Claude CLI with its MCP servers), terminals and language servers ran on until then.
+export const reconnectManager = new ReconnectManager({
+  ping: () => PingService.Ping(),
+});
+
+function assertWritable(): void {
+  if (reconnectManager.isWriteLocked()) {
+    throw new Error("Write locked while reconnecting");
+  }
+}
+
 function openStream(name: string): WebSocket {
   if (hasNativeBridge(window)) {
     // WailsSocket implements the WebSocket subset we use.
@@ -277,6 +288,11 @@ function openStream(name: string): WebSocket {
   const p = location.protocol === "https:" ? "wss:" : "ws:";
   const sock = new WebSocket(`${p}//${location.host}/wails/stream/ws?name=${encodeURIComponent(name)}`);
   sock.binaryType = "arraybuffer";
+  sock.addEventListener("close", (ev) => {
+    if (ev.code !== 1000 && ev.code !== 1001) {
+      reconnectManager.notifyDisconnect();
+    }
+  });
   return sock;
 }
 
@@ -432,19 +448,35 @@ export const backend: Backend = {
     readText: (path) => WorkspaceService.ReadText(ws, path),
     runCommand: (command) => WorkspaceService.RunCommand(ws, command),
     preview: (path, max) => WorkspaceService.Preview(ws, path, max),
-    writeText: (path, content, mtime) => WorkspaceService.WriteText(ws, path, content, mtime),
+    writeText: (path, content, mtime) => {
+      assertWritable();
+      return WorkspaceService.WriteText(ws, path, content, mtime);
+    },
     find: async (q, limit, ignored) => (await WorkspaceService.Find(ws, q, limit, ignored)) ?? [],
-    create: (path, dir) => WorkspaceService.Create(ws, path, dir),
+    create: (path, dir) => {
+      assertWritable();
+      return WorkspaceService.Create(ws, path, dir);
+    },
     writeNew: async (path, data) => {
+      assertWritable();
       if (typeof data === "string") {
         return WorkspaceService.WriteNew(ws, path, data);
       }
       await upload(fsUploadUrl(ws, path), data);
     },
-    rename: (from, to) => WorkspaceService.Rename(ws, from, to),
+    rename: (from, to) => {
+      assertWritable();
+      return WorkspaceService.Rename(ws, from, to);
+    },
     // By name: the generated bindings don't know Copy yet.
-    duplicate: (from, to) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Copy", ws, from, to),
-    trash: (path) => WorkspaceService.Trash(ws, path),
+    duplicate: (from, to) => {
+      assertWritable();
+      return Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Copy", ws, from, to);
+    },
+    trash: (path) => {
+      assertWritable();
+      return WorkspaceService.Trash(ws, path);
+    },
     reveal: (path) => WorkspaceService.Reveal(ws, path),
     gitBranch: () => WorkspaceService.GitBranch(ws),
     gitHead: (path) => WorkspaceService.GitHead(ws, path),

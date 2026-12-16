@@ -9,9 +9,15 @@ import (
 	"log"
 	"net"
 	"os"
+	"time"
 )
 
-var serverBuild = true
+const defaultServerIdleTimeout = 10 * time.Minute
+
+var (
+	serverBuild       = true
+	serverIdleTracker *IdleTracker
+)
 
 // InitServerAuth configures localhost-only binding, a port (random free port if
 // WAILS_SERVER_PORT is unset), and the session token for the server build.
@@ -46,6 +52,16 @@ func InitServerAuth() error {
 		token = hex.EncodeToString(buf[:])
 	}
 	serverToken = token
+	idleTimeout := defaultServerIdleTimeout
+	if raw := os.Getenv("AYAZ_IDLE_TIMEOUT"); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			idleTimeout = d
+		}
+	}
+	serverIdleTracker = NewIdleTracker(idleTimeout, func() {
+		log.Printf("no active clients for %s, shutting down", idleTimeout)
+		os.Exit(0)
+	})
 	fmt.Printf("AYAZ_URL=http://127.0.0.1:%s/?token=%s\n", port, token)
 	return nil
 }
