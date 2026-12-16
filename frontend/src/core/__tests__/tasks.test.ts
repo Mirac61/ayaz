@@ -51,8 +51,13 @@ test("parseProblems: `go test -C <module>` prints a broken build relative to the
 test("parseProblems: `go test ./...` cannot name the package of a runtime failure", () => {
   // the file name alone does not say which package of the module failed, so it stays unresolved
   expect(parseProblems("    p_test.go:6: boom", "/ws", { mod: "sub" })).toEqual([loc("p_test.go", 6, 0, "boom")]);
-  // a broken build names the file inside the module, which the module folder resolves
+  // a broken build names the file inside the module (with `./` in the module root), which the module folder resolves
   expect(parseProblems("src/broken.go:4:9: boom", "/ws", { mod: "sub" })).toEqual([loc("sub/src/broken.go", 4, 8, "boom")]);
+  expect(parseProblems("./p_test.go:4:9: boom", "/ws", { mod: "sub" })).toEqual([loc("sub/p_test.go", 4, 8, "boom")]);
+  // a broken build in the module root imported by a subpackage also resolves against the module, not the subpackage
+  expect(parseProblems("./helper.go:4:9: boom", "/ws", { mod: "sub", bare: "sub/src" })).toEqual([
+    loc("sub/helper.go", 4, 8, "boom"),
+  ]);
 });
 
 test("parseProblems: a module folder that repeats in the package path is no prefix", () => {
