@@ -445,7 +445,7 @@ export const backend: Backend = {
     // By name: the generated bindings don't know Copy yet.
     duplicate: (from, to) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Copy", ws, from, to),
     trash: (path) => WorkspaceService.Trash(ws, path),
-    reveal: (path) => WorkspaceService.Reveal(ws, path),
+    reveal: (path) => (isRemoteMode() ? Promise.resolve() : WorkspaceService.Reveal(ws, path)),
     gitBranch: () => WorkspaceService.GitBranch(ws),
     gitHead: (path) => WorkspaceService.GitHead(ws, path),
     gitIndex: (path) => WorkspaceService.GitIndex(ws, path),
