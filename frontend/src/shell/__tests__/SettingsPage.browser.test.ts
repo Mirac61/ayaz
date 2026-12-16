@@ -793,6 +793,37 @@ test("Editing: the ghost key goes to the keychain with the endpoint, never into 
   expect(content).not.toContain("sk-ghost_1234");
 });
 
+test("Editing: ghost key shows Kept when stored, removes on click, and reports invalid key", async () => {
+  ghostKeyHas.mockResolvedValueOnce(true);
+  const host = mount();
+  (await category(host, "Editing")).click();
+  await choose(
+    host,
+    await find<HTMLElement>(host, 'button[aria-label="Ghost provider"]', "ghost provider"),
+    "Ollama / Codestral",
+  );
+  await userEvent.fill(
+    await find<HTMLInputElement>(host, 'input[aria-label="Ghost endpoint"]', "ghost endpoint"),
+    "http://localhost:11434",
+  );
+
+  await vi.waitFor(() => {
+    const removeBtn = [...host.querySelectorAll<HTMLButtonElement>(".set-button")].find((b) => b.textContent === "Remove");
+    expect(removeBtn).toBeDefined();
+  });
+  const removeKey = [...host.querySelectorAll<HTMLButtonElement>(".set-button")].find((b) => b.textContent === "Remove")!;
+  removeKey.click();
+  await vi.waitFor(() => expect(ghostKeyClear).toHaveBeenCalledTimes(1));
+
+  ghostKeySet.mockRejectedValueOnce(new Error("Invalid key"));
+  const keyInput = await find<HTMLInputElement>(host, 'input[aria-label="Ghost API key"]', "ghost key");
+  await vi.waitFor(() => expect(keyInput.placeholder).not.toBe("••••••••••••"));
+  await userEvent.fill(keyInput, "bad key");
+  const saveKey = [...host.querySelectorAll<HTMLButtonElement>(".set-button")].find((b) => b.textContent === "Save")!;
+  saveKey.click();
+  await vi.waitFor(() => expect(host.textContent).toContain("Invalid key"));
+});
+
 test("Markdown: switching Tables redraws its preview from the form and writes the list", async () => {
   const host = mount();
   (await category(host, "Markdown")).click();
