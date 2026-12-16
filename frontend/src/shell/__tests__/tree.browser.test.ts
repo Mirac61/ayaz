@@ -515,3 +515,40 @@ test("right-click on the free space under the rows opens the folder menu", async
   root.unmount();
   host.remove();
 });
+
+test("right-click on a row disables the reveal item in remote mode", async () => {
+  const prevUrl = window.location.pathname + window.location.search + window.location.hash;
+  window.history.replaceState(null, "", "?remote=1&host=vm&folder=/proj");
+  const host = document.body.appendChild(document.createElement("div"));
+  const files = { list: async (dir: string) => (dir === "" ? [{ name: "a.go", dir: false }] : []) } as unknown as Files;
+  const commands: string[] = [];
+  const root = createRoot(host);
+  try {
+    root.render(
+      createElement(Tree, {
+        files,
+        onOpen() {},
+        onLeave() {},
+        onCommand: (id) => commands.push(id),
+        git: () => undefined,
+        onShow() {},
+        onCursor() {},
+      }),
+    );
+    await vi.waitFor(() => expect(host.querySelectorAll(".tree-row").length).toBe(1));
+    const row = host.querySelector<HTMLElement>(".tree-row")!;
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+    await vi.waitFor(() => expect(document.querySelector(".ui-menu")).not.toBeNull());
+
+    const revealBtn = [...document.querySelectorAll<HTMLButtonElement>(".ui-menu button")].find((b) =>
+      b.textContent?.includes("Reveal"),
+    )!;
+    expect(revealBtn.disabled).toBe(true);
+    revealBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    expect(commands).toEqual([]);
+  } finally {
+    root.unmount();
+    host.remove();
+    window.history.replaceState(null, "", prevUrl || "/");
+  }
+});
