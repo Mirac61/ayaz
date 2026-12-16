@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"log"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/Mirac61/ayaz/app"
 	"github.com/Mirac61/ayaz/internal/fsserve"
+	"github.com/Mirac61/ayaz/internal/remote"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
@@ -24,7 +26,31 @@ func main() {
 	updater.HandleHelperMode()
 
 	if len(os.Args) > 1 && os.Args[1] == "remote" {
-		if err := app.RunRemote(os.Args[2:]); err != nil {
+		if len(os.Args) < 3 {
+			log.Fatal("usage: ayaz remote [user@]host:/path")
+		}
+		target := os.Args[2]
+		host, folder, err := remote.ParseTarget(target)
+		if err != nil {
+			log.Fatal(err)
+		}
+		sess, err := remote.Start(context.Background(), remote.Config{
+			Target:  target,
+			Version: app.AppVersion,
+		})
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer app.CloseRemoteSession(sess)
+		a := application.New(application.Options{
+			Name:        "Ayaz",
+			Description: "Keyboard-first code editor",
+			Mac: application.MacOptions{
+				ApplicationShouldTerminateAfterLastWindowClosed: true,
+			},
+		})
+		app.OpenRemoteWindow(a, sess, sess.LocalURL, host, folder)
+		if err := a.Run(); err != nil {
 			log.Fatal(err)
 		}
 		return

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { FileSearch, FolderOpen, GitBranch, SquareTerminal, TextSearch } from "lucide-react";
 import { backend } from "../core/backend";
 import { AyazLogo } from "./AyazLogo";
-import { recentFolders } from "./folders";
+import { recentFolders, recentRemoteFolders } from "./folders";
 import { KeyBinding } from "./KeyBinding";
 import { ago, branchText } from "./startPage";
 import "./welcomePage.css";
@@ -28,6 +28,7 @@ export function WelcomePage({ name, root, branch, changes, files, covered, keys,
   const others = recentFolders()
     .filter((f) => f.root !== root)
     .slice(0, 4);
+  const remotes = recentRemoteFolders().slice(0, 4);
   const [detail, setDetail] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
@@ -112,6 +113,20 @@ export function WelcomePage({ name, root, branch, changes, files, covered, keys,
                 <span className="hub-what">{f.name}</span>
                 <span className="hub-meta">{[detail[f.root], ago(f.at)].filter(Boolean).join(" · ")}</span>
               </button>
+            ))}
+          </section>
+        )}
+
+        {remotes.length > 0 && (
+          <section className="hub-section">
+            <div className="label">Recent remote projects</div>
+            {remotes.map((f) => (
+              <div key={`${f.host}:${f.root}`} className="hub-row hub-project" title={`${f.host}:${f.root}`}>
+                <span className="hub-what">
+                  {f.host}: {f.name}
+                </span>
+                <span className="hub-meta">{[f.root, ago(f.at)].filter(Boolean).join(" · ")}</span>
+              </div>
             ))}
           </section>
         )}
