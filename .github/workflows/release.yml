@@ -146,7 +146,7 @@ jobs:
         run: |
           tar -czf "${{ matrix.archive }}" -C bin ayaz
           for arch in amd64 arm64; do
-            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -tags server -ldflags "-s -w -X github.com/Mirac61/ayaz/app.AppVersion=${{ steps.version.outputs.version }}" -o bin/ayaz-server .
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -tags server,production -ldflags "-s -w -X github.com/Mirac61/ayaz/app.AppVersion=${{ steps.version.outputs.version }}" -o bin/ayaz-server .
             tar -czf "ayaz-server-linux-${arch}.tar.gz" -C bin ayaz-server
             sha256sum "ayaz-server-linux-${arch}.tar.gz" > "ayaz-server-linux-${arch}.tar.gz.sha256"
           done
