@@ -13,20 +13,28 @@ import (
 
 var serverBuild = true
 
-// InitServerAuth configures localhost-only binding, a port (random free port if
-// WAILS_SERVER_PORT is unset), and the session token for the server build.
-// It prints AYAZ_URL once to stdout.
+// InitServerAuth configures localhost-only binding (unless AYAZ_ALLOW_NONLOCAL=1),
+// a port (random free port if WAILS_SERVER_PORT is unset), and the session token
+// for the server build. It prints AYAZ_URL once to stdout.
 func InitServerAuth() error {
-	if host := os.Getenv("WAILS_SERVER_HOST"); host != "" && host != "127.0.0.1" {
-		log.Printf("warning: ignoring WAILS_SERVER_HOST=%q, binding to 127.0.0.1", host)
+	host := os.Getenv("WAILS_SERVER_HOST")
+	allowNonLocal := os.Getenv("AYAZ_ALLOW_NONLOCAL") == "1"
+	switch {
+	case host == "":
+		host = "127.0.0.1"
+	case host != "127.0.0.1" && !allowNonLocal:
+		log.Printf("warning: ignoring WAILS_SERVER_HOST=%q without AYAZ_ALLOW_NONLOCAL=1, binding to 127.0.0.1", host)
+		host = "127.0.0.1"
+	case host != "127.0.0.1":
+		log.Printf("warning: binding server to %q (AYAZ_ALLOW_NONLOCAL=1); expose only on trusted networks", host)
 	}
-	if err := os.Setenv("WAILS_SERVER_HOST", "127.0.0.1"); err != nil {
+	if err := os.Setenv("WAILS_SERVER_HOST", host); err != nil {
 		return fmt.Errorf("set WAILS_SERVER_HOST: %w", err)
 	}
 
 	port := os.Getenv("WAILS_SERVER_PORT")
 	if port == "" {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		ln, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
 		if err != nil {
 			return fmt.Errorf("pick free port: %w", err)
 		}
@@ -46,6 +54,6 @@ func InitServerAuth() error {
 		token = hex.EncodeToString(buf[:])
 	}
 	serverToken = token
-	fmt.Printf("AYAZ_URL=http://127.0.0.1:%s/?token=%s\n", port, token)
+	fmt.Printf("AYAZ_URL=http://%s/?token=%s\n", net.JoinHostPort(host, port), token)
 	return nil
 }

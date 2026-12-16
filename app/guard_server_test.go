@@ -10,10 +10,8 @@ import (
 	"testing"
 )
 
-func TestInitServerAuth(t *testing.T) {
-	t.Setenv("WAILS_SERVER_HOST", "0.0.0.0")
-	t.Setenv("WAILS_SERVER_PORT", "")
-	t.Setenv("AYAZ_SERVER_TOKEN", "")
+func runInitServerAuth(t *testing.T) string {
+	t.Helper()
 	oldToken := serverToken
 	serverToken = ""
 	t.Cleanup(func() { serverToken = oldToken })
@@ -33,6 +31,16 @@ func TestInitServerAuth(t *testing.T) {
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r)
 	_ = r.Close()
+	return buf.String()
+}
+
+func TestInitServerAuth(t *testing.T) {
+	t.Setenv("WAILS_SERVER_HOST", "0.0.0.0")
+	t.Setenv("WAILS_SERVER_PORT", "")
+	t.Setenv("AYAZ_SERVER_TOKEN", "")
+	t.Setenv("AYAZ_ALLOW_NONLOCAL", "")
+
+	out := runInitServerAuth(t)
 
 	if got := os.Getenv("WAILS_SERVER_HOST"); got != "127.0.0.1" {
 		t.Fatalf("WAILS_SERVER_HOST = %q, want 127.0.0.1", got)
@@ -45,7 +53,27 @@ func TestInitServerAuth(t *testing.T) {
 		t.Fatalf("serverToken length = %d, want 64", len(serverToken))
 	}
 	want := "AYAZ_URL=http://127.0.0.1:" + port + "/?token=" + serverToken
-	if !strings.Contains(buf.String(), want) {
-		t.Fatalf("stdout %q does not contain %q", buf.String(), want)
+	if !strings.Contains(out, want) {
+		t.Fatalf("stdout %q does not contain %q", out, want)
+	}
+}
+
+func TestInitServerAuthAllowNonLocal(t *testing.T) {
+	t.Setenv("WAILS_SERVER_HOST", "0.0.0.0")
+	t.Setenv("WAILS_SERVER_PORT", "8080")
+	t.Setenv("AYAZ_SERVER_TOKEN", "")
+	t.Setenv("AYAZ_ALLOW_NONLOCAL", "1")
+
+	out := runInitServerAuth(t)
+
+	if got := os.Getenv("WAILS_SERVER_HOST"); got != "0.0.0.0" {
+		t.Fatalf("WAILS_SERVER_HOST = %q, want 0.0.0.0", got)
+	}
+	if got := os.Getenv("WAILS_SERVER_PORT"); got != "8080" {
+		t.Fatalf("WAILS_SERVER_PORT = %q, want 8080", got)
+	}
+	want := "AYAZ_URL=http://0.0.0.0:8080/?token=" + serverToken
+	if !strings.Contains(out, want) {
+		t.Fatalf("stdout %q does not contain %q", out, want)
 	}
 }
