@@ -190,7 +190,7 @@ func ParseAyazURL(line string) (rawURL string, port int, token string, err error
 // and if not, downloads the release archive, verifies its sha256, and copies it via scp.
 func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (string, error) {
 	remotePath := RemoteServerPath(cfg.Version)
-	if _, err := runSSH(ctx, host, "test", "-x", remotePath); err == nil {
+	if _, err := runSSH(ctx, host, "test", "-x", shellQuotePath(remotePath)); err == nil {
 		return remotePath, nil
 	}
 
@@ -289,10 +289,7 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 	}
 
 	forward := fmt.Sprintf("%d:127.0.0.1:%d", localPort, remotePort)
-	remoteCmd := fmt.Sprintf(
-		"if command -v setsid >/dev/null 2>&1; then exec setsid %s --workspace %s; else exec nohup %s --workspace %s; fi",
-		remoteBin, workspace, remoteBin, workspace,
-	)
+	remoteCmd := buildRemoteStartCmd(remoteBin, workspace)
 	cmd := exec.CommandContext(ctx, "ssh", "-L", forward, host, "sh", "-c", remoteCmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -404,6 +401,40 @@ func extractServerBinary(archive []byte) ([]byte, error) {
 		}
 	}
 	return nil, errors.New("ayaz-server binary not found in archive")
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// shellQuotePath quotes s for POSIX sh while preserving a leading "~/" or "~" for tilde expansion.
+func shellQuotePath(s string) string {
+	if s == "~" {
+		return "~"
+	}
+	if strings.HasPrefix(s, "~/") {
+		return "~/" + shellQuote(s[2:])
+	}
+	return shellQuote(s)
+}
+
+func buildRemoteStartCmd(remoteBin, workspace string) string {
+	qBin := shellQuotePath(remoteBin)
+	qWS := shellQuotePath(workspace)
+	return fmt.Sprintf(
+		`mkdir -p ~/.cache/ayaz && log=~/.cache/ayaz/server.log && : >"$log" && `+
+			`if command -v setsid >/dev/null 2>&1; then setsid %s --workspace %s </dev/null >"$log" 2>&1 & `+
+			`else nohup %s --workspace %s </dev/null >"$log" 2>&1 & fi && `+
+			`pid=$! && i=0 && line="" && `+
+			`while [ "$i" -lt 100 ]; do `+
+			`line=$(grep '^AYAZ_URL=' "$log" 2>/dev/null | head -n1); `+
+			`if [ -n "$line" ]; then printf '%%s\n' "$line"; break; fi; `+
+			`if ! kill -0 "$pid" 2>/dev/null; then cat "$log" >&2; exit 1; fi; `+
+			`i=$((i + 1)); sleep 0.1; done && `+
+			`if [ -z "$line" ]; then kill "$pid" 2>/dev/null; cat "$log" >&2; exit 1; fi && `+
+			`wait "$pid"`,
+		qBin, qWS, qBin, qWS,
+	)
 }
 
 func freePort() (int, error) {

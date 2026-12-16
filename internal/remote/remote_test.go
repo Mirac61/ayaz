@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -296,4 +297,81 @@ exit 0
 	}
 	logged, _ := os.ReadFile(logFile)
 	t.Fatalf("expected ssh -N -L reconnect call, log:\n%s", logged)
+}
+
+func TestShellQuotePathAndRemoteCmd(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	injected := filepath.Join(t.TempDir(), "pwned")
+	binPath := filepath.Join(t.TempDir(), "ayaz server")
+	outFile := filepath.Join(t.TempDir(), "args.txt")
+
+	binScript := fmt.Sprintf("#!/bin/sh\nprintf '%%s\\n' \"$2\" > %q\necho 'AYAZ_URL=http://127.0.0.1:41234/?token=tok'\n", outFile)
+	if err := os.WriteFile(binPath, []byte(binScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	wsArg := "~/my 'proj'; touch " + injected
+	remoteCmd := buildRemoteStartCmd(binPath, wsArg)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", remoteCmd)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("remoteCmd failed: %v", err)
+	}
+	if strings.TrimSpace(string(out)) != "AYAZ_URL=http://127.0.0.1:41234/?token=tok" {
+		t.Fatalf("unexpected stdout: %q", string(out))
+	}
+	if _, err := os.Stat(injected); !os.IsNotExist(err) {
+		t.Fatalf("shell injection executed: %s exists", injected)
+	}
+	gotWS, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantWS := filepath.Join(home, "my 'proj'; touch "+injected)
+	if strings.TrimSpace(string(gotWS)) != wantWS {
+		t.Fatalf("workspace arg = %q, want %q", strings.TrimSpace(string(gotWS)), wantWS)
+	}
+}
+
+func TestBuildRemoteStartCmdDetachesStdio(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	stdioFile := filepath.Join(t.TempDir(), "stdio.txt")
+	binPath := filepath.Join(t.TempDir(), "fake-server")
+	// Check that fd 0, 1, 2 are NOT pipes (detached from SSH stdio).
+	binScript := fmt.Sprintf(`#!/bin/sh
+if [ -p /dev/stdin ] || [ -p /dev/stdout ] || [ -p /dev/stderr ]; then
+  echo "pipe" > %q
+else
+  echo "detached" > %q
+fi
+echo "AYAZ_URL=http://127.0.0.1:41234/?token=tok"
+`, stdioFile, stdioFile)
+	if err := os.WriteFile(binPath, []byte(binScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	remoteCmd := buildRemoteStartCmd(binPath, "/tmp")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "sh", "-c", remoteCmd).Output()
+	if err != nil {
+		t.Fatalf("remoteCmd failed: %v", err)
+	}
+	if !strings.Contains(string(out), "AYAZ_URL=") {
+		t.Fatalf("expected AYAZ_URL, got %q", string(out))
+	}
+	got, err := os.ReadFile(stdioFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(got)) != "detached" {
+		t.Fatalf("server stdio was %q, want detached", strings.TrimSpace(string(got)))
+	}
 }
