@@ -154,8 +154,8 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
       f.ghostEnabled === g.enabled &&
       ghostDelay === g.delayMs &&
       f.ghostProvider === g.provider &&
-      f.ghostEndpoint === g.endpoint &&
-      f.ghostModel === g.model
+      f.ghostEndpoint.trim() === g.endpoint &&
+      f.ghostModel.trim() === g.model
         ? undefined
         : {
             enabled: f.ghostEnabled,

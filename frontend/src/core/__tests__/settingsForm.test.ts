@@ -135,6 +135,8 @@ test("ghost: the endpoint and the model go with it, trimmed", () => {
     endpoint: "http://localhost:11434",
     model: "",
   });
+  // whitespace-only endpoint/model still counts as default
+  expect(toChanges({ ...f, ghostEndpoint: "   ", ghostModel: "  " }).ghost).toBeUndefined();
   // and the form reads them back
   const back = fromSettings(parseSettings('{"ghost": {"endpoint": "http://x", "model": "m"}}'));
   expect([back.ghostEndpoint, back.ghostModel]).toEqual(["http://x", "m"]);
