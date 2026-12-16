@@ -484,7 +484,7 @@ func extractServerBinary(archive []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 	for {
 		hdr, err := tr.Next()
@@ -527,7 +527,10 @@ func buildRemoteStartCmd(remoteBin, workspace string) string {
 			`while [ "$i" -lt 100 ]; do `+
 			`line=$(grep '^AYAZ_URL=' "$log" 2>/dev/null | head -n1); `+
 			`if [ -n "$line" ]; then printf '%%s\n' "$line"; break; fi; `+
-			`if ! kill -0 "$pid" 2>/dev/null; then cat "$log" >&2; exit 1; fi; `+
+			`if ! kill -0 "$pid" 2>/dev/null; then `+
+			`line=$(grep '^AYAZ_URL=' "$log" 2>/dev/null | head -n1); `+
+			`if [ -n "$line" ]; then printf '%%s\n' "$line"; break; fi; `+
+			`cat "$log" >&2; exit 1; fi; `+
 			`i=$((i + 1)); sleep 0.1; done && `+
 			`if [ -z "$line" ]; then kill "$pid" 2>/dev/null; cat "$log" >&2; exit 1; fi && `+
 			`wait "$pid"`,
