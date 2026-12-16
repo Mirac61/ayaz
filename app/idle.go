@@ -11,6 +11,7 @@ import (
 type IdleTracker struct {
 	timeout      time.Duration
 	onIdle       func()
+	busy         func() bool
 	mu           sync.Mutex
 	active       int
 	lastActivity time.Time
@@ -80,6 +81,26 @@ func (t *IdleTracker) Stop() {
 	t.mu.Unlock()
 }
 
+// SetBusyCheck registers a predicate that prevents idle exit while background sessions are running.
+func (t *IdleTracker) SetBusyCheck(fn func() bool) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	t.busy = fn
+	t.mu.Unlock()
+}
+
+// SetOnIdle updates the callback invoked once the server becomes idle.
+func (t *IdleTracker) SetOnIdle(fn func()) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	t.onIdle = fn
+	t.mu.Unlock()
+}
+
 // Middleware wraps an http.Handler to track active requests and activity timestamps.
 func (t *IdleTracker) Middleware(next http.Handler) http.Handler {
 	if t == nil {
@@ -109,12 +130,20 @@ func (t *IdleTracker) loop() {
 			return
 		case <-ticker.C:
 			t.mu.Lock()
+			if t.busy != nil && t.busy() {
+				t.lastActivity = time.Now()
+				t.mu.Unlock()
+				continue
+			}
 			idle := t.active == 0 && time.Since(t.lastActivity) >= t.timeout
 			if idle {
 				t.stopped = true
 				close(t.stopCh)
+				onIdle := t.onIdle
 				t.mu.Unlock()
-				t.onIdle()
+				if onIdle != nil {
+					onIdle()
+				}
 				return
 			}
 			t.mu.Unlock()

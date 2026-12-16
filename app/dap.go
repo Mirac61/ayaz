@@ -130,6 +130,8 @@ func quoteProgram(path string) string {
 // messages in both directions (Go adds and strips the Content-Length framing). The session ends with the stream, the
 // workspace or the app; the program being debugged goes down with the adapter's process group.
 func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
+	serverIdleTracker.Inc()
+	defer serverIdleTracker.Dec()
 	defer c.Close()
 	var cfg dapConfig
 	if err := c.ReceiveJSON(&cfg); err != nil {

@@ -1152,3 +1152,10 @@ func folderArg(args []string) string {
 
 // Registry is shared with the /fs/ middleware so it serves exactly the folders the frontend opened.
 func (s *WorkspaceService) Registry() *workspace.Registry { return s.reg }
+
+// ActiveSessions returns the number of running shells, language servers, debug adapters, agents, and commands.
+func (s *WorkspaceService) ActiveSessions() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.terms) + len(s.servers)
+}

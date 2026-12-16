@@ -12,3 +12,6 @@ var (
 func InitServerAuth() error {
 	return nil
 }
+
+// ConfigureServerIdle is a no-op in desktop builds.
+func ConfigureServerIdle(func() bool, func()) {}

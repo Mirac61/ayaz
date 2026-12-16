@@ -65,3 +65,18 @@ func InitServerAuth() error {
 	fmt.Printf("AYAZ_URL=http://127.0.0.1:%s/?token=%s\n", port, token)
 	return nil
 }
+
+// ConfigureServerIdle wires active-session checks and graceful shutdown into the server idle tracker.
+func ConfigureServerIdle(busy func() bool, shutdown func()) {
+	if serverIdleTracker == nil {
+		return
+	}
+	serverIdleTracker.SetBusyCheck(busy)
+	if shutdown != nil {
+		timeout := serverIdleTracker.timeout
+		serverIdleTracker.SetOnIdle(func() {
+			log.Printf("no active clients or running sessions for %s, shutting down", timeout)
+			shutdown()
+		})
+	}
+}

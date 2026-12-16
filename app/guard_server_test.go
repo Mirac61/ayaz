@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestInitServerAuth(t *testing.T) {
@@ -15,8 +17,15 @@ func TestInitServerAuth(t *testing.T) {
 	t.Setenv("WAILS_SERVER_PORT", "")
 	t.Setenv("AYAZ_SERVER_TOKEN", "")
 	oldToken := serverToken
+	oldTracker := serverIdleTracker
 	serverToken = ""
-	t.Cleanup(func() { serverToken = oldToken })
+	t.Cleanup(func() {
+		if serverIdleTracker != nil && serverIdleTracker != oldTracker {
+			serverIdleTracker.Stop()
+		}
+		serverIdleTracker = oldTracker
+		serverToken = oldToken
+	})
 
 	oldStdout := os.Stdout
 	r, w, err := os.Pipe()
@@ -48,4 +57,38 @@ func TestInitServerAuth(t *testing.T) {
 	if !strings.Contains(buf.String(), want) {
 		t.Fatalf("stdout %q does not contain %q", buf.String(), want)
 	}
+}
+
+func TestConfigureServerIdleGracefulShutdown(t *testing.T) {
+	oldTracker := serverIdleTracker
+	var busy atomic.Bool
+	busy.Store(true)
+	var shutdownCalled atomic.Bool
+
+	serverIdleTracker = NewIdleTracker(30*time.Millisecond, func() {
+		t.Error("default exit callback should be replaced")
+	})
+	t.Cleanup(func() {
+		serverIdleTracker.Stop()
+		serverIdleTracker = oldTracker
+	})
+
+	ConfigureServerIdle(busy.Load, func() {
+		shutdownCalled.Store(true)
+	})
+
+	time.Sleep(80 * time.Millisecond)
+	if shutdownCalled.Load() {
+		t.Fatal("shutdown should not run while busy")
+	}
+
+	busy.Store(false)
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if shutdownCalled.Load() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("expected graceful shutdown callback after idle")
 }

@@ -39,6 +39,8 @@ type termConfig struct {
 
 // HandleTerminal serves one shell per "pty" stream connection.
 func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
+	serverIdleTracker.Inc()
+	defer serverIdleTracker.Dec()
 	defer c.Close()
 	var cfg termConfig
 	if err := c.ReceiveJSON(&cfg); err != nil || cfg.Cols == 0 || cfg.Rows == 0 {

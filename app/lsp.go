@@ -64,6 +64,8 @@ type LspStatus struct {
 // reconnects. The frontend opens one stream per workspace and language and shares it between panes, so a server
 // runs once per folder (shortcut: two windows on the same folder are two workspaces, with a server each).
 func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
+	serverIdleTracker.Inc()
+	defer serverIdleTracker.Dec()
 	defer c.Close()
 	var cfg lspConfig
 	if err := c.ReceiveJSON(&cfg); err != nil {

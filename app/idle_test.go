@@ -70,3 +70,55 @@ func TestIdleTracker_MiddlewareTracksRequests(t *testing.T) {
 		t.Fatal("expected server to stay alive during periodic requests")
 	}
 }
+
+func TestIdleTracker_StaysAliveWhileBusy(t *testing.T) {
+	var busy atomic.Bool
+	busy.Store(true)
+	var called atomic.Bool
+	tracker := NewIdleTracker(40*time.Millisecond, func() {
+		called.Store(true)
+	})
+	defer tracker.Stop()
+	tracker.SetBusyCheck(busy.Load)
+
+	time.Sleep(100 * time.Millisecond)
+	if called.Load() {
+		t.Fatal("expected server to stay alive while background job is busy")
+	}
+
+	busy.Store(false)
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if called.Load() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("expected onIdle to be called after busy cleared and timeout elapsed")
+}
+
+func TestWorkspaceServiceActiveSessions(t *testing.T) {
+	ws := NewWorkspaceService(nil)
+	if got := ws.ActiveSessions(); got != 0 {
+		t.Fatalf("ActiveSessions() = %d, want 0", got)
+	}
+	w, err := ws.reg.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &idleTestCloser{}
+	if !ws.trackServer(srv, w.ID, true) {
+		t.Fatal("trackServer failed")
+	}
+	if got := ws.ActiveSessions(); got != 1 {
+		t.Fatalf("ActiveSessions() = %d, want 1", got)
+	}
+	ws.trackServer(srv, w.ID, false)
+	if got := ws.ActiveSessions(); got != 0 {
+		t.Fatalf("ActiveSessions() = %d, want 0", got)
+	}
+}
+
+type idleTestCloser struct{}
+
+func (f *idleTestCloser) Close() {}
