@@ -155,6 +155,17 @@ test("go detect: a go.mod in the workspace root needs no -C", async () => {
   expect(await goAdapter.detect!("internal/p_test.go", root)).toEqual({ modDir: "" });
 });
 
+test("go detect: nested modules pick the nearest go.mod above the file", async () => {
+  const nested = files({
+    "": ["go.mod", "internal/", "sub/"],
+    internal: ["root_test.go"],
+    sub: ["go.mod", "src/"],
+    "sub/src": ["p_test.go"],
+  });
+  expect(await goAdapter.detect!("sub/src/p_test.go", nested)).toEqual({ modDir: "sub" });
+  expect(await goAdapter.detect!("internal/root_test.go", nested)).toEqual({ modDir: "" });
+});
+
 test("go commands in a module in a subfolder run there, with the package path inside it", () => {
   const at = { file: "sub/src/p_test.go", modDir: "sub" };
   expect(goAdapter.command("nearest", { ...at, name: "TestA" })).toBe("go test -C sub -v -run '^TestA$' ./src");
