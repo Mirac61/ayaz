@@ -267,8 +267,7 @@ if [ "$1" = "-L" ]; then
   exit 1
 fi
 if [ "$1" = "-N" ] && [ "$2" = "-L" ]; then
-  sleep 10
-  exit 0
+  exec sleep 10
 fi
 exit 0
 `, logFile)
@@ -290,13 +289,90 @@ exit 0
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		logged, _ := os.ReadFile(logFile)
-		if strings.Contains(string(logged), "ssh -N -L 18889:127.0.0.1:18889 user@vm") {
+		s := string(logged)
+		if strings.Contains(s, "ssh -N -L 18889:127.0.0.1:18889") &&
+			strings.Contains(s, "ExitOnForwardFailure=yes") &&
+			strings.Contains(s, "ServerAliveInterval=10") {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	logged, _ := os.ReadFile(logFile)
-	t.Fatalf("expected ssh -N -L reconnect call, log:\n%s", logged)
+	t.Fatalf("expected ssh -N -L reconnect call with keepalive/forward flags, log:\n%s", logged)
+}
+
+func TestSessionReconnectStopsAfterWindowOnImmediateFailure(t *testing.T) {
+	binDir := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "calls.log")
+	sshScript := fmt.Sprintf(`#!/bin/sh
+echo "ssh $*" >> %q
+exit 255
+`, logFile)
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	initCmd := exec.Command("true")
+	if err := initCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	sess := &Session{
+		ctx:            context.Background(),
+		host:           "user@vm",
+		forward:        "18890:127.0.0.1:18890",
+		reconnectWin:   120 * time.Millisecond,
+		initialBackoff: 20 * time.Millisecond,
+		maxBackoff:     40 * time.Millisecond,
+		healthyMin:     time.Second,
+		cmd:            initCmd,
+		closeCh:        make(chan struct{}),
+		doneCh:         make(chan struct{}),
+	}
+	go sess.supervise()
+
+	select {
+	case <-sess.doneCh:
+	case <-time.After(2 * time.Second):
+		_ = sess.Close()
+		t.Fatal("supervise did not stop after reconnect window elapsed")
+	}
+
+	logged, _ := os.ReadFile(logFile)
+	if !strings.Contains(string(logged), "ssh -N -L 18890:127.0.0.1:18890") {
+		t.Fatalf("expected reconnect attempts in log, got:\n%s", logged)
+	}
+}
+
+func TestSessionCloseInterruptsBackoff(t *testing.T) {
+	initCmd := exec.Command("true")
+	if err := initCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	sess := &Session{
+		ctx:            context.Background(),
+		host:           "user@vm",
+		forward:        "18891:127.0.0.1:18891",
+		reconnectWin:   30 * time.Second,
+		initialBackoff: 10 * time.Second,
+		maxBackoff:     10 * time.Second,
+		healthyMin:     5 * time.Second,
+		cmd:            initCmd,
+		closeCh:        make(chan struct{}),
+		doneCh:         make(chan struct{}),
+	}
+	go sess.supervise()
+
+	// Give supervise a moment to enter reconnect backoff sleep.
+	time.Sleep(30 * time.Millisecond)
+
+	start := time.Now()
+	if err := sess.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Close blocked for %v during reconnect backoff", elapsed)
+	}
 }
 
 func TestShellQuotePathAndRemoteCmd(t *testing.T) {

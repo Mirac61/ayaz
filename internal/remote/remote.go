@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -29,6 +30,7 @@ const (
 	defaultReconnectWindow = 60 * time.Second
 	defaultInitialBackoff  = 500 * time.Millisecond
 	maxReconnectBackoff    = 10 * time.Second
+	reconnectHealthyMin    = 5 * time.Second
 )
 
 // Config configures a remote SSH session.
@@ -43,14 +45,21 @@ type Config struct {
 
 // Session represents a running remote Ayaz server over an SSH tunnel.
 type Session struct {
-	LocalURL string
-	ctx      context.Context
-	host     string
-	forward  string
-	mu       sync.Mutex
-	cmd      *exec.Cmd
-	closed   atomic.Bool
-	doneCh   chan struct{}
+	LocalURL       string
+	ctx            context.Context
+	host           string
+	forward        string
+	reconnectWin   time.Duration
+	initialBackoff time.Duration
+	maxBackoff     time.Duration
+	healthyMin     time.Duration
+	mu             sync.Mutex
+	cmd            *exec.Cmd
+	cmdStderr      *cappedBuffer
+	closed         atomic.Bool
+	closeOnce      sync.Once
+	closeCh        chan struct{}
+	doneCh         chan struct{}
 }
 
 // Close stops the underlying SSH process and any reconnect loop.
@@ -58,7 +67,12 @@ func (s *Session) Close() error {
 	if s == nil {
 		return nil
 	}
-	s.closed.Store(true)
+	s.closeOnce.Do(func() {
+		s.closed.Store(true)
+		if s.closeCh != nil {
+			close(s.closeCh)
+		}
+	})
 	s.mu.Lock()
 	cmd := s.cmd
 	s.mu.Unlock()
@@ -73,51 +87,121 @@ func (s *Session) Close() error {
 
 func (s *Session) supervise() {
 	defer close(s.doneCh)
+	var deadline time.Time
+	backoff := s.initialBackoff
+	connStart := time.Now()
 	for {
 		s.mu.Lock()
 		cmd := s.cmd
+		cmdStderr := s.cmdStderr
 		s.mu.Unlock()
 		if cmd == nil {
 			return
 		}
-		_ = cmd.Wait()
+		err := cmd.Wait()
 		if s.closed.Load() || s.ctx.Err() != nil {
 			return
 		}
-		if !s.reconnect() {
+		if time.Since(connStart) >= s.healthyMin {
+			deadline = time.Time{}
+			backoff = s.initialBackoff
+		}
+		if deadline.IsZero() {
+			deadline = time.Now().Add(s.reconnectWin)
+		}
+		var ok bool
+		ok, backoff = s.reconnect(deadline, backoff)
+		if !ok {
+			if msg := cmdStderr.String(); msg != "" {
+				log.Printf("remote: ssh tunnel to %s stopped (%v): %s", s.host, err, msg)
+			} else {
+				log.Printf("remote: ssh tunnel to %s stopped: %v", s.host, err)
+			}
 			return
 		}
+		connStart = time.Now()
 	}
 }
 
-func (s *Session) reconnect() bool {
-	deadline := time.Now().Add(defaultReconnectWindow)
-	backoff := defaultInitialBackoff
+func (s *Session) reconnect(deadline time.Time, backoff time.Duration) (bool, time.Duration) {
 	for time.Now().Before(deadline) {
 		if s.closed.Load() || s.ctx.Err() != nil {
-			return false
+			return false, backoff
 		}
+		timer := time.NewTimer(backoff)
 		select {
-		case <-time.After(backoff):
+		case <-timer.C:
+		case <-s.closeCh:
+			timer.Stop()
+			return false, backoff
 		case <-s.ctx.Done():
-			return false
+			timer.Stop()
+			return false, backoff
 		}
 		if s.closed.Load() || s.ctx.Err() != nil {
-			return false
+			return false, backoff
 		}
-		cmd := exec.CommandContext(s.ctx, "ssh", "-N", "-L", s.forward, s.host)
+		nextBackoff := backoff * 2
+		if nextBackoff > s.maxBackoff {
+			nextBackoff = s.maxBackoff
+		}
+		cmd := exec.CommandContext(
+			s.ctx,
+			"ssh",
+			"-N",
+			"-L", s.forward,
+			"-o", "ExitOnForwardFailure=yes",
+			"-o", "ServerAliveInterval=10",
+			"-o", "ServerAliveCountMax=3",
+			s.host,
+		)
+		stderr := &cappedBuffer{max: 4096}
+		cmd.Stderr = stderr
+		cmd.WaitDelay = 500 * time.Millisecond
 		if err := cmd.Start(); err == nil {
 			s.mu.Lock()
+			if s.closed.Load() || s.ctx.Err() != nil {
+				s.mu.Unlock()
+				if cmd.Process != nil {
+					_ = cmd.Process.Kill()
+				}
+				_ = cmd.Wait()
+				return false, nextBackoff
+			}
 			s.cmd = cmd
+			s.cmdStderr = stderr
 			s.mu.Unlock()
-			return true
+			return true, nextBackoff
 		}
-		backoff *= 2
-		if backoff > maxReconnectBackoff {
-			backoff = maxReconnectBackoff
+		backoff = nextBackoff
+	}
+	return false, backoff
+}
+
+type cappedBuffer struct {
+	max int
+	buf bytes.Buffer
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if b == nil {
+		return len(p), nil
+	}
+	if rem := b.max - b.buf.Len(); rem > 0 {
+		if len(p) > rem {
+			b.buf.Write(p[:rem])
+		} else {
+			b.buf.Write(p)
 		}
 	}
-	return false
+	return len(p), nil
+}
+
+func (b *cappedBuffer) String() string {
+	if b == nil {
+		return ""
+	}
+	return strings.TrimSpace(b.buf.String())
 }
 
 // ParseTarget splits "user@host:/path" or "host:/path" into host and path.
@@ -290,7 +374,16 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 
 	forward := fmt.Sprintf("%d:127.0.0.1:%d", localPort, remotePort)
 	remoteCmd := buildRemoteStartCmd(remoteBin, workspace)
-	cmd := exec.CommandContext(ctx, "ssh", "-L", forward, host, "sh", "-c", remoteCmd)
+	cmd := exec.CommandContext(
+		ctx,
+		"ssh",
+		"-L", forward,
+		"-o", "ExitOnForwardFailure=yes",
+		"-o", "ServerAliveInterval=10",
+		"-o", "ServerAliveCountMax=3",
+		host,
+		"sh", "-c", remoteCmd,
+	)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -313,12 +406,17 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 			}
 			localURL := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", localPort, url.QueryEscape(token))
 			sess := &Session{
-				LocalURL: localURL,
-				ctx:      ctx,
-				host:     host,
-				forward:  forward,
-				cmd:      cmd,
-				doneCh:   make(chan struct{}),
+				LocalURL:       localURL,
+				ctx:            ctx,
+				host:           host,
+				forward:        forward,
+				reconnectWin:   defaultReconnectWindow,
+				initialBackoff: defaultInitialBackoff,
+				maxBackoff:     maxReconnectBackoff,
+				healthyMin:     reconnectHealthyMin,
+				cmd:            cmd,
+				closeCh:        make(chan struct{}),
+				doneCh:         make(chan struct{}),
 			}
 			go sess.supervise()
 			return sess, nil
