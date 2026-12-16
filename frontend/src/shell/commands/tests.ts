@@ -48,7 +48,8 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
       try {
         cmd = testCommand(adapter, scope, { file: path, name, names, ...found }, template);
       } catch (e) {
-        return c.fail((e as Error).message);
+        c.fail((e as Error).message);
+        return null;
       }
       const label = scope === "nearest" ? `Test ${name}` : scope === "file" ? `Test ${path}` : "Test all";
       // A Go test that fails at runtime prints `p_test.go:12`, not its folder; a JavaScript runner prints its paths
@@ -105,10 +106,28 @@ export function testCommands(c: Ctx, results: TestResults = testResults, templat
       };
       last = run;
       run();
+      return run;
     };
     // A user template needs no detection; the built-in command needs the project to say which runner it has.
     if (adapter.detect && usesBuiltin(scope, template)) {
-      void adapter.detect(path, c.files).then(launch);
+      let queued = 0;
+      const prev = last;
+      const pending = () => {
+        queued++;
+      };
+      last = pending;
+      void adapter.detect(path, c.files).then((found) => {
+        const run = launch(found);
+        if (!run) {
+          if (last === pending) {
+            last = prev;
+          }
+          return;
+        }
+        for (let i = 0; i < queued; i++) {
+          run();
+        }
+      });
     } else {
       launch({});
     }

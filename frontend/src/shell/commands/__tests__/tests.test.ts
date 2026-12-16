@@ -146,6 +146,15 @@ test("test.last repeats the same command, also before there was one", async () =
   expect(w.ran.map((t) => t.cmd)).toEqual(["go test -v -run '^TestA$' .", "go test -v -run '^TestA$' ."]);
 });
 
+test("test.last pressed right after test.nearest waits for detection instead of failing", async () => {
+  const w = setup("p_test.go", 't.Log("a")');
+  w.run("test.nearest");
+  w.run("test.last");
+  await w.settled(2);
+  expect(w.failed).toEqual([]);
+  expect(w.ran.map((t) => t.cmd)).toEqual(["go test -v -run '^TestA$' .", "go test -v -run '^TestA$' ."]);
+});
+
 test("a tests template of settings.json replaces the command; nearest needs its ${name}", async () => {
   const w = setup("a/p_test.go", 't.Log("a")', { go: "gotestsum -- -run ${name} ./${dir}" });
   w.run("test.nearest");
