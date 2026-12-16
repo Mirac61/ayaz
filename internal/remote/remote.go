@@ -273,7 +273,15 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 	}
 
 	forward := fmt.Sprintf("%d:127.0.0.1:%d", localPort, remotePort)
-	cmd := exec.CommandContext(ctx, "ssh", "-L", forward, "--", host, shellQuoteRemotePath(remoteBin), "--workspace", shellQuoteRemotePath(workspace))
+	cmd := exec.CommandContext(
+		ctx,
+		"ssh",
+		"-L", forward,
+		"--", host,
+		"env", fmt.Sprintf("WAILS_SERVER_PORT=%d", remotePort),
+		shellQuoteRemotePath(remoteBin),
+		"--workspace", shellQuoteRemotePath(workspace),
+	)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -288,11 +296,16 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 	for scanner.Scan() {
 		line := scanner.Text()
 		if strings.HasPrefix(strings.TrimSpace(line), "AYAZ_URL=") {
-			_, _, token, err := ParseAyazURL(line)
+			_, ayazPort, token, err := ParseAyazURL(line)
 			if err != nil {
 				_ = cmd.Process.Kill()
 				_ = cmd.Wait()
 				return nil, err
+			}
+			if ayazPort != remotePort {
+				_ = cmd.Process.Kill()
+				_ = cmd.Wait()
+				return nil, fmt.Errorf("remote server port %d does not match tunnel port %d", ayazPort, remotePort)
 			}
 			localURL := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", localPort, url.QueryEscape(token))
 			return &Session{LocalURL: localURL, cmd: cmd}, nil

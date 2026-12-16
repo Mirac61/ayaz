@@ -225,7 +225,7 @@ if [ "$3" = "test" ]; then
   exit 0
 fi
 if [ "$1" = "-L" ]; then
-  echo "AYAZ_URL=http://127.0.0.1:19999/?token=tok123"
+  echo "AYAZ_URL=http://127.0.0.1:18888/?token=tok123"
   sleep 10
   exit 0
 fi
@@ -248,6 +248,42 @@ exit 0
 
 	if sess.LocalURL != "http://127.0.0.1:18888/?token=tok123" {
 		t.Fatalf("unexpected LocalURL: %q", sess.LocalURL)
+	}
+	logged, _ := os.ReadFile(logFile)
+	if !strings.Contains(string(logged), "WAILS_SERVER_PORT=18888") {
+		t.Fatalf("expected WAILS_SERVER_PORT=18888 in ssh command, got:\n%s", logged)
+	}
+}
+
+func TestStartSessionPortMismatch(t *testing.T) {
+	binDir := t.TempDir()
+	sshScript := `#!/bin/sh
+if [ "$3" = "uname" ]; then
+  echo "Linux x86_64"
+  exit 0
+fi
+if [ "$3" = "test" ]; then
+  exit 0
+fi
+if [ "$1" = "-L" ]; then
+  echo "AYAZ_URL=http://127.0.0.1:19999/?token=tok123"
+  sleep 10
+  exit 0
+fi
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	_, err := Start(context.Background(), Config{
+		Target:    "user@vm:/srv/proj",
+		Version:   "0.26.0",
+		LocalPort: 18888,
+	})
+	if err == nil || !strings.Contains(err.Error(), "does not match tunnel port") {
+		t.Fatalf("expected port mismatch error, got %v", err)
 	}
 }
 
