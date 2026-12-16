@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseTarget(t *testing.T) {
@@ -226,7 +227,7 @@ if [ "$3" = "test" ]; then
 fi
 if [ "$1" = "-L" ]; then
   echo "AYAZ_URL=http://127.0.0.1:18888/?token=tok123"
-  sleep 10
+  exec sleep 10
   exit 0
 fi
 exit 0
@@ -267,7 +268,7 @@ if [ "$3" = "test" ]; then
 fi
 if [ "$1" = "-L" ]; then
   echo "AYAZ_URL=http://127.0.0.1:19999/?token=tok123"
-  sleep 10
+  exec sleep 10
   exit 0
 fi
 exit 0
@@ -313,7 +314,7 @@ if [ "$3" = "test" ]; then
 fi
 if [ "$1" = "-L" ]; then
   echo "AYAZ_URL=http://127.0.0.1:18889/?token=tok"
-  sleep 10
+  exec sleep 10
   exit 0
 fi
 exit 0
@@ -340,5 +341,46 @@ exit 0
 	}
 	if !strings.Contains(s, "[~/'my proj;id']") {
 		t.Fatalf("expected shell-quoted workspace in ssh args, got:\n%s", s)
+	}
+}
+
+func TestStartSessionTimeoutAndStderr(t *testing.T) {
+	binDir := t.TempDir()
+	sshScript := `#!/bin/sh
+if [ "$3" = "uname" ]; then
+  echo "Linux x86_64"
+  exit 0
+fi
+if [ "$3" = "test" ]; then
+  exit 0
+fi
+if [ "$1" = "-L" ]; then
+  echo "Enter passphrase for key:" >&2
+  exec sleep 10
+  exit 0
+fi
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	var liveStderr bytes.Buffer
+	_, err := Start(context.Background(), Config{
+		Target:       "user@vm:/srv/proj",
+		Version:      "0.26.0",
+		LocalPort:    18890,
+		StartTimeout: 80 * time.Millisecond,
+		Stderr:       &liveStderr,
+	})
+	if err == nil || !strings.Contains(err.Error(), "timed out waiting for AYAZ_URL") {
+		t.Fatalf("expected timeout error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "Enter passphrase for key:") {
+		t.Fatalf("expected stderr in timeout error, got %v", err)
+	}
+	if !strings.Contains(liveStderr.String(), "Enter passphrase for key:") {
+		t.Fatalf("expected live stderr forwarding, got %q", liveStderr.String())
 	}
 }
