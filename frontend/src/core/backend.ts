@@ -288,8 +288,14 @@ function openStream(name: string): WebSocket {
   const p = location.protocol === "https:" ? "wss:" : "ws:";
   const sock = new WebSocket(`${p}//${location.host}/wails/stream/ws?name=${encodeURIComponent(name)}`);
   sock.binaryType = "arraybuffer";
+  let localClosed = false;
+  const origClose = sock.close.bind(sock);
+  sock.close = (...args) => {
+    localClosed = true;
+    return origClose(...args);
+  };
   sock.addEventListener("close", (ev) => {
-    if (ev.code !== 1000 && ev.code !== 1001) {
+    if (!localClosed && !ev.wasClean && ev.code !== 1000 && ev.code !== 1001) {
       reconnectManager.notifyDisconnect();
     }
   });
