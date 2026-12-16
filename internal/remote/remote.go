@@ -56,7 +56,57 @@ func ParseTarget(target string) (host, path string, err error) {
 	}
 	host = target[:i]
 	path = target[i+1:]
+	if err := validateHost(host); err != nil {
+		return "", "", err
+	}
+	if strings.ContainsRune(path, 0) {
+		return "", "", fmt.Errorf("invalid remote path in target %q", target)
+	}
 	return host, path, nil
+}
+
+func validateHost(host string) error {
+	if host == "" {
+		return errors.New("invalid remote host: empty")
+	}
+	if strings.HasPrefix(host, "-") {
+		return fmt.Errorf("invalid remote host %q: must not start with '-'", host)
+	}
+	for _, r := range host {
+		if r < 0x20 || r == 0x7f || r == ' ' || r == '\t' || r == '/' || r == ':' {
+			return fmt.Errorf("invalid remote host %q", host)
+		}
+	}
+	return nil
+}
+
+func validateVersion(version string) error {
+	if version == "" {
+		return errors.New("invalid version: empty")
+	}
+	for _, r := range version {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("invalid version %q", version)
+		}
+	}
+	if strings.ContainsAny(version, " \t/\\'\";$|&<>()`*?~") {
+		return fmt.Errorf("invalid version %q", version)
+	}
+	return nil
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
+}
+
+func shellQuoteRemotePath(p string) string {
+	if p == "~" {
+		return "~"
+	}
+	if strings.HasPrefix(p, "~/") {
+		return "~/" + shellQuote(p[2:])
+	}
+	return shellQuote(p)
 }
 
 // DetectArch runs `ssh <host> uname -sm` and maps the result to Go OS/arch.
@@ -117,8 +167,14 @@ func ParseAyazURL(line string) (rawURL string, port int, token string, err error
 // EnsureServer checks whether the server binary exists on the remote host,
 // and if not, downloads the release archive, verifies its sha256, and copies it via scp.
 func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (string, error) {
+	if err := validateHost(host); err != nil {
+		return "", err
+	}
+	if err := validateVersion(cfg.Version); err != nil {
+		return "", err
+	}
 	remotePath := RemoteServerPath(cfg.Version)
-	if _, err := runSSH(ctx, host, "test", "-x", remotePath); err == nil {
+	if _, err := runSSH(ctx, host, "test", "-x", shellQuoteRemotePath(remotePath)); err == nil {
 		return remotePath, nil
 	}
 
@@ -174,11 +230,11 @@ func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (s
 		return "", err
 	}
 
-	if _, err := runSSH(ctx, host, "mkdir", "-p", "~/.cache/ayaz"); err != nil {
+	if _, err := runSSH(ctx, host, "mkdir", "-p", shellQuoteRemotePath("~/.cache/ayaz")); err != nil {
 		return "", err
 	}
 
-	scpCmd := exec.CommandContext(ctx, "scp", tmpPath, fmt.Sprintf("%s:%s", host, remotePath))
+	scpCmd := exec.CommandContext(ctx, "scp", "--", tmpPath, fmt.Sprintf("%s:%s", host, remotePath))
 	var stderr bytes.Buffer
 	scpCmd.Stderr = &stderr
 	if err := scpCmd.Run(); err != nil {
@@ -217,7 +273,7 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 	}
 
 	forward := fmt.Sprintf("%d:127.0.0.1:%d", localPort, remotePort)
-	cmd := exec.CommandContext(ctx, "ssh", "-L", forward, host, remoteBin, "--workspace", workspace)
+	cmd := exec.CommandContext(ctx, "ssh", "-L", forward, "--", host, shellQuoteRemotePath(remoteBin), "--workspace", shellQuoteRemotePath(workspace))
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -256,7 +312,10 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 }
 
 func runSSH(ctx context.Context, host string, args ...string) (string, error) {
-	fullArgs := append([]string{host}, args...)
+	if err := validateHost(host); err != nil {
+		return "", err
+	}
+	fullArgs := append([]string{"--", host}, args...)
 	cmd := exec.CommandContext(ctx, "ssh", fullArgs...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
