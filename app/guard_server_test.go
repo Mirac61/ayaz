@@ -77,3 +77,48 @@ func TestInitServerAuthAllowNonLocal(t *testing.T) {
 		t.Fatalf("stdout %q does not contain %q", out, want)
 	}
 }
+
+func TestInitServerAuthPreservesE2EEnv(t *testing.T) {
+	t.Run("preset port with generated token", func(t *testing.T) {
+		t.Setenv("WAILS_SERVER_HOST", "")
+		t.Setenv("WAILS_SERVER_PORT", "34115")
+		t.Setenv("AYAZ_SERVER_TOKEN", "")
+		t.Setenv("AYAZ_ALLOW_NONLOCAL", "")
+
+		out := runInitServerAuth(t)
+
+		if got := os.Getenv("WAILS_SERVER_HOST"); got != "127.0.0.1" {
+			t.Fatalf("WAILS_SERVER_HOST = %q, want 127.0.0.1", got)
+		}
+		if got := os.Getenv("WAILS_SERVER_PORT"); got != "34115" {
+			t.Fatalf("WAILS_SERVER_PORT = %q, want 34115", got)
+		}
+		if len(serverToken) != 64 {
+			t.Fatalf("serverToken length = %d, want 64", len(serverToken))
+		}
+		want := "AYAZ_URL=http://127.0.0.1:34115/?token=" + serverToken
+		if !strings.Contains(out, want) {
+			t.Fatalf("stdout %q does not contain %q", out, want)
+		}
+	})
+
+	t.Run("preset port and AYAZ_SERVER_TOKEN", func(t *testing.T) {
+		t.Setenv("WAILS_SERVER_HOST", "127.0.0.1")
+		t.Setenv("WAILS_SERVER_PORT", "34115")
+		t.Setenv("AYAZ_SERVER_TOKEN", "e2e-server-token")
+		t.Setenv("AYAZ_ALLOW_NONLOCAL", "")
+
+		out := runInitServerAuth(t)
+
+		if got := os.Getenv("WAILS_SERVER_PORT"); got != "34115" {
+			t.Fatalf("WAILS_SERVER_PORT = %q, want 34115", got)
+		}
+		if serverToken != "e2e-server-token" {
+			t.Fatalf("serverToken = %q, want e2e-server-token", serverToken)
+		}
+		want := "AYAZ_URL=http://127.0.0.1:34115/?token=e2e-server-token"
+		if !strings.Contains(out, want) {
+			t.Fatalf("stdout %q does not contain %q", out, want)
+		}
+	})
+}
