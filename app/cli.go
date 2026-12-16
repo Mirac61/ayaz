@@ -2,19 +2,12 @@ package app
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
-
-	"github.com/Mirac61/ayaz/internal/remote"
 )
 
 // OpenRequest is what `ayaz [--wait] file[:line[:col]]` hands to the running app (M53).
@@ -23,26 +16,6 @@ type OpenRequest struct {
 	Line int    `json:"line"` // 1-based, 0 = none
 	Col  int    `json:"col"`  // 1-based, 0 = none
 	Wait bool   `json:"wait"` // the answer comes once the file is closed in the editor, for $EDITOR
-}
-
-// RunRemote implements `ayaz remote [user@]host:/path`: starts the remote server
-// over an SSH tunnel, prints the local URL, and keeps the tunnel alive until interrupted.
-func RunRemote(args []string) error {
-	if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
-		return errors.New("usage: ayaz remote [user@]host:/path")
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	sess, err := remote.Start(ctx, remote.Config{
-		Target:  args[0],
-		Version: AppVersion,
-	})
-	if err != nil {
-		return err
-	}
-	fmt.Println(sess.LocalURL)
-	<-ctx.Done()
-	return sess.Close()
 }
 
 // ParseOpen reads the command line. nil means it isn't a file request (no argument, or a folder): the normal start.
