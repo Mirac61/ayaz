@@ -350,11 +350,16 @@ func TestGhostKeyHasOnlyForItsOwnEndpoint(t *testing.T) {
 
 func TestGhostCancelAbortsInFlightSuggest(t *testing.T) {
 	started := make(chan struct{})
+	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(started)
-		<-r.Context().Done()
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
 	}))
 	defer srv.Close()
+	defer close(release)
 
 	s := testGhost("", "")
 	done := make(chan GhostReply, 1)
