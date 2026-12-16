@@ -95,7 +95,9 @@ import { startDrag } from "./dnd";
 import { notify } from "../core/notifications";
 import { Notifications } from "./Notifications";
 import { Deferred } from "./Deferred";
+import { CopilotDialog } from "./CopilotDialog";
 import { PeekPreview } from "./PeekPreview";
+import { copilot } from "../editor/copilot";
 
 // Opened rarely: their own chunks, so the docs text and the dialogs don't weigh on the start.
 const UpdateDialog = lazy(() => import("./UpdateDialog").then((m) => ({ default: m.UpdateDialog })));
@@ -1265,6 +1267,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         },
       );
     void loadKeymap();
+    const syncCopilot = () => {
+      const { ghost } = settings();
+      if (ghost.enabled && ghost.provider === "copilot") {
+        void copilot.check(ws.id, ws.root).catch(() => {});
+      }
+    };
+    syncCopilot();
+    window.addEventListener("focus", syncCopilot);
+
     // the keymapPreset is part of the keymap: a saved settings.json that changes it builds the keymap again
     let preset = settings().keymapPreset;
     const offConfig = backend.onConfigChanged(async (file) => {
@@ -1294,10 +1305,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         void loadKeymap();
       }
       ed.settingsChanged();
+      syncCopilot();
     });
     return () => {
       off();
       offConfig();
+      window.removeEventListener("focus", syncCopilot);
     };
   }, [ed]);
 
@@ -2431,6 +2444,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           }}
         />
       )}
+      <CopilotDialog onFail={fail} />
       {showUpdateDialog && (
         <Deferred onFail={() => setShowUpdateDialog(false)}>
           <UpdateDialog onClose={() => setShowUpdateDialog(false)} />

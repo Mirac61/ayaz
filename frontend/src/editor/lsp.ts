@@ -102,7 +102,12 @@ export function streamTransport(
   };
   sock.onmessage = (ev) => {
     const text = typeof ev.data === "string" ? ev.data : dec.decode(ev.data as ArrayBuffer);
-    const req = text.includes('"workspace/applyEdit"') || text.includes('"workspace/configuration"') ? JSON.parse(text) : null;
+    const req =
+      text.includes('"workspace/applyEdit"') ||
+      text.includes('"workspace/configuration"') ||
+      text.includes('"window/showDocument"')
+        ? JSON.parse(text)
+        : null;
     const reply = (result: unknown) => sock.send(enc.encode(JSON.stringify({ jsonrpc: "2.0", id: req.id, result })));
     if (req?.method === "workspace/applyEdit" && req.id !== undefined) {
       return void apply(req.params.edit).then(
@@ -112,6 +117,11 @@ export function streamTransport(
     }
     if (req?.method === "workspace/configuration" && req.id !== undefined) {
       return void reply(req.params.items.map((i: { section?: string }) => (i.section === "gopls" ? GOPLS : null)));
+    }
+    // Copilot sends window/showDocument during finishDeviceFlow and falls back to OS `open` when not implemented;
+    // the sign-in dialog opens GitHub only when the user asks, after seeing the device code.
+    if (req?.method === "window/showDocument" && req.id !== undefined && (hello as { lang?: string }).lang === "copilot") {
+      return void reply({ success: true });
     }
     handlers.forEach((h) => h(text));
   };

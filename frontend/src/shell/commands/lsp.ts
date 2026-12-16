@@ -4,8 +4,8 @@ import type { EditorView } from "@codemirror/view";
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
 import type { Loc } from "../../core/quickfix";
-import { notify } from "../../core/notifications";
 import { copilot } from "../../editor/copilot";
+import { startCopilotSignIn } from "../CopilotDialog";
 import { diagnosticsFor } from "../../editor/diagnostics";
 import {
   callHierarchy,
@@ -257,51 +257,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
       id: "copilot.signIn",
       title: "Copilot: Sign In",
       async run() {
-        if (copilot.signingIn) {
-          return fail("Copilot: a sign-in is already running");
-        }
-        const key = "copilot.signIn";
-        try {
-          await copilot.signIn(c.ws.id, c.ws.root, (code, url) => {
-            // only GitHub pages are opened from what a server says
-            if (url.startsWith("https://github.com/")) {
-              void backend.openURL(url).catch(() => {});
-            }
-            // the system clipboard, not the page's: it works without focus and says when it fails
-            const copy = () =>
-              backend.copy(code).then(
-                () => true,
-                () => false,
-              );
-            const show = (copied: boolean) =>
-              notify.add({
-                text: `Copilot: enter the code ${code} at ${url}${copied ? " (it is copied)" : ""}.`,
-                kind: "info",
-                duration: 0,
-                key,
-                action: {
-                  label: "Copy code",
-                  run: () =>
-                    void copy().then((ok) => {
-                      if (!ok) {
-                        fail("Copilot: copying the code failed");
-                      }
-                    }),
-                },
-              });
-            void copy().then((ok) => {
-              if (!ok) {
-                fail("Copilot: copying the code failed"); // the sign-in goes on: the code can be typed by hand
-              }
-              show(ok);
-            });
-          });
-          say("Copilot: signed in");
-        } catch (e) {
-          fail(errText(e));
-        } finally {
-          notify.dismissKey(key);
-        }
+        await startCopilotSignIn(c.ws.id, c.ws.root, { say, fail });
       },
     },
     {

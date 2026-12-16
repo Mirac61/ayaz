@@ -84,7 +84,7 @@ ayaz/
 | `core/quickfix` | one list for search hits, LSP references, later build errors; `:cn`/`:cp` |
 | `core/tests`, `core/testResults` | test adapters (command per scope, parser of the runner's text) and the last result per file; `shell/commands/tests.ts` runs them as tasks (`<Space>rn/rf/ra/rt`) |
 | `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette; `Workbench` and the editor chunks load when a folder opens |
-| `shell/status.ts`, `shell/Statusline.tsx` | the status line's store and its renderer: a cursor move re-renders the line, not the tree, the tabs and the panes around it |
+| `shell/status.ts`, `shell/Statusline.tsx` | the status line's store and its renderer: a cursor move re-renders the line, not the tree, the tabs and the panes around it; Copilot appears there only when missing, signed out or waiting for a device code (`shell/copilotItem.ts`, `shell/CopilotDialog.tsx`) |
 | `shell/commands` | one module per feature area (`file`, `pane`, `term`, `git`, `view`, `sidebar`, `palette`, `task`, `folder`, `preview`, `agent`, `debug`, `lsp`, `find`, `harpoon`, `tests`, `quickfix`); each returns `Command[]` from a `Ctx` plus the Workbench state it needs. `commandCatalogue.ts` calls them with a stub, so the settings window lists every command before a window exists |
 | `shell/GitHistory` | History page of the Git tab: commit rows with the SVG lanes from `core/gitGraph`; loading, cursor and keys live in `GitChanges` |
 | `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |

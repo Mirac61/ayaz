@@ -82,6 +82,23 @@ describe("streamTransport", () => {
     expect(reply.result[1]).toBeNull();
   });
 
+  test("window/showDocument is acknowledged for copilot so the server does not steal focus with OS open", () => {
+    const { sock, sent } = fakeSocket(1);
+    const t = streamTransport(sock, { ws: "w", lang: "copilot" }, () => {});
+    const got: string[] = [];
+    t.subscribe((m) => got.push(m));
+    sock.onmessage({
+      data: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 11,
+        method: "window/showDocument",
+        params: { uri: "https://github.com/login/device", external: true },
+      }),
+    });
+    expect(got).toEqual([]);
+    expect(JSON.parse(sent[0])).toEqual({ jsonrpc: "2.0", id: 11, result: { success: true } });
+  });
+
   test("send on a closed stream throws, close is reported", () => {
     const { sock } = fakeSocket(3);
     let closed = 0;

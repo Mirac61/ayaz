@@ -133,13 +133,13 @@ export function Statusline(props: Props) {
             agent {props.agentStatus === "working" ? "working…" : props.agentStatus}
           </Seg>
         )}
-        {copilotItem(settings().ghost, cop.state) && (
+        {copilotItem(settings().ghost, cop) && (
           <Seg
             className={cop.state === "not-installed" ? "lsp missing" : "lsp"}
-            onPress={go(copilotItem(settings().ghost, cop.state)!.run)}
-            title={copilotItem(settings().ghost, cop.state)!.tip}
+            onPress={go(copilotItem(settings().ghost, cop)!.run)}
+            title={copilotItem(settings().ghost, cop)!.tip}
           >
-            {copilotItem(settings().ghost, cop.state)!.label}
+            {copilotItem(settings().ghost, cop)!.label}
           </Seg>
         )}
         {server && missing && (

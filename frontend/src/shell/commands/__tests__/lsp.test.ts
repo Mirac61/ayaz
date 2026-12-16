@@ -5,7 +5,6 @@ import { codeActions, showHover } from "../../../editor/lsp";
 import type { Ctx } from "../context";
 import { lspCommands } from "../lsp";
 import { copilot } from "../../../editor/copilot";
-import { notify } from "../../../core/notifications";
 import { backend } from "../../../core/backend";
 
 vi.mock("../../../editor/lsp", async (importOriginal) => ({
@@ -93,59 +92,62 @@ function copilotCmd(id: string) {
   return { cmd, say, fail };
 }
 
-test("copilot.signIn shows the code, opens only a github page, and clears the toast on success and on failure", async () => {
+test("copilot.signIn copies the code, opens the sign-in dialog without stealing focus, and closes it on finish", async () => {
   const open = vi.spyOn(backend, "openURL").mockResolvedValue();
   const copy = vi.spyOn(backend, "copy").mockResolvedValue();
-  const add = vi.spyOn(notify, "add");
-  const dismiss = vi.spyOn(notify, "dismissKey");
+  let sawOpenDialog = false;
   const signIn = vi.spyOn(copilot, "signIn").mockImplementation(async (_w, _r, show) => {
-    show("ABCD", "https://github.com/login/device");
-    show("EFGH", "https://evil.example/x");
+    show("ABCD-1234", "https://github.com/login/device");
+    sawOpenDialog = copilot.getView().dialogOpen;
+    await Promise.resolve();
   });
   const ok = copilotCmd("copilot.signIn");
   await ok.cmd.run("");
-  await vi.waitFor(() => expect(add.mock.calls.length).toBe(2));
-  expect(add.mock.calls[0][0]).toMatchObject({ key: "copilot.signIn", duration: 0 });
-  expect(add.mock.calls[0][0].text).toContain("ABCD");
-  expect(add.mock.calls[0][0].text).toContain("copied");
-  expect(copy).toHaveBeenCalledWith("ABCD");
-  expect(open).toHaveBeenCalledTimes(1);
-  expect(open).toHaveBeenCalledWith("https://github.com/login/device");
+  expect(sawOpenDialog).toBe(true);
+  expect(copy).toHaveBeenCalledWith("ABCD-1234");
+  // GitHub only opens when the user clicks the dialog button, never blindly before seeing the code
+  expect(open).not.toHaveBeenCalled();
   expect(ok.say).toHaveBeenCalledWith("Copilot: signed in");
-  expect(dismiss).toHaveBeenCalledWith("copilot.signIn");
+  expect(copilot.getView().dialogOpen).toBe(false);
 
-  dismiss.mockClear();
   signIn.mockRejectedValue(new Error("timed out"));
   const bad = copilotCmd("copilot.signIn");
   await bad.cmd.run("");
   expect(bad.fail).toHaveBeenCalledWith("timed out");
-  expect(dismiss).toHaveBeenCalledWith("copilot.signIn");
+  expect(copilot.getView().dialogOpen).toBe(false);
+
+  signIn.mockRejectedValue(new Error("Copilot sign-in cancelled"));
+  const cancelled = copilotCmd("copilot.signIn");
+  await cancelled.cmd.run("");
+  expect(cancelled.fail).not.toHaveBeenCalled();
 });
 
 test("copilot.signIn reports a failed copy without stopping the sign-in", async () => {
-  vi.spyOn(backend, "openURL").mockResolvedValue();
   vi.spyOn(backend, "copy").mockRejectedValue(new Error("no clipboard"));
-  const add = vi.spyOn(notify, "add");
   vi.spyOn(copilot, "signIn").mockImplementation(async (_w, _r, show) => {
     show("ABCD", "https://github.com/login/device");
+    await Promise.resolve();
   });
   const { cmd, say, fail } = copilotCmd("copilot.signIn");
   await cmd.run("");
-  await vi.waitFor(() => expect(add).toHaveBeenCalled());
-  expect(add.mock.calls[0][0].text).toContain("ABCD");
-  expect(add.mock.calls[0][0].text).not.toContain("copied");
-  expect(fail).toHaveBeenCalledWith("Copilot: copying the code failed");
+  await vi.waitFor(() => expect(fail).toHaveBeenCalledWith("Copilot: copying the code failed"));
   expect(say).toHaveBeenCalledWith("Copilot: signed in");
-  // the toast's action reports a failed copy too
-  add.mock.calls[0][0].action!.run();
-  await vi.waitFor(() => expect(fail).toHaveBeenCalledTimes(2));
 });
 
-test("copilot.signIn refuses a second run, and sign out reports", async () => {
+test("copilot.signIn reopens the dialog when a device code is active, refuses otherwise, and sign out reports", async () => {
   vi.spyOn(copilot, "signingIn", "get").mockReturnValue(true);
   const running = copilotCmd("copilot.signIn");
   await running.cmd.run("");
   expect(running.fail).toHaveBeenCalledWith("Copilot: a sign-in is already running");
+
+  copilot.info = { state: "signed-out", code: "4CA0-45F6" };
+  copilot.closeDialog();
+  const reopen = copilotCmd("copilot.signIn");
+  await reopen.cmd.run("");
+  expect(reopen.fail).not.toHaveBeenCalled();
+  expect(copilot.getView().dialogOpen).toBe(true);
+  copilot.closeDialog();
+  copilot.info = { state: "unknown" };
 
   vi.spyOn(copilot, "signOut").mockResolvedValue();
   const out = copilotCmd("copilot.signOut");
