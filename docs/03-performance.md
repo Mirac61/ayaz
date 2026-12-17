@@ -25,7 +25,7 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 | K9 | binding call → list rendered | `go test -bench` for the matcher + frontend round trip | M2 |
 | K10 | walk start → `index:ready` | `go test -bench` on a generated tree + app log | M2 |
 | K11 | file written → `fs:changed` in the frontend | Go integration test + E2E | M3 |
-| K12 | build artifact | `du` in CI | M0 |
+| K12 | build artifact | `du` in CI; the frontend start chunk has its own budget, see `scripts/bundle-size.sh` | M0 |
 | K13 | key in terminal → character rendered | xterm `onRender` + timestamp at `keydown` (event name checked in S6) | M4 |
 | K14 | command start → prompt back | wall clock in a script, compared with a native terminal and nvim `:terminal` | M4 |
 | K15 | search start → first / last hit in the frontend | `go test -bench` on `repo50k`, compared with `rg` | M8 |
@@ -37,7 +37,7 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 - `repo50k/`: generated tree with 50,000 files, realistic depth (~6) and names
 
 ### Benchmarks
-- Go benchmarks run locally: `go test -run '^$' -bench . -benchmem ./internal/...`. There is no CI job.
+- Go benchmarks run locally with `task bench` (all Go benchmarks in `internal/`) and print the K9/K10/K15 budgets first; K15 runs with `-benchtime 3x` because a single run can take ~2 s. There is no CI job.
 - Frontend benchmarks nightly or manually. CI machines vary too much for hard limits.
 - K1/K2/K6–K8 on the real machines before closing each milestone, results in `docs/perf-log.md`.
 
@@ -49,6 +49,7 @@ Updated 2026-11-08 · Budget numbers (K1–K16) are in [00-vision.md](00-vision.
 - Go starts indexing, watching and LSP only after `app:ready`, asynchronously.
 - The tree only loads the first level; each folder lists lazily when opened.
 - No web fonts from the network. One local monospace font.
+- The start chunk has a gzip budget, so a chunk that creeps back in is noticed instead of growing unnoticed: `scripts/bundle-size.sh` measures the start chunk `frontend/dist/index.html` loads after a build and compares it with the threshold the script holds. The CI job `frontend-lint` runs it after the production build.
 
 ### Loading and caching
 - `ReadText` runs in Go. The frontend shows nothing until the answer arrives (no loader under 100 ms).

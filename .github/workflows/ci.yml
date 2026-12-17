@@ -155,6 +155,11 @@ jobs:
       - name: Production build
         run: bun run build
 
+      # The start chunk has a gzip budget (scripts/bundle-size.sh). It only warns for now, until the budget
+      # has held for a while; the script itself knows the threshold.
+      - name: Bundle budget
+        run: ../scripts/bundle-size.sh
+
   frontend-test:
     name: Frontend Tests
     runs-on: ubuntu-24.04
