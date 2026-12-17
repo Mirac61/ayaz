@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -31,7 +31,9 @@ import * as $models from "./models.js";
  * Clone prompts for a parent destination folder, clones the git repository from repoURL into a subfolder, and opens it.
  */
 export function Clone(repoURL: string): $CancellablePromise<$models.Info | null> {
-    return $Call.ByID(173487622, repoURL);
+    return $Call.ByID(173487622, repoURL).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -62,15 +64,19 @@ export function Create(ws: string, path: string, dir: boolean): $CancellableProm
     return $Call.ByID(3601190305, ws, path, dir);
 }
 
-export function Find(ws: string, query: string, limit: number, ignored: boolean): $CancellablePromise<index$0.Match[] | null> {
-    return $Call.ByID(2721793854, ws, query, limit, ignored);
+export function Find(ws: string, query: string, limit: number, ignored: boolean): $CancellablePromise<index$0.Match[]> {
+    return $Call.ByID(2721793854, ws, query, limit, ignored).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
  * FolderSummary is branch, upstream distance and changed paths of a folder that is not open, for the start page.
  */
 export function FolderSummary(root: string): $CancellablePromise<git$0.Summary> {
-    return $Call.ByID(1117754863, root);
+    return $Call.ByID(1117754863, root).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
 
 /**
@@ -93,7 +99,9 @@ export function GitApplyHunk(ws: string, path: string, hunk: string, reverse: bo
  * nil: nothing to show (no repository, file not tracked).
  */
 export function GitBlame(ws: string, path: string, text: string, line: number): $CancellablePromise<git$0.Blame | null> {
-    return $Call.ByID(1201630214, ws, path, text, line);
+    return $Call.ByID(1201630214, ws, path, text, line).then(($result: any) => {
+        return $$createType6($result);
+    });
 }
 
 /**
@@ -106,15 +114,19 @@ export function GitBranch(ws: string): $CancellablePromise<string> {
 /**
  * GitBranchList lists local and remote-only branches with remote and merged status.
  */
-export function GitBranchList(ws: string): $CancellablePromise<git$0.BranchInfo[] | null> {
-    return $Call.ByID(1393344823, ws);
+export function GitBranchList(ws: string): $CancellablePromise<git$0.BranchInfo[]> {
+    return $Call.ByID(1393344823, ws).then(($result: any) => {
+        return $$createType8($result);
+    });
 }
 
 /**
  * GitBranches lists the local branches, the most recently committed first.
  */
-export function GitBranches(ws: string): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2440908055, ws);
+export function GitBranches(ws: string): $CancellablePromise<string[]> {
+    return $Call.ByID(2440908055, ws).then(($result: any) => {
+        return $$createType9($result);
+    });
 }
 
 /**
@@ -122,6 +134,15 @@ export function GitBranches(ws: string): $CancellablePromise<string[] | null> {
  */
 export function GitBrowseURL(ws: string, path: string, line: number, permalink: boolean): $CancellablePromise<string> {
     return $Call.ByID(3176677966, ws, path, line, permalink);
+}
+
+/**
+ * GitChangedSince lists the files that differ from an earlier GitSnapshot.
+ */
+export function GitChangedSince(ws: string, snap: string): $CancellablePromise<git$0.Change[]> {
+    return $Call.ByID(748311669, ws, snap).then(($result: any) => {
+        return $$createType11($result);
+    });
 }
 
 /**
@@ -141,8 +162,10 @@ export function GitCommit(ws: string, msg: string): $CancellablePromise<void> {
 /**
  * GitCommitFiles is the files a commit touched (rev: a hash, optionally with ^ or ~N).
  */
-export function GitCommitFiles(ws: string, rev: string): $CancellablePromise<git$0.CommitFile[] | null> {
-    return $Call.ByID(1006005465, ws, rev);
+export function GitCommitFiles(ws: string, rev: string): $CancellablePromise<git$0.CommitFile[]> {
+    return $Call.ByID(1006005465, ws, rev).then(($result: any) => {
+        return $$createType13($result);
+    });
 }
 
 /**
@@ -169,8 +192,10 @@ export function GitDeleteBranch(ws: string, name: string): $CancellablePromise<v
 /**
  * GitDetailedStatus returns detailed info for each changed file.
  */
-export function GitDetailedStatus(ws: string): $CancellablePromise<git$0.FileStatus[] | null> {
-    return $Call.ByID(443283817, ws);
+export function GitDetailedStatus(ws: string): $CancellablePromise<git$0.FileStatus[]> {
+    return $Call.ByID(443283817, ws).then(($result: any) => {
+        return $$createType15($result);
+    });
 }
 
 /**
@@ -191,39 +216,51 @@ export function GitFetch(ws: string): $CancellablePromise<void> {
  * GitFileAt is a file's text at a commit; Tracked is false when the file did not exist there.
  */
 export function GitFileAt(ws: string, rel: string, rev: string): $CancellablePromise<$models.HeadFile> {
-    return $Call.ByID(2444026124, ws, rel, rev);
+    return $Call.ByID(2444026124, ws, rel, rev).then(($result: any) => {
+        return $$createType16($result);
+    });
 }
 
 /**
  * GitFileLog is the newest commits that touched path, following renames.
  */
-export function GitFileLog(ws: string, rel: string, limit: number): $CancellablePromise<git$0.LogCommit[] | null> {
-    return $Call.ByID(1711108269, ws, rel, limit);
+export function GitFileLog(ws: string, rel: string, limit: number): $CancellablePromise<git$0.LogCommit[]> {
+    return $Call.ByID(1711108269, ws, rel, limit).then(($result: any) => {
+        return $$createType18($result);
+    });
 }
 
 export function GitHead(ws: string, path: string): $CancellablePromise<$models.HeadFile> {
-    return $Call.ByID(1952299173, ws, path);
+    return $Call.ByID(1952299173, ws, path).then(($result: any) => {
+        return $$createType16($result);
+    });
 }
 
 /**
  * GitIndex is a file's text in the index (staged); Tracked is false when it isn't in the index.
  */
 export function GitIndex(ws: string, path: string): $CancellablePromise<$models.HeadFile> {
-    return $Call.ByID(1084272005, ws, path);
+    return $Call.ByID(1084272005, ws, path).then(($result: any) => {
+        return $$createType16($result);
+    });
 }
 
 /**
  * GitLineLog is the newest commits that changed the lines from..to of path.
  */
-export function GitLineLog(ws: string, rel: string, $from: number, to: number, limit: number): $CancellablePromise<git$0.LogCommit[] | null> {
-    return $Call.ByID(3131571289, ws, rel, $from, to, limit);
+export function GitLineLog(ws: string, rel: string, $from: number, to: number, limit: number): $CancellablePromise<git$0.LogCommit[]> {
+    return $Call.ByID(3131571289, ws, rel, $from, to, limit).then(($result: any) => {
+        return $$createType18($result);
+    });
 }
 
 /**
  * GitLog is the newest commits for the History section: HEAD and its upstream, or with all every branch.
  */
-export function GitLog(ws: string, all: boolean, limit: number): $CancellablePromise<git$0.LogCommit[] | null> {
-    return $Call.ByID(1526595279, ws, all, limit);
+export function GitLog(ws: string, all: boolean, limit: number): $CancellablePromise<git$0.LogCommit[]> {
+    return $Call.ByID(1526595279, ws, all, limit).then(($result: any) => {
+        return $$createType18($result);
+    });
 }
 
 /**
@@ -248,10 +285,26 @@ export function GitRebase(ws: string): $CancellablePromise<void> {
 }
 
 /**
+ * GitRestoreFile puts a file back as it was in an earlier GitSnapshot.
+ */
+export function GitRestoreFile(ws: string, snap: string, path: string): $CancellablePromise<void> {
+    return $Call.ByID(2325253497, ws, snap, path);
+}
+
+/**
+ * GitSnapshot is a tree object of the working tree as it is now, "" outside a repository (see git.Snapshot).
+ */
+export function GitSnapshot(ws: string): $CancellablePromise<string> {
+    return $Call.ByID(1885638471, ws);
+}
+
+/**
  * GitStage is a file's text in merge stage n (1 base, 2 ours, 3 theirs); Tracked is false when that stage is missing.
  */
 export function GitStage(ws: string, path: string, n: number): $CancellablePromise<$models.HeadFile> {
-    return $Call.ByID(1791701867, ws, path, n);
+    return $Call.ByID(1791701867, ws, path, n).then(($result: any) => {
+        return $$createType16($result);
+    });
 }
 
 /**
@@ -299,15 +352,19 @@ export function GitStashPush(ws: string, msg: string): $CancellablePromise<void>
 /**
  * GitStashes lists the stashes, newest first.
  */
-export function GitStashes(ws: string): $CancellablePromise<git$0.StashEntry[] | null> {
-    return $Call.ByID(645290060, ws);
+export function GitStashes(ws: string): $CancellablePromise<git$0.StashEntry[]> {
+    return $Call.ByID(645290060, ws).then(($result: any) => {
+        return $$createType20($result);
+    });
 }
 
 /**
  * GitStatus is each changed, untracked or ignored path's state for the tree (see git.Status).
  */
-export function GitStatus(ws: string): $CancellablePromise<{ [_ in string]?: string } | null> {
-    return $Call.ByID(997429033, ws);
+export function GitStatus(ws: string): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(997429033, ws).then(($result: any) => {
+        return $$createType21($result);
+    });
 }
 
 /**
@@ -328,7 +385,9 @@ export function GitUnstageFile(ws: string, path: string): $CancellablePromise<vo
  * GitUpstream reports the branch and its distance to the remote tracking branch (how many commits to push and to pull).
  */
 export function GitUpstream(ws: string): $CancellablePromise<git$0.Summary> {
-    return $Call.ByID(639733202, ws);
+    return $Call.ByID(639733202, ws).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
 
 /**
@@ -378,8 +437,10 @@ export function HandleTerminal(c: application$0.StreamConn | null): $Cancellable
 /**
  * History lists the kept versions of path, newest first.
  */
-export function History(ws: string, path: string): $CancellablePromise<$models.Version[] | null> {
-    return $Call.ByID(3599973907, ws, path);
+export function History(ws: string, path: string): $CancellablePromise<$models.Version[]> {
+    return $Call.ByID(3599973907, ws, path).then(($result: any) => {
+        return $$createType23($result);
+    });
 }
 
 /**
@@ -393,11 +454,15 @@ export function HistoryText(ws: string, path: string, time: number): $Cancellabl
  * Initial opens the folder from the command line, nil if there was none. New windows don't ask (ADR-0014).
  */
 export function Initial(): $CancellablePromise<$models.Info | null> {
-    return $Call.ByID(1644887327);
+    return $Call.ByID(1644887327).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
-export function List(ws: string, dir: string): $CancellablePromise<workspace$0.Entry[] | null> {
-    return $Call.ByID(291202941, ws, dir);
+export function List(ws: string, dir: string): $CancellablePromise<workspace$0.Entry[]> {
+    return $Call.ByID(291202941, ws, dir).then(($result: any) => {
+        return $$createType25($result);
+    });
 }
 
 /**
@@ -411,14 +476,18 @@ export function NewWindow(): $CancellablePromise<void> {
  * Open registers the folder as a workspace of the calling window and starts watching it.
  */
 export function Open(root: string): $CancellablePromise<$models.Info | null> {
-    return $Call.ByID(3934079965, root);
+    return $Call.ByID(3934079965, root).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
  * OpenDialog asks for a folder with the native dialog, nil if cancelled.
  */
 export function OpenDialog(): $CancellablePromise<$models.Info | null> {
-    return $Call.ByID(742162657);
+    return $Call.ByID(742162657).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -433,28 +502,36 @@ export function Platform(): $CancellablePromise<string> {
  * Preview reads the start of a workspace file for a picker's preview pane, at most max bytes.
  */
 export function Preview(ws: string, path: string, max: number): $CancellablePromise<workspace$0.Preview> {
-    return $Call.ByID(938760747, ws, path, max);
+    return $Call.ByID(938760747, ws, path, max).then(($result: any) => {
+        return $$createType26($result);
+    });
 }
 
 /**
  * Rank fuzzy-matches a short list from the frontend (recent files, buffers, commands) with the same matcher.
  */
-export function Rank(items: string[] | null, query: string, limit: number): $CancellablePromise<index$0.Match[] | null> {
-    return $Call.ByID(3283811227, items, query, limit);
+export function Rank(items: string[], query: string, limit: number): $CancellablePromise<index$0.Match[]> {
+    return $Call.ByID(3283811227, items, query, limit).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
  * ReadText takes a workspace-relative path, or an absolute one inside the library roots (LSP jumps, see readLibrary).
  */
 export function ReadText(ws: string, path: string): $CancellablePromise<workspace$0.TextFile> {
-    return $Call.ByID(1737223586, ws, path);
+    return $Call.ByID(1737223586, ws, path).then(($result: any) => {
+        return $$createType27($result);
+    });
 }
 
 /**
  * Registry is shared with the /fs/ middleware so it serves exactly the folders the frontend opened.
  */
 export function Registry(): $CancellablePromise<workspace$0.Registry | null> {
-    return $Call.ByID(365778722);
+    return $Call.ByID(365778722).then(($result: any) => {
+        return $$createType29($result);
+    });
 }
 
 export function Rename(ws: string, $from: string, to: string): $CancellablePromise<void> {
@@ -482,7 +559,9 @@ export function Reveal(ws: string, path: string): $CancellablePromise<void> {
  * shortcut: no cancel, only the 10 min limit; upgrade with a CancelRunCommand when builds get long
  */
 export function RunCommand(ws: string, command: string): $CancellablePromise<$models.RunResult> {
-    return $Call.ByID(1055492751, ws, command);
+    return $Call.ByID(1055492751, ws, command).then(($result: any) => {
+        return $$createType30($result);
+    });
 }
 
 /**
@@ -503,7 +582,8 @@ export function SetTitle(title: string): $CancellablePromise<void> {
 /**
  * ShouldQuit runs on Cmd+Q. It quits only once no window is left; otherwise each window with a workspace gets the
  * same "app:close-request" as its close button (unsaved buffers stop it), the others close right away.
- * The app then quits after the last window (ApplicationShouldTerminateAfterLastWindowClosed).
+ * The app then quits after the last window (macOS: ApplicationShouldTerminateAfterLastWindowClosed; Linux asks
+ * ShouldQuit itself when the last window goes).
  */
 export function ShouldQuit(): $CancellablePromise<boolean> {
     return $Call.ByID(2366122077);
@@ -526,15 +606,19 @@ export function SwapWrite(ws: string, path: string, text: string): $CancellableP
 /**
  * Swaps lists the unsaved texts a previous run of this folder left behind.
  */
-export function Swaps(ws: string): $CancellablePromise<$models.Swap[] | null> {
-    return $Call.ByID(4169521283, ws);
+export function Swaps(ws: string): $CancellablePromise<$models.Swap[]> {
+    return $Call.ByID(4169521283, ws).then(($result: any) => {
+        return $$createType32($result);
+    });
 }
 
 /**
  * TakeOpen is the file this window was opened for, once; nil if none.
  */
 export function TakeOpen(): $CancellablePromise<$models.OpenEvent | null> {
-    return $Call.ByID(2237742650);
+    return $Call.ByID(2237742650).then(($result: any) => {
+        return $$createType34($result);
+    });
 }
 
 export function Trash(ws: string, path: string): $CancellablePromise<void> {
@@ -551,7 +635,7 @@ export function WaitDone(id: number): $CancellablePromise<void> {
 /**
  * WriteNew saves bytes (a pasted image) as a new file; it fails if the path exists. data arrives as base64.
  */
-export function WriteNew(ws: string, path: string, data: string | null): $CancellablePromise<void> {
+export function WriteNew(ws: string, path: string, data: string): $CancellablePromise<void> {
     return $Call.ByID(4090031894, ws, path, data);
 }
 
@@ -561,3 +645,40 @@ export function WriteNew(ws: string, path: string, data: string | null): $Cancel
 export function WriteText(ws: string, path: string, content: string, expectedMtime: number): $CancellablePromise<number> {
     return $Call.ByID(60105919, ws, path, content, expectedMtime);
 }
+
+// Private type creation functions
+const $$createType0 = $models.Info.createFrom;
+const $$createType1 = $Create.Nullable($$createType0);
+const $$createType2 = index$0.Match.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = git$0.Summary.createFrom;
+const $$createType5 = git$0.Blame.createFrom;
+const $$createType6 = $Create.Nullable($$createType5);
+const $$createType7 = git$0.BranchInfo.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $Create.Array($Create.Any);
+const $$createType10 = git$0.Change.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = git$0.CommitFile.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = git$0.FileStatus.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = $models.HeadFile.createFrom;
+const $$createType17 = git$0.LogCommit.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = git$0.StashEntry.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = $Create.Map($Create.Any, $Create.Any);
+const $$createType22 = $models.Version.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = workspace$0.Entry.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = workspace$0.Preview.createFrom;
+const $$createType27 = workspace$0.TextFile.createFrom;
+const $$createType28 = workspace$0.Registry.createFrom;
+const $$createType29 = $Create.Nullable($$createType28);
+const $$createType30 = $models.RunResult.createFrom;
+const $$createType31 = $models.Swap.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = $models.OpenEvent.createFrom;
+const $$createType34 = $Create.Nullable($$createType33);

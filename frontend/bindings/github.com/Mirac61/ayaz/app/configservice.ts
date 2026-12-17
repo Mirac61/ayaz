@@ -9,7 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -47,7 +47,7 @@ export function AgentKeySet(key: string): $CancellablePromise<void> {
 /**
  * Attachment saves a file the user dropped into the agent's question to <config>/attachments and returns its absolute
  * path, so it can be sent to the agent as a resource_link (ACP carries no binary file block). The name is cleaned; the
- * stamp keeps two drops of the same name apart.
+ * stamp keeps two drops of the same name apart. At most 20 MB.
  */
 export function Attachment(name: string, base64Data: string): $CancellablePromise<string> {
     return $Call.ByID(3205692625, name, base64Data);
@@ -78,7 +78,7 @@ export function ChooseThemeBackground(id: string): $CancellablePromise<boolean> 
  * DocsFolder writes the in-app docs (file name → Markdown, sent by the frontend) to <config>/docs and returns the folder.
  * Written on every call, so the files match the running version. Only plain *.md names are accepted.
  */
-export function DocsFolder(files: { [_ in string]?: string } | null): $CancellablePromise<string> {
+export function DocsFolder(files: { [_ in string]?: string }): $CancellablePromise<string> {
     return $Call.ByID(3190254095, files);
 }
 
@@ -100,8 +100,10 @@ export function HasTool(name: string): $CancellablePromise<boolean> {
 /**
  * IconPacks lists <config>/icons/<id>/icons.json; the same listing as the theme packs, for the icon packs.
  */
-export function IconPacks(): $CancellablePromise<$models.IconPack[] | null> {
-    return $Call.ByID(2289360649);
+export function IconPacks(): $CancellablePromise<$models.IconPack[]> {
+    return $Call.ByID(2289360649).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -131,7 +133,9 @@ export function OpenSettings(): $CancellablePromise<void> {
  * PackCatalog reads index.json from the ayaz-packs repository.
  */
 export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
-    return $Call.ByID(2783870232);
+    return $Call.ByID(2783870232).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
@@ -205,6 +209,15 @@ export function ThemeBackground(id: string): $CancellablePromise<string> {
  * without a file, with broken JSON or with another id in theme.json stays in the list with Problem set, so Settings
  * can say why it is skipped instead of hiding it.
  */
-export function ThemePacks(): $CancellablePromise<$models.ThemePack[] | null> {
-    return $Call.ByID(1466551277);
+export function ThemePacks(): $CancellablePromise<$models.ThemePack[]> {
+    return $Call.ByID(1466551277).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
+
+// Private type creation functions
+const $$createType0 = $models.IconPack.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.PackCatalog.createFrom;
+const $$createType3 = $models.ThemePack.createFrom;
+const $$createType4 = $Create.Array($$createType3);

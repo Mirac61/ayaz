@@ -1,7 +1,6 @@
 # Plan: Ghost-Completion (Copilot, eigener Key, Ollama)
 
-Status: teilweise fertig (Anzeige und Copilot sind auf dev; abgeglichen 2026-12-15). Offen: der eigene Key und Ollama —
-davon ist nur der Go-Dienst da, das Frontend ruft ihn noch nicht auf.
+Status: umgesetzt (Anzeige und Copilot sind auf dev; eigener Key und Ollama im PR zu Task 181; Stand 2026-12-15).
 Stand 2026-12-14, abgeglichen 2026-12-15 gegen `origin/dev` (Stand `808f041`). Ziel: graue Vorschläge beim Tippen wie in
 VS Code, ohne dass Ayaz selbst Kosten hat. Der Nutzer bringt sein Konto oder seinen Key mit. Reihenfolge: zuerst die
 Anzeige, dann Copilot, dann eigener Key und Ollama.
@@ -75,16 +74,9 @@ Browser bestätigen: Statuszeile zeigt „signed in“. In einer Go-Datei `func 
 
 ## Task: Eigener API-Key und Ollama
 
-**Teilweise umgesetzt (PR #319, `9ed6d2a` „OpenAI-compatible FIM service with a keychain key bound to its endpoint“).** Der
-Go-Teil
-steht: `app/ghost.go` mit `GhostService.Suggest` (Fill-in-the-Middle über HTTP, 4 000 Zeichen davor und 1 000 danach,
-`max_tokens` 64, Timeout 3 s), dem Key in der Keychain unter dem Konto `openai-compatible` (Service `ayaz ghost`), gebunden
-an die Origin des Endpoints, Redirects werden nicht verfolgt, und ein Fehler ergibt „kein Vorschlag“ mit höchstens einem
-Hinweis pro Sitzung. Der Dienst ist in `main.go` registriert. Tests in `app/ghost_test.go`.
-**Offen ist die Frontend-Seite:** Es gibt keinen `GhostProvider` für `openai-compatible`, `GHOST_PROVIDERS` in
-`frontend/src/core/settings.ts` kennt nur `"copilot"`, und es gibt kein `ghost.endpoint` / `ghost.model` in den Settings
-oder im Settings-Formular. Der Go-Dienst wird aus dem Frontend bisher nicht aufgerufen; ein Provider-Name
-„openai-compatible“ in `settings.json` wird von der Settings-Prüfung abgelehnt.
+**Umgesetzt.** Go-Dienst `app/ghost.go` (PR #319). Frontend: `frontend/src/editor/ghostFim.ts`, `ghost.endpoint` und
+`ghost.model` in den Settings, Vorlagen und Key-Feld in `frontend/src/shell/SettingsPage.tsx`. Tests in
+`frontend/src/editor/__tests__/ghostFim.test.ts`.
 
 **Ziel & betroffene Dateien:** Zweiter `GhostProvider` für Fill-in-the-Middle über HTTP. Settings: `ghost.provider:
 "openai-compatible"`, `ghost.endpoint`, `ghost.model`; der Key liegt in der Keychain (vorhandener Weg aus
@@ -96,16 +88,6 @@ dem Webview, damit der Key das Frontend nie erreicht. Kontext: bis 4 000 Zeichen
 **Akzeptanzkriterien:**
 - Go-Test mit `httptest`: Prompt und Suffix landen im Body, der Key nur im Header, die Antwort wird zum Vorschlag.
 - Go-Test: Timeout und HTTP-Fehler ergeben „kein Vorschlag“, keinen Toast pro Tastendruck (ein Hinweis pro Sitzung).
-- Unit-Test: Wechsel von `ghost.provider` zur Laufzeit nimmt den neuen Anbieter ohne Neustart.
-
-**Noch offen (Frontend):**
-- Ein `GhostProvider`, der `GhostService.Suggest` über die native Brücke aufruft, plus `ghost.provider:
-  "openai-compatible"` in `GHOST_PROVIDERS` (`frontend/src/core/settings.ts`) und im Settings-Formular
-  (`frontend/src/core/settingsForm.ts`, `frontend/src/shell/SettingsPage.tsx`).
-- Settings `ghost.endpoint` und `ghost.model` mit Vorlagen für Ollama (`http://localhost:11434`, ohne Key) und Mistral
-  Codestral; in `app/settings.default.json` kommentiert.
-- Der Key wird nur über den Go-Weg gesetzt und gelöscht (`GhostKeySet`, `GhostKeyClear`, `GhostKeyHas` in `app/ghost.go`);
-  das Frontend darf ihn weder lesen noch speichern.
 - Unit-Test: Wechsel von `ghost.provider` zur Laufzeit nimmt den neuen Anbieter ohne Neustart.
 
 **Manual Check:** Ollama mit einem Code-Modell starten (z. B. `ollama run qwen2.5-coder:1.5b`), Provider auf Ollama

@@ -1,6 +1,12 @@
 // The only place that imports generated bindings or the Wails runtime (02-architecture, principle 2).
 import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
-import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
+import {
+  ConfigService,
+  GhostService,
+  PingService,
+  UpdateService,
+  WorkspaceService,
+} from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
 import { hasNativeBridge } from "./nativeBridge";
 import { mediaPicture } from "./media";
@@ -66,6 +72,21 @@ export interface BranchInfo {
 export interface FsChange {
   paths: string[] | null;
   rescan: boolean;
+}
+
+// A ghost suggestion from an OpenAI-compatible endpoint: the text to show, and at most one notice per session
+// (the reason the provider first failed).
+export interface GhostReply {
+  text: string;
+  notice?: string;
+}
+
+// What the editor sends for a suggestion: the text around the cursor and the endpoint and model to ask.
+export interface GhostRequest {
+  prefix: string;
+  suffix: string;
+  endpoint: string;
+  model: string;
 }
 
 // index.json as this module hands it out: both kinds always a list, so the caller never checks for null.
@@ -154,6 +175,13 @@ export interface Backend {
   agentKeyHas(): Promise<boolean>;
   agentKeyClear(): Promise<void>;
   agentKeyPlace(): Promise<"keychain" | "file">; // where it is kept: the system keychain, or a file only the user can read
+  // The ghost provider's key: it lives in the keychain, bound to the endpoint's origin, and the request goes out
+  // from Go, so the key never reaches the webview.
+  ghostSuggest(req: GhostRequest): Promise<GhostReply>;
+  ghostCancel(): Promise<void>;
+  ghostKeySet(endpoint: string, key: string): Promise<void>;
+  ghostKeyHas(endpoint: string): Promise<boolean>;
+  ghostKeyClear(): Promise<void>;
   // Fuzzy-ranks a short list (recent files, buffers, commands) with the Go matcher.
   rank(items: string[], query: string, limit: number): Promise<FileMatch[]>;
   // Calls fn for changes on disk in workspace ws, also our own saves. Returns the unsubscribe function.
@@ -356,6 +384,11 @@ export const backend: Backend = {
   agentKeyHas: () => ConfigService.AgentKeyHas(),
   agentKeyClear: () => ConfigService.AgentKeyClear(),
   agentKeyPlace: async () => ((await ConfigService.AgentKeyPlace()) === "keychain" ? "keychain" : "file"),
+  ghostSuggest: (req) => GhostService.Suggest(req),
+  ghostCancel: () => GhostService.Cancel(),
+  ghostKeySet: (endpoint, key) => GhostService.GhostKeySet(endpoint, key),
+  ghostKeyHas: (endpoint) => GhostService.GhostKeyHas(endpoint),
+  ghostKeyClear: () => GhostService.GhostKeyClear(),
   rank: async (items, q, limit) => (await WorkspaceService.Rank(items, q, limit)) ?? [],
   openURL: (url) => Browser.OpenURL(url),
   copy: (text) => Clipboard.SetText(text),
@@ -442,8 +475,7 @@ export const backend: Backend = {
       await upload(fsUploadUrl(ws, path), data);
     },
     rename: (from, to) => WorkspaceService.Rename(ws, from, to),
-    // By name: the generated bindings don't know Copy yet.
-    duplicate: (from, to) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Copy", ws, from, to),
+    duplicate: (from, to) => WorkspaceService.Copy(ws, from, to),
     trash: (path) => WorkspaceService.Trash(ws, path),
     reveal: (path) => WorkspaceService.Reveal(ws, path),
     gitBranch: () => WorkspaceService.GitBranch(ws),
