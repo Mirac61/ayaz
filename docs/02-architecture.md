@@ -38,7 +38,7 @@ ayaz/
     src/
       core/               # commands, keymap, backend.ts, viewer registry, buffers, quickfix, settings, tasks
       shell/              # layout, splits, tabs, tree, picker, palette, status line, debugger UI; Workbench and the editor chunks load when a folder opens
-      editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter), ghost completion (ghost, off by default; copilot is its provider over its own LSP client), platform.ts (start-chunk helper)
+      editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter), ghost completion (ghost, off by default; copilot is its provider over its own LSP client, ghostFim asks an OpenAI-compatible endpoint through the Go service), platform.ts (start-chunk helper)
       lang/               # extension → language package + LSP server; ext.ts and userServers.ts stay import-free so settings can use them before CodeMirror loads
       terminal/           # terminal.ts: start-chunk facade; xterm.ts: xterm.js + PTY stream, loaded on first use
       viewers/            # pdf, image, html, browser, diagram (Mermaid, PlantUML)
@@ -85,7 +85,7 @@ ayaz/
 | `core/quickfix` | one list for search hits, LSP references, later build errors; `:cn`/`:cp` |
 | `core/tests`, `core/testResults` | test adapters (command per scope, parser of the runner's text) and the last result per file; `shell/commands/tests.ts` runs them as tasks (`<Space>rn/rf/ra/rt`) |
 | `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette; `Workbench` and the editor chunks load when a folder opens |
-| `shell/status.ts`, `shell/Statusline.tsx` | the status line's store and its renderer: a cursor move re-renders the line, not the tree, the tabs and the panes around it |
+| `shell/status.ts`, `shell/Statusline.tsx` | the status line's store and its renderer: a cursor move re-renders the line, not the tree, the tabs and the panes around it; Copilot appears there only when missing, signed out or waiting for a device code (`shell/copilotItem.ts`, `shell/CopilotDialog.tsx`) |
 | `shell/commands` | one module per feature area (`file`, `pane`, `term`, `git`, `view`, `sidebar`, `palette`, `task`, `folder`, `preview`, `agent`, `debug`, `lsp`, `find`, `harpoon`, `tests`, `quickfix`); each returns `Command[]` from a `Ctx` plus the Workbench state it needs. `commandCatalogue.ts` calls them with a stub, so the settings window lists every command before a window exists |
 | `shell/GitHistory` | History page of the Git tab: commit rows with the SVG lanes from `core/gitGraph`; loading, cursor and keys live in `GitChanges` |
 | `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |

@@ -37,6 +37,40 @@ test("parseProblems: a JS runner's paths resolve against the folder it ran in", 
   expect(parseProblems("/ws/src/a.test.ts:5:20: boom", "/ws", { cwd: "web" })).toEqual([loc("src/a.test.ts", 5, 19, "boom")]);
 });
 
+test("parseProblems: `go test -C <module>` prints a broken build relative to the module", () => {
+  // the compiler names the file inside the module
+  const build = 'src/broken.go:4:9: cannot use "no" (untyped string constant) as int value';
+  expect(parseProblems(build, "/ws", { mod: "sub", bare: "sub/src" })).toEqual([
+    loc("sub/src/broken.go", 4, 8, 'cannot use "no" (untyped string constant) as int value'),
+  ]);
+  // a test that fails at runtime names only its file, which the package folder names
+  const runtime = "    p_test.go:6: boom";
+  expect(parseProblems(runtime, "/ws", { mod: "sub", bare: "sub/src" })).toEqual([loc("sub/src/p_test.go", 6, 0, "boom")]);
+});
+
+test("parseProblems: `go test ./...` cannot name the package of a runtime failure", () => {
+  // the file name alone does not say which package of the module failed, so it stays unresolved
+  expect(parseProblems("    p_test.go:6: boom", "/ws", { mod: "sub" })).toEqual([loc("p_test.go", 6, 0, "boom")]);
+  // a broken build names the file inside the module (with `./` in the module root), which the module folder resolves
+  expect(parseProblems("src/broken.go:4:9: boom", "/ws", { mod: "sub" })).toEqual([loc("sub/src/broken.go", 4, 8, "boom")]);
+  expect(parseProblems("./p_test.go:4:9: boom", "/ws", { mod: "sub" })).toEqual([loc("sub/p_test.go", 4, 8, "boom")]);
+  // a broken build in the module root imported by a subpackage also resolves against the module, not the subpackage
+  expect(parseProblems("./helper.go:4:9: boom", "/ws", { mod: "sub", bare: "sub/src" })).toEqual([
+    loc("sub/helper.go", 4, 8, "boom"),
+  ]);
+});
+
+test("parseProblems: a module folder that repeats in the package path is no prefix", () => {
+  // the module `sub` holds the package `sub/sub`, so the path Go prints starts with the module folder
+  expect(parseProblems("sub/broken.go:5:2: undefined: x", "/ws", { mod: "sub", bare: "sub/sub" })).toEqual([
+    loc("sub/sub/broken.go", 5, 1, "undefined: x"),
+  ]);
+});
+
+test("parseProblems: an absolute path in a module is left alone", () => {
+  expect(parseProblems("/ws/sub/src/broken.go:5:2: x", "/ws", { mod: "sub" })).toEqual([loc("sub/src/broken.go", 5, 1, "x")]);
+});
+
 test("gcc/clang with absolute paths inside the folder, and tsc in both styles", () => {
   const out = [
     "/ws/src/a.c:3:5: error: use of undeclared identifier 'y'",

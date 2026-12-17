@@ -23,7 +23,7 @@ func TestParseTarget(t *testing.T) {
 	if err != nil || host != "user@vm" || path != "~/code/proj" {
 		t.Fatalf("got (%q, %q, %v), want (user@vm, ~/code/proj, nil)", host, path, err)
 	}
-	for _, bad := range []string{"", "hostonly", ":path", "host:"} {
+	for _, bad := range []string{"", "hostonly", ":path", "host:", "-oProxyCommand=id:/tmp", "-vm:/tmp", "bad host:/tmp", "a/b:/tmp"} {
 		if _, _, err := ParseTarget(bad); err == nil {
 			t.Errorf("ParseTarget(%q) expected error, got nil", bad)
 		}
@@ -169,7 +169,7 @@ func TestEnsureServerDownloadAndSHA256(t *testing.T) {
 	logFile := filepath.Join(t.TempDir(), "calls.log")
 	sshScript := fmt.Sprintf(`#!/bin/sh
 echo "ssh $*" >> %q
-if [ "$2" = "test" ]; then
+if [ "$3" = "test" ]; then
   exit 1
 fi
 exit 0
@@ -206,8 +206,11 @@ exit 0
 		t.Fatalf("unexpected error: %v", err)
 	}
 	logged, _ := os.ReadFile(logFile)
-	if !strings.Contains(string(logged), "scp ") {
-		t.Fatalf("expected scp to be called, log:\n%s", logged)
+	if !strings.Contains(string(logged), "scp -- ") {
+		t.Fatalf("expected scp with '--' to be called, log:\n%s", logged)
+	}
+	if !strings.Contains(string(logged), "ssh -- vm ") {
+		t.Fatalf("expected ssh with '--' before host, log:\n%s", logged)
 	}
 }
 
@@ -216,16 +219,16 @@ func TestStartSession(t *testing.T) {
 	logFile := filepath.Join(t.TempDir(), "calls.log")
 	sshScript := fmt.Sprintf(`#!/bin/sh
 echo "ssh $*" >> %q
-if [ "$2" = "uname" ]; then
+if [ "$3" = "uname" ]; then
   echo "Linux x86_64"
   exit 0
 fi
-if [ "$2" = "test" ]; then
+if [ "$3" = "test" ]; then
   exit 0
 fi
 if [ "$1" = "-L" ]; then
-  echo "AYAZ_URL=http://127.0.0.1:19999/?token=tok123"
-  sleep 10
+  echo "AYAZ_URL=http://127.0.0.1:18888/?token=tok123"
+  exec sleep 10
   exit 0
 fi
 exit 0
@@ -248,6 +251,140 @@ exit 0
 	if sess.LocalURL != "http://127.0.0.1:18888/?token=tok123" {
 		t.Fatalf("unexpected LocalURL: %q", sess.LocalURL)
 	}
+	logged, _ := os.ReadFile(logFile)
+	if !strings.Contains(string(logged), "WAILS_SERVER_PORT=18888") {
+		t.Fatalf("expected WAILS_SERVER_PORT=18888 in ssh command, got:\n%s", logged)
+	}
+}
+
+func TestStartSessionPortMismatch(t *testing.T) {
+	binDir := t.TempDir()
+	sshScript := `#!/bin/sh
+if [ "$3" = "uname" ]; then
+  echo "Linux x86_64"
+  exit 0
+fi
+if [ "$3" = "test" ]; then
+  exit 0
+fi
+if [ "$1" = "-L" ]; then
+  echo "AYAZ_URL=http://127.0.0.1:19999/?token=tok123"
+  exec sleep 10
+  exit 0
+fi
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	_, err := Start(context.Background(), Config{
+		Target:    "user@vm:/srv/proj",
+		Version:   "0.26.0",
+		LocalPort: 18888,
+	})
+	if err == nil || !strings.Contains(err.Error(), "does not match tunnel port") {
+		t.Fatalf("expected port mismatch error, got %v", err)
+	}
+}
+
+func TestRejectsOptionAndShellInjection(t *testing.T) {
+	ctx := context.Background()
+	if _, _, err := DetectArch(ctx, "-oProxyCommand=id"); err == nil {
+		t.Fatal("expected DetectArch to reject host starting with '-'")
+	}
+	if _, err := EnsureServer(ctx, "vm", "linux", "amd64", Config{Version: "0.26.0;id"}); err == nil {
+		t.Fatal("expected EnsureServer to reject unsafe version")
+	}
+
+	binDir := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "calls.log")
+	sshScript := fmt.Sprintf(`#!/bin/sh
+printf 'ssh:' >> %q
+for a in "$@"; do
+  printf ' [%%s]' "$a" >> %q
+done
+printf '\n' >> %q
+if [ "$3" = "uname" ]; then
+  echo "Linux x86_64"
+  exit 0
+fi
+if [ "$3" = "test" ]; then
+  exit 0
+fi
+if [ "$1" = "-L" ]; then
+  echo "AYAZ_URL=http://127.0.0.1:18889/?token=tok"
+  exec sleep 10
+  exit 0
+fi
+exit 0
+`, logFile, logFile, logFile)
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	sess, err := Start(ctx, Config{
+		Target:    "user@vm:~/my proj;id",
+		Version:   "0.26.0",
+		LocalPort: 18889,
+	})
+	if err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	logged, _ := os.ReadFile(logFile)
+	s := string(logged)
+	if !strings.Contains(s, "[--] [user@vm]") {
+		t.Fatalf("expected '--' before host in ssh args, got:\n%s", s)
+	}
+	// The workspace is quoted inside the remote script, which is itself quoted as a single ssh arg.
+	if !strings.Contains(s, `~/'\''my proj;id'\''`) {
+		t.Fatalf("expected shell-quoted workspace in ssh args, got:\n%s", s)
+	}
+}
+
+func TestStartSessionTimeoutAndStderr(t *testing.T) {
+	binDir := t.TempDir()
+	sshScript := `#!/bin/sh
+if [ "$3" = "uname" ]; then
+  echo "Linux x86_64"
+  exit 0
+fi
+if [ "$3" = "test" ]; then
+  exit 0
+fi
+if [ "$1" = "-L" ]; then
+  echo "Enter passphrase for key:" >&2
+  exec sleep 10
+  exit 0
+fi
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	var liveStderr bytes.Buffer
+	_, err := Start(context.Background(), Config{
+		Target:       "user@vm:/srv/proj",
+		Version:      "0.26.0",
+		LocalPort:    18890,
+		StartTimeout: 80 * time.Millisecond,
+		Stderr:       &liveStderr,
+	})
+	if err == nil || !strings.Contains(err.Error(), "timed out waiting for AYAZ_URL") {
+		t.Fatalf("expected timeout error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "Enter passphrase for key:") {
+		t.Fatalf("expected stderr in timeout error, got %v", err)
+	}
+	if !strings.Contains(liveStderr.String(), "Enter passphrase for key:") {
+		t.Fatalf("expected live stderr forwarding, got %q", liveStderr.String())
+	}
 }
 
 func TestSessionReconnectsOnTunnelDrop(t *testing.T) {
@@ -255,15 +392,15 @@ func TestSessionReconnectsOnTunnelDrop(t *testing.T) {
 	logFile := filepath.Join(t.TempDir(), "calls.log")
 	sshScript := fmt.Sprintf(`#!/bin/sh
 echo "ssh $*" >> %q
-if [ "$2" = "uname" ]; then
+if [ "$3" = "uname" ]; then
   echo "Linux x86_64"
   exit 0
 fi
-if [ "$2" = "test" ]; then
+if [ "$3" = "test" ]; then
   exit 0
 fi
 if [ "$1" = "-L" ]; then
-  echo "AYAZ_URL=http://127.0.0.1:19999/?token=tok123"
+  echo "AYAZ_URL=http://127.0.0.1:18889/?token=tok123"
   exit 1
 fi
 if [ "$1" = "-N" ] && [ "$2" = "-L" ]; then

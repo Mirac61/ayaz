@@ -9,10 +9,12 @@ const colon = new RegExp(PATH + String.raw`:(\d+)(?::(\d+))?(?::| -)\s*(.*)$`); 
 const paren = new RegExp(PATH + String.raw`\((\d+),(\d+)\):\s*(.*)$`); // tsc
 
 // Where a run started, so the paths it prints resolve: `bare` is the folder a Go test binary ran in (a runtime failure
-// names only its file), `cwd` the folder a JavaScript runner changed into before it printed its output.
+// names only its file), `cwd` the folder a JavaScript runner changed into before it printed its output, `mod` the folder
+// of the Go module that `go test -C` ran in (its paths that name a file are relative to it).
 export interface ProblemBase {
   bare?: string;
   cwd?: string;
+  mod?: string;
 }
 
 // The locations in a task's output: `file:line:col: text`, `file:line: text` and tsc's `file(line,col): text`.
@@ -34,7 +36,9 @@ export function parseProblems(output: string, root: string, base: ProblemBase = 
     if (!m) {
       continue;
     }
-    let path = m[1].replace(/\\/g, "/").replace(/^\.\//, "");
+    const rawPath = m[1].replace(/\\/g, "/");
+    const dotSlash = rawPath.startsWith("./");
+    let path = rawPath.replace(/^\.\//, "");
     const absolute = /^([a-zA-Z]:)?\//.test(path); // named from the root already, not from a runner's folder
     if (dir && !/^([a-zA-Z]:)?\//.test(path)) {
       path = `${dir}/${path}`;
@@ -44,8 +48,16 @@ export function parseProblems(output: string, root: string, base: ProblemBase = 
     }
     // A test that fails at runtime prints only the file name (`git_test.go:12`), because the test binary runs in the
     // package folder. Prefix the folder the run started in; paths with a slash are already relative to the workspace.
-    if (base.bare && !path.includes("/")) {
+    let inWorkspace = false;
+    if (base.bare && !path.includes("/") && !(base.mod && dotSlash)) {
       path = `${base.bare}/${path}`;
+      inWorkspace = true;
+    }
+    // `go test -C <module>` prints the paths of a broken build relative to the module, so the module folder comes
+    // first. Files in the module root keep `./` (`./p_test.go:4:9`), while a runtime failure names only its file
+    // (`p_test.go:6`), which stays unresolved when the package folder is unknown.
+    if (base.mod && (path.includes("/") || dotSlash) && !absolute && !inWorkspace) {
+      path = `${base.mod}/${path}`;
     }
     // A JavaScript runner prints from the folder it changed into (`src/a.test.ts`), so that folder comes first unless
     // the path already names it.

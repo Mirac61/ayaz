@@ -27,6 +27,8 @@ import (
 
 const (
 	defaultReleaseBase     = "https://github.com/Mirac61/ayaz/releases/download"
+	defaultStartTimeout    = 30 * time.Second
+	maxStderrCapture       = 64 * 1024
 	defaultReconnectWindow = 60 * time.Second
 	defaultInitialBackoff  = 500 * time.Millisecond
 	maxReconnectBackoff    = 10 * time.Second
@@ -35,11 +37,13 @@ const (
 
 // Config configures a remote SSH session.
 type Config struct {
-	Target         string // user@host:/path or host:/path
-	Version        string // Ayaz version, e.g. "0.26.0"
-	ReleaseBaseURL string // optional override for testing
-	LocalPort      int    // optional local port; 0 = pick a free port
-	RemotePort     int    // optional remote port; 0 = reuse LocalPort
+	Target         string        // user@host:/path or host:/path
+	Version        string        // Ayaz version, e.g. "0.26.0"
+	ReleaseBaseURL string        // optional override for testing
+	LocalPort      int           // optional local port; 0 = pick a free port
+	RemotePort     int           // optional remote port; 0 = reuse LocalPort
+	StartTimeout   time.Duration // optional startup deadline waiting for AYAZ_URL; 0 = 30s
+	Stderr         io.Writer     // optional writer for live SSH stderr; nil = os.Stderr
 	HTTPClient     *http.Client
 }
 
@@ -153,7 +157,7 @@ func (s *Session) reconnect(deadline time.Time, backoff time.Duration) (bool, ti
 			"-o", "ExitOnForwardFailure=yes",
 			"-o", "ServerAliveInterval=10",
 			"-o", "ServerAliveCountMax=3",
-			s.host,
+			"--", s.host,
 		)
 		stderr := &cappedBuffer{max: 4096}
 		cmd.Stderr = stderr
@@ -178,32 +182,6 @@ func (s *Session) reconnect(deadline time.Time, backoff time.Duration) (bool, ti
 	return false, backoff
 }
 
-type cappedBuffer struct {
-	max int
-	buf bytes.Buffer
-}
-
-func (b *cappedBuffer) Write(p []byte) (int, error) {
-	if b == nil {
-		return len(p), nil
-	}
-	if rem := b.max - b.buf.Len(); rem > 0 {
-		if len(p) > rem {
-			b.buf.Write(p[:rem])
-		} else {
-			b.buf.Write(p)
-		}
-	}
-	return len(p), nil
-}
-
-func (b *cappedBuffer) String() string {
-	if b == nil {
-		return ""
-	}
-	return strings.TrimSpace(b.buf.String())
-}
-
 // ParseTarget splits "user@host:/path" or "host:/path" into host and path.
 func ParseTarget(target string) (host, path string, err error) {
 	i := strings.Index(target, ":")
@@ -212,7 +190,47 @@ func ParseTarget(target string) (host, path string, err error) {
 	}
 	host = target[:i]
 	path = target[i+1:]
+	if err := validateHost(host); err != nil {
+		return "", "", err
+	}
+	if strings.ContainsRune(path, 0) {
+		return "", "", fmt.Errorf("invalid remote path in target %q", target)
+	}
 	return host, path, nil
+}
+
+func validateHost(host string) error {
+	if host == "" {
+		return errors.New("invalid remote host: empty")
+	}
+	if strings.HasPrefix(host, "-") {
+		return fmt.Errorf("invalid remote host %q: must not start with '-'", host)
+	}
+	for _, r := range host {
+		if r < 0x20 || r == 0x7f || r == ' ' || r == '\t' || r == '/' || r == ':' {
+			return fmt.Errorf("invalid remote host %q", host)
+		}
+	}
+	return nil
+}
+
+func validateVersion(version string) error {
+	if version == "" {
+		return errors.New("invalid version: empty")
+	}
+	for _, r := range version {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("invalid version %q", version)
+		}
+	}
+	if strings.ContainsAny(version, " \t/\\'\";$|&<>()`*?~") {
+		return fmt.Errorf("invalid version %q", version)
+	}
+	return nil
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }
 
 // DetectArch runs `ssh <host> uname -sm` and maps the result to Go OS/arch.
@@ -273,6 +291,12 @@ func ParseAyazURL(line string) (rawURL string, port int, token string, err error
 // EnsureServer checks whether the server binary exists on the remote host,
 // and if not, downloads the release archive, verifies its sha256, and copies it via scp.
 func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (string, error) {
+	if err := validateHost(host); err != nil {
+		return "", err
+	}
+	if err := validateVersion(cfg.Version); err != nil {
+		return "", err
+	}
 	remotePath := RemoteServerPath(cfg.Version)
 	if _, err := runSSH(ctx, host, "test", "-x", shellQuotePath(remotePath)); err == nil {
 		return remotePath, nil
@@ -330,11 +354,11 @@ func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (s
 		return "", err
 	}
 
-	if _, err := runSSH(ctx, host, "mkdir", "-p", "~/.cache/ayaz"); err != nil {
+	if _, err := runSSH(ctx, host, "mkdir", "-p", shellQuotePath("~/.cache/ayaz")); err != nil {
 		return "", err
 	}
 
-	scpCmd := exec.CommandContext(ctx, "scp", tmpPath, fmt.Sprintf("%s:%s", host, remotePath))
+	scpCmd := exec.CommandContext(ctx, "scp", "--", tmpPath, fmt.Sprintf("%s:%s", host, remotePath))
 	var stderr bytes.Buffer
 	scpCmd.Stderr = &stderr
 	if err := scpCmd.Run(); err != nil {
@@ -381,62 +405,152 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 		"-o", "ExitOnForwardFailure=yes",
 		"-o", "ServerAliveInterval=10",
 		"-o", "ServerAliveCountMax=3",
-		host,
-		"sh", "-c", remoteCmd,
+		"--", host,
+		"env", fmt.Sprintf("WAILS_SERVER_PORT=%d", remotePort),
+		"sh", "-c", shellQuote(remoteCmd),
 	)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
 	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	stderrOut := cfg.Stderr
+	if stderrOut == nil {
+		stderrOut = os.Stderr
+	}
+	var stderrBuf cappedBuffer
+	cmd.Stderr = io.MultiWriter(stderrOut, &stderrBuf)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("ssh start failed: %w", err)
 	}
 
-	scanner := bufio.NewScanner(stdout)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if strings.HasPrefix(strings.TrimSpace(line), "AYAZ_URL=") {
-			_, _, token, err := ParseAyazURL(line)
-			if err != nil {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-				return nil, err
-			}
-			localURL := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", localPort, url.QueryEscape(token))
-			sess := &Session{
-				LocalURL:       localURL,
-				ctx:            ctx,
-				host:           host,
-				forward:        forward,
-				reconnectWin:   defaultReconnectWindow,
-				initialBackoff: defaultInitialBackoff,
-				maxBackoff:     maxReconnectBackoff,
-				healthyMin:     reconnectHealthyMin,
-				cmd:            cmd,
-				closeCh:        make(chan struct{}),
-				doneCh:         make(chan struct{}),
-			}
-			go sess.supervise()
-			return sess, nil
-		}
+	timeout := cfg.StartTimeout
+	if timeout <= 0 {
+		timeout = defaultStartTimeout
 	}
-	if err := scanner.Err(); err != nil {
+
+	type scanResult struct {
+		line string
+		err  error
+		eof  bool
+	}
+	lines := make(chan scanResult, 1)
+	go func() {
+		scanner := bufio.NewScanner(stdout)
+		for scanner.Scan() {
+			line := scanner.Text()
+			if strings.HasPrefix(strings.TrimSpace(line), "AYAZ_URL=") {
+				lines <- scanResult{line: line}
+				// Drain remaining stdout so the remote process never blocks on a full pipe.
+				_, _ = io.Copy(io.Discard, stdout)
+				return
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			lines <- scanResult{err: err}
+			return
+		}
+		lines <- scanResult{eof: true}
+	}()
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	killAndWait := func() {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		return nil, fmt.Errorf("reading ssh output: %w", err)
 	}
-	waitErr := cmd.Wait()
-	msg := strings.TrimSpace(stderr.String())
-	if msg != "" {
-		return nil, fmt.Errorf("remote server exited without AYAZ_URL (%v): %s", waitErr, msg)
+
+	select {
+	case res := <-lines:
+		if res.err != nil {
+			killAndWait()
+			return nil, fmt.Errorf("reading ssh output: %w", res.err)
+		}
+		if res.eof {
+			waitErr := cmd.Wait()
+			if msg := strings.TrimSpace(stderrBuf.String()); msg != "" {
+				return nil, fmt.Errorf("remote server exited without AYAZ_URL (%v): %s", waitErr, msg)
+			}
+			return nil, fmt.Errorf("remote server exited without AYAZ_URL: %w", waitErr)
+		}
+		_, ayazPort, token, err := ParseAyazURL(res.line)
+		if err != nil {
+			killAndWait()
+			return nil, err
+		}
+		if ayazPort != remotePort {
+			killAndWait()
+			return nil, fmt.Errorf("remote server port %d does not match tunnel port %d", ayazPort, remotePort)
+		}
+		localURL := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", localPort, url.QueryEscape(token))
+		sess := &Session{
+			LocalURL:       localURL,
+			ctx:            ctx,
+			host:           host,
+			forward:        forward,
+			reconnectWin:   defaultReconnectWindow,
+			initialBackoff: defaultInitialBackoff,
+			maxBackoff:     maxReconnectBackoff,
+			healthyMin:     reconnectHealthyMin,
+			cmd:            cmd,
+			cmdStderr:      &stderrBuf,
+			closeCh:        make(chan struct{}),
+			doneCh:         make(chan struct{}),
+		}
+		go sess.supervise()
+		return sess, nil
+	case <-timer.C:
+		killAndWait()
+		if msg := strings.TrimSpace(stderrBuf.String()); msg != "" {
+			return nil, fmt.Errorf("timed out waiting for AYAZ_URL after %s: %s", timeout, msg)
+		}
+		return nil, fmt.Errorf("timed out waiting for AYAZ_URL after %s", timeout)
+	case <-ctx.Done():
+		killAndWait()
+		return nil, ctx.Err()
 	}
-	return nil, fmt.Errorf("remote server exited without AYAZ_URL: %w", waitErr)
+}
+
+type cappedBuffer struct {
+	max int // 0 = maxStderrCapture
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if b == nil {
+		return len(p), nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	limit := b.max
+	if limit <= 0 {
+		limit = maxStderrCapture
+	}
+	if rem := limit - b.buf.Len(); rem > 0 {
+		if len(p) > rem {
+			_, _ = b.buf.Write(p[:rem])
+		} else {
+			_, _ = b.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (b *cappedBuffer) String() string {
+	if b == nil {
+		return ""
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return strings.TrimSpace(b.buf.String())
 }
 
 func runSSH(ctx context.Context, host string, args ...string) (string, error) {
-	fullArgs := append([]string{host}, args...)
+	if err := validateHost(host); err != nil {
+		return "", err
+	}
+	fullArgs := append([]string{"--", host}, args...)
 	cmd := exec.CommandContext(ctx, "ssh", fullArgs...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -499,10 +613,6 @@ func extractServerBinary(archive []byte) ([]byte, error) {
 		}
 	}
 	return nil, errors.New("ayaz-server binary not found in archive")
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // shellQuotePath quotes s for POSIX sh while preserving a leading "~/" or "~" for tilde expansion.
