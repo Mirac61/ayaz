@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -339,7 +340,8 @@ exit 0
 	if !strings.Contains(s, "[--] [user@vm]") {
 		t.Fatalf("expected '--' before host in ssh args, got:\n%s", s)
 	}
-	if !strings.Contains(s, "[~/'my proj;id']") {
+	// The workspace is quoted inside the remote script, which is itself quoted as a single ssh arg.
+	if !strings.Contains(s, `~/'\''my proj;id'\''`) {
 		t.Fatalf("expected shell-quoted workspace in ssh args, got:\n%s", s)
 	}
 }
@@ -382,5 +384,207 @@ exit 0
 	}
 	if !strings.Contains(liveStderr.String(), "Enter passphrase for key:") {
 		t.Fatalf("expected live stderr forwarding, got %q", liveStderr.String())
+	}
+}
+
+func TestSessionReconnectsOnTunnelDrop(t *testing.T) {
+	binDir := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "calls.log")
+	sshScript := fmt.Sprintf(`#!/bin/sh
+echo "ssh $*" >> %q
+if [ "$3" = "uname" ]; then
+  echo "Linux x86_64"
+  exit 0
+fi
+if [ "$3" = "test" ]; then
+  exit 0
+fi
+if [ "$1" = "-L" ]; then
+  echo "AYAZ_URL=http://127.0.0.1:18889/?token=tok123"
+  exit 1
+fi
+if [ "$1" = "-N" ] && [ "$2" = "-L" ]; then
+  exec sleep 10
+fi
+exit 0
+`, logFile)
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	sess, err := Start(context.Background(), Config{
+		Target:    "user@vm:/srv/proj",
+		Version:   "0.26.0",
+		LocalPort: 18889,
+	})
+	if err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		logged, _ := os.ReadFile(logFile)
+		s := string(logged)
+		if strings.Contains(s, "ssh -N -L 18889:127.0.0.1:18889") &&
+			strings.Contains(s, "ExitOnForwardFailure=yes") &&
+			strings.Contains(s, "ServerAliveInterval=10") {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	logged, _ := os.ReadFile(logFile)
+	t.Fatalf("expected ssh -N -L reconnect call with keepalive/forward flags, log:\n%s", logged)
+}
+
+func TestSessionReconnectStopsAfterWindowOnImmediateFailure(t *testing.T) {
+	binDir := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "calls.log")
+	sshScript := fmt.Sprintf(`#!/bin/sh
+echo "ssh $*" >> %q
+exit 255
+`, logFile)
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	initCmd := exec.Command("true")
+	if err := initCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	sess := &Session{
+		ctx:            context.Background(),
+		host:           "user@vm",
+		forward:        "18890:127.0.0.1:18890",
+		reconnectWin:   120 * time.Millisecond,
+		initialBackoff: 20 * time.Millisecond,
+		maxBackoff:     40 * time.Millisecond,
+		healthyMin:     time.Second,
+		cmd:            initCmd,
+		closeCh:        make(chan struct{}),
+		doneCh:         make(chan struct{}),
+	}
+	go sess.supervise()
+
+	select {
+	case <-sess.doneCh:
+	case <-time.After(2 * time.Second):
+		_ = sess.Close()
+		t.Fatal("supervise did not stop after reconnect window elapsed")
+	}
+
+	logged, _ := os.ReadFile(logFile)
+	if !strings.Contains(string(logged), "ssh -N -L 18890:127.0.0.1:18890") {
+		t.Fatalf("expected reconnect attempts in log, got:\n%s", logged)
+	}
+}
+
+func TestSessionCloseInterruptsBackoff(t *testing.T) {
+	initCmd := exec.Command("true")
+	if err := initCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	sess := &Session{
+		ctx:            context.Background(),
+		host:           "user@vm",
+		forward:        "18891:127.0.0.1:18891",
+		reconnectWin:   30 * time.Second,
+		initialBackoff: 10 * time.Second,
+		maxBackoff:     10 * time.Second,
+		healthyMin:     5 * time.Second,
+		cmd:            initCmd,
+		closeCh:        make(chan struct{}),
+		doneCh:         make(chan struct{}),
+	}
+	go sess.supervise()
+
+	// Give supervise a moment to enter reconnect backoff sleep.
+	time.Sleep(30 * time.Millisecond)
+
+	start := time.Now()
+	if err := sess.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Close blocked for %v during reconnect backoff", elapsed)
+	}
+}
+
+func TestShellQuotePathAndRemoteCmd(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	injected := filepath.Join(t.TempDir(), "pwned")
+	binPath := filepath.Join(t.TempDir(), "ayaz server")
+	outFile := filepath.Join(t.TempDir(), "args.txt")
+
+	binScript := fmt.Sprintf("#!/bin/sh\nprintf '%%s\\n' \"$2\" > %q\necho 'AYAZ_URL=http://127.0.0.1:41234/?token=tok'\n", outFile)
+	if err := os.WriteFile(binPath, []byte(binScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	wsArg := "~/my 'proj'; touch " + injected
+	remoteCmd := buildRemoteStartCmd(binPath, wsArg)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", remoteCmd)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("remoteCmd failed: %v", err)
+	}
+	if strings.TrimSpace(string(out)) != "AYAZ_URL=http://127.0.0.1:41234/?token=tok" {
+		t.Fatalf("unexpected stdout: %q", string(out))
+	}
+	if _, err := os.Stat(injected); !os.IsNotExist(err) {
+		t.Fatalf("shell injection executed: %s exists", injected)
+	}
+	gotWS, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantWS := filepath.Join(home, "my 'proj'; touch "+injected)
+	if strings.TrimSpace(string(gotWS)) != wantWS {
+		t.Fatalf("workspace arg = %q, want %q", strings.TrimSpace(string(gotWS)), wantWS)
+	}
+}
+
+func TestBuildRemoteStartCmdDetachesStdio(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	stdioFile := filepath.Join(t.TempDir(), "stdio.txt")
+	binPath := filepath.Join(t.TempDir(), "fake-server")
+	// Check that fd 0, 1, 2 are NOT pipes (detached from SSH stdio).
+	binScript := fmt.Sprintf(`#!/bin/sh
+if [ -p /dev/stdin ] || [ -p /dev/stdout ] || [ -p /dev/stderr ]; then
+  echo "pipe" > %q
+else
+  echo "detached" > %q
+fi
+echo "AYAZ_URL=http://127.0.0.1:41234/?token=tok"
+`, stdioFile, stdioFile)
+	if err := os.WriteFile(binPath, []byte(binScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	remoteCmd := buildRemoteStartCmd(binPath, "/tmp")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "sh", "-c", remoteCmd).Output()
+	if err != nil {
+		t.Fatalf("remoteCmd failed: %v", err)
+	}
+	if !strings.Contains(string(out), "AYAZ_URL=") {
+		t.Fatalf("expected AYAZ_URL, got %q", string(out))
+	}
+	got, err := os.ReadFile(stdioFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(got)) != "detached" {
+		t.Fatalf("server stdio was %q, want detached", strings.TrimSpace(string(got)))
 	}
 }

@@ -91,6 +91,7 @@ func main() {
 	})
 
 	app.OnReady(a)
+	app.ConfigureServerIdle(func() bool { return ws.ActiveSessions() > 0 }, a.Quit)
 	app.CloseTabNotWindow(a)
 	_ = updateSvc.Init(a)
 	a.HandleStream("pty", ws.HandleTerminal)

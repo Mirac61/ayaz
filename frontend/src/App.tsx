@@ -4,6 +4,7 @@ import { loadSettings, setIconPacks, setThemePacks } from "./core/settings";
 import { loadSnippets } from "./core/snippets";
 import { symbolsFont } from "./theme/symbols";
 import { openTerminal } from "./terminal/terminal";
+import { ReconnectBanner } from "./shell/ReconnectBanner";
 import { Shell } from "./shell/Shell";
 import type { Stats } from "./spikes/bindingLatency";
 
@@ -98,7 +99,12 @@ export default function App() {
     return null;
   }
   if ((mode === "" || mode === "k8" || mode === "fps") && !termOnly) {
-    return <Shell />;
+    return (
+      <>
+        <ReconnectBanner />
+        <Shell />
+      </>
+    );
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>

@@ -24,6 +24,8 @@ type searchFrame struct {
 // The first frame is the query; hits follow in batches every 30 ms; the stream closes when the search is done.
 // The frontend closes it to cancel (a new keystroke), which cancels the connection's context.
 func (s *WorkspaceService) HandleSearch(c *application.StreamConn) {
+	serverIdleTracker.Inc()
+	defer serverIdleTracker.Dec()
 	defer c.Close()
 	var cfg searchConfig
 	if c.ReceiveJSON(&cfg) != nil {

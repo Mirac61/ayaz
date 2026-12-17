@@ -9,9 +9,15 @@ import (
 	"log"
 	"net"
 	"os"
+	"time"
 )
 
-var serverBuild = true
+const defaultServerIdleTimeout = 10 * time.Minute
+
+var (
+	serverBuild       = true
+	serverIdleTracker *IdleTracker
+)
 
 // InitServerAuth configures localhost-only binding (unless AYAZ_ALLOW_NONLOCAL=1),
 // a port (random free port if WAILS_SERVER_PORT is unset), and the session token
@@ -54,6 +60,31 @@ func InitServerAuth() error {
 		token = hex.EncodeToString(buf[:])
 	}
 	serverToken = token
+	idleTimeout := defaultServerIdleTimeout
+	if raw := os.Getenv("AYAZ_IDLE_TIMEOUT"); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			idleTimeout = d
+		}
+	}
+	serverIdleTracker = NewIdleTracker(idleTimeout, func() {
+		log.Printf("no active clients for %s, shutting down", idleTimeout)
+		os.Exit(0)
+	})
 	fmt.Printf("AYAZ_URL=http://%s/?token=%s\n", net.JoinHostPort(host, port), token)
 	return nil
+}
+
+// ConfigureServerIdle wires active-session checks and graceful shutdown into the server idle tracker.
+func ConfigureServerIdle(busy func() bool, shutdown func()) {
+	if serverIdleTracker == nil {
+		return
+	}
+	serverIdleTracker.SetBusyCheck(busy)
+	if shutdown != nil {
+		timeout := serverIdleTracker.timeout
+		serverIdleTracker.SetOnIdle(func() {
+			log.Printf("no active clients or running sessions for %s, shutting down", timeout)
+			shutdown()
+		})
+	}
 }
