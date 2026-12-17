@@ -253,7 +253,7 @@ export async function createState(
     doc,
     extensions: [
       // before editorExtensions(), whose sticky scroll panel then comes below it
-      path ? breadcrumb(path) : [],
+      path ? breadcrumb(path, ws) : [],
       editorExtensions(),
       indenting.of(indentFor(path, doc.slice(0, INDENT_SAMPLE))),
       wrapping.of(wrapFor(path) ? EditorView.lineWrapping : []),

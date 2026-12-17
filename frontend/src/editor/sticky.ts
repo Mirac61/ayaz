@@ -159,7 +159,6 @@ const theme = EditorView.baseTheme({
     zIndex: 5,
     background: "rgb(from var(--bg-1, #0c0f14) r g b / 1)",
     borderBottom: "1px solid var(--edge)",
-    padding: "2px 0",
   },
   ".cm-sticky-row": {
     padding: "0 16px",
@@ -167,10 +166,12 @@ const theme = EditorView.baseTheme({
     overflow: "hidden",
     textOverflow: "ellipsis",
     cursor: "pointer",
+    // 26px and the 1px line of the box: 27px like the headers beside it
+    height: "26px",
     color: "var(--syn-fg, #dcd7ba)",
     fontFamily: "var(--font-mono)",
     fontSize: "var(--editor-font-size, 13px)",
-    lineHeight: "1.6",
+    lineHeight: "26px",
   },
   ".cm-sticky-row:hover": { backgroundColor: "var(--hover)" },
 });

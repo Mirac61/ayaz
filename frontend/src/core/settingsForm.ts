@@ -25,6 +25,7 @@ export interface FormValues {
   inlayHints: boolean;
   semanticTokens: boolean;
   stickyScroll: boolean;
+  breadcrumb: boolean;
   theme: string;
   iconPack: string;
   themeFollowsSystem: boolean;
@@ -63,6 +64,7 @@ export function fromSettings(s: Settings): FormValues {
     inlayHints: s.inlayHints,
     semanticTokens: s.semanticTokens,
     stickyScroll: s.stickyScroll,
+    breadcrumb: s.breadcrumb,
     theme: s.theme,
     iconPack: s.iconPack,
     themeFollowsSystem: s.themeFollowsSystem,
@@ -130,6 +132,7 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
     inlayHints: f.inlayHints === DEFAULTS.inlayHints ? undefined : f.inlayHints,
     semanticTokens: f.semanticTokens === DEFAULTS.semanticTokens ? undefined : f.semanticTokens,
     stickyScroll: f.stickyScroll === DEFAULTS.stickyScroll ? undefined : f.stickyScroll,
+    breadcrumb: f.breadcrumb === DEFAULTS.breadcrumb ? undefined : f.breadcrumb,
     theme: f.theme === DEFAULTS.theme ? undefined : f.theme,
     iconPack: f.iconPack === DEFAULTS.iconPack ? undefined : f.iconPack,
     themeFollowsSystem: f.themeFollowsSystem ? true : undefined,

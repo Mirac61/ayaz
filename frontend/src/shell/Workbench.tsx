@@ -1,4 +1,5 @@
 import { mdLinks } from "../editor/mdrender";
+import { REVEAL_EVENT, type RevealDetail } from "../editor/breadcrumb";
 import { setDropHandler } from "./dnd";
 import { WelcomePage } from "./WelcomePage";
 import { finishSetup } from "./onboarding";
@@ -1382,6 +1383,18 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }),
     [ed, ws.id],
   );
+
+  // A click on a part of the editor's breadcrumb path puts the tree cursor on that folder or file.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<RevealDetail>).detail;
+      if (d && (!d.ws || d.ws === ws.id)) {
+        void tree.current?.reveal(d.path);
+      }
+    };
+    document.addEventListener(REVEAL_EVENT, on);
+    return () => document.removeEventListener(REVEAL_EVENT, on);
+  }, [ws.id]);
 
   // Finder or Dock files dropped on the tree were copied (Go): the cursor goes to the first, failures are said. A big
   // copy shows its percentage in the status line until then.
