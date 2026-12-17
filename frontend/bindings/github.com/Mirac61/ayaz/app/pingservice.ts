@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -17,8 +17,10 @@ import * as $models from "./models.js";
 /**
  * Matches returns n fake results, so S4 measures a realistic payload.
  */
-export function Matches(n: number): $CancellablePromise<$models.Match[] | null> {
-    return $Call.ByID(2197043563, n);
+export function Matches(n: number): $CancellablePromise<$models.Match[]> {
+    return $Call.ByID(2197043563, n).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function Ping(): $CancellablePromise<string> {
@@ -39,3 +41,7 @@ export function Report(line: string): $CancellablePromise<void> {
 export function SpikeMode(): $CancellablePromise<string> {
     return $Call.ByID(932594743);
 }
+
+// Private type creation functions
+const $$createType0 = $models.Match.createFrom;
+const $$createType1 = $Create.Array($$createType0);

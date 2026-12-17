@@ -26,6 +26,18 @@ const isSkin = (v: unknown): v is (typeof MD_SKINS)[number] => (MD_SKINS as read
 // Where the which-key hints show after <Space>: one line over the status line, a bar above it, or a column at the side. First is the default.
 export const WHICH_KEY = ["line", "bar", "column"] as const;
 
+// Where ghost completion gets its text: Copilot through its own LSP client, or any OpenAI-compatible endpoint
+// (Ollama, Codestral) with a key in the keychain.
+export const GHOST_PROVIDERS = ["copilot", "openai-compatible"] as const;
+export type GhostProviderName = (typeof GHOST_PROVIDERS)[number];
+
+// The endpoints the settings offer as a start: Ollama runs on this machine and needs no key, Codestral is a hosted
+// one that does.
+export const GHOST_ENDPOINTS = [
+  { endpoint: "http://localhost:11434", model: "qwen2.5-coder:1.5b", label: "Ollama" },
+  { endpoint: "https://codestral.mistral.ai/v1/fim/completions", model: "codestral-latest", label: "Mistral Codestral" },
+] as const;
+
 // The Markdown elements the live view can show rendered ("hybrid"); the others stay source ("editor").
 export const MD_ELEMENTS = ["headings", "text", "links", "lists", "code", "tables", "images"] as const;
 export type MdElement = (typeof MD_ELEMENTS)[number];
@@ -56,6 +68,7 @@ export interface McpServerSetting {
 }
 
 export const KEYMAP_PRESETS = ["default", "vscode"] as const;
+export const PACKAGE_MANAGERS = ["npm", "pnpm", "bun"] as const;
 
 export interface Settings extends FileSettings {
   font: string; // put in front of the built-in monospace fonts, which stay as fallbacks (Nerd Font glyphs)
@@ -77,6 +90,7 @@ export interface Settings extends FileSettings {
   markdownReadingTimeout: number; // in seconds, default 300 (5 minutes): if a markdown file hasn't been edited/created within this time, open in reading mode
   vim: boolean; // enable Neovim modal editing; when false, uses standard modeless editing
   keymapPreset: (typeof KEYMAP_PRESETS)[number]; // bindings between the built-in ones and keymap.json ("vscode": VS Code's chords)
+  packageManager: (typeof PACKAGE_MANAGERS)[number]; // what "Install" uses for a language server from the npm registry
   onboarded?: boolean; // set by the first-start page; absent means it still shows (not part of DEFAULTS)
   glass?: boolean; // optional translucent chrome/overlays; solid is the default
   glassOpacity: number; // 0.3 (see-through) to 1: how much of the glass surfaces' colour is left
@@ -91,6 +105,13 @@ export interface Settings extends FileSettings {
   tests: Record<string, string>; // test adapter id ("go") → command template, replaces the built-in test command
   servers: Record<string, UserServer>; // server name → command and file extensions for custom LSP servers
   agent: { command: string; auth: AgentAuth; mcpServers: McpServerSetting[] }; // the ACP agent <Space>I talks to: a shell command that speaks ACP on stdio
+  ghost: {
+    enabled: boolean;
+    delayMs: number;
+    provider: GhostProviderName;
+    endpoint: string; // the OpenAI-compatible endpoint (Ollama, Codestral); only for that provider
+    model: string; // the model to ask there
+  }; // grey completion ahead of the cursor: on/off, the pause before it asks, where the text comes from
   debugProgram?: string; // custom binary path for debugging (e.g. for lldb-dap)
   languages: Record<string, Partial<FileSettings>>;
 }
@@ -127,6 +148,7 @@ export const DEFAULTS: Settings = {
   markdownReadingTimeout: 300,
   vim: true,
   keymapPreset: "default",
+  packageManager: "npm",
   glassOpacity: 1,
   theme: DEFAULT_THEME,
   iconPack: "",
@@ -139,6 +161,7 @@ export const DEFAULTS: Settings = {
   tests: {},
   servers: {},
   agent: { command: "npx -y @agentclientprotocol/claude-agent-acp", auth: "auto", mcpServers: [] },
+  ghost: { enabled: false, delayMs: 300, provider: "copilot", endpoint: "", model: "" },
   tabWidth: 4,
   tabs: false,
   wrap: false,
@@ -259,6 +282,7 @@ export function parseSettings(json: string): Settings {
     markdownReadingTimeout,
     vim,
     keymapPreset,
+    packageManager,
     onboarded,
     glass,
     glassOpacity,
@@ -273,6 +297,7 @@ export function parseSettings(json: string): Settings {
     tests,
     servers,
     agent,
+    ghost,
     languages,
     ...file
   } = data as Record<string, unknown>;
@@ -299,6 +324,9 @@ export function parseSettings(json: string): Settings {
   }
   if (keymapPreset !== undefined && !(KEYMAP_PRESETS as readonly unknown[]).includes(keymapPreset)) {
     throw new Error(`settings.json: "keymapPreset" must be one of ${KEYMAP_PRESETS.join(", ")}`);
+  }
+  if (packageManager !== undefined && !(PACKAGE_MANAGERS as readonly unknown[]).includes(packageManager)) {
+    throw new Error(`settings.json: "packageManager" must be one of ${PACKAGE_MANAGERS.join(", ")}`);
   }
   if (glassOpacity !== undefined && (typeof glassOpacity !== "number" || glassOpacity < 0.3 || glassOpacity > 1)) {
     throw new Error('settings.json: "glassOpacity" must be a number from 0.3 to 1');
@@ -401,6 +429,34 @@ export function parseSettings(json: string): Settings {
       }
     }
   }
+  if (ghost !== undefined) {
+    const g = ghost as { enabled?: unknown; delayMs?: unknown; provider?: unknown; endpoint?: unknown; model?: unknown } | null;
+    if (!g || typeof g !== "object" || Array.isArray(g)) {
+      throw new Error(
+        'settings.json: "ghost" must be { "enabled": true, "delayMs": 300, "provider": "copilot", "endpoint": "", "model": "" }',
+      );
+    }
+    for (const k of Object.keys(g)) {
+      if (k !== "enabled" && k !== "delayMs" && k !== "provider" && k !== "endpoint" && k !== "model") {
+        throw new Error(`settings.json: ghost: unknown setting "${k}"`);
+      }
+    }
+    if (g.enabled !== undefined && typeof g.enabled !== "boolean") {
+      throw new Error('settings.json: "ghost.enabled" must be a boolean');
+    }
+    if (g.delayMs !== undefined && (typeof g.delayMs !== "number" || !(g.delayMs >= 0 && g.delayMs <= 5000))) {
+      throw new Error('settings.json: "ghost.delayMs" must be a number of milliseconds from 0 to 5000');
+    }
+    if (g.provider !== undefined && !GHOST_PROVIDERS.includes(g.provider as GhostProviderName)) {
+      throw new Error(`settings.json: "ghost.provider" must be one of ${GHOST_PROVIDERS.map((p) => `"${p}"`).join(", ")}`);
+    }
+    if (g.endpoint !== undefined && typeof g.endpoint !== "string") {
+      throw new Error('settings.json: "ghost.endpoint" must be a string');
+    }
+    if (g.model !== undefined && typeof g.model !== "string") {
+      throw new Error('settings.json: "ghost.model" must be a string');
+    }
+  }
   if (agent !== undefined) {
     const cmd = (agent as { command?: unknown } | null)?.command;
     if (typeof cmd !== "string" || !cmd.trim()) {
@@ -493,6 +549,7 @@ export function parseSettings(json: string): Settings {
     ...(markdownReadingTimeout !== undefined && { markdownReadingTimeout: markdownReadingTimeout as number }),
     ...(vim !== undefined && { vim: vim as boolean }),
     ...(keymapPreset !== undefined && { keymapPreset: keymapPreset as Settings["keymapPreset"] }), // checked above
+    ...(packageManager !== undefined && { packageManager: packageManager as Settings["packageManager"] }), // checked above
     ...(onboarded !== undefined && { onboarded: onboarded as boolean }), // checked above
     ...(glass !== undefined && { glass: glass as boolean }),
     ...(glassOpacity !== undefined && { glassOpacity: glassOpacity as number }),
@@ -515,6 +572,7 @@ export function parseSettings(json: string): Settings {
         ),
       },
     }), // checked above
+    ...(ghost !== undefined && { ghost: { ...DEFAULTS.ghost, ...(ghost as Partial<Settings["ghost"]>) } }), // checked above
     languages: langs,
   };
 }

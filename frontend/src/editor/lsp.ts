@@ -29,7 +29,7 @@ import { lspCompletion } from "./completion";
 import { documentHighlight } from "./highlight";
 import { SEMANTIC_CAPABILITY, semanticTokens } from "./semantic";
 import { currentPlatform, type PlatformId } from "./platform";
-import { fileSettings } from "../core/settings";
+import { fileSettings, settings, type Settings } from "../core/settings";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -102,7 +102,12 @@ export function streamTransport(
   };
   sock.onmessage = (ev) => {
     const text = typeof ev.data === "string" ? ev.data : dec.decode(ev.data as ArrayBuffer);
-    const req = text.includes('"workspace/applyEdit"') || text.includes('"workspace/configuration"') ? JSON.parse(text) : null;
+    const req =
+      text.includes('"workspace/applyEdit"') ||
+      text.includes('"workspace/configuration"') ||
+      text.includes('"window/showDocument"')
+        ? JSON.parse(text)
+        : null;
     const reply = (result: unknown) => sock.send(enc.encode(JSON.stringify({ jsonrpc: "2.0", id: req.id, result })));
     if (req?.method === "workspace/applyEdit" && req.id !== undefined) {
       return void apply(req.params.edit).then(
@@ -112,6 +117,11 @@ export function streamTransport(
     }
     if (req?.method === "workspace/configuration" && req.id !== undefined) {
       return void reply(req.params.items.map((i: { section?: string }) => (i.section === "gopls" ? GOPLS : null)));
+    }
+    // Copilot sends window/showDocument during finishDeviceFlow and falls back to OS `open` when not implemented;
+    // the sign-in dialog opens GitHub only when the user asks, after seeing the device code.
+    if (req?.method === "window/showDocument" && req.id !== undefined && (hello as { lang?: string }).lang === "copilot") {
+      return void reply({ success: true });
     }
     handlers.forEach((h) => h(text));
   };
@@ -755,6 +765,7 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
   },
   "rust-analyzer": { all: "rustup component add rust-analyzer" },
+  copilot: { all: "npm i -g @github/copilot-language-server" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
   vue: { all: "npm i -g @vue/language-server" },
   svelte: { all: "npm i -g svelte-language-server" },
@@ -908,9 +919,34 @@ const DEFAULT_BIN: Record<string, string> = {
   nim: "nimlangserver",
   terraform: "terraform-ls",
   harper: "harper-ls",
+  copilot: "copilot-language-server",
 };
 
-export function installHint(server: string, platform: PlatformId = currentPlatform()): string {
+// An npm-registry server, installed with the manager from settings.json. A distro's npm keeps its global folder for root,
+// and the install terminal runs one command: no password prompt, only EACCES. So npm and pnpm go to ~/.local, which is
+// on the servers' PATH. pnpm insists that folder is on PATH, also after a login profile reset it; "=~" would not expand.
+function forPlatform(cmd: string, platform: PlatformId, pm: Settings["packageManager"]): string {
+  const pkgs = /^npm i -g (.+)$/.exec(cmd)?.[1];
+  if (!pkgs) {
+    return cmd;
+  }
+  // shortcut: Windows gets the plain global install, untested; pnpm may want "pnpm setup" there first
+  if (pm === "bun" || platform === "windows") {
+    return pm === "npm" ? cmd : `${pm} add -g ${pkgs}`;
+  }
+  if (pm === "npm") {
+    return `npm i -g --prefix ~/.local ${pkgs}`;
+  }
+  // it imports a package it does not declare: with pnpm's strict node_modules it installs, then dies on start
+  const linker = pkgs === "yaml-language-server" ? "--config.node-linker=hoisted " : "";
+  return `env PATH="$HOME/.local/bin:$PATH" pnpm add -g --config.global-bin-dir="$HOME/.local/bin" ${linker}${pkgs}`;
+}
+
+export function installHint(
+  server: string,
+  platform: PlatformId = currentPlatform(),
+  pm: Settings["packageManager"] = settings().packageManager,
+): string {
   const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
   const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
   // A configured command that points at another executable wins: installing the default server would not fix it.
@@ -922,7 +958,7 @@ export function installHint(server: string, platform: PlatformId = currentPlatfo
     return "";
   }
   if (entry.all) {
-    return entry.all;
+    return forPlatform(entry.all, platform, pm);
   }
   if (entry[platform]) {
     return entry[platform]!;
@@ -935,7 +971,7 @@ export function installHint(server: string, platform: PlatformId = currentPlatfo
 
 // The programs whose entry in INSTALL_TABLE is one command that installs the server, run as it stands in a terminal.
 // Everything else there is advice to read (brew, winget, "download … and put it in PATH") and gets no button.
-const INSTALL_TOOLS = new Set(["go", "npm", "dotnet", "rustup", "nimble"]);
+const INSTALL_TOOLS = new Set(["go", "npm", "pnpm", "bun", "dotnet", "rustup", "nimble"]);
 
 // Every server the table knows, for the test that says which of them get a button.
 export const installableServers = () => Object.keys(INSTALL_TABLE);
@@ -944,13 +980,17 @@ export const installableServers = () => Object.keys(INSTALL_TABLE);
 // file, never from settings or the network; null when the entry is advice, or settings.json runs another executable.
 export function installCommand(server: string): { tool: string; cmd: string } | null {
   const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
-  const cmd = entry?.all;
-  const tool = cmd?.split(/\s+/)[0];
+  const cmd = entry?.all && forPlatform(entry.all, currentPlatform(), settings().packageManager);
+  // "env PATH=… pnpm": the program to look for is pnpm
+  const tool = cmd?.startsWith("env ") ? "pnpm" : cmd?.split(/\s+/)[0];
   if (!cmd || !tool || !INSTALL_TOOLS.has(tool) || installHint(server) !== cmd) {
     return null;
   }
   return { tool, cmd };
 }
+
+const retryHooks = new Set<(ws: string, server: string) => void>();
+export const onRetryServer = (f: (ws: string, server: string) => void) => void retryHooks.add(f);
 
 // The server was installed: forget that it was missing and connect again. False when nothing waits for it.
 export function retryServer(ws: string, server: string): boolean {
@@ -967,6 +1007,7 @@ export function retryServer(ws: string, server: string): boolean {
     old.close();
   }
   again();
+  retryHooks.forEach((f) => f(ws, server));
   return true;
 }
 
@@ -1066,7 +1107,7 @@ type ClientConfig = NonNullable<ConstructorParameters<typeof LSPClient>[0]>;
 // The client the app connects: one place for the transport options the tests must also exercise.
 export function newLspClient(
   root: string,
-  opts: Pick<ClientConfig, "workspace" | "notificationHandlers">,
+  opts: Pick<ClientConfig, "workspace" | "notificationHandlers" | "initializationOptions">,
   server?: string,
 ): LSPClient {
   return new LSPClient({
@@ -1080,8 +1121,14 @@ export function newLspClient(
   });
 }
 
-// One client per (workspace, server), shared by every file it serves.
-function clientFor(ws: string, root: string, server: string): LSPClient {
+// One client per (workspace, server), shared by every file it serves. more: notifications of that one server.
+export function clientFor(
+  ws: string,
+  root: string,
+  server: string,
+  more: ClientConfig["notificationHandlers"] = {},
+  initializationOptions?: unknown,
+): LSPClient {
   const key = `${ws}:${server}`;
   let client = clients.get(key);
   if (client) {
@@ -1091,7 +1138,8 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
     root,
     {
       workspace: (c) => new Files(c, ws, root),
-      notificationHandlers: diagnosticHandlers(ws, server),
+      notificationHandlers: { ...diagnosticHandlers(ws, server), ...more },
+      initializationOptions,
     },
     server,
   );
@@ -1133,8 +1181,13 @@ function clientFor(ws: string, root: string, server: string): LSPClient {
   return client;
 }
 
+// Told when a workspace's clients stop, by whoever keeps state of its own about a client.
+const closeHooks = new Set<(ws: string) => void>();
+export const onCloseLsp = (f: (ws: string) => void) => void closeHooks.add(f);
+
 // Stops the workspace's clients for good: switching folders or closing it (Go stops the servers too).
 export function closeLsp(ws: string) {
+  closeHooks.forEach((f) => f(ws));
   for (const [key, client] of clients) {
     if (!key.startsWith(`${ws}:`)) {
       continue;

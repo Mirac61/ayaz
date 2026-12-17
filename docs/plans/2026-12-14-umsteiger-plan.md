@@ -1,8 +1,8 @@
 # Plan: Umsteiger in der ersten Minute halten
 
-Status: Plan, nicht begonnen
-Stand 2026-12-14. Ziel: Wer von VS Code kommt und Ayaz zum ersten Mal öffnet, soll nicht an Vim, an ungewohnten
-Tasten oder einem fehlenden Language Server scheitern.
+Status: fertig (Erststart, VS-Code-Tasten, LSP-Installation; abgeglichen 2026-12-15).
+Stand 2026-12-14, abgeglichen 2026-12-15 gegen `origin/dev` (Stand `808f041`). Ziel: Wer von VS Code kommt und Ayaz zum
+ersten Mal öffnet, soll nicht an Vim, an ungewohnten Tasten oder einem fehlenden Language Server scheitern.
 
 Leitplanken: Branch von `origin/dev`, ein PR je Task gegen `dev`. `package.json`, `bun.lock`, `go.mod` und `go.sum`
 bleiben unverändert. UI-Tasks werden erst nach Miracs Test gemergt.
@@ -16,8 +16,16 @@ Was es schon gibt:
 
 Von Hand, kein Agent-Task: **Demo-GIF im README.** 15–20 s aufnehmen (Markdown tippen mit Vorschau, PDF daneben,
 Lazygit unten), mit `ffmpeg` unter 5 MB bringen und über `docs/screenshot.png` im README setzen.
+Stand 2026-12-15: erledigt, das GIF liegt unter `docs/media/demo.gif` und wird im README eingebunden.
 
 ## Task: Erster Start fragt nach Vim
+
+**Umgesetzt (PR #297, `2787231` „ask for Vim or standard keys on the first start“; danach PR #300, `b9257e6` „setup page
+with theme, keys, editor and agent rows“ und `0ba8601` „full-window first-start page with three keyboard tiles“).**
+Abweichungen vom Plan: Die Frage steht nicht als Karte oben auf der Startseite, sondern auf einer eigenen Seite über das
+ganze Fenster (`frontend/src/shell/OnboardingPage.tsx`, eingebunden in `frontend/src/shell/Workbench.tsx`); das Schreiben
+der Antwort liegt in `frontend/src/shell/onboarding.ts`. „Vim keys“ / „Standard keys“ gibt es als Auswahl der Tasten, und
+die Seite bietet zusätzlich Theme, Editor und Agent. Das Flag heißt `onboarded` (`frontend/src/core/settings.ts`).
 
 **Ziel & betroffene Dateien:** Beim allerersten Start (es gibt noch keine `settings.json` des Nutzers, oder ein neues
 Flag `"onboarded"` fehlt) zeigt die Startseite oben eine Karte mit zwei Knöpfen: „Vim keys“ und „Standard keys“. Die Wahl
@@ -39,6 +47,10 @@ nie wieder. Mit Esc oder „Later“ bleibt Vim an, und die Karte kommt beim nä
 
 ## Task: Tastenbelegung im VS-Code-Stil
 
+**Umgesetzt (PR #298, `f897ff4` „add a VS Code keymap preset“).** Die Preset-Datei liegt wie geplant in
+`frontend/src/core/keymap.vscode.json`; das Setting `keymapPreset` (`"default"` | `"vscode"`) in
+`frontend/src/core/settings.ts`, das Laden in `frontend/src/core/keymap.ts` (`baseKeymap`).
+
 **Ziel & betroffene Dateien:** Neues Setting `"keymapPreset": "default" | "vscode"`. `vscode` legt eine mitgelieferte
 `frontend/src/core/keymap.vscode.json` (im Frontend gebündelt, nicht in Go eingebettet) zwischen die Defaults und die `keymap.json` des Nutzers (die Nutzerdatei gewinnt immer).
 Inhalt: die gängigen VS-Code-Kürzel auf vorhandene Command-IDs, mindestens `Cmd/Ctrl+P` Dateien, `Cmd/Ctrl+Shift+P`
@@ -57,6 +69,11 @@ das es keinen Command gibt, bleibt weg (nicht neu bauen); F2 und F12 gibt es nat
 `Cmd+Shift+F` die Suche, `F12` springt zur Definition in einer Go-Datei.
 
 ## Task: Language Server per Klick installieren
+
+**Umgesetzt (PR #299, `5ae6046` „install a missing language server from its warning“; danach PR #317,
+`755302b` „choose the package manager and run package.json scripts“).** Der Knopf „Install“ steht im Hinweis
+(`frontend/src/shell/lspMissing.ts`), die Tabelle `INSTALL_TABLE` und die Hilfsfunktionen in `frontend/src/editor/lsp.ts`
+(`installableServers`); Copilot steht mit `npm i -g @github/copilot-language-server` in derselben Tabelle.
 
 **Ziel & betroffene Dateien:** Der Hinweis „Server fehlt“ bekommt einen Knopf „Install“, wenn `INSTALL_TABLE` für die
 Plattform einen ausführbaren Befehl hat (kein Freitext wie „download … and put it in PATH“: dafür ein Feld oder eine

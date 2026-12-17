@@ -1,8 +1,15 @@
 // The only place that imports generated bindings or the Wails runtime (02-architecture, principle 2).
 import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
-import { ConfigService, PingService, UpdateService, WorkspaceService } from "../../bindings/github.com/Mirac61/ayaz/app";
+import {
+  ConfigService,
+  GhostService,
+  PingService,
+  UpdateService,
+  WorkspaceService,
+} from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
-import { hasNativeBridge } from "./nativeBridge";
+import { hasNativeBridge, isRemoteMode } from "./nativeBridge";
+import { ReconnectManager } from "./reconnect";
 import { mediaPicture } from "./media";
 import { fsUploadUrl, upload, type Bytes } from "./upload";
 import type { PackThemeFile } from "../theme/themes";
@@ -66,6 +73,21 @@ export interface BranchInfo {
 export interface FsChange {
   paths: string[] | null;
   rescan: boolean;
+}
+
+// A ghost suggestion from an OpenAI-compatible endpoint: the text to show, and at most one notice per session
+// (the reason the provider first failed).
+export interface GhostReply {
+  text: string;
+  notice?: string;
+}
+
+// What the editor sends for a suggestion: the text around the cursor and the endpoint and model to ask.
+export interface GhostRequest {
+  prefix: string;
+  suffix: string;
+  endpoint: string;
+  model: string;
 }
 
 // index.json as this module hands it out: both kinds always a list, so the caller never checks for null.
@@ -154,6 +176,13 @@ export interface Backend {
   agentKeyHas(): Promise<boolean>;
   agentKeyClear(): Promise<void>;
   agentKeyPlace(): Promise<"keychain" | "file">; // where it is kept: the system keychain, or a file only the user can read
+  // The ghost provider's key: it lives in the keychain, bound to the endpoint's origin, and the request goes out
+  // from Go, so the key never reaches the webview.
+  ghostSuggest(req: GhostRequest): Promise<GhostReply>;
+  ghostCancel(): Promise<void>;
+  ghostKeySet(endpoint: string, key: string): Promise<void>;
+  ghostKeyHas(endpoint: string): Promise<boolean>;
+  ghostKeyClear(): Promise<void>;
   // Fuzzy-ranks a short list (recent files, buffers, commands) with the Go matcher.
   rank(items: string[], query: string, limit: number): Promise<FileMatch[]>;
   // Calls fn for changes on disk in workspace ws, also our own saves. Returns the unsubscribe function.
@@ -269,6 +298,16 @@ export interface Files {
 // Wails switches the server build's streams to WebSockets only in a prelude of its own /wails/runtime.js, which the
 // bundled runtime never loads. Without it streams poll, and Go notices a closed tab only after Wails' 10-minute grace:
 // its agent (one Claude CLI with its MCP servers), terminals and language servers ran on until then.
+export const reconnectManager = new ReconnectManager({
+  ping: () => PingService.Ping(),
+});
+
+function assertWritable(): void {
+  if (reconnectManager.isWriteLocked()) {
+    throw new Error("Write locked while reconnecting");
+  }
+}
+
 function openStream(name: string): WebSocket {
   if (hasNativeBridge(window)) {
     // WailsSocket implements the WebSocket subset we use.
@@ -277,6 +316,17 @@ function openStream(name: string): WebSocket {
   const p = location.protocol === "https:" ? "wss:" : "ws:";
   const sock = new WebSocket(`${p}//${location.host}/wails/stream/ws?name=${encodeURIComponent(name)}`);
   sock.binaryType = "arraybuffer";
+  let localClosed = false;
+  const origClose = sock.close.bind(sock);
+  sock.close = (...args) => {
+    localClosed = true;
+    return origClose(...args);
+  };
+  sock.addEventListener("close", (ev) => {
+    if (!localClosed && !ev.wasClean && ev.code !== 1000 && ev.code !== 1001) {
+      reconnectManager.notifyDisconnect();
+    }
+  });
   return sock;
 }
 
@@ -289,7 +339,7 @@ export const backend: Backend = {
   ready: () => void Events.Emit("app:ready"),
   quit: () => Application.Quit(),
   initialWorkspace: () => WorkspaceService.Initial(),
-  openFolderDialog: () => WorkspaceService.OpenDialog(),
+  openFolderDialog: () => (isRemoteMode() ? Promise.resolve(null) : WorkspaceService.OpenDialog()),
   openFolder: (root) => WorkspaceService.Open(root),
   folderSummary: (root) => WorkspaceService.FolderSummary(root),
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),
@@ -356,6 +406,11 @@ export const backend: Backend = {
   agentKeyHas: () => ConfigService.AgentKeyHas(),
   agentKeyClear: () => ConfigService.AgentKeyClear(),
   agentKeyPlace: async () => ((await ConfigService.AgentKeyPlace()) === "keychain" ? "keychain" : "file"),
+  ghostSuggest: (req) => GhostService.Suggest(req),
+  ghostCancel: () => GhostService.Cancel(),
+  ghostKeySet: (endpoint, key) => GhostService.GhostKeySet(endpoint, key),
+  ghostKeyHas: (endpoint) => GhostService.GhostKeyHas(endpoint),
+  ghostKeyClear: () => GhostService.GhostKeyClear(),
   rank: async (items, q, limit) => (await WorkspaceService.Rank(items, q, limit)) ?? [],
   openURL: (url) => Browser.OpenURL(url),
   copy: (text) => Clipboard.SetText(text),
@@ -432,20 +487,35 @@ export const backend: Backend = {
     readText: (path) => WorkspaceService.ReadText(ws, path),
     runCommand: (command) => WorkspaceService.RunCommand(ws, command),
     preview: (path, max) => WorkspaceService.Preview(ws, path, max),
-    writeText: (path, content, mtime) => WorkspaceService.WriteText(ws, path, content, mtime),
+    writeText: (path, content, mtime) => {
+      assertWritable();
+      return WorkspaceService.WriteText(ws, path, content, mtime);
+    },
     find: async (q, limit, ignored) => (await WorkspaceService.Find(ws, q, limit, ignored)) ?? [],
-    create: (path, dir) => WorkspaceService.Create(ws, path, dir),
+    create: (path, dir) => {
+      assertWritable();
+      return WorkspaceService.Create(ws, path, dir);
+    },
     writeNew: async (path, data) => {
+      assertWritable();
       if (typeof data === "string") {
         return WorkspaceService.WriteNew(ws, path, data);
       }
       await upload(fsUploadUrl(ws, path), data);
     },
-    rename: (from, to) => WorkspaceService.Rename(ws, from, to),
-    // By name: the generated bindings don't know Copy yet.
-    duplicate: (from, to) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Copy", ws, from, to),
-    trash: (path) => WorkspaceService.Trash(ws, path),
-    reveal: (path) => WorkspaceService.Reveal(ws, path),
+    rename: (from, to) => {
+      assertWritable();
+      return WorkspaceService.Rename(ws, from, to);
+    },
+    duplicate: (from, to) => {
+      assertWritable();
+      return WorkspaceService.Copy(ws, from, to);
+    },
+    trash: (path) => {
+      assertWritable();
+      return WorkspaceService.Trash(ws, path);
+    },
+    reveal: (path) => (isRemoteMode() ? Promise.resolve() : WorkspaceService.Reveal(ws, path)),
     gitBranch: () => WorkspaceService.GitBranch(ws),
     gitHead: (path) => WorkspaceService.GitHead(ws, path),
     gitIndex: (path) => WorkspaceService.GitIndex(ws, path),

@@ -37,6 +37,8 @@ func agentEnv(auth string) acp.Options {
 // bare JSON-RPC messages travel in both directions (Go adds and strips the newline framing). The agent ends with the
 // stream, the workspace or the app.
 func (s *WorkspaceService) HandleACP(c *application.StreamConn) {
+	serverIdleTracker.Inc()
+	defer serverIdleTracker.Dec()
 	defer c.Close()
 	var cfg acpConfig
 	if err := c.ReceiveJSON(&cfg); err != nil || strings.TrimSpace(cfg.Command) == "" {

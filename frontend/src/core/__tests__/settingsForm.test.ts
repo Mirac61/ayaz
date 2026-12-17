@@ -80,3 +80,64 @@ test("the agent line is written whole, and not at all for the defaults", () => {
   const back = fromSettings(parseSettings('{"agent": {"command": "opencode acp", "auth": "login"}}'));
   expect([back.agentCommand, back.agentAuth]).toEqual(["opencode acp", "Login"]);
 });
+
+test("ghost is written whole, and not at all while all of it is the default", () => {
+  const f = fromSettings(DEFAULTS);
+  expect(toChanges(f).ghost).toBeUndefined();
+  expect(toChanges({ ...f, ghostEnabled: true }).ghost).toEqual({
+    enabled: true,
+    delayMs: 300,
+    provider: "copilot",
+    endpoint: "",
+    model: "",
+  });
+  // a delay set in the JSON file survives switching the feature on in the form
+  const withDelay = fromSettings(parseSettings('{"ghost": {"delayMs": 500}}'));
+  expect(toChanges({ ...withDelay, ghostEnabled: true }).ghost).toEqual({
+    enabled: true,
+    delayMs: 500,
+    provider: "copilot",
+    endpoint: "",
+    model: "",
+  });
+  expect(
+    parseSettings(JSON.stringify({ ghost: toChanges({ ...f, ghostEnabled: true, ghostDelay: "120" }).ghost })).ghost,
+  ).toEqual({
+    enabled: true,
+    delayMs: 120,
+    provider: "copilot",
+    endpoint: "",
+    model: "",
+  });
+});
+
+test("ghost: the endpoint and the model go with it, trimmed", () => {
+  const f = fromSettings(DEFAULTS);
+  expect(
+    toChanges({
+      ...f,
+      ghostProvider: "openai-compatible",
+      ghostEndpoint: "  http://localhost:11434 ",
+      ghostModel: " qwen2.5-coder:1.5b ",
+    }).ghost,
+  ).toEqual({
+    enabled: false,
+    delayMs: 300,
+    provider: "openai-compatible",
+    endpoint: "http://localhost:11434",
+    model: "qwen2.5-coder:1.5b",
+  });
+  // an endpoint alone is enough for the line to be written
+  expect(toChanges({ ...f, ghostEndpoint: "http://localhost:11434" }).ghost).toEqual({
+    enabled: false,
+    delayMs: 300,
+    provider: "copilot",
+    endpoint: "http://localhost:11434",
+    model: "",
+  });
+  // whitespace-only endpoint/model still counts as default
+  expect(toChanges({ ...f, ghostEndpoint: "   ", ghostModel: "  " }).ghost).toBeUndefined();
+  // and the form reads them back
+  const back = fromSettings(parseSettings('{"ghost": {"endpoint": "http://x", "model": "m"}}'));
+  expect([back.ghostEndpoint, back.ghostModel]).toEqual(["http://x", "m"]);
+});

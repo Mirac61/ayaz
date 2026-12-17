@@ -23,6 +23,8 @@ import { breakpointGutter } from "./breakpoints";
 import { conflictMarks } from "./conflicts";
 import { diffMarksField } from "./diffmarks";
 import { debugLine } from "./debugline";
+import { ghost } from "./ghost";
+import { fimGhost } from "./ghostFim";
 import { snippetCompletion } from "./snippets";
 import { stickyScroll } from "./sticky";
 import { extOf } from "../lang/ext";
@@ -31,6 +33,7 @@ import { mdHybrid, mdImages, mdlive } from "./mdlive";
 import { pasteImage } from "./pasteImage";
 import { mdLinkCompletion } from "./mdlinks";
 import { mdRender } from "./mdrender";
+import { copilotGhost } from "./copilot";
 import { lspExtension } from "./lsp";
 import { proseCheck, proseLanguage } from "./prose";
 import { gitGutter } from "./gitgutter";
@@ -162,6 +165,9 @@ export const editorExtensions = (): Extension[] => [
   conflictMarks,
   diffMarksField,
   debugLine,
+  ghost(),
+  // the OpenAI-compatible provider: it needs no workspace, only the text around the cursor
+  fimGhost(),
 ];
 
 // Line wrap, like nvim's `wrap`: from settings.json (off for code, on for Markdown), until <Space>uw sets it for every file.
@@ -257,6 +263,7 @@ export async function createState(
       path && ws && root && !path.startsWith("docs://") && !diffSide(path) && !path.startsWith("rev://")
         ? [
             lspExtension(ws, root, path),
+            copilotGhost(ws, root, path),
             prosing.of(proseCheck(ws, root, path)),
             EditorState.transactionExtender.of((tr) => {
               if (!tr.effects.some((e) => e.is(recheckProse))) {

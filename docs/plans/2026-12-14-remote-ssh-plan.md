@@ -1,7 +1,7 @@
 # Plan: Remote-Entwicklung über SSH
 
-Status: Plan, nicht begonnen
-Stand 2026-12-14. Ziel: `ayaz remote user@host:/pfad` öffnet einen Ordner auf einem anderen Rechner in einem nativen
+Status: In Arbeit (Tasks 1–3 umgesetzt, Task 4 offen)
+Stand 2026-12-16. Ziel: `ayaz remote user@host:/pfad` öffnet einen Ordner auf einem anderen Rechner in einem nativen
 Ayaz-Fenster: Dateien, Suche, Git, LSP und Terminals laufen dort, die Oberfläche lokal.
 
 Grundlage ist der Server-Build (`task build:server`, `-tags server`). Darin laufen die Go-Dienste ohne Fenster, und das
@@ -12,8 +12,9 @@ Leitplanken: Branch von `origin/dev`, ein PR je Task gegen `dev`. `package.json`
 bleiben unverändert: SSH läuft über das System-`ssh` per `exec`, nicht über eine Go-SSH-Bibliothek. UI-Tasks werden erst
 nach Miracs Test gemergt.
 
-**Sicherheit zuerst:** Der Server-Build öffnet Terminals. Heute prüft er nur die Origin (`app/guard.go`). Task 1 muss
-gemergt sein, bevor ein Remote-Binary irgendwo ausgeliefert wird.
+**Sicherheit zuerst:** Der Server-Build öffnet Terminals. Heute prüft er nur die Origin (`app/guard.go`, `ownOrigin`).
+Task 1 muss gemergt sein, bevor ein Remote-Binary irgendwo ausgeliefert wird.
+Hinweis zum Docker-Image: `build/docker/Dockerfile.server` setzt `WAILS_SERVER_HOST=0.0.0.0`, dort ist der Server also bewusst von außen erreichbar — die Bindung an `127.0.0.1` in Task 1 gilt für den SSH-Remote-Server-Start und darf das Docker-Setup nicht unbemerkt brechen.
 
 Größtes Risiko: Task 3 (natives Wails-Fenster auf einer entfernten Adresse). Er beginnt mit einem Spike; scheitert der,
 fällt der Plan auf „Systembrowser öffnen“ zurück, und Task 3 wird entsprechend umgeschrieben.
@@ -73,6 +74,7 @@ listet zuletzt genutzte Remote-Ordner. `app/` (Fenster-Erzeugung), `frontend/src
 
 **Akzeptanzkriterien:**
 - Spike-Ergebnis steht im Plan; bei „nein“ wird der Task auf Browser umgeschrieben, bevor Code entsteht.
+  - **Spike-Ergebnis:** Ja — ein Wails-v3-Fenster lädt `http://127.0.0.1:<port>?remote=1&host=...&folder=...`, und `hasNativeBridge` erkennt über `isRemoteMode` „keine native Brücke“, sodass das Frontend die WebSocket-/HTTP-Streams statt der lokalen Bindings nutzt.
 - Unit-Test: im Remote-Modus meldet die Brücke „remote“, native Dialoge werden nicht aufgerufen.
 - Go-Test: Fenster schließen stoppt den SSH-Prozess (Fake-Prozess).
 - Unit-Test: der Start-Hub speichert und zeigt Remote-Einträge getrennt von lokalen.

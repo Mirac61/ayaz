@@ -1,11 +1,23 @@
 import { EditorView } from "@codemirror/view";
 import { Check, ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { backend, type Info } from "../core/backend";
 import { baseKeymap, isMac, mergeKeymap, parseUserKeymap, withLeader } from "../core/keymap";
 import {
+  PACKAGE_MANAGERS,
   availableThemes,
   DEFAULTS,
+  GHOST_ENDPOINTS,
+  GHOST_PROVIDERS,
   loadSettings,
   parseSettings,
   settings as currentSettings,
@@ -24,7 +36,9 @@ import {
 } from "../core/settingsForm";
 import { writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
+import { copilot } from "../editor/copilot";
 import { AyazLogo } from "./AyazLogo";
+import { CopilotDialog, startCopilotSignIn } from "./CopilotDialog";
 import { errText } from "./commands/context";
 import { commandKeys, splitTitle } from "./commandText";
 import { EX } from "./exList";
@@ -45,7 +59,7 @@ const FILE = "settings.json";
 const KEYMAP = "keymap.json";
 
 const SECTIONS = [
-  { id: "editor", title: "Editor", hint: "Text, indentation and what the editor does on save." },
+  { id: "editor", title: "Editor", hint: "Text, indentation, saving and the package manager." },
   { id: "server", title: "Language server", hint: "What the server shows while you type." },
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
   { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
@@ -481,6 +495,55 @@ export function SettingsPage({ ws }: { ws: Info }) {
       setKeyNote(e instanceof Error ? e.message : String(e));
     }
   };
+  // the ghost provider's key: it is bound to the endpoint's origin, so it is asked for and set with it.
+  const [ghostHasKey, setGhostHasKey] = useState(false);
+  const [ghostKeyInput, setGhostKeyInput] = useState("");
+  const [ghostKeyNote, setGhostKeyNote] = useState("");
+  const ghostEndpoint = form.ghostEndpoint.trim();
+  useEffect(() => {
+    if (!ghostEndpoint) {
+      setGhostHasKey(false);
+      return;
+    }
+    let alive = true;
+    backend.ghostKeyHas(ghostEndpoint).then(
+      (has) => alive && setGhostHasKey(has),
+      () => alive && setGhostHasKey(false),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [ghostEndpoint]);
+  const saveGhostKey = async () => {
+    try {
+      await backend.ghostKeySet(ghostEndpoint, ghostKeyInput.trim());
+      setGhostKeyInput("");
+      setGhostHasKey(true);
+      setGhostKeyNote("");
+    } catch (e) {
+      setGhostKeyNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const removeGhostKey = async () => {
+    try {
+      await backend.ghostKeyClear();
+      setGhostHasKey(false);
+      setGhostKeyNote("");
+    } catch (e) {
+      setGhostKeyNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const copView = useSyncExternalStore(copilot.subscribe, copilot.getView);
+  const [copilotNote, setCopilotNote] = useState("");
+  useEffect(() => {
+    if (panel !== "editing" || form.ghostProvider !== "copilot") {
+      return;
+    }
+    const check = () => void copilot.check(ws.id, ws.root).catch(() => {});
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [panel, form.ghostProvider, ws.id, ws.root]);
   const [sidebarW, setSidebarW] = useSidebarWidth(); // the same width as the file tree, dragged the same way
 
   // Only the keys this session moved are written; a switch that is back where it was leaves its line alone.
@@ -933,6 +996,17 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row label="Sticky scroll" hint="The enclosing function stays on top of the editor.">
                   <Switch label="Sticky scroll" on={form.stickyScroll} onChange={(v) => set("stickyScroll", v)} />
                 </Row>
+                <Row
+                  label="Package manager"
+                  hint="For “Install” on language servers, and for package.json scripts in projects without a lockfile."
+                >
+                  <Select
+                    label="Package manager"
+                    value={form.packageManager}
+                    options={PACKAGE_MANAGERS}
+                    onChange={(v) => set("packageManager", v)}
+                  />
+                </Row>
               </div>
             )}
 
@@ -1117,6 +1191,170 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row label="Vim mode" hint="Off gives modeless typing. <Space>uv switches for this session.">
                   <Switch label="Vim mode" on={form.vim} onChange={(v) => set("vim", v)} />
                 </Row>
+                <Row
+                  label="Ghost completion"
+                  hint="Grey suggestions behind the cursor: Tab takes them, Esc drops them. Needs a provider that is set up."
+                >
+                  <Switch label="Ghost completion" on={form.ghostEnabled} onChange={(v) => set("ghostEnabled", v)} />
+                </Row>
+                <Row
+                  label="Ghost provider"
+                  hint="Copilot: npm i -g @github/copilot-language-server, then run “Copilot: Sign In”. Ollama and Codestral: an endpoint below."
+                >
+                  <Select
+                    label="Ghost provider"
+                    value={form.ghostProvider}
+                    options={GHOST_PROVIDERS}
+                    labelFor={(v) => (v === "copilot" ? "GitHub Copilot" : "Ollama / Codestral")}
+                    onChange={(v) => set("ghostProvider", v)}
+                  />
+                </Row>
+                <Row label="Ghost delay" hint="Pause in ms before it asks (0–5000).">
+                  <Num
+                    label="Ghost delay"
+                    value={form.ghostDelay}
+                    min={0}
+                    max={5000}
+                    step={50}
+                    onChange={(v) => set("ghostDelay", v)}
+                  />
+                </Row>
+                {form.ghostProvider === "copilot" && (
+                  <Row
+                    label="Copilot account"
+                    hint={
+                      copilotNote ||
+                      (copView.state === "signed-in"
+                        ? copView.user
+                          ? `Signed in as ${copView.user}.`
+                          : "Signed in and ready."
+                        : copView.state === "not-installed"
+                          ? "copilot-language-server not found in PATH: npm i -g @github/copilot-language-server"
+                          : copView.code
+                            ? `Waiting for GitHub authorization — device code ${copView.code}.`
+                            : copView.state === "signed-out"
+                              ? "Signed out. Authorize with a one-time GitHub device code."
+                              : "Requires @github/copilot-language-server in PATH.")
+                    }
+                  >
+                    {copView.state === "signed-in" ? (
+                      <button
+                        type="button"
+                        className="set-button"
+                        onClick={() => {
+                          setCopilotNote("");
+                          void copilot.signOut(ws.id, ws.root).catch((e) => setCopilotNote(errText(e)));
+                        }}
+                      >
+                        Sign out
+                      </button>
+                    ) : copView.state === "not-installed" ? (
+                      <button
+                        type="button"
+                        className="set-button"
+                        onClick={() => {
+                          copilot.installed();
+                          setCopilotNote("");
+                          void copilot.check(ws.id, ws.root).catch(() => {});
+                        }}
+                      >
+                        Check again
+                      </button>
+                    ) : copView.code ? (
+                      <>
+                        <button type="button" className="set-button" onClick={() => copilot.openDialog()}>
+                          Show code
+                        </button>
+                        <button type="button" className="set-button" onClick={() => copilot.cancelSignIn()}>
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="set-button"
+                        onClick={() => {
+                          setCopilotNote("");
+                          void startCopilotSignIn(ws.id, ws.root, {
+                            say: () => setCopilotNote(""),
+                            fail: setCopilotNote,
+                          });
+                        }}
+                      >
+                        Sign in
+                      </button>
+                    )}
+                  </Row>
+                )}
+                {form.ghostProvider === "openai-compatible" && (
+                  <>
+                    <Row
+                      label="Ghost endpoint"
+                      hint="The OpenAI-compatible endpoint. Ollama runs on http://localhost:11434 and needs no key."
+                    >
+                      <Text
+                        label="Ghost endpoint"
+                        value={form.ghostEndpoint}
+                        placeholder="http://localhost:11434"
+                        onChange={(v) => set("ghostEndpoint", v)}
+                      />
+                    </Row>
+                    <Row label="Ghost model" hint="The model to ask there, e.g. qwen2.5-coder:1.5b.">
+                      <Text
+                        label="Ghost model"
+                        value={form.ghostModel}
+                        placeholder="qwen2.5-coder:1.5b"
+                        onChange={(v) => set("ghostModel", v)}
+                      />
+                    </Row>
+                    <Row label="Endpoint presets" hint="Fills the endpoint and the model above.">
+                      {GHOST_ENDPOINTS.map((p) => (
+                        <button
+                          key={p.endpoint}
+                          type="button"
+                          className="set-button"
+                          onClick={() => {
+                            set("ghostEndpoint", p.endpoint);
+                            set("ghostModel", p.model);
+                          }}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </Row>
+                    <Row
+                      label="Ghost API key"
+                      hint={
+                        ghostKeyNote ||
+                        `${ghostHasKey ? "Kept" : "Goes"} in the system keychain, bound to the endpoint above, never in settings.json.`
+                      }
+                    >
+                      <input
+                        type="password"
+                        aria-label="Ghost API key"
+                        value={ghostKeyInput}
+                        placeholder={ghostHasKey ? "••••••••••••" : "sk-…"}
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(e) => setGhostKeyInput(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && ghostKeyInput.trim() && void saveGhostKey()}
+                      />
+                      <button
+                        type="button"
+                        className="set-button"
+                        disabled={!ghostKeyInput.trim()}
+                        onClick={() => void saveGhostKey()}
+                      >
+                        Save
+                      </button>
+                      {ghostHasKey && (
+                        <button type="button" className="set-button" onClick={() => void removeGhostKey()}>
+                          Remove
+                        </button>
+                      )}
+                    </Row>
+                  </>
+                )}
               </div>
             )}
 
@@ -1170,6 +1408,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         </span>
         <kbd>{isMac ? "⌘S" : "Ctrl+S"}</kbd>
       </footer>
+      <CopilotDialog onFail={setCopilotNote} />
     </div>
   );
 }

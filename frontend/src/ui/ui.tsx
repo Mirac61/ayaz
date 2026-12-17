@@ -84,6 +84,7 @@ export interface MenuItem {
   icon?: ReactNode; // an SVG icon before the label; wins over glyph
   sep?: boolean; // a hairline above this item starts a new group
   danger?: boolean; // red: the item removes something
+  disabled?: boolean; // greyed out and non-interactive
   run(): void;
 }
 
@@ -93,8 +94,8 @@ const MENU_SEP = 9; // px, a hairline with its 4 px margins
 
 // A menu at a point. Esc, a click outside or a pick closes it; the pick runs after it is gone.
 export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose(): void }) {
-  const [sel, setSel] = useState(0);
-  const selRef = useRef(0);
+  const [sel, setSel] = useState(() => items.findIndex((it) => !it.disabled));
+  const selRef = useRef(sel);
   selRef.current = sel;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -106,10 +107,23 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
       e.preventDefault();
       e.stopPropagation();
       if (step) {
-        setSel((i) => (i + step + items.length) % items.length);
+        setSel((i) => {
+          if (items.every((it) => it.disabled)) {
+            return -1;
+          }
+          let next = i < 0 ? (step > 0 ? 0 : items.length - 1) : (i + step + items.length) % items.length;
+          for (let n = 0; n < items.length && items[next]?.disabled; n++) {
+            next = (next + step + items.length) % items.length;
+          }
+          return items[next]?.disabled ? i : next;
+        });
       } else if (e.key === "Enter") {
+        const item = items[selRef.current];
+        if (!item || item.disabled) {
+          return;
+        }
         onClose();
-        items[selRef.current].run();
+        item.run();
       } else {
         onClose();
       }
@@ -136,11 +150,15 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
             <button
               type="button"
               role="menuitem"
+              disabled={it.disabled}
               className={`${i === sel ? "sel" : ""}${it.danger ? " danger" : ""}`.trim() || undefined}
-              onMouseEnter={() => setSel(i)}
+              onMouseEnter={() => !it.disabled && setSel(i)}
               // also on a move: a menu that opens under a resting pointer gets no enter until the pointer leaves and returns
-              onMouseMove={() => setSel(i)}
+              onMouseMove={() => !it.disabled && setSel(i)}
               onMouseDown={press(() => {
+                if (it.disabled) {
+                  return;
+                }
                 onClose();
                 it.run();
               })}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"log"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/Mirac61/ayaz/app"
 	"github.com/Mirac61/ayaz/internal/fsserve"
+	"github.com/Mirac61/ayaz/internal/remote"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 )
@@ -23,6 +25,37 @@ func main() {
 	}
 	updater.HandleHelperMode()
 
+	if len(os.Args) > 1 && os.Args[1] == "remote" {
+		if len(os.Args) < 3 {
+			log.Fatal("usage: ayaz remote [user@]host:/path")
+		}
+		target := os.Args[2]
+		host, folder, err := remote.ParseTarget(target)
+		if err != nil {
+			log.Fatal(err)
+		}
+		sess, err := remote.Start(context.Background(), remote.Config{
+			Target:  target,
+			Version: app.AppVersion,
+		})
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer app.CloseRemoteSession(sess)
+		a := application.New(application.Options{
+			Name:        "Ayaz",
+			Description: "Keyboard-first code editor",
+			Mac: application.MacOptions{
+				ApplicationShouldTerminateAfterLastWindowClosed: true,
+			},
+		})
+		app.OpenRemoteWindow(a, sess, sess.LocalURL, host, folder)
+		if err := a.Run(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	// `ayaz file[:line]` goes to the running app and ends here; with --wait it ends once the file is closed there.
 	cwd, _ := os.Getwd()
 	req := app.ParseOpen(os.Args[1:], cwd)
@@ -31,6 +64,9 @@ func main() {
 	}
 	ws := app.NewWorkspaceService(os.Args[1:])
 	go app.CleanAttachments()
+	if err := app.InitServerAuth(); err != nil {
+		log.Fatal(err)
+	}
 	updateSvc := app.NewUpdateService()
 	a := application.New(application.Options{
 		Name:        "Ayaz",
@@ -39,6 +75,7 @@ func main() {
 			application.NewService(&app.PingService{}),
 			application.NewService(ws),
 			application.NewService(&app.ConfigService{}),
+			application.NewService(app.NewGhostService()),
 			application.NewService(updateSvc),
 		},
 		Assets: application.AssetOptions{
@@ -54,6 +91,7 @@ func main() {
 	})
 
 	app.OnReady(a)
+	app.ConfigureServerIdle(func() bool { return ws.ActiveSessions() > 0 }, a.Quit)
 	app.CloseTabNotWindow(a)
 	_ = updateSvc.Init(a)
 	a.HandleStream("pty", ws.HandleTerminal)

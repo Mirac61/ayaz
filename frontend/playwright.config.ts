@@ -24,6 +24,8 @@ if (!process.env.TEST_WORKER_INDEX) {
   git("-c", "user.name=e2e", "-c", "user.email=e2e@ayaz", "commit", "-q", "-m", "e2e");
 }
 
+const e2eToken = process.env.AYAZ_SERVER_TOKEN || "e2e-server-token";
+
 // E2E against the Wails server build (no native window), in WebKit. Build it first: `task build:server`.
 export default defineConfig({
   testDir: "e2e",
@@ -35,7 +37,25 @@ export default defineConfig({
   globalTimeout: process.env.CI ? 15 * 60_000 : 0,
   // The tests share one server: after the first failures the rest fail too, each for 30 s plus a retry. Stop early.
   maxFailures: process.env.CI ? 3 : 0,
-  use: { browserName: "webkit", baseURL: "http://127.0.0.1:34115" },
+  use: {
+    browserName: "webkit",
+    baseURL: "http://127.0.0.1:34115",
+    storageState: {
+      cookies: [
+        {
+          name: "ayaz_token",
+          value: e2eToken,
+          domain: "127.0.0.1",
+          path: "/",
+          expires: -1,
+          httpOnly: true,
+          secure: false,
+          sameSite: "Strict",
+        },
+      ],
+      origins: [],
+    },
+  },
   // A saved config reaches every page of the shared server, so config.spec runs alone, after the rest.
   // swap.spec too: its unsaved files are offered back in every page that opens the folder meanwhile.
   projects: [
@@ -49,8 +69,14 @@ export default defineConfig({
   ],
   webServer: {
     command: `../bin/ayaz-server --workspace ${e2eWorkspace}`,
-    url: "http://127.0.0.1:34115",
-    env: { WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: "34115", AYAZ_CONFIG_DIR: e2eConfig, AYAZ_CACHE_DIR: e2eCache },
+    url: `http://127.0.0.1:34115/?token=${e2eToken}`,
+    env: {
+      WAILS_SERVER_HOST: "127.0.0.1",
+      WAILS_SERVER_PORT: "34115",
+      AYAZ_SERVER_TOKEN: e2eToken,
+      AYAZ_CONFIG_DIR: e2eConfig,
+      AYAZ_CACHE_DIR: e2eCache,
+    },
     reuseExistingServer: false,
   },
 });

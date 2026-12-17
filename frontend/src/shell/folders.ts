@@ -2,12 +2,17 @@ import type { Info } from "../core/backend";
 
 // Folders opened in any window, most recent first (shared by all windows: same origin).
 const FOLDERS_KEY = "ayaz.folders";
+const REMOTE_FOLDERS_KEY = "ayaz.remoteFolders";
 
 export interface Recent {
   root: string;
   name: string;
   at?: number;
 } // at: ms since epoch, missing in older entries
+
+export interface RemoteRecent extends Recent {
+  host: string;
+}
 
 export function recentFolders(): Recent[] {
   try {
@@ -34,6 +39,37 @@ export function rememberFolder(w: Info) {
       JSON.stringify(
         [{ root: w.root, name: w.name, at: Date.now() }, ...recentFolders().filter((f) => f.root !== w.root)].slice(0, 20),
       ),
+    );
+  } catch {
+    /* a convenience */
+  }
+}
+
+export function recentRemoteFolders(): RemoteRecent[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(REMOTE_FOLDERS_KEY) ?? "[]");
+    return Array.isArray(v)
+      ? v.filter((f) => typeof f?.host === "string" && typeof f?.root === "string" && typeof f?.name === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberRemoteFolder(host: string, root: string, name: string) {
+  try {
+    const prev = recentRemoteFolders().filter((f) => !(f.host === host && f.root === root));
+    localStorage.setItem(REMOTE_FOLDERS_KEY, JSON.stringify([{ host, root, name, at: Date.now() }, ...prev].slice(0, 20)));
+  } catch {
+    /* a convenience */
+  }
+}
+
+export function forgetRemoteFolder(host: string, root: string) {
+  try {
+    localStorage.setItem(
+      REMOTE_FOLDERS_KEY,
+      JSON.stringify(recentRemoteFolders().filter((f) => !(f.host === host && f.root === root))),
     );
   } catch {
     /* a convenience */

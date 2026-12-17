@@ -76,6 +76,7 @@ Start Ayaz from a terminal:
 ```sh
 ayaz ~/code/project               # open a folder
 ayaz main.go:12                   # jump to a line in the running window of that folder
+ayaz remote user@host:/path       # open a remote folder over SSH
 EDITOR="ayaz --wait" git commit   # git waits until you close the buffer
 ```
 
@@ -139,6 +140,8 @@ task bench                            # Go benchmarks, local only, prints the K9
 bun run --cwd frontend test:browser   # browser tests (WebKit, also in CI)
 bun run --cwd frontend e2e            # Playwright against the server build; CI runs the editor/tree/search/git smoke set
 ```
+
+Running `bin/ayaz-server` directly binds `127.0.0.1` and prints `AYAZ_URL=http://127.0.0.1:<port>/?token=...` to stdout (requests without the token or session cookie return `401`). Set `AYAZ_SERVER_TOKEN` for a fixed token, or `AYAZ_ALLOW_NONLOCAL=1` to keep a non-loopback `WAILS_SERVER_HOST`.
 
 The code is split into Wails services in `app/`, Go packages in `internal/` and the React and CodeMirror frontend in `frontend/src/`. Where to read on:
 

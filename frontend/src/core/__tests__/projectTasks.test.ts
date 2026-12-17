@@ -285,3 +285,27 @@ test("vscodeTasks: ${workspaceFolder} still means the root after the cd, env is 
     { name: "env", cmd: "(export FOO='bar'; printf \"$FOO\")" },
   ]);
 });
+
+test("projectTasks: package.json scripts run with the lockfile's manager, else the setting's", async () => {
+  const pkg = JSON.stringify({ scripts: { build: "vite build", "a b": "true" }, devDependencies: {} });
+  const read = async (n: string) => (n === "package.json" ? pkg : "");
+  const run = async (lock: string[], pm?: "npm" | "pnpm" | "bun") =>
+    (await projectTasks(async () => ["package.json", ...lock].map((name) => ({ name, dir: false })), read, {}, pm)).map(
+      (t) => t.cmd,
+    );
+  expect(await run([], "bun")).toEqual(["bun run build", "bun run 'a b'"]);
+  expect(await run([])).toEqual(["npm run build", "npm run 'a b'"]);
+  // the project's own choice wins over the setting
+  expect((await run(["pnpm-lock.yaml"], "bun"))[0]).toBe("pnpm run build");
+  expect((await run(["bun.lock"], "npm"))[0]).toBe("bun run build");
+  expect((await run(["bun.lockb"]))[0]).toBe("bun run build");
+  expect((await run(["package-lock.json"], "pnpm"))[0]).toBe("npm run build");
+  expect((await run(["yarn.lock"], "pnpm"))[0]).toBe("yarn run build");
+});
+
+test("projectTasks: a broken or script-less package.json adds nothing", async () => {
+  const list = async () => [{ name: "package.json", dir: false }];
+  for (const text of ["{", "null", "{}", '{"scripts": null}']) {
+    expect(await projectTasks(list, async () => text, {})).toEqual([]);
+  }
+});

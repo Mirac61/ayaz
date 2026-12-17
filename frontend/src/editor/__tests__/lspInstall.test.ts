@@ -27,6 +27,7 @@ vi.mock("../../core/backend", () => ({
 
 import { installableServers, installCommand, installHint, lspExtension, retryServer } from "../lsp";
 import { warnMissing } from "../../shell/lspMissing";
+import { loadSettings, parseSettings } from "../../core/settings";
 import { setUserServers } from "../../lang/registry";
 
 beforeEach(() => {
@@ -36,7 +37,7 @@ beforeEach(() => {
 
 test("installCommand: only the entries that are one command of a package tool get a button", () => {
   expect(installCommand("gopls")).toEqual({ tool: "go", cmd: "go install golang.org/x/tools/gopls@latest" });
-  expect(installCommand("ts")).toEqual({ tool: "npm", cmd: "npm i -g typescript-language-server typescript" });
+  expect(installCommand("ts")).toEqual({ tool: "npm", cmd: "npm i -g --prefix ~/.local typescript-language-server typescript" });
   expect(installCommand("rust-analyzer")).toEqual({ tool: "rustup", cmd: "rustup component add rust-analyzer" });
   expect(installCommand("roslyn")?.tool).toBe("dotnet");
   // per-platform advice, free text and unknown servers: nothing to run
@@ -47,6 +48,35 @@ test("installCommand: only the entries that are one command of a package tool ge
   for (const s of ["gopls", "ts", "html", "yaml", "pyright", "rust-analyzer", "vue", "svelte", "nim", "dockerfile"]) {
     expect(installCommand(s)?.cmd).toBe(installHint(s));
   }
+});
+
+// A distro's npm keeps its global folder for root, and the install terminal cannot ask for sudo: EACCES.
+test("installHint: npm servers go to ~/.local, except on Windows", () => {
+  for (const p of ["darwin", "linux-arch", "linux-debian", "linux-fedora", "linux"] as const) {
+    expect(installHint("yaml", p)).toBe("npm i -g --prefix ~/.local yaml-language-server");
+  }
+  expect(installHint("yaml", "windows")).toBe("npm i -g yaml-language-server");
+  expect(installHint("gopls", "linux")).toBe("go install golang.org/x/tools/gopls@latest");
+});
+
+test("installHint: pnpm and bun instead of npm, as settings.json says", () => {
+  const pnpm = 'env PATH="$HOME/.local/bin:$PATH" pnpm add -g --config.global-bin-dir="$HOME/.local/bin"';
+  expect(installHint("pyright", "linux", "pnpm")).toBe(`${pnpm} pyright`);
+  // needs a flat node_modules, or the server dies on start
+  expect(installHint("yaml", "linux", "pnpm")).toBe(`${pnpm} --config.node-linker=hoisted yaml-language-server`);
+  expect(installHint("yaml", "darwin", "bun")).toBe("bun add -g yaml-language-server");
+  expect(installHint("yaml", "windows", "pnpm")).toBe("pnpm add -g yaml-language-server");
+  expect(installHint("yaml", "windows", "bun")).toBe("bun add -g yaml-language-server");
+  expect(installHint("gopls", "linux", "bun")).toBe("go install golang.org/x/tools/gopls@latest");
+
+  expect(parseSettings("{}").packageManager).toBe("npm");
+  expect(() => parseSettings('{"packageManager": "yarn"}')).toThrow("packageManager");
+  loadSettings('{"packageManager": "pnpm"}');
+  // the button checks for pnpm itself, not for "env"
+  expect(installCommand("yaml")).toEqual({ tool: "pnpm", cmd: installHint("yaml") });
+  loadSettings('{"packageManager": "bun"}');
+  expect(installCommand("yaml")).toEqual({ tool: "bun", cmd: "bun add -g yaml-language-server" });
+  loadSettings("");
 });
 
 test("installCommand: a server settings.json points at another program gets no button", () => {
@@ -96,6 +126,7 @@ test("installCommand: every server in the table is either a button or advice, no
     "svelte",
     "nim",
     "prettier",
+    "copilot",
   ];
   const all = installableServers();
   expect(all.length).toBeGreaterThan(30);
@@ -105,7 +136,7 @@ test("installCommand: every server in the table is either a button or advice, no
     const how = installCommand(s);
     if (how) {
       // one plain command: no "or", no prose, starts with its tool
-      expect(how.cmd).toMatch(/^[\w.@/:= -]+$/);
+      expect(how.cmd).toMatch(/^[\w.@/:=~ -]+$/);
       expect(how.cmd.startsWith(`${how.tool} `)).toBe(true);
     }
   }

@@ -59,3 +59,123 @@ func TestGuardWantsTheUploadHeaderToBeOne(t *testing.T) {
 		t.Errorf("upload with X-Ayaz-Upload: yes = %d, want 403", w.Code)
 	}
 }
+
+func TestGuardWithToken(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	h := guardWithToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// No cookie -> 401 for HTTP and WebSocket upgrade.
+	for _, hdrs := range []map[string]string{
+		nil,
+		{"Connection": "Upgrade", "Upgrade": "websocket"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/wails/runtime", nil)
+		for k, v := range hdrs {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("no cookie (%v): got %d, want 401", hdrs, rec.Code)
+		}
+	}
+
+	// Wrong token -> 401.
+	req := httptest.NewRequest(http.MethodGet, "/?token=wrong", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong token: got %d, want 401", rec.Code)
+	}
+
+	// Valid token -> sets HttpOnly SameSite=Strict cookie and redirects without token.
+	req = httptest.NewRequest(http.MethodGet, "/?renderer=dom&token="+token, nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("valid token: got %d, want 302", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/?renderer=dom" {
+		t.Fatalf("redirect location: got %q, want /?renderer=dom", loc)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != serverTokenCookie || cookies[0].Value != token ||
+		!cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+		t.Fatalf("unexpected cookie: %+v", cookies)
+	}
+
+	// Valid cookie -> 200.
+	req = httptest.NewRequest(http.MethodGet, "/wails/runtime", nil)
+	req.AddCookie(cookies[0])
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid cookie: got %d, want 200", rec.Code)
+	}
+
+	// Invalid cookie -> 401.
+	req = httptest.NewRequest(http.MethodGet, "/wails/runtime", nil)
+	req.AddCookie(&http.Cookie{Name: serverTokenCookie, Value: "bad"})
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("invalid cookie: got %d, want 401", rec.Code)
+	}
+}
+
+func TestGuardTokenWiring(t *testing.T) {
+	oldBuild, oldToken := serverBuild, serverToken
+	t.Cleanup(func() {
+		serverBuild, serverToken = oldBuild, oldToken
+	})
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	// Server build with non-empty serverToken activates token auth through Guard().
+	serverBuild, serverToken = true, "wiring-test-token"
+	h := Guard(okHandler)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/index.html", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("server build without token: got %d, want 401", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?token=wiring-test-token", nil))
+	if rec.Code != http.StatusFound || len(rec.Result().Cookies()) != 1 {
+		t.Fatalf("server build token exchange: got %d with %d cookies, want 302 with 1 cookie", rec.Code, len(rec.Result().Cookies()))
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/wails/runtime", nil)
+	req.Host = "127.0.0.1:34115"
+	req.Header.Set("x-wails-client-id", "c1")
+	req.Header.Set("Origin", "http://127.0.0.1:34115")
+	req.AddCookie(rec.Result().Cookies()[0])
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("server build authenticated runtime call: got %d, want 200", rec.Code)
+	}
+
+	// Desktop build must not enable token auth even if serverToken is non-empty.
+	serverBuild, serverToken = false, "wiring-test-token"
+	h = Guard(okHandler)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/index.html", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("desktop build with token set: got %d, want 200", rec.Code)
+	}
+
+	// Server build without token does not wrap with token auth.
+	serverBuild, serverToken = true, ""
+	h = Guard(okHandler)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/index.html", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("server build with empty token: got %d, want 200", rec.Code)
+	}
+}

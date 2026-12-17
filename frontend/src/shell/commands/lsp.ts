@@ -4,6 +4,8 @@ import type { EditorView } from "@codemirror/view";
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
 import type { Loc } from "../../core/quickfix";
+import { copilot } from "../../editor/copilot";
+import { startCopilotSignIn } from "../CopilotDialog";
 import { diagnosticsFor } from "../../editor/diagnostics";
 import {
   callHierarchy,
@@ -246,6 +248,25 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
             return say("Skipped formatting (document changed)");
           }
           say("Formatted");
+        } catch (e) {
+          fail(errText(e));
+        }
+      },
+    },
+    {
+      id: "copilot.signIn",
+      title: "Copilot: Sign In",
+      async run() {
+        await startCopilotSignIn(c.ws.id, c.ws.root, { say, fail });
+      },
+    },
+    {
+      id: "copilot.signOut",
+      title: "Copilot: Sign Out",
+      async run() {
+        try {
+          await copilot.signOut(c.ws.id, c.ws.root);
+          say("Copilot: signed out");
         } catch (e) {
           fail(errText(e));
         }

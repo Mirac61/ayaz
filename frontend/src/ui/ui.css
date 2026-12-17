@@ -77,6 +77,15 @@
 .ui-menu button.sel {
   background: var(--bg-3);
 }
+.ui-menu button:disabled {
+  color: var(--fg-4);
+  opacity: 0.5;
+  cursor: default;
+}
+.ui-menu button:disabled .ui-menu-label > svg,
+.ui-menu button:disabled .ui-menu-label[data-glyph]::before {
+  color: var(--fg-4);
+}
 .ui-menu button.danger,
 .ui-menu button.danger .ui-menu-label > svg {
   color: var(--error);

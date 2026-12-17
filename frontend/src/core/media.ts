@@ -7,7 +7,7 @@ export async function mediaPicture(path: string, viaBinding: () => Promise<strin
   } catch {
     return viaBinding();
   }
-  if (r.status === 404 && (r.headers.get("Content-Type") ?? "").startsWith("text/plain")) {
+  if (r.status === 204 || (r.status === 404 && (r.headers.get("Content-Type") ?? "").startsWith("text/plain"))) {
     return "";
   }
   if (r.status === 413) {

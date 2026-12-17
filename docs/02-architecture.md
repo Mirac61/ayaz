@@ -32,12 +32,13 @@ ayaz/
     dap/                  # debug adapter (Delve) process + framing
     git/                  # runs `git`: status, blame, hunks, stage, branch
     proc/                 # login-shell PATH lookup, platform process flags
+    remote/               # SSH tunnel + remote server bootstrap (`ayaz remote`)
   app/                    # Wails services, streams, event bridge, windows, settings/keymap/snippets (config.go + *.default.json)
   frontend/               # Bun + Vite + React + TS
     src/
       core/               # commands, keymap, backend.ts, viewer registry, buffers, quickfix, settings, tasks
       shell/              # layout, splits, tabs, tree, picker, palette, status line, debugger UI; Workbench and the editor chunks load when a folder opens
-      editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter), platform.ts (start-chunk helper)
+      editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter), ghost completion (ghost, off by default; copilot is its provider over its own LSP client, ghostFim asks an OpenAI-compatible endpoint through the Go service), platform.ts (start-chunk helper)
       lang/               # extension → language package + LSP server; ext.ts and userServers.ts stay import-free so settings can use them before CodeMirror loads
       terminal/           # terminal.ts: start-chunk facade; xterm.ts: xterm.js + PTY stream, loaded on first use
       viewers/            # pdf, image, html, browser, diagram (Mermaid, PlantUML)
@@ -84,7 +85,7 @@ ayaz/
 | `core/quickfix` | one list for search hits, LSP references, later build errors; `:cn`/`:cp` |
 | `core/tests`, `core/testResults` | test adapters (command per scope, parser of the runner's text) and the last result per file; `shell/commands/tests.ts` runs them as tasks (`<Space>rn/rf/ra/rt`) |
 | `shell` | layout, splits, optional tab bar, virtualized tree, picker, palette; `Workbench` and the editor chunks load when a folder opens |
-| `shell/status.ts`, `shell/Statusline.tsx` | the status line's store and its renderer: a cursor move re-renders the line, not the tree, the tabs and the panes around it |
+| `shell/status.ts`, `shell/Statusline.tsx` | the status line's store and its renderer: a cursor move re-renders the line, not the tree, the tabs and the panes around it; Copilot appears there only when missing, signed out or waiting for a device code (`shell/copilotItem.ts`, `shell/CopilotDialog.tsx`) |
 | `shell/commands` | one module per feature area (`file`, `pane`, `term`, `git`, `view`, `sidebar`, `palette`, `task`, `folder`, `preview`, `agent`, `debug`, `lsp`, `find`, `harpoon`, `tests`, `quickfix`); each returns `Command[]` from a `Ctx` plus the Workbench state it needs. `commandCatalogue.ts` calls them with a stub, so the settings window lists every command before a window exists |
 | `shell/GitHistory` | History page of the Git tab: commit rows with the SVG lanes from `core/gitGraph`; loading, cursor and keys live in `GitChanges` |
 | `editor` | CM6 per buffer, Vim, Markdown live preview (`mdlive`), git gutter, LSP client per language |
@@ -287,7 +288,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `markdownHybrid` (`["tables", "code"]` by default) lists the Markdown elements the live view renders (`headings`, `text`, `links`, `lists`, `code`, `tables`, `images`); the rest stays source. `[]` is all source. The reading view and the docs are not affected. The settings window's Markdown page sets it per element (`Hybrid`/`Editor`) with a live preview drawn by `mdlive` itself (`shell/MdPreview.tsx`); the default set writes no line.
 - The Git tab's Stash page (`shell/GitStash`) calls `internal/git/stash.go`; entries are addressed by hash, never by `stash@{n}`.
 - `gitHistory` (`true` by default) shows the Git tab's History page; its `⋯` menu and `git.toggleHistory` write the same key.
-- `tasks` maps names to shell commands for `<Space>rr`, which also reads `Makefile`, `Taskfile.yml` and shell/process tasks from `.vscode/tasks.json` (in priority order: `settings.json` before Makefile before Taskfile before VS Code).
+- `tasks` maps names to shell commands for `<Space>rr`, which also reads `package.json` scripts (run with the lockfile's package manager, else `packageManager`), `Makefile`, `Taskfile.yml` and shell/process tasks from `.vscode/tasks.json` (in priority order: `settings.json` before package.json before Makefile before Taskfile before VS Code).
 - `prose` (`false` by default; `<Space>up` toggles it per session) enables spelling and grammar checks in Markdown, Typst and plain text files through `harper-ls`.
 - `breadcrumb` (default `true`) shows the file path and enclosing classes/functions above the editor.
 - Built in: `go` indents with tabs and formats on save, `md` wraps. A broken file keeps the defaults and says why in the status line.
@@ -346,7 +347,7 @@ Three ways, in order of effort:
 | Another language | [Adding a language](#adding-a-language): `legacyLanguages` fallback, `servers` in `settings.json`, or a curated row in `lang/registry.ts` + `app/lsp.go` | none |
 | Another debug adapter | `debug/` adapter + `app/dap.go`, same pattern as `lsp` | none |
 | Another coding agent | `agent.command` in `settings.json` (any program that speaks ACP on stdio); `internal/acp`, `app/acp.go`, `agent/`, `shell/agent.ts` | none |
-| Project tasks | `tasks` in `settings.json`, `Makefile`, `Taskfile.yml` and `.vscode/tasks.json` (`core/projectTasks.ts`, `settings.json` > Makefile > Taskfile > VS Code; runs in a terminal) + quickfix parser | none |
+| Project tasks | `tasks` in `settings.json`, `package.json` scripts, `Makefile`, `Taskfile.yml` and `.vscode/tasks.json` (`core/projectTasks.ts`, `settings.json` > package.json > Makefile > Taskfile > VS Code; runs in a terminal) + quickfix parser | none |
 | New Vim motions | `editor/vim/` | none |
 | New file type | a new provider in `viewers/` | none |
 
@@ -362,7 +363,7 @@ Wails bindings can be called by any code in the WebView, including iframes. With
 - `fsserve`/`workspace` reject everything outside the root: `..`, URL-encoded variants, symlinks pointing out.
 - `http(s)://` links open in the system browser, never in the WebView.
 - LSP servers and the shell run with the user's rights, like in every editor.
-- The coding agent runs with the user's rights too, and Ayaz cannot sandbox it. What Ayaz controls: no terminal for the agent, files only through Ayaz inside the workspace (`..` and outside paths refused), edits land in the buffer and reach the disk only after keep and `:w`, and permission questions are a list. Auto mode answers every question with "allow once". The API key is in the system keychain, or in a file only the user can read where there is none, never in `settings.json`, and the frontend cannot read it back.
+- The coding agent runs with the user's rights too, and Ayaz cannot sandbox it. What Ayaz controls: the agent's commands run in Ayaz terminals (paths checked against the workspace), files go through Ayaz inside the workspace (`..` and outside paths refused), edits land in the buffer and reach the disk only after keep and `:w`, files its own shell changes are listed after the turn with undo, MCP servers come only from `agent.mcpServers` in `settings.json`, and permission questions are a list. Auto mode answers every question with "allow once". The API key is in the system keychain, or in a file only the user can read where there is none, never in `settings.json`, and the frontend cannot read it back.
 
 ## Decisions (ADRs)
 

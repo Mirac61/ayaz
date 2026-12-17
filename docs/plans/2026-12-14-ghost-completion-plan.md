@@ -1,8 +1,9 @@
 # Plan: Ghost-Completion (Copilot, eigener Key, Ollama)
 
-Status: Plan, nicht begonnen
-Stand 2026-12-14. Ziel: graue Vorschläge beim Tippen wie in VS Code, ohne dass Ayaz selbst Kosten hat. Der Nutzer bringt
-sein Konto oder seinen Key mit. Reihenfolge: zuerst die Anzeige, dann Copilot, dann eigener Key und Ollama.
+Status: umgesetzt (Anzeige und Copilot sind auf dev; eigener Key und Ollama im PR zu Task 181; Stand 2026-12-15).
+Stand 2026-12-14, abgeglichen 2026-12-15 gegen `origin/dev` (Stand `808f041`). Ziel: graue Vorschläge beim Tippen wie in
+VS Code, ohne dass Ayaz selbst Kosten hat. Der Nutzer bringt sein Konto oder seinen Key mit. Reihenfolge: zuerst die
+Anzeige, dann Copilot, dann eigener Key und Ollama.
 
 Leitplanken: Branch von `origin/dev`, ein PR je Task gegen `dev`. `package.json`, `bun.lock`, `go.mod` und `go.sum`
 bleiben unverändert; nötig ist nichts Neues (CodeMirror-Decorations, vorhandener LSP-Stream, `fetch`). UI-Tasks werden
@@ -16,6 +17,13 @@ Fakten:
 - Claude-Login (Pro/Max) ist in fremden Apps nicht erlaubt; Claude geht nur per API-Key.
 
 ## Task: Graue Vorschläge im Editor
+
+**Umgesetzt (PR #313, `9aca8a6` „grey ghost suggestions behind the cursor“, `169b9dc` „ghost hint row, asks on cursor and
+insert mode“, `c0ebc1e` „keep ghost completion out of snippets and selections“).** Abweichungen vom Plan: Der Vorschlag
+zeigt eine eigene Hinweiszeile („Tab accept · Esc dismiss“) unter der Cursorzeile statt eines Blocks direkt am Cursor;
+gefragt wird auch beim Setzen des Cursors und beim Eintritt in den Insert-Mode, nicht nur nach dem Tippen. Der
+Dev-Fake-Anbieter (`suggestFake` in `frontend/src/editor/ghost.ts`) ist nur in Dev-Builds aktiv. Tests in
+`frontend/src/editor/__tests__/ghost.browser.test.ts`.
 
 **Ziel & betroffene Dateien:** Eine CodeMirror-Extension, die einen Vorschlag als graues Widget hinter dem Cursor zeigt
 (mehrzeilig als Block-Widget). `Tab` übernimmt ganz, `Cmd/Ctrl+→` übernimmt ein Wort, `Esc` und jedes andere Tippen,
@@ -38,6 +46,15 @@ Pause, grauer Text erscheint, `Tab` übernimmt, `Esc` verwirft.
 
 ## Task: Copilot als Anbieter
 
+**Umgesetzt (PR #314, `808f041` „Copilot als Anbieter für Ghost-Vorschläge“).** Abweichungen vom Plan: Der Server läuft
+über einen eigenen LSP-Client (`frontend/src/editor/copilot.ts`) mit eigener Textsynchronisation, nicht über den
+`LSPPlugin` des Editors. Der Sign-In nutzt `signIn` plus `workspace/executeCommand` mit dem `finishDeviceFlow`-Befehl
+des Servers; der Status kommt über `didChangeStatus`. Die Statuszeile zeigt ein Textlabel
+(„copilot: signed in / signed out / not installed“) in `frontend/src/shell/copilotItem.ts`, kein Icon. Der Server läuft
+für alle Sprachen, aber Ayaz sendet keine Geheimnisse: Dateien nach Secret-Mustern (`frontend/src/editor/copilot.ts`,
+`isPrivate`) werden nicht angefragt. Tests in `frontend/src/editor/__tests__/copilot.test.ts`,
+`frontend/src/editor/__tests__/copilotClient.test.ts`.
+
 **Ziel & betroffene Dateien:** `copilot-language-server --stdio` als eigener Server-Eintrag über den vorhandenen
 LSP-Weg (`app/lsp.go`, gilt für alle Sprachen, ein Prozess pro Workspace). Ein `GhostProvider`, der
 `textDocument/inlineCompletion` anfragt und Annehmen über die vom Server erwartete Meldung zurückgibt. Commands
@@ -56,6 +73,10 @@ Missing-Hinweis mit dem npm-Befehl in `INSTALL_TABLE`. Settings: `ghost.provider
 Browser bestätigen: Statuszeile zeigt „signed in“. In einer Go-Datei `func add(a, b int) int {` tippen: grauer Vorschlag.
 
 ## Task: Eigener API-Key und Ollama
+
+**Umgesetzt.** Go-Dienst `app/ghost.go` (PR #319). Frontend: `frontend/src/editor/ghostFim.ts`, `ghost.endpoint` und
+`ghost.model` in den Settings, Vorlagen und Key-Feld in `frontend/src/shell/SettingsPage.tsx`. Tests in
+`frontend/src/editor/__tests__/ghostFim.test.ts`.
 
 **Ziel & betroffene Dateien:** Zweiter `GhostProvider` für Fill-in-the-Middle über HTTP. Settings: `ghost.provider:
 "openai-compatible"`, `ghost.endpoint`, `ghost.model`; der Key liegt in der Keychain (vorhandener Weg aus

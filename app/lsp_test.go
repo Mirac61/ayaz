@@ -70,6 +70,9 @@ func TestParseUserServers(t *testing.T) {
 }
 
 func TestLookupServer(t *testing.T) {
+	if cmd, ok := lookupServer("copilot", nil); !ok || cmd != "copilot-language-server --stdio" {
+		t.Fatalf("copilot = %q, %v", cmd, ok)
+	}
 	if cmd, ok := lookupServer("gopls", nil); !ok || cmd != "gopls" {
 		t.Fatalf("built-in: got %q %v", cmd, ok)
 	}
