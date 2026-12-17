@@ -1,10 +1,8 @@
 # Plan: Remote-Entwicklung über SSH
 
-Status: Plan, nicht begonnen
-Stand 2026-12-14, abgeglichen 2026-12-15 gegen `origin/dev` (Stand `808f041`). Ziel: `ayaz remote user@host:/pfad` öffnet einen
-Ordner auf einem anderen Rechner in einem nativen Ayaz-Fenster: Dateien, Suche, Git, LSP und Terminals laufen dort, die
-Oberfläche lokal. Am Code ist nichts davon umgesetzt: es gibt kein `internal/remote`, kein `ayaz remote` in `app/cli.go`,
-kein Token für den Server-Build und kein Fenster auf einem Tunnel.
+Status: In Arbeit (Tasks 1–3 umgesetzt, Task 4 offen)
+Stand 2026-12-16. Ziel: `ayaz remote user@host:/pfad` öffnet einen Ordner auf einem anderen Rechner in einem nativen
+Ayaz-Fenster: Dateien, Suche, Git, LSP und Terminals laufen dort, die Oberfläche lokal.
 
 Grundlage ist der Server-Build (`task build:server`, `-tags server`). Darin laufen die Go-Dienste ohne Fenster, und das
 Frontend spricht ohne native Brücke über WebSockets mit ihnen (`frontend/src/core/backend.ts`, `nativeBridge.ts`).
@@ -16,10 +14,7 @@ nach Miracs Test gemergt.
 
 **Sicherheit zuerst:** Der Server-Build öffnet Terminals. Heute prüft er nur die Origin (`app/guard.go`, `ownOrigin`).
 Task 1 muss gemergt sein, bevor ein Remote-Binary irgendwo ausgeliefert wird.
-Stand 2026-12-15: Der Server-Build hat weiterhin kein Token und keine 401; die Adresse kommt aus `WAILS_SERVER_HOST` und
-`WAILS_SERVER_PORT` (so startet es `frontend/playwright.config.ts`). Das Docker-Image setzt `WAILS_SERVER_HOST=0.0.0.0`
-(`build/docker/Dockerfile.server`), dort ist der Server also bewusst von außen erreichbar — für Task 1 heißt das: die
-Bindung an `127.0.0.1` darf nicht stillschweigend gelten, wenn jemand den Server-Build im Docker benutzt.
+Hinweis zum Docker-Image: `build/docker/Dockerfile.server` setzt `WAILS_SERVER_HOST=0.0.0.0`, dort ist der Server also bewusst von außen erreichbar — die Bindung an `127.0.0.1` in Task 1 gilt für den SSH-Remote-Server-Start und darf das Docker-Setup nicht unbemerkt brechen.
 
 Größtes Risiko: Task 3 (natives Wails-Fenster auf einer entfernten Adresse). Er beginnt mit einem Spike; scheitert der,
 fällt der Plan auf „Systembrowser öffnen“ zurück, und Task 3 wird entsprechend umgeschrieben.
@@ -87,6 +82,8 @@ listet zuletzt genutzte Remote-Ordner. `app/` (Fenster-Erzeugung), `frontend/src
 öffnen, ändern, `:w`: die Datei ist auf der VM geändert. Fenster schließen: `ps` lokal zeigt keinen `ssh -L` mehr.
 
 **Auto-Merge: nein**
+
+**Spike-Ergebnis:** Ja — ein Wails-v3-`WebviewWindow` lädt `http://127.0.0.1:<port>` sauber über `URL` in `WebviewWindowOptions`. Da die WebView-Brücke im nativen Fenster weiterhin existiert, muss `nativeBridge.ts` den Remote-Modus explizit über die URL (`?remote=1&host=...&folder=...`) erkennen und dann auf WebSocket-Streams statt lokaler Bindings umschalten.
 
 ## Task: Wiederverbinden nach Abbrüchen
 

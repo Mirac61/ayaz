@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { switchableFolders, typedFolder } from "../folders";
+import {
+  forgetRemoteFolder,
+  recentFolders,
+  recentRemoteFolders,
+  rememberFolder,
+  rememberRemoteFolder,
+  switchableFolders,
+  typedFolder,
+} from "../folders";
 
 const recent = (root: string) => ({ root, name: root });
 
@@ -20,4 +28,32 @@ test("a typed path may be a drive or a share", () => {
   expect(typedFolder("\\\\server\\share", [])).toBe("\\\\server\\share");
   expect(typedFolder("/tmp/y/", [])).toBe("/tmp/y");
   expect(typedFolder("demo", [])).toBeNull();
+});
+
+test("stores and lists remote folders separately from local folders", () => {
+  const store = new Map<string, string>();
+  const orig = globalThis.localStorage;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    },
+  });
+  try {
+    rememberFolder({ root: "/local/proj", name: "proj", branch: "main", files: [] } as never);
+    rememberRemoteFolder("vm", "/home/user/remote-proj", "remote-proj");
+    expect(recentFolders().map((f) => f.root)).toEqual(["/local/proj"]);
+    expect(recentRemoteFolders().map((f) => `${f.host}:${f.root}`)).toEqual(["vm:/home/user/remote-proj"]);
+    forgetRemoteFolder("vm", "/home/user/remote-proj");
+    expect(recentRemoteFolders()).toEqual([]);
+    expect(recentFolders().map((f) => f.root)).toEqual(["/local/proj"]);
+  } finally {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: orig });
+  }
 });
