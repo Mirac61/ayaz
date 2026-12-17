@@ -31,6 +31,9 @@ func main() {
 	}
 	ws := app.NewWorkspaceService(os.Args[1:])
 	go app.CleanAttachments()
+	if err := app.InitServerAuth(); err != nil {
+		log.Fatal(err)
+	}
 	updateSvc := app.NewUpdateService()
 	a := application.New(application.Options{
 		Name:        "Ayaz",

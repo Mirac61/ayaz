@@ -1,17 +1,22 @@
 package app
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"net/url"
 	"strings"
 )
+
+const serverTokenCookie = "ayaz_token"
+
+var serverToken string
 
 // Guard rejects binding calls and streams that did not come from the app's own page. The desktop build of Wails
 // checks no sender, so a script in the HTML preview or in a browser tab could call every binding.
 // A foreign frame cannot pass both checks: without CORS (no-cors, form, image) the engine drops the runtime's
 // header, and a request that keeps it carries the frame's Origin.
 func Guard(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	originGuard := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var header string
 		want := "" // any value, unless the route names one
 		switch {
@@ -25,6 +30,40 @@ func Guard(next http.Handler) http.Handler {
 		}
 		if header != "" && (r.Header.Get(header) == "" || want != "" && r.Header.Get(header) != want || !ownOrigin(r)) {
 			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+	if serverBuild && serverToken != "" {
+		return guardWithToken(serverToken, originGuard)
+	}
+	return originGuard
+}
+
+func guardWithToken(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if qToken := r.URL.Query().Get("token"); qToken != "" {
+			if subtle.ConstantTimeCompare([]byte(qToken), []byte(token)) != 1 {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{
+				Name:     serverTokenCookie,
+				Value:    token,
+				Path:     "/",
+				HttpOnly: true,
+				SameSite: http.SameSiteStrictMode,
+			})
+			u := *r.URL
+			q := u.Query()
+			q.Del("token")
+			u.RawQuery = q.Encode()
+			http.Redirect(w, r, u.RequestURI(), http.StatusFound)
+			return
+		}
+		c, err := r.Cookie(serverTokenCookie)
+		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) != 1 {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(w, r)

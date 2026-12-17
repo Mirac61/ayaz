@@ -26,7 +26,7 @@ Cut logic so it can be tested in the lowest layer that works.
 - **Go services** are plain structs, so `go test` needs no Wails and no WebView.
 - **CM6 and jsdom don't mix:** jsdom has no layout, no `ResizeObserver`, no coordinates. `EditorState` logic runs in Node, anything with `EditorView` runs in browser mode.
 - **Vitest browser mode** uses Playwright's `webkit` engine. It is close to WKWebView and WebKitGTK, but not identical.
-- **E2E** is Playwright against the Wails *server build* (`task build:server`): real Go services, a normal browser, no native window. Playwright starts a fresh copy of `testdata/e2e-ws` as a git repository, with its own config and cache folders, so tests never touch your settings.
+- **E2E** is Playwright against the Wails *server build* (`task build:server`): real Go services, a normal browser, no native window. The server build binds `127.0.0.1` by default (use `AYAZ_ALLOW_NONLOCAL=1` to keep a non-loopback `WAILS_SERVER_HOST`, as in Docker) and requires a session token printed as `AYAZ_URL=...`; `playwright.config.ts` passes a fixed `AYAZ_SERVER_TOKEN` to both the server and WebKit `storageState`. Playwright starts a fresh copy of `testdata/e2e-ws` as a git repository, with its own config and cache folders, so tests never touch your settings.
 - **Native WebView automation** doesn't exist in a usable form, so what only a real window shows is on the manual list.
 
 ## Go
