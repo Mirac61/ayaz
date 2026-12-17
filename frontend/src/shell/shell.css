@@ -3266,6 +3266,98 @@ body.dragging {
   cursor: not-allowed;
 }
 
+/* GitHub Copilot device sign-in dialog */
+.copilot-dialog {
+  width: 440px;
+}
+
+.copilot-dialog-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent);
+}
+
+.copilot-dialog-body {
+  gap: 10px;
+}
+
+.copilot-dialog-lead {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+
+.copilot-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-0);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+
+.copilot-code-value {
+  font-family: var(--font-mono);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--fg-1);
+  user-select: all;
+}
+
+.copilot-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg-2);
+  background: color-mix(in srgb, var(--fg-1) 6%, transparent);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+
+.copilot-copy-btn:hover {
+  background: var(--hover);
+  border-color: var(--edge-overlay);
+  color: var(--fg-1);
+}
+
+.copilot-waiting-card {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.copilot-waiting-dot {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+  animation: pulse-update 2s infinite ease-in-out;
+}
+
+.copilot-open-btn {
+  gap: 6px;
+}
+
 /* Debug step controls toolbar */
 .debug-toolbar {
   position: absolute;

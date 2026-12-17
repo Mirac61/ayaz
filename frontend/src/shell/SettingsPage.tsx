@@ -1,6 +1,15 @@
 import { EditorView } from "@codemirror/view";
 import { Check, ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { backend, type Info } from "../core/backend";
 import { baseKeymap, isMac, mergeKeymap, parseUserKeymap, withLeader } from "../core/keymap";
 import {
@@ -27,7 +36,9 @@ import {
 } from "../core/settingsForm";
 import { writeSettings } from "../core/settingsJsonc";
 import { createState } from "../editor/editor";
+import { copilot } from "../editor/copilot";
 import { AyazLogo } from "./AyazLogo";
+import { CopilotDialog, startCopilotSignIn } from "./CopilotDialog";
 import { errText } from "./commands/context";
 import { commandKeys, splitTitle } from "./commandText";
 import { EX } from "./exList";
@@ -522,6 +533,17 @@ export function SettingsPage({ ws }: { ws: Info }) {
       setGhostKeyNote(e instanceof Error ? e.message : String(e));
     }
   };
+  const copView = useSyncExternalStore(copilot.subscribe, copilot.getView);
+  const [copilotNote, setCopilotNote] = useState("");
+  useEffect(() => {
+    if (panel !== "editing" || form.ghostProvider !== "copilot") {
+      return;
+    }
+    const check = () => void copilot.check(ws.id, ws.root).catch(() => {});
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [panel, form.ghostProvider, ws.id, ws.root]);
   const [sidebarW, setSidebarW] = useSidebarWidth(); // the same width as the file tree, dragged the same way
 
   // Only the keys this session moved are written; a switch that is back where it was leaves its line alone.
@@ -1197,6 +1219,73 @@ export function SettingsPage({ ws }: { ws: Info }) {
                     onChange={(v) => set("ghostDelay", v)}
                   />
                 </Row>
+                {form.ghostProvider === "copilot" && (
+                  <Row
+                    label="Copilot account"
+                    hint={
+                      copilotNote ||
+                      (copView.state === "signed-in"
+                        ? copView.user
+                          ? `Signed in as ${copView.user}.`
+                          : "Signed in and ready."
+                        : copView.state === "not-installed"
+                          ? "copilot-language-server not found in PATH: npm i -g @github/copilot-language-server"
+                          : copView.code
+                            ? `Waiting for GitHub authorization — device code ${copView.code}.`
+                            : copView.state === "signed-out"
+                              ? "Signed out. Authorize with a one-time GitHub device code."
+                              : "Requires @github/copilot-language-server in PATH.")
+                    }
+                  >
+                    {copView.state === "signed-in" ? (
+                      <button
+                        type="button"
+                        className="set-button"
+                        onClick={() => {
+                          setCopilotNote("");
+                          void copilot.signOut(ws.id, ws.root).catch((e) => setCopilotNote(errText(e)));
+                        }}
+                      >
+                        Sign out
+                      </button>
+                    ) : copView.state === "not-installed" ? (
+                      <button
+                        type="button"
+                        className="set-button"
+                        onClick={() => {
+                          copilot.installed();
+                          setCopilotNote("");
+                          void copilot.check(ws.id, ws.root).catch(() => {});
+                        }}
+                      >
+                        Check again
+                      </button>
+                    ) : copView.code ? (
+                      <>
+                        <button type="button" className="set-button" onClick={() => copilot.openDialog()}>
+                          Show code
+                        </button>
+                        <button type="button" className="set-button" onClick={() => copilot.cancelSignIn()}>
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="set-button"
+                        onClick={() => {
+                          setCopilotNote("");
+                          void startCopilotSignIn(ws.id, ws.root, {
+                            say: () => setCopilotNote(""),
+                            fail: setCopilotNote,
+                          });
+                        }}
+                      >
+                        Sign in
+                      </button>
+                    )}
+                  </Row>
+                )}
                 {form.ghostProvider === "openai-compatible" && (
                   <>
                     <Row
@@ -1319,6 +1408,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         </span>
         <kbd>{isMac ? "⌘S" : "Ctrl+S"}</kbd>
       </footer>
+      <CopilotDialog onFail={setCopilotNote} />
     </div>
   );
 }

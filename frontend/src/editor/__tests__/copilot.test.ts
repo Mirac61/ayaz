@@ -412,4 +412,87 @@ describe("Copilot sign-in", () => {
     c.status({ kind: "Inactive" });
     expect(c.info.state).toBe("signed-in");
   });
+
+  test("completes at once when finishDeviceFlow returns OK without a didChangeStatus notification", async () => {
+    let finish!: (v: unknown) => void;
+    const srv = fakeServer((method) => {
+      if (method === "signIn") {
+        return { userCode: "4CA0-45F6", command: { command: "github.copilot.finishDeviceFlow", arguments: [] } };
+      }
+      if (method === "workspace/executeCommand") {
+        return new Promise((r) => (finish = r));
+      }
+      return null;
+    });
+    srv.ready();
+    const c = new Copilot(() => srv.rpc);
+    const done = c.signIn("w", "/proj", () => {});
+    await vi.waitFor(() => expect(c.info.code).toBe("4CA0-45F6"));
+    finish({ status: "OK", user: "Mirac61" });
+    await done;
+    expect(c.info).toEqual({ state: "signed-in", code: undefined });
+    expect(c.getView().user).toBe("Mirac61");
+    expect(c.signingIn).toBe(false);
+  });
+
+  test("polls checkStatus while waiting so browser authorization updates status without typing", async () => {
+    vi.useFakeTimers();
+    try {
+      let authorized = false;
+      const srv = fakeServer((method) => {
+        if (method === "signIn") {
+          return { userCode: "1234-5678", command: { command: "github.copilot.finishDeviceFlow", arguments: [] } };
+        }
+        if (method === "checkStatus") {
+          return authorized ? { status: "OK", user: "Mirac61" } : { status: "NotSignedIn" };
+        }
+        return null;
+      });
+      srv.ready();
+      const c = new Copilot(() => srv.rpc);
+      const done = c.signIn("w", "/proj", () => {});
+      await vi.waitFor(() => expect(c.info.code).toBe("1234-5678"));
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(c.info.state).toBe("signed-out");
+      authorized = true;
+      await vi.advanceTimersByTimeAsync(2_500);
+      await done;
+      expect(c.info).toEqual({ state: "signed-in", code: undefined });
+      expect(c.getView().user).toBe("Mirac61");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("check() queries checkStatus proactively, deduplicates concurrent calls, and respects missing()", async () => {
+    let answer = { status: "NotSignedIn" as string, user: undefined as string | undefined };
+    const srv = fakeServer((method) => (method === "checkStatus" ? answer : null));
+    srv.ready();
+    const c = new Copilot(() => srv.rpc);
+
+    const [a, b] = await Promise.all([c.check("w", "/proj"), c.check("w", "/proj")]);
+    expect([a, b]).toEqual(["signed-out", "signed-out"]);
+    expect(srv.sent.filter((s) => s.method === "checkStatus")).toHaveLength(1);
+
+    answer = { status: "OK", user: "Mirac61" };
+    expect(await c.check("w", "/proj")).toBe("signed-in");
+    expect(c.getView().user).toBe("Mirac61");
+
+    c.missing();
+    srv.sent.length = 0;
+    expect(await c.check("w", "/proj")).toBe("not-installed");
+    expect(srv.sent).toEqual([]);
+  });
+
+  test("cancelSignIn() aborts a waiting device flow, closes the dialog, and frees the lock", async () => {
+    const srv = signInServer();
+    srv.ready();
+    const c = new Copilot(() => srv.rpc);
+    const done = c.signIn("w", "/proj", () => c.openDialog());
+    await vi.waitFor(() => expect(c.getView().dialogOpen).toBe(true));
+    c.cancelSignIn();
+    await expect(done).rejects.toThrow("cancelled");
+    expect(c.getView().dialogOpen).toBe(false);
+    expect(c.signingIn).toBe(false);
+  });
 });

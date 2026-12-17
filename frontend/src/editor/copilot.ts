@@ -16,6 +16,16 @@ export interface CopilotInfo {
   code?: string; // the device code while a sign-in waits for the browser
 }
 
+export interface CopilotView {
+  state: CopilotState;
+  code?: string;
+  url: string;
+  user?: string;
+  copied: boolean;
+  dialogOpen: boolean;
+  signingIn: boolean;
+}
+
 // The part of an LSPClient used here, so a test can stand in for the server.
 export interface Rpc {
   initializing: Promise<unknown>;
@@ -96,6 +106,9 @@ function until<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 const SIGN_IN_WAIT_MS = 10 * 60_000; // a device code lives 15 minutes; after ten without an answer the lock lets go
+const SIGN_IN_POLL_MS = 2_500; // checkStatus poll while waiting, because finishDeviceFlow does not always push didChangeStatus
+const DEFAULT_DEVICE_URL = "https://github.com/login/device";
+export const SIGN_IN_CANCELLED = "Copilot sign-in cancelled";
 
 interface Synced {
   doc: Text;
@@ -116,10 +129,23 @@ interface Wake {
 
 export class Copilot {
   info: CopilotInfo = { state: "unknown" };
+  private view: CopilotView = {
+    state: "unknown",
+    url: DEFAULT_DEVICE_URL,
+    copied: false,
+    dialogOpen: false,
+    signingIn: false,
+  };
+  private deviceUrl = DEFAULT_DEVICE_URL;
+  private user: string | undefined;
+  private copied = false;
+  private dialogOpen = false;
   private listeners = new Set<() => void>();
   private synced = new WeakMap<object, Map<string, Synced>>();
   private waiting: Wake | null = null;
   private outFail: ((e: Error) => void) | null = null; // a running signOut, failed by missing() and reset()
+  private checkFails = new Set<(e: Error) => void>();
+  private checking: Promise<CopilotState> | null = null;
 
   constructor(private connect: (ws: string, root: string) => Rpc) {}
 
@@ -128,15 +154,71 @@ export class Copilot {
     return () => void this.listeners.delete(f);
   };
   getInfo = () => this.info;
+  getView = () => this.view;
+
+  private syncView() {
+    this.view = {
+      state: this.info.state,
+      code: this.info.code,
+      url: this.deviceUrl,
+      user: this.user,
+      copied: this.copied,
+      dialogOpen: this.dialogOpen,
+      signingIn: this.waiting !== null,
+    };
+  }
+
+  private emit() {
+    this.syncView();
+    this.listeners.forEach((f) => f());
+  }
+
   private set(next: CopilotInfo) {
     this.info = next;
-    this.listeners.forEach((f) => f());
+    this.emit();
+  }
+
+  openDialog() {
+    if (!this.dialogOpen) {
+      this.dialogOpen = true;
+      this.emit();
+    }
+  }
+
+  closeDialog() {
+    if (this.dialogOpen) {
+      this.dialogOpen = false;
+      this.emit();
+    }
+  }
+
+  setCopied(copied: boolean) {
+    if (this.copied !== copied) {
+      this.copied = copied;
+      this.emit();
+    }
+  }
+
+  cancelSignIn() {
+    this.dialogOpen = false;
+    if (this.waiting) {
+      this.waiting.fail(new Error(SIGN_IN_CANCELLED));
+    } else {
+      this.emit();
+    }
   }
 
   missing() {
     const e = new Error("Copilot is not installed");
     this.waiting?.fail(e);
     this.outFail?.(e);
+    for (const stop of this.checkFails) {
+      stop(e);
+    }
+    this.checkFails.clear();
+    this.user = undefined;
+    this.dialogOpen = false;
+    this.copied = false;
     this.set({ state: "not-installed" });
   }
 
@@ -146,8 +228,64 @@ export class Copilot {
       this.set({ state: "signed-in" });
       this.waiting?.done();
     } else if (p.kind === "Error" && !this.waiting) {
+      this.user = undefined;
       this.set({ state: "signed-out" });
     }
+  }
+
+  private applyStatusResult(res: { status?: string; user?: string } | null | undefined): boolean {
+    if (res?.status === "OK" || res?.status === "AlreadySignedIn") {
+      if (res.user) {
+        this.user = res.user;
+      }
+      this.set({ state: "signed-in" });
+      this.waiting?.done();
+      return true;
+    }
+    if (
+      !this.waiting &&
+      (res?.status === "NotSignedIn" || res?.status === "NotAuthorized" || res?.status === "FailedToGetToken")
+    ) {
+      this.user = undefined;
+      this.set({ state: "signed-out" });
+    }
+    return false;
+  }
+
+  // Asks the language server whether a valid token is already present, without waiting for an inline completion.
+  async check(ws: string, root: string): Promise<CopilotState> {
+    if (this.info.state === "not-installed") {
+      return "not-installed";
+    }
+    if (this.checking) {
+      return this.checking;
+    }
+    const run = (async () => {
+      let stop!: (e: Error) => void;
+      const stopped = new Promise<never>((_, fail) => (stop = fail));
+      stopped.catch(() => {});
+      this.checkFails.add(stop);
+      try {
+        const rpc = this.connect(ws, root);
+        const res = await Promise.race([
+          rpc.initializing.then(() => rpc.request<{ status?: string; user?: string } | null>("checkStatus", {})),
+          stopped,
+        ]);
+        this.applyStatusResult(res);
+      } catch {
+        // missing() or reset() already updated state; transient errors leave the last known state intact
+      } finally {
+        this.checkFails.delete(stop);
+      }
+      return this.info.state;
+    })();
+    const tracked: Promise<CopilotState> = run.finally(() => {
+      if (this.checking === tracked) {
+        this.checking = null;
+      }
+    });
+    this.checking = tracked;
+    return tracked;
   }
 
   // The server was installed and the client connects again: forget "not installed" (a missing server says so again).
@@ -162,7 +300,15 @@ export class Copilot {
     const e = new Error("Copilot sign-in stopped");
     this.waiting?.fail(e);
     this.outFail?.(e);
+    for (const stop of this.checkFails) {
+      stop(e);
+    }
+    this.checkFails.clear();
     this.waiting = null;
+    this.user = undefined;
+    this.dialogOpen = false;
+    this.copied = false;
+    this.deviceUrl = DEFAULT_DEVICE_URL;
     this.set({ state: "unknown" });
   }
 
@@ -170,9 +316,8 @@ export class Copilot {
     return this.waiting !== null;
   }
 
-  // The device flow: the code goes to showCode, the caller opens the page, and the status turns Normal when the
-  // user is through. Only one at a time. The request that finishes the flow is not awaited: it answers when the browser
-  // part is over, which may be later than the client's own timeout.
+  // The device flow: the code goes to showCode, and the status turns signed-in when finishDeviceFlow, checkStatus, or
+  // didChangeStatus confirms authorization. Only one at a time.
   async signIn(ws: string, root: string, showCode: (code: string, url: string) => void): Promise<void> {
     if (this.info.state === "not-installed") {
       throw new Error("Copilot is not installed");
@@ -185,6 +330,7 @@ export class Copilot {
     const finished = new Promise<void>((done, fail) => (wake = { done, fail }));
     finished.catch(() => {}); // a failure after we left (reset, timeout) has nobody to tell
     const timer = setTimeout(() => wake.fail(new Error("Copilot sign-in timed out")), SIGN_IN_WAIT_MS);
+    let poll: ReturnType<typeof setInterval> | null = null;
     const mine: Wake = {
       done: () => {
         clearTimeout(timer);
@@ -196,12 +342,14 @@ export class Copilot {
       },
     };
     this.waiting = mine;
+    this.emit();
     try {
       // Everything waits against finished: a server that never answers (missing, reset, timeout) must not keep the lock.
       const r = await Promise.race([
         rpc.initializing.then(() =>
           rpc.request<{
             status?: string;
+            user?: string;
             userCode?: string;
             verificationUri?: string;
             command?: { command: string; arguments?: unknown[] };
@@ -213,22 +361,54 @@ export class Copilot {
         return; // finished by status Normal before the code came
       }
       if (r.status === "AlreadySignedIn") {
+        if (r.user) {
+          this.user = r.user;
+        }
         return void this.set({ state: "signed-in" });
       }
       if (!r.userCode || !r.command) {
         throw new Error("Copilot sign-in: unexpected answer from the server");
       }
+      const rawUrl = r.verificationUri ?? DEFAULT_DEVICE_URL;
+      this.deviceUrl = rawUrl.startsWith("https://github.com/") ? rawUrl : DEFAULT_DEVICE_URL;
+      this.copied = false;
       this.set({ state: "signed-out", code: r.userCode });
-      showCode(r.userCode, r.verificationUri ?? "https://github.com/login/device");
+      showCode(r.userCode, rawUrl);
       rpc
-        .request("workspace/executeCommand", { command: r.command.command, arguments: r.command.arguments ?? [] })
+        .request<{ status?: string; user?: string } | null>("workspace/executeCommand", {
+          command: r.command.command,
+          arguments: r.command.arguments ?? [],
+        })
+        .then((res) => {
+          if (this.waiting === mine) {
+            this.applyStatusResult(res);
+          }
+        })
         .catch(() => {});
+      poll = setInterval(() => {
+        if (this.waiting !== mine) {
+          return;
+        }
+        void rpc
+          .request<{ status?: string; user?: string } | null>("checkStatus", {})
+          .then((res) => {
+            if (this.waiting === mine) {
+              this.applyStatusResult(res);
+            }
+          })
+          .catch(() => {});
+      }, SIGN_IN_POLL_MS);
       await finished;
     } finally {
       clearTimeout(timer);
+      if (poll) {
+        clearInterval(poll);
+      }
       if (this.waiting === mine) {
         this.waiting = null;
       }
+      this.dialogOpen = false;
+      this.copied = false;
       this.set({ ...this.info, code: undefined });
     }
   }
@@ -243,6 +423,8 @@ export class Copilot {
     stopped.catch(() => {}); // a failure after we left has nobody to tell
     try {
       await Promise.race([rpc.initializing.then(() => rpc.request("signOut", {})), stopped]);
+      this.user = undefined;
+      this.dialogOpen = false;
       this.set({ state: "signed-out" });
     } finally {
       this.outFail = null;
@@ -336,7 +518,7 @@ export class Copilot {
 const watched = new Map<string, () => void>(); // ws -> unsubscribe, so a reopen does not stack listeners
 
 export const copilot: Copilot = new Copilot((ws, root) => {
-  if (!watched.has(ws)) {
+  if (!watched.has(ws) && typeof backend.onLspStatus === "function") {
     watched.set(
       ws,
       backend.onLspStatus(ws, (s) => s.lang === "copilot" && s.state === "missing" && copilot.missing()),
