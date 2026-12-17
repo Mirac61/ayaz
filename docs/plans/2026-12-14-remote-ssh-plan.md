@@ -74,6 +74,7 @@ listet zuletzt genutzte Remote-Ordner. `app/` (Fenster-Erzeugung), `frontend/src
 
 **Akzeptanzkriterien:**
 - Spike-Ergebnis steht im Plan; bei „nein“ wird der Task auf Browser umgeschrieben, bevor Code entsteht.
+  - **Spike-Ergebnis:** Ja — ein Wails-v3-Fenster lädt `http://127.0.0.1:<port>?remote=1&host=...&folder=...`, und `hasNativeBridge` erkennt über `isRemoteMode` „keine native Brücke“, sodass das Frontend die WebSocket-/HTTP-Streams statt der lokalen Bindings nutzt.
 - Unit-Test: im Remote-Modus meldet die Brücke „remote“, native Dialoge werden nicht aufgerufen.
 - Go-Test: Fenster schließen stoppt den SSH-Prozess (Fake-Prozess).
 - Unit-Test: der Start-Hub speichert und zeigt Remote-Einträge getrennt von lokalen.
@@ -82,8 +83,6 @@ listet zuletzt genutzte Remote-Ordner. `app/` (Fenster-Erzeugung), `frontend/src
 öffnen, ändern, `:w`: die Datei ist auf der VM geändert. Fenster schließen: `ps` lokal zeigt keinen `ssh -L` mehr.
 
 **Auto-Merge: nein**
-
-**Spike-Ergebnis:** Ja — ein Wails-v3-`WebviewWindow` lädt `http://127.0.0.1:<port>` sauber über `URL` in `WebviewWindowOptions`. Da die WebView-Brücke im nativen Fenster weiterhin existiert, muss `nativeBridge.ts` den Remote-Modus explizit über die URL (`?remote=1&host=...&folder=...`) erkennen und dann auf WebSocket-Streams statt lokaler Bindings umschalten.
 
 ## Task: Wiederverbinden nach Abbrüchen
 

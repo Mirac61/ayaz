@@ -377,3 +377,26 @@ test(":wq closes the pane it saved, not the one active when the save finishes", 
     .run(undefined);
   expect(closed).toEqual([[false, 1]]);
 });
+
+test("file.reveal reports an error and skips files.reveal in remote mode", async () => {
+  vi.stubGlobal("window", { location: { search: "?remote=1&host=vm&folder=/proj" } });
+  const revealed: string[] = [];
+  const failed: string[] = [];
+  const c = {
+    files: {
+      reveal: async (p: string) => void revealed.push(p),
+    } as unknown as Files,
+    ed: { current: () => ({ path: "a.ts" }) },
+    tree: { current: { selected: () => "a.ts" } },
+    say: () => {},
+    fail: (m: string) => void failed.push(m),
+    setPicker: () => {},
+    closePane: async () => {},
+  } as unknown as Ctx;
+
+  await fileCommands(c)
+    .find((x) => x.id === "file.reveal")!
+    .run();
+  expect(revealed).toEqual([]);
+  expect(failed).toEqual(["Not available in remote mode"]);
+});

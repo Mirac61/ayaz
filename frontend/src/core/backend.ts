@@ -8,7 +8,7 @@ import {
   WorkspaceService,
 } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
-import { hasNativeBridge } from "./nativeBridge";
+import { hasNativeBridge, isRemoteMode } from "./nativeBridge";
 import { mediaPicture } from "./media";
 import { fsUploadUrl, upload, type Bytes } from "./upload";
 import type { PackThemeFile } from "../theme/themes";
@@ -317,7 +317,7 @@ export const backend: Backend = {
   ready: () => void Events.Emit("app:ready"),
   quit: () => Application.Quit(),
   initialWorkspace: () => WorkspaceService.Initial(),
-  openFolderDialog: () => WorkspaceService.OpenDialog(),
+  openFolderDialog: () => (isRemoteMode() ? Promise.resolve(null) : WorkspaceService.OpenDialog()),
   openFolder: (root) => WorkspaceService.Open(root),
   folderSummary: (root) => WorkspaceService.FolderSummary(root),
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),
@@ -477,7 +477,7 @@ export const backend: Backend = {
     rename: (from, to) => WorkspaceService.Rename(ws, from, to),
     duplicate: (from, to) => WorkspaceService.Copy(ws, from, to),
     trash: (path) => WorkspaceService.Trash(ws, path),
-    reveal: (path) => WorkspaceService.Reveal(ws, path),
+    reveal: (path) => (isRemoteMode() ? Promise.resolve() : WorkspaceService.Reveal(ws, path)),
     gitBranch: () => WorkspaceService.GitBranch(ws),
     gitHead: (path) => WorkspaceService.GitHead(ws, path),
     gitIndex: (path) => WorkspaceService.GitIndex(ws, path),
