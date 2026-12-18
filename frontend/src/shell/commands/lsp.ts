@@ -164,9 +164,10 @@ function isKeyName(text: string, start: number, end: number): boolean {
   return b < 0 || "{,;".includes(text[b]);
 }
 
-// Rename whole identifier tokens introduced by the extraction edit, never pre-existing code (strings, comments,
-// field names, member accesses or moved lines) that happens to use the same name. The replacement is copied literally.
-function renameIdentifierInCode(text: string, from: string, to: string, uri: string, preserved: ReadonlySet<string>): string {
+// Rename whole identifier tokens in the extraction edit, never strings, comments, field names or member accesses
+// that happen to use the same name. The token's own context decides, not the line's text, because a new call can
+// sit on a line identical to an unrelated one elsewhere in the file. The replacement is copied literally.
+function renameIdentifierInCode(text: string, from: string, to: string, uri: string): string {
   const name = uri.split(/[?#]/)[0].split("/").pop() ?? "";
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
   const hashComments = ["py", "rb", "sh", "bash", "zsh", "yml", "yaml", "toml", "pl"].includes(ext);
@@ -222,13 +223,7 @@ function renameIdentifierInCode(text: string, from: string, to: string, uri: str
         j++;
       }
       const token = text.slice(i, j);
-      let generated = false;
-      if (token === from && !isMemberName(text, i) && !isKeyName(text, i, j)) {
-        const lineStart = text.lastIndexOf("\n", i - 1) + 1;
-        const lineEndNl = text.indexOf("\n", j);
-        const lineEnd = lineEndNl < 0 ? text.length : lineEndNl;
-        generated = !preserved.has(text.slice(lineStart, lineEnd).trim());
-      }
+      const generated = token === from && !isMemberName(text, i) && !isKeyName(text, i, j);
       out += generated ? to : token;
       i = j;
       continue;
@@ -239,14 +234,12 @@ function renameIdentifierInCode(text: string, from: string, to: string, uri: str
   return out;
 }
 
-function renameEditPlaceholder(edit: WorkspaceEdit, from: string, to: string, originalDoc: string): WorkspaceEdit {
+function renameEditPlaceholder(edit: WorkspaceEdit, from: string, to: string): WorkspaceEdit {
   if (from === to) {
     return edit;
   }
-  const lines = originalDoc.split("\n");
-  const preserved = new Set(lines.map((l) => l.trim()).filter(Boolean));
   const mapEdits = <T extends RangeEdit>(edits: T[], uri: string) =>
-    edits.map((e) => ({ ...e, newText: renameIdentifierInCode(e.newText, from, to, uri, preserved) }));
+    edits.map((e) => ({ ...e, newText: renameIdentifierInCode(e.newText, from, to, uri) }));
   return {
     ...(edit.changes
       ? {
@@ -562,12 +555,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
                   },
                   async preview(item) {
                     const name = item.id ?? placeholder;
-                    return previewWorkspaceEdit(
-                      ws.root,
-                      path,
-                      originalDoc,
-                      renameEditPlaceholder(baseEdit, placeholder, name, originalDoc),
-                    );
+                    return previewWorkspaceEdit(ws.root, path, originalDoc, renameEditPlaceholder(baseEdit, placeholder, name));
                   },
                   async pick(item) {
                     const name = item.id?.trim();
@@ -575,7 +563,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
                       return;
                     }
                     try {
-                      await ed.applyEdit(renameEditPlaceholder(baseEdit, placeholder, name, originalDoc));
+                      await ed.applyEdit(renameEditPlaceholder(baseEdit, placeholder, name));
                       if (ready.command) {
                         await runCommand(v, ready.command);
                       }
