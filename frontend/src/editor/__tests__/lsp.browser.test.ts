@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from "@codemirror/lsp-client";
 import { editorExtensions } from "../editor";
 import {
+  applyCodeAction,
   CAPABILITIES,
   Files,
   callHierarchy,
@@ -104,6 +105,15 @@ test("long hover signatures wrap instead of being clipped", async () => {
   expect(getComputedStyle(pre).whiteSpace).toBe("pre-wrap");
   expect(getComputedStyle(pre).overflowWrap).toBe("anywhere");
   expect(pre.scrollWidth).toBeLessThanOrEqual(pre.clientWidth + 1);
+});
+
+test("applying a code action applies its workspace edit", async () => {
+  const el = document.body.appendChild(document.createElement("div"));
+  view = new EditorView({ parent: el, state: EditorState.create({ doc: "abc" }) });
+  const edit = { changes: {} };
+  const apply = vi.fn(async () => []);
+  await applyCodeAction(view, { title: "Refactor", edit }, apply);
+  expect(apply).toHaveBeenCalledWith(edit);
 });
 
 test("a server diagnostic shows as a lint marker", async () => {

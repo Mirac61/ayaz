@@ -1,16 +1,21 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { EditorState } from "@codemirror/state";
 
 afterEach(() => vi.restoreAllMocks());
-import { codeActions, showHover } from "../../../editor/lsp";
+import { canRename, codeActions, references, showHover } from "../../../editor/lsp";
 import type { Ctx } from "../context";
 import { lspCommands } from "../lsp";
 import { copilot } from "../../../editor/copilot";
 import { backend } from "../../../core/backend";
+import { fileUri } from "../../../editor/lsp";
+import type { PickerSource } from "../../Picker";
 
 vi.mock("../../../editor/lsp", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../editor/lsp")>()),
   showHover: vi.fn(),
+  canRename: vi.fn().mockResolvedValue(true),
   codeActions: vi.fn(),
+  references: vi.fn(),
 }));
 
 async function runLspFormat(formatImpl: (force: boolean) => Promise<string>) {
@@ -71,7 +76,7 @@ test("lsp.codeAction reports an empty list as info", async () => {
   vi.mocked(codeActions).mockResolvedValue([]);
   const c = {
     ws: { id: "w" },
-    ed: { activeView: () => ({}), current: () => ({ path: "src/a.go" }) },
+    ed: { activeView: () => ({ state: EditorState.create({ doc: "" }) }), current: () => ({ path: "src/a.go" }) },
     info,
     say,
     fail: vi.fn(),
@@ -82,6 +87,294 @@ test("lsp.codeAction reports an empty list as info", async () => {
 
   expect(info).toHaveBeenCalledWith("No code actions here");
   expect(say).not.toHaveBeenCalled();
+});
+
+test("lsp.codeAction still offers inline rename when no code actions are available", async () => {
+  vi.mocked(codeActions).mockResolvedValue([]);
+  vi.mocked(references).mockResolvedValue(null);
+  const setPicker = vi.fn();
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: {
+      activeView: () => ({ state: EditorState.create({ doc: "value", selection: { anchor: 2 } }) }),
+      current: () => ({ path: "src/a.ts" }),
+    },
+    setPicker,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+
+  const source = setPicker.mock.calls[0][0] as PickerSource;
+  expect(source.placeholder).toBe("Filter actions...");
+  expect(source.unit).toEqual(["action", "actions"]);
+  expect(source.footerRight).toBe("Esc cancel");
+  const only = await source.query("", () => {});
+  expect(only).toHaveLength(1);
+  expect(only[0]).toMatchObject({ id: "inline-rename", label: "Rename symbol (value)", hint: "F2" });
+  expect(only[0].svg).toBeTruthy();
+});
+
+test("lsp.codeAction opens a preview picker with inline rename and reference count", async () => {
+  const view = {
+    state: EditorState.create({ doc: "const value = 1;", selection: { anchor: 6 } }),
+  };
+  vi.mocked(references).mockResolvedValue([
+    { path: "src/a.ts", line: 1, col: 6, len: 5, text: "" },
+    { path: "src/a.ts", line: 2, col: 6, len: 5, text: "" },
+    { path: "src/b.ts", line: 4, col: 2, len: 5, text: "" },
+    { path: "src/b.ts", line: 9, col: 2, len: 5, text: "" },
+  ]);
+  vi.mocked(codeActions).mockResolvedValue([
+    {
+      title: "Extract function...",
+      kind: "refactor.extract",
+      edit: {
+        changes: {
+          [fileUri("/proj", "src/a.ts")]: [
+            {
+              range: { start: { line: 0, character: 6 }, end: { line: 0, character: 11 } },
+              newText: "result",
+            },
+          ],
+        },
+      },
+    },
+  ]);
+  const setPicker = vi.fn();
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: { activeView: () => view, current: () => ({ path: "src/a.ts" }), applyEdit: vi.fn() },
+    setPicker,
+    fail: vi.fn(),
+    say: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+
+  const source = setPicker.mock.calls[0][0] as PickerSource;
+  let items = await source.query("", (updated) => {
+    items = updated;
+  });
+  await vi.waitFor(() => expect(items[1]?.hint).toBe("F2 · 4 refs"));
+  expect(items.map((item) => item.label)).toEqual(["Extract function...", "Rename symbol (value)"]);
+  expect(items[0].svg).toBeTruthy();
+  expect(items[1].svg).toBeTruthy();
+  const preview = await source.preview!(items[0], 0);
+  expect(preview?.title).toContain("+1 −1");
+  expect(preview?.badge).toBe("preview");
+  expect(preview?.text).toBe("const value = 1;\nconst result = 1;");
+
+  source.key!.run();
+  const rename = setPicker.mock.calls[1][0] as PickerSource;
+  expect(rename.title).toBe("Inline rename");
+  expect(rename.initial).toBe("value");
+  expect(rename.footerRight).toBe("Esc cancel");
+  expect(await rename.query("renamed", () => {})).toEqual([{ id: "renamed", label: "Rename to renamed" }]);
+});
+
+test("lsp.references populates quickfix and opens the references picker with symbol name", async () => {
+  const locs = [
+    { path: "app/swap.go", line: 16, col: 6, len: 4, text: "type Swap struct {" },
+    { path: "app/swap_test.go", line: 9, col: 12, len: 4, text: "s := Swap{}" },
+  ];
+  vi.mocked(references).mockResolvedValue(locs);
+  const setPicker = vi.fn();
+  const pickerSource = { title: "Quickfix: References: Swap" } as PickerSource;
+  const q = {
+    withText: vi.fn().mockResolvedValue(locs),
+    set: vi.fn(),
+    picker: vi.fn().mockReturnValue(pickerSource),
+  };
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: {
+      activeView: () => ({ state: EditorState.create({ doc: "type Swap struct {", selection: { anchor: 6 } }) }),
+      current: () => ({ path: "app/swap.go" }),
+    },
+    setPicker,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, q as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.references")!;
+
+  await cmd.run("");
+
+  expect(q.set).toHaveBeenCalledWith("References: Swap", locs);
+  expect(setPicker).toHaveBeenCalledWith(pickerSource);
+});
+
+test("lsp.codeAction keeps only refactoring, quickfix, and import actions", async () => {
+  vi.mocked(references).mockResolvedValue(null);
+  vi.mocked(codeActions).mockResolvedValue([
+    { title: "Browse documentation for type Swap", kind: "source.doc", command: { title: "", command: "gopls.doc" } },
+    { title: 'Split package "app"', kind: "source.splitPackage", command: { title: "", command: "gopls.split_package" } },
+    { title: 'Show compiler optimization details for "7e"', kind: "source.gc_details" },
+    { title: "Browse gopls feature documentation", kind: "gopls.doc.features" },
+    { title: "Add test for cacheDir", kind: "source.addTest", command: { title: "", command: "gopls.add_test" } },
+    { title: "Extract declarations to new file", kind: "refactor.extract.toNewFile" },
+    { title: "Extract function", kind: "refactor.extract.function", data: { id: 1 } },
+    { title: "Organize Imports", kind: "source.organizeImports", edit: { changes: {} } },
+  ]);
+  const setPicker = vi.fn();
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: {
+      activeView: () => ({ state: EditorState.create({ doc: "type Swap struct {}", selection: { anchor: 6 } }) }),
+      current: () => ({ path: "app/swap.go" }),
+    },
+    setPicker,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+
+  const source = setPicker.mock.calls[0][0] as PickerSource;
+  const items = await source.query("", () => {});
+  expect(items.map((it) => it.label)).toEqual(["Extract function", "Rename symbol (Swap)", "Organize Imports"]);
+});
+
+test("lsp.codeAction hides Rename symbol when prepareRename says the token is not renameable", async () => {
+  vi.mocked(canRename).mockResolvedValueOnce(false);
+  vi.mocked(codeActions).mockResolvedValue([]);
+  const info = vi.fn();
+  const setPicker = vi.fn();
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: {
+      activeView: () => ({ state: EditorState.create({ doc: 'if dir == "" {}', selection: { anchor: 1 } }) }),
+      current: () => ({ path: "app/swap.go" }),
+    },
+    setPicker,
+    info,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+
+  expect(setPicker).not.toHaveBeenCalled();
+  expect(info).toHaveBeenCalledWith("No code actions here");
+});
+
+test("lsp.codeAction prompts for a name with live preview before applying Extract function", async () => {
+  const uri = fileUri("/proj", "app/swap.go");
+  const doc = "func cacheDir(dir string) string {\n\treturn dir\n}";
+  const applyEdit = vi.fn().mockResolvedValue(["app/swap.go"]);
+  const setPicker = vi.fn();
+  vi.mocked(references).mockResolvedValue(null);
+  vi.mocked(codeActions).mockResolvedValue([
+    {
+      title: "Extract function",
+      kind: "refactor.extract.function",
+      edit: {
+        changes: {
+          [uri]: [
+            {
+              range: { start: { line: 1, character: 1 }, end: { line: 1, character: 11 } },
+              newText: "return newFunction(dir)",
+            },
+            {
+              range: { start: { line: 2, character: 1 }, end: { line: 2, character: 1 } },
+              newText: "\n\nfunc newFunction(dir string) string {\n\treturn dir\n}",
+            },
+          ],
+        },
+      },
+    },
+  ]);
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: {
+      activeView: () => ({ state: EditorState.create({ doc, selection: { anchor: 36 } }) }),
+      current: () => ({ path: "app/swap.go" }),
+      applyEdit,
+    },
+    setPicker,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+
+  const refactor = setPicker.mock.calls[0][0] as PickerSource;
+  const items = await refactor.query("", () => {});
+  await refactor.pick(items[0], 0, false);
+
+  expect(applyEdit).not.toHaveBeenCalled();
+  const naming = setPicker.mock.calls[1][0] as PickerSource;
+  expect(naming.title).toBe("Extract function");
+  expect(naming.initial).toBe("newFunction");
+  const renamedItems = await naming.query("resolveCacheDir", () => {});
+  expect(renamedItems).toEqual([{ id: "resolveCacheDir", label: "Extract function as resolveCacheDir" }]);
+
+  const preview = await naming.preview!(renamedItems[0], 0);
+  expect(preview?.text).toContain("func resolveCacheDir(dir string) string {");
+  expect(preview?.text).not.toContain("newFunction");
+
+  await naming.pick(renamedItems[0], 0, false);
+  expect(applyEdit).toHaveBeenCalledTimes(1);
+  const applied = applyEdit.mock.calls[0][0];
+  expect(applied.changes[uri][0].newText).toBe("return resolveCacheDir(dir)");
+  expect(applied.changes[uri][1].newText).toContain("func resolveCacheDir(dir string) string {");
+});
+
+test("lsp.codeAction finds the newly extracted gopls function when the edit rewrites the enclosing function", async () => {
+  const uri = fileUri("/proj", "app/swap.go");
+  const doc = "func writeAtomic(file string) error {\n\treturn nil\n}";
+  const applyEdit = vi.fn().mockResolvedValue(["app/swap.go"]);
+  const setPicker = vi.fn();
+  vi.mocked(references).mockResolvedValue(null);
+  vi.mocked(codeActions).mockResolvedValue([
+    {
+      title: "Extract function",
+      kind: "refactor.extract.function",
+      edit: {
+        documentChanges: [
+          {
+            textDocument: { uri },
+            edits: [
+              {
+                range: { start: { line: 0, character: 0 }, end: { line: 2, character: 1 } },
+                newText:
+                  "func writeAtomic(file string) error {\n\treturn newFunction1()\n}\n\nfunc newFunction1() error {\n\treturn nil\n}",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ]);
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: {
+      activeView: () => ({ state: EditorState.create({ doc, selection: { anchor: 39 } }) }),
+      current: () => ({ path: "app/swap.go" }),
+      applyEdit,
+    },
+    setPicker,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+  const refactor = setPicker.mock.calls[0][0] as PickerSource;
+  const items = await refactor.query("", () => {});
+  await refactor.pick(items[0], 0, false);
+
+  const naming = setPicker.mock.calls[1][0] as PickerSource;
+  expect(naming.initial).toBe("newFunction1");
+  const renamedItems = await naming.query("flushTmp", () => {});
+  await naming.pick(renamedItems[0], 0, false);
+
+  const applied = applyEdit.mock.calls[0][0];
+  const text = applied.documentChanges[0].edits[0].newText;
+  expect(text).toContain("func writeAtomic(file string) error {");
+  expect(text).toContain("return flushTmp()");
+  expect(text).toContain("func flushTmp() error {");
+  expect(text).not.toContain("newFunction1");
 });
 
 function copilotCmd(id: string) {

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyBinding } from "./KeyBinding";
 import { Glyph } from "./Tree";
-import type { Preview, Span } from "./preview";
+import { PREVIEW_LINES, type Preview, type Span } from "./preview";
 
 export interface Item {
   label: string;
@@ -10,6 +10,7 @@ export interface Item {
   fill?: string; // picking fills the input instead of closing, e.g. ":%s/" in the ":" list
   positions?: number[]; // code point indices into label to highlight
   icon?: [string, string];
+  svg?: ReactNode; // an SVG icon before the label; wins over icon
   hint?: string; // right-aligned, e.g. the key binding or [+]
   dim?: number; // leading code points shown quiet, e.g. the folder of a path or the "file:line:" of a hit
   dir?: boolean; // dim is a folder: it gives way first when the row is too narrow, the name stays
@@ -33,7 +34,9 @@ export interface PickerSource {
   filters?: readonly { id: string; label: string }[]; // optional scope tabs (e.g. All / Local / Open / Merged)
   resumable?: boolean; // <Space>f. can reopen it with its text (searches, not prompts or confirmations)
   placeholder?: string; // what the empty input says
+  unit?: [string, string]; // count label in the header, e.g. ["action", "actions"]
   footer?: string; // a line of key hints under the list
+  footerRight?: string; // right-aligned key hint in the footer, e.g. "Esc cancel"
   limit?: number; // the list is cut at this many rows: a full list says "50+ results"
   preview?(item: Item, index: number): Promise<Preview | null>; // shown beside the list for the cursor item
   cursor?(item: Item | undefined): void; // the cursor item changed, e.g. to try a theme before choosing it
@@ -78,6 +81,7 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
   const input = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState<Preview | null>(null);
   const code = useRef<HTMLDivElement>(null); // the preview's scroll box
+  const pointer = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     const n = ++seq.current;
@@ -217,6 +221,8 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
     e.preventDefault();
   };
 
+  const [singular, plural] = source.unit ?? ["result", "results"];
+
   return (
     <div className="picker-backdrop" onMouseDown={onClose}>
       <div
@@ -249,8 +255,8 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
           />
           <span className="picker-hint">
             {items.length === 1
-              ? "1 result"
-              : `${items.length}${source.limit && items.length >= source.limit ? "+" : ""} results`}
+              ? `1 ${singular}`
+              : `${items.length}${source.limit && items.length >= source.limit ? "+" : ""} ${plural}`}
           </span>
         </div>
         {source.filters && source.filters.length > 0 && (
@@ -285,12 +291,28 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
                 // the label is split into spans for the dim part; the name stays one string, with its shortcut for screen readers
                 aria-label={it.binding ? `${it.label} (${it.binding})` : it.label}
                 className={i === cur ? "picker-item cursor" : "picker-item"}
+                onMouseMove={(e) => {
+                  const prev = pointer.current;
+                  if (prev && prev.x === e.clientX && prev.y === e.clientY) {
+                    return;
+                  }
+                  pointer.current = { x: e.clientX, y: e.clientY };
+                  if (cur !== i) {
+                    setCur(i);
+                  }
+                }}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   pick(i);
                 }}
               >
-                {it.icon && <Glyph icon={it.icon} />}
+                {it.svg ? (
+                  <span className="picker-svg" aria-hidden="true">
+                    {it.svg}
+                  </span>
+                ) : (
+                  it.icon && <Glyph icon={it.icon} />
+                )}
                 <span className={it.dir ? "picker-label split" : "picker-label"}>{highlight(it)}</span>
                 {it.hint && <span className="picker-hint">{it.hint}</span>}
                 {it.binding && <KeyBinding keys={it.binding} />}
@@ -315,7 +337,12 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
           </ul>
           {source.preview && <PreviewPane preview={items.length ? shown : null} box={code} />}
         </div>
-        {source.footer && <div className="picker-foot">{source.footer}</div>}
+        {(source.footer || source.footerRight) && (
+          <div className="picker-foot">
+            <span className="picker-foot-left">{source.footer}</span>
+            {source.footerRight && <span className="picker-foot-right">{source.footerRight}</span>}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -340,9 +367,6 @@ export function highlight({ label, positions, dim }: Item) {
   ];
 }
 
-// Up to this many lines are drawn: the pane shows a screenful, and a long head would only cost layout.
-const PREVIEW_LINES = 200;
-
 function PreviewPane({ preview, box }: { preview: Preview | null; box: React.RefObject<HTMLDivElement | null> }) {
   // Point at the hit: scroll it to the middle, or back to the top for a file's start.
   useEffect(() => {
@@ -358,11 +382,26 @@ function PreviewPane({ preview, box }: { preview: Preview | null; box: React.Ref
   const lines = (preview.spans ?? preview.text.split("\n").map((l): Span[] => [[l, ""]])).slice(0, PREVIEW_LINES);
   return (
     <div className="picker-preview" aria-hidden>
-      <div className="picker-preview-title">{preview.title}</div>
+      <div className="picker-preview-title">
+        <span className="picker-preview-title-text">{preview.title}</span>
+        {preview.badge && <span className="picker-preview-badge">{preview.badge}</span>}
+      </div>
       <div className="picker-code" ref={box}>
         {lines.map((l, i) => (
-          <div key={i} className={preview.first + i === preview.line ? "hit" : undefined}>
-            <i>{preview.first + i}</i>
+          <div
+            key={i}
+            className={[
+              preview.lineNumbers?.[i] === preview.line || (!preview.lineNumbers && preview.first + i === preview.line)
+                ? "hit"
+                : "",
+              preview.lineClasses?.[i] ?? "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <i className={preview.gutterClasses?.[i] || undefined}>
+              {preview.gutterLabels?.[i] ?? preview.lineNumbers?.[i] ?? preview.first + i}
+            </i>
             {l.map(([text, cls], j) => (
               <span key={j} className={cls || undefined}>
                 {text}
