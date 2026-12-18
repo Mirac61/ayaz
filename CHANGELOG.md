@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.29.0](https://github.com/Mirac61/ayaz/compare/v0.28.0...v0.29.0) (2026-12-18)
+
+
+### Features
+
+* **editor:** clickable breadcrumb and even header rows ([6adc290](https://github.com/Mirac61/ayaz/commit/6adc290295534056981050b8244ec3ed5fb4bb77))
+* **editor:** clickable breadcrumb, settings switch and even 27px header rows ([f042b7f](https://github.com/Mirac61/ayaz/commit/f042b7f72f31f5667ee223a66e25e5c58983290e))
+* **editor:** polish refactor picker, extract naming, context menu and inline blame ([cafa027](https://github.com/Mirac61/ayaz/commit/cafa027437100e3171bad037d4e3cd37d622d12d))
+* **editor:** polish test quickfix, merge close and scopes for more languages ([59f42d1](https://github.com/Mirac61/ayaz/commit/59f42d193ab1a50b2c9e62acac5683b7469d6a29))
+* everyday polish and refactor large frontend modules ([62b2e6e](https://github.com/Mirac61/ayaz/commit/62b2e6e37b8a3992c1d56274c142c1a77c4c4a72))
+
+
+### Bug Fixes
+
+* **editor:** address refactor picker review findings ([f873a32](https://github.com/Mirac61/ayaz/commit/f873a32197a23007fe70db87a73a8c3fd2a175d4))
+* **editor:** preserve moved field names when renaming extracted symbols ([7a3b5fb](https://github.com/Mirac61/ayaz/commit/7a3b5fb93002d08cea9e13f12d25f52e0ac4f90c))
+* **editor:** preserve unrelated locals when renaming extracted symbols ([768f9e4](https://github.com/Mirac61/ayaz/commit/768f9e4380b34f02010d27b144a857d3ff07c4d4))
+* **editor:** rename generated extract calls by token context, not line text ([e97fabc](https://github.com/Mirac61/ayaz/commit/e97fabc47e45452a317e18cae16f16a0a6b4a45e))
+* **editor:** rename only newly generated extract symbols ([f96deed](https://github.com/Mirac61/ayaz/commit/f96deed6a436a91ee6cbc37affed7f41b0ce384e))
+* **editor:** skip member accesses in extract renames ([21e7e9d](https://github.com/Mirac61/ayaz/commit/21e7e9dda95c03ec5fa5979a293e629ed7429777))
+* **shell:** show render toggle below the breadcrumb row ([820f842](https://github.com/Mirac61/ayaz/commit/820f8427d0546250476e1a7b66cd8639c274390b))
+* **shell:** show render toggle below the breadcrumb row ([02d0c19](https://github.com/Mirac61/ayaz/commit/02d0c196f3281f4a58260135ae753a7d4d847667))
+
 ## [0.28.0](https://github.com/Mirac61/ayaz/compare/v0.27.0...v0.28.0) (2026-12-17)
 
 
