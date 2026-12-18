@@ -166,7 +166,7 @@ function panel(view: EditorView, path: string, ws?: string): Panel {
     }
     shown = key;
     // a lone file name in the project root only repeats the tab
-    dom.style.display = parts.length > 1 || scopes.length ? "" : "none";
+    dom.hidden = !(parts.length > 1 || scopes.length);
     const item = (text: string, cls: string) => {
       const el = document.createElement("span");
       el.className = cls;
