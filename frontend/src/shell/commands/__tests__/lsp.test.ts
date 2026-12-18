@@ -558,6 +558,82 @@ test("named extraction renames a new call even when an unrelated function uses t
   expect(applied.documentChanges[0].edits[1].newText).not.toContain("func newFunction1");
 });
 
+test("named extraction preserves unrelated locals inside a whole-function edit", async () => {
+  const uri = fileUri("/proj", "app/swap.go");
+  const doc = [
+    "func work() {",
+    "\t{",
+    "\t\tnewFunction1 := 1",
+    "\t\tflushTmp := 2",
+    "\t\tprintln(newFunction1, flushTmp)",
+    "\t}",
+    "\tprintln()",
+    "}",
+    "",
+  ].join("\n");
+  const applyEdit = vi.fn().mockResolvedValue(["app/swap.go"]);
+  const setPicker = vi.fn();
+  vi.mocked(references).mockResolvedValue(null);
+  vi.mocked(codeActions).mockResolvedValue([
+    {
+      title: "Extract function",
+      kind: "refactor.extract.function",
+      edit: {
+        documentChanges: [
+          {
+            textDocument: { uri },
+            edits: [
+              {
+                range: { start: { line: 0, character: 0 }, end: { line: 7, character: 1 } },
+                newText: [
+                  "func work() {",
+                  "\t{",
+                  "\t\tnewFunction1 := 1",
+                  "\t\tflushTmp := 2",
+                  "\t\tprintln(newFunction1, flushTmp)",
+                  "\t}",
+                  "\tnewFunction1()",
+                  "}",
+                  "",
+                  'func newFunction1() { println("extracted") }',
+                ].join("\n"),
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ]);
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: {
+      activeView: () => ({ state: EditorState.create({ doc, selection: { anchor: 20 } }) }),
+      current: () => ({ path: "app/swap.go" }),
+      applyEdit,
+    },
+    setPicker,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+  const refactor = setPicker.mock.calls[0][0] as PickerSource;
+  const items = await refactor.query("", () => {});
+  await refactor.pick(items[0], 0, false);
+
+  const naming = setPicker.mock.calls[1][0] as PickerSource;
+  expect(naming.initial).toBe("newFunction1");
+  const renamedItems = await naming.query("flushTmp", () => {});
+  await naming.pick(renamedItems[0], 0, false);
+
+  const text = applyEdit.mock.calls[0][0].documentChanges[0].edits[0].newText;
+  expect(text).toContain("newFunction1 := 1");
+  expect(text).toContain("println(newFunction1, flushTmp)");
+  expect(text).toContain("\tflushTmp()");
+  expect(text).toContain("func flushTmp() {");
+  expect(text).not.toContain("func newFunction1");
+});
+
 function copilotCmd(id: string) {
   const say = vi.fn();
   const fail = vi.fn();
