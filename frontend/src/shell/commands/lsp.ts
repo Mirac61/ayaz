@@ -2,6 +2,7 @@
 import { createElement, type ReactNode } from "react";
 import { ArrowUpDown, Pencil, Sparkles, SquareFunction, Variable, WandSparkles, Wrench } from "lucide-react";
 import { nextDiagnostic, previousDiagnostic } from "@codemirror/lint";
+import { diff } from "@codemirror/merge";
 import type { EditorView } from "@codemirror/view";
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
@@ -148,10 +149,15 @@ function isMemberName(text: string, at: number): boolean {
   return (text[k] === ">" && text[k - 1] === "-") || (text[k] === ":" && text[k - 1] === ":");
 }
 
-// Rename whole identifier tokens outside strings, comments, and member accesses, so a generated placeholder inside
-// the original body text ("newFunction1" in a string, comment, or field access) stays untouched. The replacement is
-// copied literally, never expanded.
-function renameIdentifierInCode(text: string, from: string, to: string, uri: string): string {
+// Rename whole identifier tokens introduced by the extraction edit, never pre-existing code (strings, comments,
+// field names or member accesses) that happens to use the same name. The replacement is copied literally.
+function renameIdentifierInCode(
+  text: string,
+  from: string,
+  to: string,
+  uri: string,
+  added: readonly { fromB: number; toB: number }[],
+): string {
   const name = uri.split(/[?#]/)[0].split("/").pop() ?? "";
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
   const hashComments = ["py", "rb", "sh", "bash", "zsh", "yml", "yaml", "toml", "pl"].includes(ext);
@@ -207,7 +213,8 @@ function renameIdentifierInCode(text: string, from: string, to: string, uri: str
         j++;
       }
       const token = text.slice(i, j);
-      out += token === from && !isMemberName(text, i) ? to : token;
+      const generated = token === from && !isMemberName(text, i) && added.some((r) => r.fromB < j && r.toB > i);
+      out += generated ? to : token;
       i = j;
       continue;
     }
@@ -217,12 +224,17 @@ function renameIdentifierInCode(text: string, from: string, to: string, uri: str
   return out;
 }
 
-function renameEditPlaceholder(edit: WorkspaceEdit, from: string, to: string): WorkspaceEdit {
+function renameEditPlaceholder(edit: WorkspaceEdit, from: string, to: string, originalDoc: string): WorkspaceEdit {
   if (from === to) {
     return edit;
   }
-  const mapEdits = <T extends { newText: string }>(edits: T[], uri: string) =>
-    edits.map((e) => ({ ...e, newText: renameIdentifierInCode(e.newText, from, to, uri) }));
+  const lines = originalDoc.split("\n");
+  const mapEdits = <T extends RangeEdit>(edits: T[], uri: string) =>
+    edits.map((e) => {
+      const original = sliceRange(lines, e.range);
+      const added = diff(original, e.newText);
+      return { ...e, newText: renameIdentifierInCode(e.newText, from, to, uri, added) };
+    });
   return {
     ...(edit.changes
       ? {
@@ -520,7 +532,8 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
             }
             try {
               const ready = resolved.get(it) ?? (await resolveAction(v, action));
-              const placeholder = ready.edit ? extractPlaceholder(ready, ready.edit, v.state.doc.toString()) : null;
+              const originalDoc = v.state.doc.toString();
+              const placeholder = ready.edit ? extractPlaceholder(ready, ready.edit, originalDoc) : null;
               if (ready.edit && placeholder) {
                 const baseEdit = ready.edit;
                 const validIdent = /^[A-Za-z_$][\w$]*$/;
@@ -540,8 +553,8 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
                     return previewWorkspaceEdit(
                       ws.root,
                       path,
-                      v.state.doc.toString(),
-                      renameEditPlaceholder(baseEdit, placeholder, name),
+                      originalDoc,
+                      renameEditPlaceholder(baseEdit, placeholder, name, originalDoc),
                     );
                   },
                   async pick(item) {
@@ -550,7 +563,7 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
                       return;
                     }
                     try {
-                      await ed.applyEdit(renameEditPlaceholder(baseEdit, placeholder, name));
+                      await ed.applyEdit(renameEditPlaceholder(baseEdit, placeholder, name, originalDoc));
                       if (ready.command) {
                         await runCommand(v, ready.command);
                       }

@@ -379,7 +379,7 @@ test("named extraction renames identifiers only, keeps literals/comments and run
 
 test("lsp.codeAction finds the newly extracted gopls function when the edit rewrites the enclosing function", async () => {
   const uri = fileUri("/proj", "app/swap.go");
-  const doc = "func writeAtomic(file string) error {\n\treturn nil\n}";
+  const doc = "func writeAtomic(file string) error {\n\t_ = T{newFunction1: 1}\n\treturn nil\n}";
   const applyEdit = vi.fn().mockResolvedValue(["app/swap.go"]);
   const setPicker = vi.fn();
   vi.mocked(references).mockResolvedValue(null);
@@ -393,9 +393,9 @@ test("lsp.codeAction finds the newly extracted gopls function when the edit rewr
             textDocument: { uri },
             edits: [
               {
-                range: { start: { line: 0, character: 0 }, end: { line: 2, character: 1 } },
+                range: { start: { line: 0, character: 0 }, end: { line: 3, character: 1 } },
                 newText:
-                  "func writeAtomic(file string) error {\n\treturn newFunction1()\n}\n\nfunc newFunction1() error {\n\treturn nil\n}",
+                  "func writeAtomic(file string) error {\n\t_ = T{newFunction1: 1}\n\treturn newFunction1()\n}\n\nfunc newFunction1() error {\n\treturn nil\n}",
               },
             ],
           },
@@ -428,9 +428,10 @@ test("lsp.codeAction finds the newly extracted gopls function when the edit rewr
   const applied = applyEdit.mock.calls[0][0];
   const text = applied.documentChanges[0].edits[0].newText;
   expect(text).toContain("func writeAtomic(file string) error {");
+  expect(text).toContain("_ = T{newFunction1: 1}");
   expect(text).toContain("return flushTmp()");
   expect(text).toContain("func flushTmp() error {");
-  expect(text).not.toContain("newFunction1");
+  expect(text).not.toContain("func newFunction1");
 });
 
 function copilotCmd(id: string) {
