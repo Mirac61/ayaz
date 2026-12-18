@@ -84,3 +84,21 @@ test("workspace edit previews show context, old and new lines with gutter marker
     ].join("\n"),
   );
 });
+
+test("a whole-line insertion at a line start previews as one added line with an empty old range", async () => {
+  const preview = await previewWorkspaceEdit("/ws", "src/a.ts", "a\nb\nc", {
+    changes: {
+      [fileUri("/ws", "src/a.ts")]: [
+        {
+          range: { start: { line: 1, character: 0 }, end: { line: 1, character: 0 } },
+          newText: "X\n",
+        },
+      ],
+    },
+  });
+
+  expect(preview.title).toContain("+1 −0");
+  expect(preview.gutterLabels).toEqual(["1", "+", "2", "3"]);
+  expect(preview.lineClasses).toEqual(["", "refactor-added", "", ""]);
+  expect(preview.text).toBe(["a", "X", "b", "c"].join("\n"));
+});

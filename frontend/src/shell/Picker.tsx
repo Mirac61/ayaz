@@ -391,7 +391,8 @@ function PreviewPane({ preview, box }: { preview: Preview | null; box: React.Ref
           <div
             key={i}
             className={[
-              preview.lineNumbers?.[i] === preview.line || (!preview.lineNumbers && preview.first + i === preview.line)
+              preview.line !== undefined &&
+              (preview.lineNumbers?.[i] === preview.line || (!preview.lineNumbers && preview.first + i === preview.line))
                 ? "hit"
                 : "",
               preview.lineClasses?.[i] ?? "",

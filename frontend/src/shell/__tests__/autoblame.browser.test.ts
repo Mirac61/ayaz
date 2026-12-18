@@ -58,6 +58,38 @@ test("auto blame shows for a committed line and stays away from an uncommitted o
   }
 });
 
+test("editing the blamed line clears the stored statusline blame when automatic blame is off", async () => {
+  loadSettings("");
+  localStorage.clear();
+  localStorage.setItem("ayaz.inlineBlame", "off");
+  const el = Object.assign(document.createElement("div"), { className: "pane" });
+  el.style.cssText = "position:relative;width:500px;height:200px";
+  document.body.append(el);
+  const files = {
+    list: async () => [],
+    readText: async () => ({ content: "one\ntwo\nthree", mtime: 1 }),
+    gitHead: async () => ({ tracked: false, text: "" }),
+    gitIndex: async () => ({ tracked: false, text: "" }),
+  } as unknown as Files;
+  let latestStatus: Status | undefined;
+  const ed = new Editors(files, "/ws", "", (status) => {
+    latestStatus = status;
+  });
+  ed.attach(1, el);
+  try {
+    await ed.open("a.txt", 1);
+    const view = EditorView.findFromDOM(el)!;
+    view.dispatch({ selection: { anchor: 1 } });
+    ed.showBlame(view, "Ada, 1 day ago • a1b2 fix", 1);
+    expect(latestStatus?.blame).toContain("Ada");
+    view.dispatch({ changes: { from: 0, to: 3, insert: "one" } });
+    expect(latestStatus?.blame).toBeUndefined();
+    expect(el.querySelector(".cm-blame")).toBeNull();
+  } finally {
+    ed.detach(1, true);
+  }
+});
+
 test("right-clicking the editor moves the caret and opens its context menu", async () => {
   loadSettings("");
   const el = Object.assign(document.createElement("div"), { className: "pane" });

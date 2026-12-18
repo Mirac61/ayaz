@@ -118,10 +118,18 @@ export async function previewWorkspaceEdit(root: string, path: string, source: s
   }
 
   const hunks = groups.map((group) => {
+    const groupChanges = changes.slice(group.first, group.last + 1);
     const priorDelta = changes.slice(0, group.first).reduce((n, c) => n + c.insert.length - (c.to - c.from), 0);
-    const groupDelta = changes.slice(group.first, group.last + 1).reduce((n, c) => n + c.insert.length - (c.to - c.from), 0);
+    const groupDelta = groupChanges.reduce((n, c) => n + c.insert.length - (c.to - c.from), 0);
     let oldStart = before.lineAt(group.from).number;
+    // A whole-line insertion at a line start adds lines before the existing line: the old side stays empty.
+    const lineInsert = groupChanges.every(
+      (c) => c.from === c.to && c.insert.endsWith("\n") && before.lineAt(c.from).from === c.from,
+    );
     let oldEnd = touchedEnd(before, group.from, group.to);
+    if (lineInsert) {
+      oldEnd = oldStart - 1;
+    }
     const newFrom = group.from + priorDelta;
     const newTo = group.to + priorDelta + groupDelta;
     let newStart = after.lineAt(newFrom).number;

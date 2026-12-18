@@ -2559,6 +2559,9 @@ export class Editors {
       if (trs.some((t) => t.docChanged)) {
         this.diffs.scheduleMarks();
         this.lastEdits.set(p.buf.path, Date.now());
+        if (this.blame?.view === v) {
+          this.blame = undefined;
+        }
         for (const [oid, o] of this.panes) {
           if (oid !== id && o.viewer?.reload && this.pathOf(oid) === p.buf.path) {
             o.viewer.reload();

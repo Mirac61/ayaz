@@ -224,7 +224,49 @@ test("the preview pane renders a diff with gutter markers, preview badge, action
   expect(host.querySelector(".picker-code > div:first-child i")?.textContent).toBe("4");
   expect(host.querySelector(".picker-code .refactor-deleted i")?.textContent).toBe("−");
   expect(host.querySelector(".picker-code .refactor-added i")?.textContent).toBe("+");
+  expect(host.querySelector(".picker-code .hit")).toBeNull();
   expect(host.querySelector(".picker-foot-right")?.textContent).toBe("Esc cancel");
+});
+
+test("a file preview marks only a real target line as hit, never every row", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const preview = (line?: number): Preview => ({
+    title: "src/a.ts",
+    text: "one\ntwo\nthree",
+    first: 1,
+    ...(line === undefined ? {} : { line }),
+    more: false,
+    spans: null,
+  });
+  let current: Preview = preview();
+  root.render(
+    createElement(Picker, {
+      source: {
+        title: "Files",
+        query: async () => [{ label: "First" }, { label: "Second" }],
+        pick() {},
+        preview: async (item) => {
+          current = item.label === "Second" ? preview(2) : preview();
+          return current;
+        },
+      },
+      onClose() {},
+    }),
+  );
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+
+  await vi.waitFor(() => expect(host.querySelector(".picker-preview-title-text")?.textContent).toBe("src/a.ts"));
+  expect(host.querySelectorAll(".picker-code .hit")).toHaveLength(0);
+
+  const second = host.querySelectorAll(".picker-item")[1] as HTMLElement;
+  second.dispatchEvent(new MouseEvent("mousemove", { clientX: 40, clientY: 60, bubbles: true }));
+  await vi.waitFor(() => expect(current.line).toBe(2));
+  await vi.waitFor(() => expect(host.querySelectorAll(".picker-code .hit")).toHaveLength(1));
+  expect(host.querySelector(".picker-code .hit")?.textContent).toContain("two");
 });
 
 test("moving the mouse over a picker item switches selection and updates preview", async () => {

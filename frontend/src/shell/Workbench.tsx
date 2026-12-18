@@ -43,7 +43,7 @@ import {
   withLeader,
   type Binding,
 } from "../core/keymap";
-import { diff, lf, diffSide, parseRev, revSides } from "../core/buffers";
+import { diff, lf, diffSide, parseRev, revSides, type Buffer } from "../core/buffers";
 import { AgentLive, AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
@@ -70,6 +70,7 @@ import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyProgress, type DropCopies } from "./dropCopies";
 import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
 import { EditorState, Text } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import { errText, inTree, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
@@ -182,6 +183,36 @@ export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath: () =>
       run: ops.reveal,
     },
   ];
+}
+
+// The editor, document and selection a clipboard command started from: async clipboard work must not land in
+// another tab, pane or changed document.
+export interface ClipboardOrigin {
+  view: EditorView;
+  buf: Buffer;
+  doc: Text;
+  from: number;
+  to: number;
+}
+
+export function clipboardOrigin(ed: Pick<Editors, "current" | "activeView">, view: EditorView): ClipboardOrigin | null {
+  const buf = ed.current();
+  if (!buf || ed.activeView() !== view || !view.dom.isConnected || view.state.facet(EditorState.readOnly)) {
+    return null;
+  }
+  const { from, to } = view.state.selection.main;
+  return { view, buf, doc: view.state.doc, from, to };
+}
+
+export function clipboardOriginValid(ed: Pick<Editors, "current" | "activeView">, origin: ClipboardOrigin): boolean {
+  const { view } = origin;
+  return (
+    view.dom.isConnected &&
+    ed.activeView() === view &&
+    ed.current() === origin.buf &&
+    view.state.doc === origin.doc &&
+    !view.state.facet(EditorState.readOnly)
+  );
 }
 
 export function editorMenuItems(
@@ -887,17 +918,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
           selected,
           editable,
           canUseLsp,
-          cut: () =>
-            void backend.copy(view.state.sliceDoc(from, to)).then(
+          cut: () => {
+            const origin = clipboardOrigin(ed, view);
+            if (!origin) {
+              return;
+            }
+            void backend.copy(view.state.sliceDoc(origin.from, origin.to)).then(
               () => {
-                if (view.dom.isConnected) {
-                  view.dispatch({ changes: { from, to, insert: "" }, selection: { anchor: from } });
+                if (clipboardOriginValid(ed, origin)) {
+                  origin.view.dispatch({
+                    changes: { from: origin.from, to: origin.to, insert: "" },
+                    selection: { anchor: origin.from },
+                  });
                 }
               },
               (e) => fail(errText(e)),
-            ),
+            );
+          },
           copy: () => void backend.copy(view.state.sliceDoc(from, to)).catch((e) => fail(errText(e))),
           paste: () => {
+            const origin = clipboardOrigin(ed, view);
+            if (!origin) {
+              return;
+            }
             const clipboard = navigator.clipboard;
             if (!clipboard?.readText) {
               return fail("Clipboard access is unavailable");
@@ -905,11 +948,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             void clipboard
               .readText()
               .then((text) => {
-                if (!view.dom.isConnected) {
+                if (!clipboardOriginValid(ed, origin)) {
                   return;
                 }
-                const range = view.state.selection.main;
-                view.dispatch({
+                const range = origin.view.state.selection.main;
+                origin.view.dispatch({
                   changes: { from: range.from, to: range.to, insert: text },
                   selection: { anchor: range.from + text.length },
                 });
@@ -1486,6 +1529,16 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     const on = (e: Event) => {
       const d = (e as CustomEvent<RevealDetail>).detail;
       if (d && (!d.ws || d.ws === ws.id)) {
+        // The Files tab and sidebar have to be on screen before the tree can reveal a row.
+        flushSync(() => {
+          if (sideTabRef.current !== "files") {
+            setSideTab("files");
+          }
+          if (!sidebarOn.current) {
+            setPeek(true);
+            sidebarOn.current = true;
+          }
+        });
         void tree.current?.reveal(d.path);
       }
     };

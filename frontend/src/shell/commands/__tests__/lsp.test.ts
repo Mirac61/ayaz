@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 
 afterEach(() => vi.restoreAllMocks());
-import { canRename, codeActions, references, showHover } from "../../../editor/lsp";
+import { canRename, codeActions, references, runCommand, showHover } from "../../../editor/lsp";
 import type { Ctx } from "../context";
 import { lspCommands } from "../lsp";
 import { copilot } from "../../../editor/copilot";
@@ -16,6 +16,7 @@ vi.mock("../../../editor/lsp", async (importOriginal) => ({
   canRename: vi.fn().mockResolvedValue(true),
   codeActions: vi.fn(),
   references: vi.fn(),
+  runCommand: vi.fn().mockResolvedValue(undefined),
 }));
 
 async function runLspFormat(formatImpl: (force: boolean) => Promise<string>) {
@@ -319,6 +320,60 @@ test("lsp.codeAction prompts for a name with live preview before applying Extrac
   const applied = applyEdit.mock.calls[0][0];
   expect(applied.changes[uri][0].newText).toBe("return resolveCacheDir(dir)");
   expect(applied.changes[uri][1].newText).toContain("func resolveCacheDir(dir string) string {");
+});
+
+test("named extraction renames identifiers only, keeps literals/comments and runs the action command", async () => {
+  const uri = fileUri("/proj", "src/a.js");
+  const doc = 'function run() {\n  console.log("newFunction");\n  // newFunction\n  return true;\n}';
+  const applyEdit = vi.fn().mockResolvedValue(["src/a.js"]);
+  const setPicker = vi.fn();
+  const command = { title: "Extract function", command: "test.extract", arguments: [] };
+  vi.mocked(runCommand).mockClear();
+  vi.mocked(references).mockResolvedValue(null);
+  vi.mocked(codeActions).mockResolvedValue([
+    {
+      title: "Extract function",
+      kind: "refactor.extract.function",
+      command,
+      edit: {
+        changes: {
+          [uri]: [
+            {
+              range: { start: { line: 0, character: 0 }, end: { line: 4, character: 1 } },
+              newText:
+                'function run() {\n  console.log("newFunction");\n  // newFunction\n  return newFunction();\n}\n\nfunction newFunction() {\n  return true;\n}',
+            },
+          ],
+        },
+      },
+    },
+  ]);
+  const view = { state: EditorState.create({ doc, selection: { anchor: 5 } }) };
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: { activeView: () => view, current: () => ({ path: "src/a.js" }), applyEdit },
+    setPicker,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+  const refactor = setPicker.mock.calls[0][0] as PickerSource;
+  const items = await refactor.query("", () => {});
+  await refactor.pick(items[0], 0, false);
+
+  const naming = setPicker.mock.calls[1][0] as PickerSource;
+  expect(naming.initial).toBe("newFunction");
+  const renamedItems = await naming.query("$$", () => {});
+  expect(renamedItems).toEqual([{ id: "$$", label: "Extract function as $$" }]);
+  await naming.pick(renamedItems[0], 0, false);
+
+  const text = applyEdit.mock.calls[0][0].changes[uri][0].newText;
+  expect(text).toContain("return $$();");
+  expect(text).toContain("function $$() {");
+  expect(text).toContain('console.log("newFunction")');
+  expect(text).toContain("// newFunction");
+  expect(runCommand).toHaveBeenCalledWith(view, command);
 });
 
 test("lsp.codeAction finds the newly extracted gopls function when the edit rewrites the enclosing function", async () => {

@@ -21,6 +21,7 @@ import {
   references,
   renameAt,
   resolveAction,
+  runCommand,
   showHover,
   uriPath,
   workspaceSymbols,
@@ -130,22 +131,94 @@ function extractPlaceholder(action: CodeAction, edit: WorkspaceEdit, originalDoc
   return null;
 }
 
+const IDENT_START = /[\p{L}_$]/u;
+const IDENT_PART = /[\p{L}\p{N}_$]/u;
+
+// Rename whole identifier tokens outside strings and comments, so a generated placeholder inside the original body
+// text ("newFunction1" in a string or comment) stays untouched. The replacement is copied literally, never expanded.
+function renameIdentifierInCode(text: string, from: string, to: string, uri: string): string {
+  const name = uri.split(/[?#]/)[0].split("/").pop() ?? "";
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
+  const hashComments = ["py", "rb", "sh", "bash", "zsh", "yml", "yaml", "toml", "pl"].includes(ext);
+  const rawBacktick = ext === "go";
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i],
+      next = text[i + 1];
+    if (c === "/" && next === "/") {
+      const end = text.indexOf("\n", i + 2);
+      const stop = end < 0 ? text.length : end;
+      out += text.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      out += text.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (hashComments && c === "#") {
+      const end = text.indexOf("\n", i + 1);
+      const stop = end < 0 ? text.length : end;
+      out += text.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < text.length) {
+        const ch = text[j];
+        if (ch === "\\" && !(c === "`" && rawBacktick)) {
+          j += 2;
+          continue;
+        }
+        if (ch === c) {
+          j++;
+          break;
+        }
+        j++;
+      }
+      const stop = Math.min(j, text.length);
+      out += text.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (IDENT_START.test(c)) {
+      let j = i + 1;
+      while (j < text.length && IDENT_PART.test(text[j])) {
+        j++;
+      }
+      const token = text.slice(i, j);
+      out += token === from ? to : token;
+      i = j;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
 function renameEditPlaceholder(edit: WorkspaceEdit, from: string, to: string): WorkspaceEdit {
   if (from === to) {
     return edit;
   }
-  const re = new RegExp(`\\b${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g");
-  const mapEdits = <T extends { newText: string }>(edits: T[]) =>
-    edits.map((e) => ({ ...e, newText: e.newText.replace(re, to) }));
+  const mapEdits = <T extends { newText: string }>(edits: T[], uri: string) =>
+    edits.map((e) => ({ ...e, newText: renameIdentifierInCode(e.newText, from, to, uri) }));
   return {
     ...(edit.changes
       ? {
-          changes: Object.fromEntries(Object.entries(edit.changes).map(([uri, edits]) => [uri, mapEdits(edits)])),
+          changes: Object.fromEntries(Object.entries(edit.changes).map(([uri, edits]) => [uri, mapEdits(edits, uri)])),
         }
       : {}),
     ...(edit.documentChanges
       ? {
-          documentChanges: edit.documentChanges.map((c) => ("edits" in c ? { ...c, edits: mapEdits(c.edits) } : c)),
+          documentChanges: edit.documentChanges.map((c) =>
+            "edits" in c ? { ...c, edits: mapEdits(c.edits, c.textDocument.uri) } : c,
+          ),
         }
       : {}),
   };
@@ -463,6 +536,9 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
                     }
                     try {
                       await ed.applyEdit(renameEditPlaceholder(baseEdit, placeholder, name));
+                      if (ready.command) {
+                        await runCommand(v, ready.command);
+                      }
                     } catch (e) {
                       fail(errText(e));
                     }

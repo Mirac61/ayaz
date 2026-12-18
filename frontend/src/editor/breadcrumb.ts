@@ -167,12 +167,15 @@ function panel(view: EditorView, path: string, ws?: string): Panel {
     if (cut) {
       add(item("…", "cm-breadcrumb-path"));
     }
-    // every part of the path leads to its folder (or the file) in the tree
+    // every part of the path leads to its folder (or the file) in the tree; external files are not in the workspace
+    const external = path.startsWith("/");
     const first = parts.length - shownParts.length;
     shownParts.forEach((p, i) => {
-      const el = item(p, "cm-breadcrumb-path cm-breadcrumb-link");
-      const target = partPath(parts, first + i);
-      press(el, () => document.dispatchEvent(new CustomEvent<RevealDetail>(REVEAL_EVENT, { detail: { ws, path: target } })));
+      const el = item(p, external ? "cm-breadcrumb-path" : "cm-breadcrumb-path cm-breadcrumb-link");
+      if (!external) {
+        const target = partPath(parts, first + i);
+        press(el, () => document.dispatchEvent(new CustomEvent<RevealDetail>(REVEAL_EVENT, { detail: { ws, path: target } })));
+      }
       add(el);
     });
     for (const c of scopes) {
