@@ -568,6 +568,13 @@
 .workbench:not(.single-pane) .render-toggle {
   top: 42px;
 }
+/* The 27px breadcrumb panel paints above the pane, so the toggle starts below it when it is shown. */
+.pane > .cm-editor:has(.cm-breadcrumb:not([hidden])) ~ .render-toggle {
+  top: 39px;
+}
+.workbench:not(.single-pane) .pane > .cm-editor:has(.cm-breadcrumb:not([hidden])) ~ .render-toggle {
+  top: 69px;
+}
 .pane:has(.html-preview) > .render-toggle {
   top: 4px;
   right: 8px;
