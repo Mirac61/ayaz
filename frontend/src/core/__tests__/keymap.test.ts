@@ -137,6 +137,11 @@ test("defaults have no duplicate keys per context", () => {
   }
 });
 
+test("the refactor picker has the platform's standard shortcut", () => {
+  expect(defaultKeymap(true).find((b) => b.keys === "<D-.>")?.command).toBe("lsp.codeAction");
+  expect(defaultKeymap(false).find((b) => b.keys === "<C-.>")?.command).toBe("lsp.codeAction");
+});
+
 afterEach(() => vi.useRealTimers());
 
 test("Sequencer: sequences, prefixes with timeout, fallthrough", () => {

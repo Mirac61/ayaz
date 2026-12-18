@@ -55,7 +55,7 @@ import { agentDiff, closeDiff, noDiff, differsFromHead, isDiffing, ownDiff } fro
 import { setEditorConfig } from "../core/editorconfig";
 import { selectionSize, WordCounts } from "../core/words";
 import { SearchCounts } from "../core/searchcount";
-import { blameText, blameWaitsForSave, clearBlame, showBlame } from "../editor/blame";
+import { blameText, blameWaitsForSave, clearBlame as clearInlineBlame, showBlame as showInlineBlame } from "../editor/blame";
 import { Waits } from "./waits";
 import { UndoSteps } from "./undoSteps";
 import { HiddenTerms } from "./terminals";
@@ -89,6 +89,7 @@ export class Editors {
   onBreakpointsChanged?: (path: string, bps: Breakpoint[]) => void;
   onTestClick?: (view: EditorView, line: number) => void; // a marker in the test gutter: run that test
   onRunClick?: (cmd: string) => void; // an arrow beside a Makefile target or Compose service
+  onEditorMenu: (at: { x: number; y: number }, view: EditorView) => void = () => {}; // right click in editor text
   private shownResults = new Map<string, FileResults | undefined>(); // what each buffer was last given
   private jumps = new Map<number, Jumps>(); // per pane: back/forward across files
   private navigating = false; // nav() is opening a file: not a new jump
@@ -176,6 +177,7 @@ export class Editors {
     }
   })();
   private blameTimer: ReturnType<typeof setTimeout> | undefined;
+  private blame?: { view: EditorView; path: string; line: number; text: string };
   private words = new WordCounts(() => this.emit());
   private searches = new SearchCounts(() => this.emit());
 
@@ -190,8 +192,10 @@ export class Editors {
       clearTimeout(this.blameTimer);
       const v = this.activeView();
       if (v) {
-        clearBlame(v);
+        clearInlineBlame(v);
       }
+      this.blame = undefined;
+      this.emit(false);
     } else {
       this.scheduleBlame();
     }
@@ -205,29 +209,66 @@ export class Editors {
     }
     const p = this.panes.get(this.active);
     if (!p?.view || !p.buf || p.buf.path.startsWith("/") || isVirtual(p.buf.path)) {
+      if (this.blame) {
+        this.clearBlame(this.blame.view);
+      }
       return;
     }
     const v = p.view,
       b = p.buf;
     // An unsaved big file would be copied and sent whole for every pause: no blame until it is saved.
     if (blameWaitsForSave(isDirty(b), v.state.doc.length)) {
-      clearBlame(v);
+      this.clearBlame(v);
       return;
     }
     const head = v.state.selection.main.head;
     const line = v.state.doc.lineAt(head).number;
+    if (this.blame && (this.blame.view !== v || this.blame.path !== b.path || this.blame.line !== line)) {
+      this.clearBlame(this.blame.view);
+    }
     this.blameTimer = setTimeout(async () => {
       if (this.activeView() !== v || v.state.selection.main.head !== head) {
         return;
       }
       const doc = isDirty(b) ? v.state.doc.toString() : "";
       const info = await this.files.gitBlame(b.path, line, doc).catch(() => null);
-      // A line nobody committed yet has nothing to tell; <Space>gb still says so.
-      if (!info?.committed || this.activeView() !== v || v.state.selection.main.head !== head) {
+      if (this.activeView() !== v || v.state.selection.main.head !== head) {
         return;
       }
-      showBlame(v, blameText(info));
+      if (!info?.committed) {
+        this.clearBlame(v);
+        return;
+      }
+      this.showBlame(v, blameText(info));
     }, 400);
+  }
+
+  showBlame(view: EditorView, text: string, line = view.state.doc.lineAt(view.state.selection.main.head).number) {
+    const pane = [...this.panes.values()].find((p) => p.view === view);
+    if (!pane?.buf) {
+      return;
+    }
+    showInlineBlame(view, text);
+    this.blame = {
+      view,
+      path: pane.buf.path,
+      line,
+      text,
+    };
+    if (pane === this.panes.get(this.active)) {
+      this.emit(false);
+    }
+  }
+
+  private clearBlame(view: EditorView) {
+    clearInlineBlame(view);
+    if (this.blame?.view !== view) {
+      return;
+    }
+    this.blame = undefined;
+    if (this.panes.get(this.active)?.view === view) {
+      this.emit(false);
+    }
   }
 
   // "shell 1", "lazygit 2": the lowest number no terminal of that name has now, so a closed one's number comes back.
@@ -283,6 +324,18 @@ export class Editors {
       this.active = id;
     }
     view.contentDOM.addEventListener("focus", () => this.setActive(id));
+    view.contentDOM.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+      if (pos !== null) {
+        const { main } = view.state.selection;
+        if (main.empty || pos < main.from || pos > main.to) {
+          view.dispatch({ selection: { anchor: pos } });
+        }
+      }
+      this.focus(id);
+      this.onEditorMenu({ x: e.clientX, y: e.clientY }, view);
+    });
     view.scrollDOM.addEventListener("scroll", () => id === this.active && this.syncScroll(id));
     const fromPane = from === undefined ? undefined : this.panes.get(from);
     if (fromPane?.buf) {
@@ -2059,7 +2112,7 @@ export class Editors {
     }
   }
 
-  emit() {
+  emit(scheduleBlame = true) {
     this.checkWaits();
     // Every change of a buffer's dirty state ends in emit(), so the dots on the file names follow from here.
     const dirty = this.buffers
@@ -2122,11 +2175,17 @@ export class Editors {
       words: (p.buf && isProse(p.buf.path) ? this.words.count(p.buf.path, st.doc) : null) ?? undefined,
       prose: proseCount(st) ?? undefined,
       selected: selectionSize(st.doc, st.selection.main.from, st.selection.main.to) || undefined,
+      blame:
+        this.blame?.view === p.view && this.blame.path === p.buf?.path && this.blame.line === l.number
+          ? this.blame.text
+          : undefined,
       search: this.searchCount(p.view, head, p.buf?.path ?? ""),
       recording: (this.recording = recordingRegister()),
       scopes: scopes.length ? scopes : undefined,
     });
-    this.scheduleBlame();
+    if (scheduleBlame) {
+      this.scheduleBlame();
+    }
   }
 
   // The "3/12" for Vim's last search; undefined before the first one. :noh clears the highlight but not the query, so
@@ -2438,6 +2497,9 @@ export class Editors {
       if (trs.some((t) => t.docChanged)) {
         this.diffs.scheduleMarks();
         this.lastEdits.set(p.buf.path, Date.now());
+        if (this.blame?.view === v) {
+          this.blame = undefined;
+        }
         for (const [oid, o] of this.panes) {
           if (oid !== id && o.viewer?.reload && this.pathOf(oid) === p.buf.path) {
             o.viewer.reload();

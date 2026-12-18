@@ -139,10 +139,30 @@
   border-radius: var(--radius);
   color: var(--fg-2);
   white-space: nowrap;
-  cursor: default;
+  cursor: pointer;
 }
 .picker-item.cursor {
   background: var(--bg-3);
+  color: var(--fg-1);
+}
+.picker-item.cursor .glyph {
+  color: var(--fg-1) !important;
+  filter: none;
+}
+.picker-svg {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--fg-3);
+}
+.picker-svg > svg {
+  width: 14px;
+  height: 14px;
+}
+.picker-item.cursor .picker-svg {
   color: var(--fg-1);
 }
 .picker-label {
@@ -188,13 +208,24 @@
 }
 .picker-foot {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 6px 16px;
   color: var(--fg-4);
   font-size: var(--text-xs);
   border-top: 1px solid var(--edge-overlay);
+}
+.picker-foot-left {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.picker-foot-right {
+  flex: none;
+  white-space: nowrap;
 }
 .picker-dim {
   color: var(--fg-4);
@@ -239,13 +270,23 @@
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 0 14px;
   color: var(--fg-3);
   font-size: var(--text-sm);
   border-bottom: 1px solid var(--edge-overlay);
+}
+.picker-preview-title-text {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.picker-preview-badge {
+  flex: none;
+  color: var(--fg-4);
+  font-family: var(--font-mono);
 }
 .picker-code {
   position: relative;
@@ -271,6 +312,18 @@
 .picker-code .hit {
   background: var(--bg-3);
   box-shadow: inset 2px 0 0 var(--accent);
+}
+.picker-code > div.refactor-deleted {
+  background: color-mix(in srgb, var(--git-del) 14%, transparent);
+}
+.picker-code > div.refactor-added {
+  background: color-mix(in srgb, var(--git-add) 14%, transparent);
+}
+.picker-code .refactor-marker.deleted {
+  color: var(--git-del);
+}
+.picker-code .refactor-marker.added {
+  color: var(--git-add);
 }
 .picker-code .more {
   padding-left: 6ch;

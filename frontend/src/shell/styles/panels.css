@@ -228,6 +228,9 @@
   color: var(--fg-1);
   background: var(--hover);
 }
+.workbench.editor-menu-open .cm-tooltip {
+  display: none !important;
+}
 .pane-term {
   flex: 1;
   min-height: 0;

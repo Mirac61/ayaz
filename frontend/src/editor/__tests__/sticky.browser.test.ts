@@ -60,6 +60,18 @@ test("a click on a row jumps to the function", async () => {
   expect(view!.state.doc.lineAt(view!.state.selection.main.head).text).toBe("func (t T) long(a int) int {");
 });
 
+test("sticky rows stay within the fixed chrome height at a large editor font", async () => {
+  const el = mount();
+  el.style.setProperty("--editor-font-size", "48px");
+  scrollTo(view!, 30);
+  await expect.poll(() => rows(el).length).toBe(1);
+  const row = el.querySelector<HTMLElement>(".cm-sticky-row")!;
+  const style = getComputedStyle(row);
+  expect(style.height).toBe("26px");
+  expect(style.lineHeight).toBe("26px");
+  expect(style.fontSize).not.toBe("48px");
+});
+
 test("pinned rows lie over the code instead of pushing it down", async () => {
   const el = mount();
   const top = () => view!.scrollDOM.getBoundingClientRect().top;

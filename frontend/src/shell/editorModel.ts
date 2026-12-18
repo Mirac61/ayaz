@@ -20,6 +20,7 @@ export interface Status {
   recording?: string; // the register of the macro being recorded ("q" for qq)
   search?: string; // "3/12" for Vim's last search
   selected?: string; // the selection's size, "3 lines"; absent when nothing is selected
+  blame?: string; // commit attribution for the cursor line, shown in the statusline
   info?: string; // a viewer's status (zoom, size) in place of line:col
   scopes?: { at: number; text: string }[]; // breadcrumb AST scopes
 }
