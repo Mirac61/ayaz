@@ -85,7 +85,7 @@ test("test.file and test.all run without a test at the cursor", async () => {
   await w.settled(1);
   w.run("test.all");
   await w.settled(2);
-  expect(w.ran.map((t) => t.cmd)).toEqual(["go test -v -run '^(TestA)$' .", "go test -v ./..."]);
+  expect(w.ran.map((t) => t.cmd)).toEqual(["go test -v -run '^(TestA)$' .", "go test -fullpath -v ./..."]);
   // `./...` runs many packages, so its bare failure lines cannot be resolved against one folder.
   expect(w.bases).toEqual([{}, {}]);
   expect(w.failed).toEqual([]);
@@ -113,7 +113,7 @@ test("test.all in a module in a subfolder runs the module, without the folder of
   const w = setup("sub/src/p_test.go", "helper", {}, tree);
   w.run("test.all");
   await w.settled();
-  expect(w.ran.map((t) => t.cmd)).toEqual(["go test -C sub -v ./..."]);
+  expect(w.ran.map((t) => t.cmd)).toEqual(["go test -C sub -fullpath -v ./..."]);
   // `./...` runs many packages, so a runtime failure names no package; only the module folder is known
   expect(w.bases).toEqual([{ mod: "sub" }]);
 });
@@ -161,7 +161,7 @@ test("a tests template of settings.json replaces the command; nearest needs its 
   await w.settled(1);
   w.run("test.all");
   await w.settled(2);
-  expect(w.ran.map((t) => t.cmd)).toEqual(["gotestsum -- -run 'TestA' ./'a'", "go test -v ./..."]);
+  expect(w.ran.map((t) => t.cmd)).toEqual(["gotestsum -- -run 'TestA' ./'a'", "go test -fullpath -v ./..."]);
   const v = setup("p_test.go", 't.Log("a")', { go: "gotestsum ./${dir}" });
   v.run("test.nearest");
   expect(v.failed).toEqual(["No ${name} in your tests.go command"]);

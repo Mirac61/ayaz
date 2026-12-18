@@ -17,7 +17,6 @@ import {
   GitCommitHorizontal,
   ListChevronsDownUp,
   PanelBottom,
-  PanelTopClose,
   Pencil,
   Scissors,
   SearchCode,
@@ -37,13 +36,12 @@ import {
   mergeKeymap,
   parseUserKeymap,
   resetOnFocus,
-  revealLabel,
   Sequencer,
   viewerOwnsKey,
   withLeader,
   type Binding,
 } from "../core/keymap";
-import { diff, lf, diffSide, parseRev, revSides, type Buffer } from "../core/buffers";
+import { lf, diffSide, parseRev, revSides, type Buffer } from "../core/buffers";
 import { AgentLive, AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
@@ -57,8 +55,10 @@ import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/se
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import type { TermLauncher } from "../agent/terminals";
 import { Statusline } from "./Statusline";
-import { setStatus, subscribeStatus, useStatus, useStatusPane, useStatusPath } from "./status";
+import { setStatus, subscribeStatus, useStatusPane, useStatusPath } from "./status";
 import { Editors, PANEL, revPanePlan } from "./editors";
+import { AgentLooking, WhenBlank, fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
+export { fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
 import { borders, close, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
 import { isVim, loadSettings, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
@@ -114,7 +114,6 @@ const WhatsNewDialog = lazy(() => import("./WhatsNewDialog").then((m) => ({ defa
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
 import { Handle, Hints, Pane } from "./parts";
 import { SIDEBAR_CLOSE, SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
-import { isRemoteMode } from "../core/nativeBridge";
 import { ContextMenu, IconButton, type MenuItem } from "../ui/ui";
 import "./shell.css";
 
@@ -125,66 +124,6 @@ const GIT_GAP = 300; // ms between two `git status` runs while files keep changi
 // One workspace: tree on the left, editor panes in splits, status line. Every action is a command (ADR-0010).
 // onSwitch opens another folder in this window: a root from the recent list, or null for the folder dialog.
 // initial: a file to open in pane 1 after the session is back (settings.json in the settings window).
-export function previewKindForPath(fromPath: string | undefined): "svg" | "html" | "markdown" {
-  if (fromPath && /\.svg$/i.test(fromPath)) {
-    return "svg";
-  }
-  if (fromPath && /\.html?$/i.test(fromPath)) {
-    return "html";
-  }
-  return "markdown";
-}
-
-export async function restoreSwap(ed: Editors, path: string, text: string) {
-  await ed.open(path);
-  const buf = ed.buffers.get(path) ?? (await ed.buffers.open(path));
-  const b = await ed.edit(path, [diff(buf.state.doc.toString(), text)]);
-  if (!b.mtime) {
-    // the file is not on disk: the swap is the only sign that it was created, even when it is empty
-    b.pendingCreate = true;
-  }
-  ed.buffers.adoptSwap(b);
-}
-
-// A native button turns Space into a click itself; the key sequencer must not swallow it.
-export const nativeActivation = (target: Element | null, key: string) => key === "<Space>" && !!target?.closest?.("button");
-
-// The agent panel follows the cursor; subscribing here keeps Workbench itself out of the per-keystroke updates.
-function AgentLooking({ children }: { children(looking: string, selected: string): ReactNode }) {
-  const s = useStatus();
-  const looking =
-    s.path && !s.path.startsWith("/") && !s.path.includes("://") ? `${s.path.slice(s.path.lastIndexOf("/") + 1)}:${s.line}` : "";
-  return <>{children(looking, s.selected ?? "")}</>;
-}
-
-// The start page shows over an empty, untouched editor; typing into it (a new line or column) hides it.
-function WhenBlank({ children }: { children: ReactNode }) {
-  const s = useStatus();
-  return s.path === null && s.lines === 1 && s.col === 1 ? <>{children}</> : null;
-}
-
-export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath: () => void; reveal: () => void }): MenuItem[] {
-  return [
-    {
-      label: "Close others",
-      icon: <PanelTopClose />,
-      run: ops.closeOthers,
-    },
-    {
-      label: "Copy relative path",
-      icon: <Copy />,
-      sep: true,
-      run: ops.copyPath,
-    },
-    {
-      label: revealLabel(),
-      icon: <FolderOpen />,
-      disabled: isRemoteMode(),
-      run: ops.reveal,
-    },
-  ];
-}
-
 // The editor, document and selection a clipboard command started from: async clipboard work must not land in
 // another tab, pane or changed document.
 export interface ClipboardOrigin {
@@ -255,7 +194,6 @@ export function editorMenuItems(
     },
   ];
 }
-
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   // The status line lives in its own store: a cursor move must not re-render the tree, tabs and panes.
@@ -1063,6 +1001,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
 
     // One comparison of a file at a time (the file pane has one set of marks): opening another kind closes the open one.
+    const closeMergeSides = async (path: string) => {
+      for (const p of [`stage://2/${path}`, `stage://3/${path}`]) {
+        const id = ed.findPaneWithPath(p);
+        if (id !== null && panes(lay.current).includes(id) && panes(lay.current).length > 1) {
+          await closeSide(id, p);
+        }
+      }
+    };
     const closeSides = async (path: string) => {
       for (const p of [`head://${path}`, `idx://${path}`, `stage://2/${path}`, `stage://3/${path}`]) {
         const id = ed.findPaneWithPath(p);
@@ -1071,6 +1017,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         }
       }
     };
+    ed.onMergeResolved = closeMergeSides;
 
     // The same split against HEAD or against the index; an open one of that kind closes.
     const diffSplit = async (scheme: "head" | "idx", path: string) => {

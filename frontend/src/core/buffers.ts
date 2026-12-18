@@ -188,15 +188,19 @@ export class Buffers {
     return this.load(path);
   }
 
-  // The text of a diff side as git has it now; empty when the file is not there (new, or not staged).
-  async sideText(path: string): Promise<string> {
+  // The text and tracked flag of a diff side as git has it now; empty when the file is not there (new, or not staged).
+  async sideSnapshot(path: string): Promise<{ text: string; tracked: boolean }> {
     const { real, side, stage } = diffSide(path)!;
     const snap = await (stage
       ? this.files.gitStage(real, stage)
       : side === "HEAD"
         ? this.files.gitHead(real)
         : this.files.gitIndex(real));
-    return snap.tracked ? lf(snap.text) : "";
+    return { text: snap.tracked ? lf(snap.text) : "", tracked: snap.tracked };
+  }
+
+  async sideText(path: string): Promise<string> {
+    return (await this.sideSnapshot(path)).text;
   }
 
   // A buffer with no file behind it (the debugger's output, docs): read-only, never dirty, never read from disk or swapped.

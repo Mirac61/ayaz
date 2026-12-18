@@ -1,0 +1,22 @@
+/* A narrow settings window wraps the appearance controls before their fields become cramped. */
+@media (max-width: 900px) {
+  .tg-count {
+    display: none;
+  }
+  .tg-options .set-copy {
+    flex-basis: 180px;
+  }
+  .tg-slots {
+    gap: 8px;
+  }
+  .tg-options .tg-slot select {
+    width: 136px;
+  }
+  .tg-project,
+  .tg-sidebar {
+    width: 200px;
+  }
+  .tg-key-help {
+    display: none;
+  }
+}
