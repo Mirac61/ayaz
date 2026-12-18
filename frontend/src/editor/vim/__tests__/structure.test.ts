@@ -152,4 +152,19 @@ describe("scopes for the sticky header", () => {
     expect(scopesAt(state, at).map((r) => doc.slice(r.from, doc.indexOf("\n", r.from)))).toEqual(["class A {", "m() {"]);
     expect(scopesAt(state, 0)).toHaveLength(1);
   });
+
+  test("C++ namespaces and classes are scopes while anonymous lambdas are skipped", () => {
+    const src = "namespace app {\nclass Box {\n  void f() {\n    auto g = []() { |return 1; };\n  }\n};\n}\n";
+    const at = src.indexOf("|");
+    const doc = src.slice(0, at) + src.slice(at + 1);
+    const state = EditorState.create({ doc, extensions: [cpp()] });
+    expect(scopesAt(state, at).map((r) => doc.slice(r.from, doc.indexOf("\n", r.from)))).toEqual([
+      "namespace app {",
+      "class Box {",
+      "void f() {",
+    ]);
+    // af still picks the innermost lambda around the cursor
+    const fn = objectRange(state, at, "function", false);
+    expect(fn && doc.slice(fn.from, fn.to)).toBe("[]() { return 1; }");
+  });
 });

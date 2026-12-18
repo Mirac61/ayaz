@@ -923,6 +923,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
 
     // One comparison of a file at a time (the file pane has one set of marks): opening another kind closes the open one.
+    const closeMergeSides = async (path: string) => {
+      for (const p of [`stage://2/${path}`, `stage://3/${path}`]) {
+        const id = ed.findPaneWithPath(p);
+        if (id !== null && panes(lay.current).includes(id) && panes(lay.current).length > 1) {
+          await closeSide(id, p);
+        }
+      }
+    };
     const closeSides = async (path: string) => {
       for (const p of [`head://${path}`, `idx://${path}`, `stage://2/${path}`, `stage://3/${path}`]) {
         const id = ed.findPaneWithPath(p);
@@ -931,6 +939,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         }
       }
     };
+    ed.onMergeResolved = closeMergeSides;
 
     // The same split against HEAD or against the index; an open one of that kind closes.
     const diffSplit = async (scheme: "head" | "idx", path: string) => {

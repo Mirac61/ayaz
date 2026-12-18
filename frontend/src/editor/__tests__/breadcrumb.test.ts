@@ -1,7 +1,16 @@
 import { expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
+import { cpp } from "@codemirror/lang-cpp";
+import { css } from "@codemirror/lang-css";
 import { go } from "@codemirror/lang-go";
+import { java } from "@codemirror/lang-java";
 import { javascript } from "@codemirror/lang-javascript";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { php } from "@codemirror/lang-php";
+import { python } from "@codemirror/lang-python";
+import { rust } from "@codemirror/lang-rust";
+import { elixir } from "codemirror-lang-elixir";
+import { svelte } from "codemirror-lang-svelte";
 import { crumbs, partPath, pathParts, scopeName } from "../breadcrumb";
 
 test("scopeName: the name out of the first line of a scope", () => {
@@ -91,4 +100,60 @@ test("partPath: the path up to a part", () => {
   expect(partPath(["a", "b", "c.go"], 0)).toBe("a");
   expect(partPath(["a", "b", "c.go"], 1)).toBe("a/b");
   expect(partPath(["a", "b", "c.go"], 2)).toBe("a/b/c.go");
+});
+
+test("crumbs: Python classes and functions, Rust structs, traits, impls and functions", () => {
+  const py = at(python(), "class Worker(Base):\n    def run(self, x: int):\n        return |x\n");
+  expect(crumbs(py.state, py.pos).map((c) => c.name)).toEqual(["Worker", "run"]);
+
+  const rsImpl = at(rust(), "impl<T> Display for Server<T> {\n    pub async fn handle(&self) {\n        let |x = 1;\n    }\n}\n");
+  expect(crumbs(rsImpl.state, rsImpl.pos).map((c) => c.name)).toEqual(["Server", "handle"]);
+
+  const rsStruct = at(rust(), "pub(crate) struct Config {\n    |port: u16,\n}\n");
+  expect(crumbs(rsStruct.state, rsStruct.pos).map((c) => c.name)).toEqual(["Config"]);
+
+  const rsTrait = at(rust(), "pub trait Runner {\n    fn start(&self) {\n        |();\n    }\n}\n");
+  expect(crumbs(rsTrait.state, rsTrait.pos).map((c) => c.name)).toEqual(["Runner", "start"]);
+
+  const rsMod = at(rust(), "pub(crate) mod net {\n    pub fn connect() {\n        let f = || { |1 };\n    }\n}\n");
+  expect(crumbs(rsMod.state, rsMod.pos).map((c) => c.name)).toEqual(["net", "connect"]);
+});
+
+test("crumbs: C/C++ namespaces, classes, enums, unions, destructors and skipping lambdas", () => {
+  const ns = at(cpp(), "namespace app::v2 {\nclass Box {\npublic:\n  ~Box() {\n    auto f = []() { |return 1; };\n  }\n};\n}\n");
+  expect(crumbs(ns.state, ns.pos).map((c) => c.name)).toEqual(["app::v2", "Box", "~Box"]);
+
+  const en = at(cpp(), "enum class Color {\n  |Red,\n};\n");
+  expect(crumbs(en.state, en.pos).map((c) => c.name)).toEqual(["Color"]);
+
+  const un = at(cpp(), "union Data {\n  |int a;\n};\n");
+  expect(crumbs(un.state, un.pos).map((c) => c.name)).toEqual(["Data"]);
+});
+
+test("crumbs: Java records and annotations, PHP namespaces/traits/classes", () => {
+  const rec = at(java(), "public record Point(int x, int y) {\n  int sum() {\n    return |x + y;\n  }\n}\n");
+  expect(crumbs(rec.state, rec.pos).map((c) => c.name)).toEqual(["Point", "sum"]);
+
+  const ann = at(java(), "public @interface Tag {\n  |String value();\n}\n");
+  expect(crumbs(ann.state, ann.pos).map((c) => c.name)).toEqual(["Tag"]);
+
+  const ph = at(
+    php(),
+    "<?php\nnamespace App\\Core {\n  trait Log {\n    public function write($m) {\n      return |$m;\n    }\n  }\n}\n",
+  );
+  expect(crumbs(ph.state, ph.pos).map((c) => c.name)).toEqual(["App\\Core", "Log", "write"]);
+});
+
+test("crumbs: Elixir modules/functions, CSS rules, Svelte scripts, Markdown headings", () => {
+  const ex = at(elixir(), "defmodule App.Worker do\n  def run do\n    |1\n  end\nend\n");
+  expect(crumbs(ex.state, ex.pos).map((c) => c.name)).toEqual(["App.Worker", "run"]);
+
+  const st = at(css(), "@media (width > 600px) {\n  .card {\n    |color: red;\n  }\n}\n");
+  expect(crumbs(st.state, st.pos).map((c) => c.name)).toEqual(["@media (width > 600px)", ".card"]);
+
+  const sv = at(svelte(), "<script>\nfunction greet(name) {\n  return |name;\n}\n</script>\n");
+  expect(crumbs(sv.state, sv.pos).map((c) => c.name)).toEqual(["greet"]);
+
+  const md = at(markdown({ base: markdownLanguage }), "# Guide\n\n## Setup\n\n### macOS\n\nText\n\n## Usage\n\n|Run it\n");
+  expect(crumbs(md.state, md.pos).map((c) => c.name)).toEqual(["Guide", "Usage"]);
 });

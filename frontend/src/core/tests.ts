@@ -73,7 +73,8 @@ export const goAdapter: TestAdapter = {
     // `go test -C <dir>` changes into the module before it runs (Go 1.20+).
     const c = modDir ? ` -C ${arg(modDir)}` : "";
     if (scope === "all") {
-      return `go test${c} -v ./...`;
+      // `-fullpath` (Go 1.21+) prints full file paths on failures so quickfix opens subfolder files across `./...`.
+      return `go test${c} -fullpath -v ./...`;
     }
     if (scope === "file") {
       // go test runs packages, not files: the names this file declares keep the other files' tests out; none found (testsIn knows only *testing.T) runs the package

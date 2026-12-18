@@ -1567,6 +1567,7 @@ export class Editors {
   onDiffSplit?: (path: string) => Promise<void>;
   onDiffIndex?: (path: string) => Promise<void>;
   onMergeView?: (path: string) => Promise<void>;
+  onMergeResolved?: (path: string) => Promise<void>;
   mergeView(path: string): Promise<void> {
     return this.onMergeView ? this.onMergeView(path) : Promise.resolve();
   }
@@ -1886,8 +1887,34 @@ export class Editors {
 
   // HEAD moved (a commit, checkout): every loaded buffer compares against the new HEAD.
   gitChanged() {
+    const mergeFiles = new Set<string>();
     for (const b of this.buffers.list()) {
-      void (diffSide(b.path) ? this.refreshSide(b) : this.loadHead(b.path));
+      const side = diffSide(b.path);
+      if (side?.stage === 2 || side?.stage === 3) {
+        mergeFiles.add(side.real);
+      }
+      void (side ? this.refreshSide(b) : this.loadHead(b.path));
+    }
+    for (const real of mergeFiles) {
+      void this.checkMergeResolved(real);
+    }
+  }
+
+  // Once git add clears both conflict stages (2 and 3), close the empty merge sides automatically.
+  private async checkMergeResolved(real: string) {
+    if (!this.onMergeResolved) {
+      return;
+    }
+    const tracked = await Promise.all(
+      [2, 3].map((n) =>
+        this.buffers.sideSnapshot(`stage://${n}/${real}`).then(
+          (s) => s.tracked,
+          () => true,
+        ),
+      ),
+    );
+    if (!tracked.some(Boolean)) {
+      await this.onMergeResolved(real);
     }
   }
 
