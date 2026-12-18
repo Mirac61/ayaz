@@ -1,0 +1,187 @@
+/* Ayaz Glacier Dock: 26px compact statusline with crystalline mode capsule and frost hairlines */
+/* The corners: mode and messages bottom left, bottom right only what has something to say. No bar, no line. */
+.statusline {
+  grid-column: 2;
+  grid-row: 4;
+  height: var(--row);
+  display: flex;
+  font-size: var(--text-sm);
+  line-height: 16px;
+  color: var(--fg-3);
+  background: var(--bg-1);
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: none;
+}
+.workbench.nosidebar .statusline,
+.workbench.sidebar-right .statusline {
+  grid-column: 1;
+}
+.corners {
+  flex: none;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px 4px 16px;
+}
+/* Mode: quiet while resting, in a signal color otherwise */
+.statusline .mode {
+  flex: none;
+  font: var(--text-sm) var(--font-mono);
+  text-transform: lowercase;
+  color: var(--mode, var(--status-normal));
+  cursor: default;
+  transition: color var(--t-fast) var(--ease);
+}
+.statusline .normal {
+  --mode: var(--status-normal);
+}
+.statusline .insert {
+  --mode: var(--status-insert);
+}
+.statusline .visual {
+  --mode: var(--status-visual);
+}
+.statusline .replace {
+  --mode: var(--status-replace);
+}
+.statusline .standard {
+  --mode: var(--status-standard);
+}
+.statusline .terminal {
+  --mode: var(--status-terminal);
+}
+.statusline .read {
+  --mode: var(--status-read);
+}
+.statusline .view {
+  --mode: var(--status-view);
+}
+.statusline .seg {
+  flex: none;
+  width: max-content; /* WebKit sized a button with a ::before and text to its icon alone, so the next field overlapped it */
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.statusline button.seg {
+  cursor: pointer;
+}
+.statusline button.seg:hover {
+  color: var(--fg-1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.statusline .recording {
+  flex: none;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--status-error);
+}
+.statusline .lsp.missing {
+  color: var(--fg-4);
+}
+.filecard {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--row) + 10px);
+  z-index: 20;
+  max-width: min(520px, calc(100vw - 32px));
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 24px;
+  padding: 14px 16px;
+  font: var(--text-sm) / 18px var(--font-ui);
+  background: var(--overlay);
+  border: 1px solid var(--edge-overlay);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 35%);
+}
+:root[data-glass] .filecard {
+  backdrop-filter: blur(24px);
+}
+.filecard > div {
+  display: contents;
+}
+.filecard dt {
+  color: var(--fg-4);
+}
+.filecard dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  color: var(--fg-1);
+}
+.file {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-1);
+  font-weight: 500;
+}
+.file .dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-4);
+  font-weight: 400;
+}
+.file .dirty {
+  margin-left: 8px;
+}
+.dirty {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--status-terminal);
+}
+.statusline .meta {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: var(--text-sm) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.statusline .diag {
+  gap: 12px;
+}
+.statusline .diag .e,
+.statusline .diag .w {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.statusline .diag .e {
+  color: var(--status-error);
+}
+.statusline .diag .e::before {
+  content: "\f057";
+  font: var(--text-xs) var(--font-mono);
+}
+.statusline .diag .w {
+  color: var(--status-warning);
+}
+.statusline .diag .w::before {
+  content: "\f071";
+  font: var(--text-xs) var(--font-mono);
+}
+.statusline .diag .zero {
+  display: none;
+}

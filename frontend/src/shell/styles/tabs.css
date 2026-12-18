@@ -1,0 +1,205 @@
+.pane > .pane-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+/* Editor and terminal tabs are cells between full-height lines, like the sidebar's edge: the same room on both sides of the name. The files: names as text on the ground. The one in use is bright, with a hairline of ice under it. */
+.tabbar {
+  height: var(--head);
+  min-height: var(--head);
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex: none;
+  padding: 0 12px;
+  overflow: hidden;
+  position: relative;
+}
+.workbench.sidebar-left:not(.nosidebar, .zen) .titlebar-tabs {
+  margin-left: 0;
+}
+.titlebar .tabbar {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+}
+.titlebar .tabbar.group {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  flex: none;
+  box-sizing: border-box;
+  padding: 0;
+  border-left: 1px solid var(--edge-split);
+}
+.titlebar .tabbar.group .tab-plus {
+  padding: 0;
+}
+.tabbar .pane-close {
+  all: unset;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--fg-4);
+  opacity: 0;
+}
+.pane-close::after {
+  content: "\00d7";
+}
+.tabbar:hover .pane-close {
+  opacity: 1;
+}
+.pane-close:hover {
+  color: var(--fg-1);
+}
+.titlebar .tabbar.group:first-of-type {
+  border-left: 0;
+}
+.titlebar .tabbar.group:not(.on) .tab.active {
+  opacity: 0.7;
+}
+.tabbar .tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* the close glyph has about 4px of its own room, so both visible sides come out equal */
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 220px;
+  margin: 0;
+  padding: 0 14px 0 18px;
+  font: var(--text-md) var(--font-ui);
+  color: var(--fg-4);
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--edge);
+  white-space: nowrap;
+  cursor: pointer;
+  position: relative;
+  transition: color var(--t-fast);
+}
+.tabbar .tab:hover {
+  color: var(--fg-2);
+}
+.tabbar .tab.active {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-weight: 500;
+}
+/* no sidebar edge to the left of the first tab: it brings its own line */
+.workbench:is(.nosidebar, .zen, .sidebar-right) .titlebar .tab:first-child {
+  border-left: 1px solid var(--edge);
+}
+.tabbar .tab-plus {
+  flex: none;
+  align-self: center;
+  margin-left: 8px;
+  padding: 0 4px;
+  font: 15px var(--font-mono);
+  color: var(--fg-4);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+/* Many files scroll, the + stays. The 1px overlap keeps the last tab's line and the one of the + from doubling. */
+.tab-strip {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  margin-right: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabbar .tab-strip .tab {
+  flex-shrink: 0;
+}
+/* always there, at the right end, one step of the tool icons away from them: new file, folder or terminal */
+.tabbar:not(.panel-head) .tab-plus {
+  position: relative;
+  align-self: stretch;
+  width: 33px;
+  margin-left: auto;
+  padding: 0 0 0 8px;
+  color: var(--fg-3);
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+}
+/* the title bar's 12px gap would set the + apart from the icons; 2px is their own gap */
+.workbench:not(.sidebar-right) .titlebar-tabs + .titlebar-tools {
+  margin-left: -10px;
+}
+.tabbar .tab-plus:hover {
+  color: var(--fg-1);
+}
+.ui-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.tabbar .tab .dir {
+  color: var(--fg-4);
+}
+.tabbar .tab .tab-head-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--git-mod);
+  color: var(--bg-1);
+  margin-right: 5px;
+  letter-spacing: 0.5px;
+  display: inline-block;
+  vertical-align: middle;
+}
+.tabbar .tab .tab-preview-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--bg-1);
+  margin-right: 5px;
+  letter-spacing: 0.5px;
+  display: inline-block;
+  vertical-align: middle;
+}
+.tabbar .dirty {
+  display: inline-block;
+  vertical-align: middle;
+  width: 5px;
+  height: 5px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--warning) 50%, transparent);
+  flex: none;
+}
+:where(.tabbar .tab, .statusline .seg):focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.statusline .meta .debug {
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  color: var(--status-warning);
+  background: color-mix(in srgb, var(--status-warning) 14%, transparent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}

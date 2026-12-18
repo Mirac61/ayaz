@@ -1,0 +1,155 @@
+/* Slim scrollbars: standard scrollbar-color/width across all scrollable surfaces, with legacy WebKit fallback */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+.tabbar .tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the close box is always there, after the name: name and box sit in the middle of the cell together */
+.tabbar .tab-close {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  line-height: 1;
+  color: var(--fg-3);
+  opacity: 1;
+  transition:
+    opacity var(--t-fast),
+    background-color var(--t-fast),
+    color var(--t-fast);
+}
+.tabbar .tab-close::after {
+  content: "\ea76"; /* codicon close, like the other icon buttons */
+  font: 13px var(--font-mono);
+}
+.tabbar .tab-close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg-1) 12%, transparent);
+  color: var(--fg-1);
+}
+
+/* <Space>ud: the message of a line's worst diagnostic after the line (editor/diagtext.ts) */
+:root[data-diag-text="off"] .cm-diag-text {
+  display: none;
+}
+
+/* Dragging a file onto a pane (shell/dnd.ts). */
+body.dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  padding: 2px 8px;
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-1);
+  background: var(--overlay);
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.drop-zone {
+  position: fixed;
+  z-index: 59;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border: 1px solid var(--accent);
+  pointer-events: none;
+  transition: all var(--t-fast) var(--ease);
+}
+
+/* Floating scratchpad terminal (<Space>tf) */
+.float-term-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgb(0 0 0 / 45%);
+  z-index: 50;
+  backdrop-filter: blur(2px);
+}
+.float-term-backdrop[hidden] {
+  display: none;
+}
+.float-term {
+  width: min(880px, 92vw);
+  height: min(540px, 78vh);
+  display: flex;
+  flex-direction: column;
+  /* Backs a see-through terminal.background: no code may show through. A theme may make --night see-through too, Canvas never is. */
+  background: linear-gradient(var(--term-solid, var(--bg-1)) 0 0), linear-gradient(var(--night) 0 0), Canvas;
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 50%);
+  overflow: hidden;
+}
+.float-term-head {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: var(--bg-0);
+  border-bottom: 1px solid var(--edge);
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-2);
+  user-select: none;
+}
+.float-term-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.float-term-title::before {
+  content: "\f120";
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+.float-term-body {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 10px;
+  background: var(--term-solid, var(--bg-1));
+  overflow: hidden;
+}
+.float-term-body .xterm {
+  height: 100%;
+}
+.float-term-body .xterm .xterm-viewport,
+.float-term-body .xterm .xterm-scrollable-element {
+  background-color: transparent !important;
+}
