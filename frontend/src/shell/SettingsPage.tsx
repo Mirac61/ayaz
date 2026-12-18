@@ -996,6 +996,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row label="Sticky scroll" hint="The enclosing function stays on top of the editor.">
                   <Switch label="Sticky scroll" on={form.stickyScroll} onChange={(v) => set("stickyScroll", v)} />
                 </Row>
+                <Row label="Breadcrumb" hint="The path and the enclosing functions above the editor. Every part is a link.">
+                  <Switch label="Breadcrumb" on={form.breadcrumb} onChange={(v) => set("breadcrumb", v)} />
+                </Row>
                 <Row
                   label="Package manager"
                   hint="For “Install” on language servers, and for package.json scripts in projects without a lockfile."

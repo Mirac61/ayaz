@@ -51,10 +51,13 @@
   position: fixed;
   z-index: 41;
   min-width: 220px;
+  max-height: calc(100vh - 16px);
   margin: 0;
   padding: 4px;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .ui-menu button {
   display: flex;

@@ -568,6 +568,13 @@
 .workbench:not(.single-pane) .render-toggle {
   top: 42px;
 }
+/* The 27px breadcrumb panel paints above the pane, so the toggle starts below it when it is shown. */
+.pane > .cm-editor:has(.cm-breadcrumb:not([hidden])) ~ .render-toggle {
+  top: 39px;
+}
+.workbench:not(.single-pane) .pane > .cm-editor:has(.cm-breadcrumb:not([hidden])) ~ .render-toggle {
+  top: 69px;
+}
 .pane:has(.html-preview) > .render-toggle {
   top: 4px;
   right: 8px;
@@ -705,7 +712,7 @@
   filter: saturate(0.75) brightness(0.92);
 }
 
-/* Rectangular sidebar: framed by crisp 1px borders, header aligned with the 36px tab strip. */
+/* Rectangular sidebar: framed by crisp 1px borders, header as high as the editor breadcrumb (27px). */
 .sidebar {
   position: relative;
   grid-row: 2 / 5;
@@ -787,8 +794,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--head);
-  min-height: var(--head);
+  height: 27px; /* as high as the editor breadcrumb beside it */
+  min-height: 27px; /* as high as the editor breadcrumb beside it */
   box-sizing: border-box;
   flex: none;
   padding: 0 8px;
@@ -883,8 +890,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 14px;
-  font-size: 11px;
+  box-sizing: border-box;
+  height: 27px; /* as high as the editor's pinned function line beside it */
+  padding: 0 14px;
+  font-size: var(--text-md);
   color: var(--fg-3);
   background: var(--bg-tabs);
 }
@@ -951,7 +960,7 @@
 }
 .git-remote-btn::before {
   content: attr(data-glyph);
-  font: var(--text-md) var(--font-mono);
+  font: 15px var(--font-mono); /* as big as the SVG icons beside it */
 }
 .git-remote-btn:hover:not(:disabled) {
   color: var(--fg-1);
@@ -1065,7 +1074,7 @@
 .git-pages {
   display: flex;
   flex: none;
-  height: var(--row-lg);
+  height: 27px; /* a header row like the others */
   border-bottom: 1px solid var(--edge);
 }
 .git-page-tabs {
@@ -1244,7 +1253,11 @@
 .branch-caret {
   flex: none;
   color: var(--fg-4);
-  font: 8px var(--font-mono);
+  font: 10px var(--font-mono);
+}
+.git-changes-branch .glyph {
+  width: auto;
+  font-size: 15px;
 }
 .git-status {
   width: 12px;
@@ -2158,6 +2171,9 @@ nav .start-row:not(.more) {
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
   animation: overlay-in var(--t) var(--ease);
 }
+.workbench.editor-menu-open .cm-tooltip {
+  display: none !important;
+}
 :root[data-glass] :is(.picker, .ui-menu, .cm-panels-bottom) {
   backdrop-filter: blur(18px) saturate(1.2);
 }
@@ -2182,6 +2198,20 @@ nav .start-row:not(.more) {
   background: none;
   color: var(--fg-4);
   font: var(--text-sm) var(--font-mono);
+}
+.statusline .meta .blame {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: min(320px, 30vw);
+  color: var(--fg-4);
+}
+.statusline .meta .blame-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .key-binding svg {
   width: 13px;
@@ -2274,10 +2304,30 @@ nav .start-row:not(.more) {
   border-radius: var(--radius);
   color: var(--fg-2);
   white-space: nowrap;
-  cursor: default;
+  cursor: pointer;
 }
 .picker-item.cursor {
   background: var(--bg-3);
+  color: var(--fg-1);
+}
+.picker-item.cursor .glyph {
+  color: var(--fg-1) !important;
+  filter: none;
+}
+.picker-svg {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--fg-3);
+}
+.picker-svg > svg {
+  width: 14px;
+  height: 14px;
+}
+.picker-item.cursor .picker-svg {
   color: var(--fg-1);
 }
 .picker-label {
@@ -2323,13 +2373,24 @@ nav .start-row:not(.more) {
 }
 .picker-foot {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 6px 16px;
   color: var(--fg-4);
   font-size: var(--text-xs);
   border-top: 1px solid var(--edge-overlay);
+}
+.picker-foot-left {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.picker-foot-right {
+  flex: none;
+  white-space: nowrap;
 }
 .picker-dim {
   color: var(--fg-4);
@@ -2374,13 +2435,23 @@ nav .start-row:not(.more) {
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 0 14px;
   color: var(--fg-3);
   font-size: var(--text-sm);
   border-bottom: 1px solid var(--edge-overlay);
+}
+.picker-preview-title-text {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.picker-preview-badge {
+  flex: none;
+  color: var(--fg-4);
+  font-family: var(--font-mono);
 }
 .picker-code {
   position: relative;
@@ -2406,6 +2477,18 @@ nav .start-row:not(.more) {
 .picker-code .hit {
   background: var(--bg-3);
   box-shadow: inset 2px 0 0 var(--accent);
+}
+.picker-code > div.refactor-deleted {
+  background: color-mix(in srgb, var(--git-del) 14%, transparent);
+}
+.picker-code > div.refactor-added {
+  background: color-mix(in srgb, var(--git-add) 14%, transparent);
+}
+.picker-code .refactor-marker.deleted {
+  color: var(--git-del);
+}
+.picker-code .refactor-marker.added {
+  color: var(--git-add);
 }
 .picker-code .more {
   padding-left: 6ch;
@@ -3441,10 +3524,11 @@ body.dragging {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: var(--head);
+  height: 27px; /* as high as the editor breadcrumb beside it */
   box-sizing: border-box;
   flex: none;
   padding: 0 8px 0 14px;
+  font: var(--text-md) var(--font-ui);
   color: var(--fg-3);
   border-bottom: 1px solid var(--edge);
 }

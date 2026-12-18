@@ -138,22 +138,24 @@ const theme = EditorView.theme(
     },
     // Cmd+F: CodeMirror's own panel as a flat bar like the dialogs above. Two inline rows, split by its <br>.
     ".cm-panel.cm-search": {
-      padding: "6px 40px 6px 16px",
-      borderBottom: "1px solid var(--edge-overlay)",
+      // two rows of 27px, like the other header rows
+      padding: "0 40px 0 16px",
+      borderBottom: "1px solid var(--edge)",
       fontFamily: "var(--font-ui)",
       fontSize: "var(--text-sm, 12px)",
-      lineHeight: "30px",
+      lineHeight: "27px",
     },
     ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label": {
-      margin: "0 4px 0 0",
-      verticalAlign: "middle",
+      // 24px tall in a 27px line: every row of the panel is exactly 27px
+      margin: "1.5px 4px 1.5px 0",
+      verticalAlign: "top",
       fontSize: "var(--text-sm, 12px)",
     },
     ".cm-panel.cm-search .cm-textfield": {
       boxSizing: "border-box",
       width: "clamp(96px, 100% - 240px, 280px)",
       height: "var(--row-sm, 24px)",
-      marginRight: "8px",
+      margin: "1.5px 8px 1.5px 0",
       padding: "0 8px",
       font: "var(--text-sm, 12px) var(--font-mono)",
       color: "var(--fg-1)",
@@ -198,7 +200,7 @@ const theme = EditorView.theme(
     ".cm-panel.cm-search label:has(input:checked)": { color: "var(--accent)", backgroundColor: "var(--hover)" },
     ".cm-panel.cm-search [name=close]": {
       position: "absolute",
-      top: "10px",
+      top: "2px",
       right: "12px",
       display: "inline-flex",
       alignItems: "center",

@@ -419,6 +419,32 @@ export function toChanges(doc: Text, edits: TextEdit[]) {
   return edits.map((e) => ({ from: at(e.range.start), to: at(e.range.end), insert: e.newText })).sort((a, b) => a.from - b.from);
 }
 
+// Whether the symbol at the cursor can be renamed (via prepareRename when supported).
+export async function canRename(view: EditorView): Promise<boolean> {
+  const plugin = LSPPlugin.get(view);
+  if (!plugin?.client.connected) {
+    return false;
+  }
+  const provider = plugin.client.serverCapabilities?.renameProvider;
+  if (!provider) {
+    return false;
+  }
+  if (typeof provider !== "object" || !provider.prepareProvider) {
+    return true;
+  }
+  plugin.client.sync();
+  const pos = plugin.toPosition(view.state.selection.main.head);
+  try {
+    const res = await plugin.client.request<any, unknown>("textDocument/prepareRename", {
+      textDocument: { uri: plugin.uri },
+      position: pos,
+    });
+    return res !== null && res !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 // The rename of the symbol at the cursor; null: no server.
 export async function renameAt(view: EditorView, newName: string): Promise<WorkspaceEdit | null> {
   const plugin = LSPPlugin.get(view);
@@ -464,9 +490,12 @@ export async function codeActions(view: EditorView, ws: string): Promise<CodeAct
 // Servers that work out an action's edit only when it is picked (TypeScript's refactors) send it without one:
 // codeAction/resolve fills it in. Actions that have their edit, or servers that can't resolve, stay as they are.
 export async function resolveAction(view: EditorView, a: CodeAction): Promise<CodeAction> {
+  if (a.edit) {
+    return a;
+  }
   const client = LSPPlugin.get(view)?.client;
   const provider = client?.serverCapabilities?.codeActionProvider;
-  if (a.edit || !client || typeof provider !== "object" || !provider.resolveProvider) {
+  if (!client || typeof provider !== "object" || !provider.resolveProvider) {
     return a;
   }
   return (await client.request<CodeAction, CodeAction | null>("codeAction/resolve", a)) ?? a;
@@ -475,6 +504,20 @@ export async function resolveAction(view: EditorView, a: CodeAction): Promise<Co
 // Runs an action's command on the server; its edits come back through workspace/applyEdit.
 export async function runCommand(view: EditorView, c: Command) {
   await LSPPlugin.get(view)?.client.request("workspace/executeCommand", { command: c.command, arguments: c.arguments });
+}
+
+export async function applyCodeAction(
+  view: EditorView,
+  action: CodeAction,
+  applyEdit: (edit: WorkspaceEdit) => Promise<unknown>,
+) {
+  const resolved = await resolveAction(view, action);
+  if (resolved.edit) {
+    await applyEdit(resolved.edit);
+  }
+  if (resolved.command) {
+    await runCommand(view, resolved.command);
+  }
 }
 
 // K: the server's hover text at the cursor, as a tooltip until the cursor moves, the text changes or Esc.
@@ -1055,6 +1098,7 @@ export const CAPABILITIES = {
     selectionRange: {},
     documentHighlight: {},
     completion: { completionItem: { resolveSupport: { properties: ["additionalTextEdits"] } } },
+    rename: { prepareSupport: true },
     callHierarchy: {},
     codeAction: {
       dataSupport: true,
@@ -1090,7 +1134,7 @@ export function capabilitiesFor(server?: string): Record<string, unknown> {
 // What languageServerExtensions() bundles, with our completion source in place of the library's (see completion.ts).
 export const clientExtensions = (): ReturnType<typeof languageServerExtensions> => [
   lspCompletion,
-  hoverTooltips(),
+  hoverTooltips({ hoverTime: 650 }),
   keymap.of([...formatKeymap, ...renameKeymap, ...jumpToDefinitionKeymap, ...findReferencesKeymap]),
   signatureHelp(),
   serverDiagnostics(),

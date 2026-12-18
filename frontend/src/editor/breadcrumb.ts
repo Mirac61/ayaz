@@ -11,7 +11,7 @@ import { scopesAt } from "./vim/structure";
 // scopes kept when there are more; deeper ones are dropped from the outside in
 const MAX_SCOPES = 3;
 const NAME_MAX = 24;
-const SEP = "\uf105";
+const SEP = "\u203a";
 
 const ID = "[\\p{L}_$][\\p{L}\\p{N}_$]*";
 const GO_FUNC = new RegExp(`^func\\s+(?:\\([^)]*\\)\\s*)?(${ID})`, "u");
@@ -103,7 +103,13 @@ export function pathParts(path: string): string[] {
   return !path || path.includes("://") ? [] : path.split("/").filter(Boolean);
 }
 
-function panel(view: EditorView, path: string): Panel {
+// The path up to and including part i: where a click on that part goes.
+export const partPath = (parts: string[], i: number): string => parts.slice(0, i + 1).join("/");
+
+export const REVEAL_EVENT = "ayaz:reveal";
+export type RevealDetail = { ws?: string; path: string };
+
+function panel(view: EditorView, path: string, ws?: string): Panel {
   const dom = document.createElement("div");
   dom.className = "cm-breadcrumb";
   dom.setAttribute("role", "navigation");
@@ -125,7 +131,7 @@ function panel(view: EditorView, path: string): Panel {
     }
     shown = key;
     // a lone file name in the project root only repeats the tab
-    dom.style.display = parts.length > 1 || scopes.length ? "" : "none";
+    dom.hidden = !(parts.length > 1 || scopes.length);
     const item = (text: string, cls: string) => {
       const el = document.createElement("span");
       el.className = cls;
@@ -144,28 +150,41 @@ function panel(view: EditorView, path: string): Panel {
       }
       nodes.push(el);
     };
+    const press = (el: HTMLElement, run: () => void) => {
+      el.setAttribute("role", "button");
+      el.tabIndex = 0;
+      el.onmousedown = (e) => {
+        e.preventDefault();
+        run();
+      };
+      el.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          run();
+        }
+      };
+    };
     if (cut) {
       add(item("…", "cm-breadcrumb-path"));
     }
-    shownParts.forEach((p) => add(item(p, "cm-breadcrumb-path")));
+    // every part of the path leads to its folder (or the file) in the tree; external files are not in the workspace
+    const external = path.startsWith("/");
+    const first = parts.length - shownParts.length;
+    shownParts.forEach((p, i) => {
+      const el = item(p, external ? "cm-breadcrumb-path" : "cm-breadcrumb-path cm-breadcrumb-link");
+      if (!external) {
+        const target = partPath(parts, first + i);
+        press(el, () => document.dispatchEvent(new CustomEvent<RevealDetail>(REVEAL_EVENT, { detail: { ws, path: target } })));
+      }
+      add(el);
+    });
     for (const c of scopes) {
       const el = item(c.name, "cm-breadcrumb-scope");
       const jump = () => {
         view.dispatch({ selection: { anchor: c.at }, effects: EditorView.scrollIntoView(c.at, { y: "start" }) });
         view.focus();
       };
-      el.setAttribute("role", "button");
-      el.tabIndex = 0;
-      el.onmousedown = (e) => {
-        e.preventDefault();
-        jump();
-      };
-      el.onkeydown = (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          jump();
-        }
-      };
+      press(el, jump);
       add(el);
     }
     dom.replaceChildren(...nodes);
@@ -192,19 +211,25 @@ function panel(view: EditorView, path: string): Panel {
 const theme = EditorView.baseTheme({
   ".cm-breadcrumb": {
     backgroundColor: "var(--bg-2, #19191b)",
-    padding: "2px 16px",
+    // slim: one text line with a little air
+    boxSizing: "border-box",
+    height: "27px",
+    padding: "0 16px",
+    borderBottom: "1px solid var(--edge)",
     whiteSpace: "pre",
     overflow: "hidden",
     textOverflow: "ellipsis",
     color: "var(--fg-2, #c8c093)",
     fontFamily: "var(--font-mono)",
-    fontSize: "var(--editor-font-size, 13px)",
-    lineHeight: "1.6",
+    // chrome like the tabs and headers beside it: the editor zoom does not scale it
+    fontSize: "var(--text-md, 13px)",
+    lineHeight: "26px",
   },
-  ".cm-breadcrumb-sep": { padding: "0 6px" },
+  ".cm-breadcrumb-sep": { padding: "0 6px", opacity: "0.6" },
   ".cm-breadcrumb-scope": { color: "var(--fg-1, #dcd7ba)", cursor: "pointer" },
-  ".cm-breadcrumb-scope:hover": { textDecoration: "underline" },
+  ".cm-breadcrumb-link": { cursor: "pointer" },
+  ".cm-breadcrumb-scope:hover, .cm-breadcrumb-link:hover": { textDecoration: "underline" },
 });
 
 // The sticky scroll rows lie below the panels, so this one stands above them.
-export const breadcrumb = (path: string): Extension => [showPanel.of((view) => panel(view, path)), theme];
+export const breadcrumb = (path: string, ws?: string): Extension => [showPanel.of((view) => panel(view, path, ws)), theme];

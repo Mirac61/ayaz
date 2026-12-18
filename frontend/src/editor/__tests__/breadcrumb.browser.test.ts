@@ -89,3 +89,36 @@ test("more than three scopes: only the innermost three and the filename with an 
   view.dispatch({ selection: { anchor: deepSrc.indexOf("return 1") } });
   expect(crumbs(el)).toEqual(["…", "deep.ts", "b", "c", "d"]);
 });
+
+test("every path part is a link that asks to reveal its folder", async () => {
+  loadSettings("");
+  const el = await mount("src/shell/a.ts");
+  const got: string[] = [];
+  const on = (e: Event) => got.push((e as CustomEvent).detail.path);
+  document.addEventListener("ayaz:reveal", on);
+  const links = [...panel(el).querySelectorAll<HTMLElement>(".cm-breadcrumb-link")];
+  links.forEach((l) => l.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })));
+  document.removeEventListener("ayaz:reveal", on);
+  expect(got).toEqual(["src", "src/shell", "src/shell/a.ts"]);
+});
+
+test("external paths are not workspace reveal links, but their scopes still jump", async () => {
+  loadSettings("");
+  const el = await mount("/src/a.ts");
+  moveTo(view!, "return 2");
+  const got: string[] = [];
+  const on = (e: Event) => got.push((e as CustomEvent).detail.path);
+  document.addEventListener("ayaz:reveal", on);
+  const paths = [...panel(el).querySelectorAll<HTMLElement>(".cm-breadcrumb-path")];
+  expect(panel(el).querySelector(".cm-breadcrumb-link")).toBeNull();
+  paths.forEach((p) => {
+    expect(p.getAttribute("role")).toBeNull();
+    p.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  });
+  document.removeEventListener("ayaz:reveal", on);
+  expect(got).toEqual([]);
+
+  const scopeN = [...panel(el).querySelectorAll<HTMLElement>(".cm-breadcrumb-scope")].find((c) => c.textContent === "n")!;
+  scopeN.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  expect(view!.state.selection.main.head).toBe(SRC.indexOf("n() {"));
+});

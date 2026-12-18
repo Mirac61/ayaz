@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Files } from "../../core/backend";
-import { colorLines, previewFile } from "../preview";
+import { fileUri } from "../../editor/lsp";
+import { colorLines, previewFile, previewWorkspaceEdit } from "../preview";
 
 const lines = Array.from({ length: 300 }, (_, i) => `line ${i + 1}`);
 const files = {
@@ -38,4 +39,66 @@ test("colored lines keep every character and split at newlines", async () => {
 test("a hit past the end of what was read has no preview; library files are read whole", async () => {
   expect(await previewFile(files, "a.txt", 5000)).toBeNull();
   expect((await previewFile(files, "/usr/lib/go/fmt/print.go", 10))!.first).toBe(1);
+});
+
+test("workspace edit previews show context, old and new lines with gutter markers", async () => {
+  const source = ["function run() {", "  const value = 1;", "  console.log(value);", "  return true;", "}"].join("\n");
+  const preview = await previewWorkspaceEdit("/ws", "src/a.ts", source, {
+    changes: {
+      [fileUri("/ws", "src/a.ts")]: [
+        {
+          range: { start: { line: 1, character: 8 }, end: { line: 1, character: 13 } },
+          newText: "result",
+        },
+        {
+          range: { start: { line: 2, character: 14 }, end: { line: 2, character: 19 } },
+          newText: "result",
+        },
+      ],
+    },
+  });
+
+  expect(preview.title).toContain("+2 −2");
+  expect(preview.badge).toBe("preview");
+  expect(preview.lineNumbers).toEqual([1, 2, 3, 2, 3, 4, 5]);
+  expect(preview.gutterLabels).toEqual(["1", "−", "−", "+", "+", "4", "5"]);
+  expect(preview.gutterClasses).toEqual([
+    "",
+    "refactor-marker deleted",
+    "refactor-marker deleted",
+    "refactor-marker added",
+    "refactor-marker added",
+    "",
+    "",
+  ]);
+  expect(preview.lineClasses).toEqual(["", "refactor-deleted", "refactor-deleted", "refactor-added", "refactor-added", "", ""]);
+  expect(preview.text).toBe(
+    [
+      "function run() {",
+      "  const value = 1;",
+      "  console.log(value);",
+      "  const result = 1;",
+      "  console.log(result);",
+      "  return true;",
+      "}",
+    ].join("\n"),
+  );
+});
+
+test("a whole-line insertion at a line start previews as one added line with an empty old range", async () => {
+  const preview = await previewWorkspaceEdit("/ws", "src/a.ts", "a\nb\nc", {
+    changes: {
+      [fileUri("/ws", "src/a.ts")]: [
+        {
+          range: { start: { line: 1, character: 0 }, end: { line: 1, character: 0 } },
+          newText: "X\n",
+        },
+      ],
+    },
+  });
+
+  expect(preview.title).toContain("+1 −0");
+  expect(preview.gutterLabels).toEqual(["1", "+", "2", "3"]);
+  expect(preview.lineClasses).toEqual(["", "refactor-added", "", ""]);
+  expect(preview.text).toBe(["a", "X", "b", "c"].join("\n"));
 });

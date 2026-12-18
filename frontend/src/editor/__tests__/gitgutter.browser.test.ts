@@ -84,26 +84,17 @@ test("<Space>fh: a diff against an older version stays when HEAD moves, <Space>g
   expect(isDiffing(v.state)).toBe(false);
 });
 
-test("the blame line starts where the code of the line starts", () => {
-  const el = document.createElement("div");
-  document.body.append(el);
-  const v = new EditorView({ parent: el, state: EditorState.create({ doc: "a\n\t\tdeep", extensions: [inlineBlame] }) });
-  v.dispatch({ selection: { anchor: 6 } });
-  showBlame(v, "Ada");
-  expect(el.querySelector(".cm-blame")?.textContent).toBe("\t\tAda");
-  v.destroy();
-  el.remove();
-});
-
-test("the blame text sits on a line above the cursor line and goes when the cursor moves", async () => {
+test("the blame text sits inline at the end of the cursor line without shifting lines and goes when the cursor moves", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const v = new EditorView({ parent: el, state: EditorState.create({ doc: "one\ntwo\nthree", extensions: [inlineBlame] }) });
   v.dispatch({ selection: { anchor: 5 } }); // in "two"
+  const threeTop = v.coordsAtPos(8)!.top;
   showBlame(v, "Ada, 3 days ago • a1b2c3d4 fix");
-  const below = () => el.querySelector(".cm-blame")?.nextElementSibling?.textContent;
-  expect(below()).toContain("two");
-  expect(el.querySelector(".cm-blame")?.textContent).toBe("Ada, 3 days ago • a1b2c3d4 fix");
+  const blame = el.querySelector(".cm-blame");
+  expect(blame?.textContent).toBe("Ada, 3 days ago • a1b2c3d4 fix");
+  expect(blame?.parentElement?.textContent).toContain("two");
+  expect(v.coordsAtPos(8)!.top).toBe(threeTop);
   v.dispatch({ selection: { anchor: 0 } });
   expect(el.querySelector(".cm-blame")).toBeNull();
   showBlame(v, "again");

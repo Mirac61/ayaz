@@ -173,6 +173,11 @@ export function Statusline(props: Props) {
             {status.selected}
           </Seg>
         )}
+        {status.blame && (
+          <Seg className="blame" title={`Git blame: ${status.blame}`}>
+            <span className="blame-text">{status.blame}</span>
+          </Seg>
+        )}
         {status.plain && <Seg title="A line over 20,000 characters: syntax highlighting is off for this file">plain text</Seg>}
         {status.info && <Seg className="info">{status.info}</Seg>}
         {copy && <Seg title={copy.title}>⇣ Copying {copy.percent}%</Seg>}

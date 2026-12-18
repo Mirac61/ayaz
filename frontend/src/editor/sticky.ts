@@ -10,6 +10,7 @@ import { scopesAt } from "./vim/structure";
 // so you see where you are in a long function. A click on one jumps to it. "stickyScroll": false in settings.json.
 
 const MAX = 3; // rows; deeper scopes keep only the innermost ones
+const ROW_HEIGHT = 26; // px of one .cm-sticky-row, shared by the hit probe and the theme
 
 // Sent by a scroll that leaves the selection alone (Vim's zt), so the cursor is checked against the new rows too.
 export const revealCursor = StateEffect.define<null>();
@@ -53,8 +54,6 @@ const overlay = ViewPlugin.fromClass(
     shown: string | null = null;
     parsed: unknown;
     moved = false;
-    // px of one row, read from the computed style once: not on every scroll frame
-    rowHeight = 0;
 
     constructor(readonly view: EditorView) {
       this.dom.className = "cm-sticky";
@@ -71,10 +70,6 @@ const overlay = ViewPlugin.fromClass(
     // a change can move the scopes, a reconfigure turns the setting on or off
     update(u: ViewUpdate) {
       this.moved ||= u.selectionSet || u.transactions.some((tr) => tr.effects.some((e) => e.is(revealCursor)));
-      // a new size or a reconfigure can change the row height; the font size is a CSS variable, which shows as a new height
-      if (u.geometryChanged || u.heightChanged || u.transactions.some((tr) => tr.reconfigured)) {
-        this.rowHeight = 0;
-      }
       this.schedule();
     }
 
@@ -87,11 +82,9 @@ const overlay = ViewPlugin.fromClass(
     // Scopes that start above the first line the rows leave visible and still reach it are the sticky ones.
     scopes() {
       const { state, scrollDOM } = this.view;
-      // no font size to read while the editor is out of the document: 0, not NaN
-      const rowHeight = (this.rowHeight ||= parseFloat(getComputedStyle(scrollDOM).fontSize) * 1.6 || 0);
       // More rows cover more code, which can bring in one more scope: grow until it settles.
       for (let n = 0; ;) {
-        const top = this.view.lineBlockAtHeight(scrollDOM.scrollTop + n * rowHeight);
+        const top = this.view.lineBlockAtHeight(scrollDOM.scrollTop + n * ROW_HEIGHT);
         const found = scopesAt(state, top.from)
           .filter((s) => state.doc.lineAt(s.from).from < top.from && s.to > top.from)
           .slice(-MAX);
@@ -159,7 +152,6 @@ const theme = EditorView.baseTheme({
     zIndex: 5,
     background: "rgb(from var(--bg-1, #0c0f14) r g b / 1)",
     borderBottom: "1px solid var(--edge)",
-    padding: "2px 0",
   },
   ".cm-sticky-row": {
     padding: "0 16px",
@@ -167,10 +159,13 @@ const theme = EditorView.baseTheme({
     overflow: "hidden",
     textOverflow: "ellipsis",
     cursor: "pointer",
+    // 26px and the 1px line of the box: 27px like the headers beside it
+    height: `${ROW_HEIGHT}px`,
     color: "var(--syn-fg, #dcd7ba)",
     fontFamily: "var(--font-mono)",
-    fontSize: "var(--editor-font-size, 13px)",
-    lineHeight: "1.6",
+    // chrome like the breadcrumb and headers beside it: the editor zoom does not scale it
+    fontSize: "var(--text-md, 13px)",
+    lineHeight: `${ROW_HEIGHT}px`,
   },
   ".cm-sticky-row:hover": { backgroundColor: "var(--hover)" },
 });
