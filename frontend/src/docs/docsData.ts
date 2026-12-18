@@ -161,6 +161,7 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`formatOnSave\` | \`boolean\` | \`false\` | Run language formatter automatically on file save. |
 | \`whichKey\` | \`"line" \\| "bar" \\| "column"\` | \`"line"\` | Where the keys after \`<Space>\` show: one line over the status line, a bar above it, or a column at the side. |
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
+| \`breadcrumb\` | \`boolean\` | \`true\` | Path and enclosing functions above the editor; every part is clickable. |
 | \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
 | \`packageManager\` | \`"npm" \\| "pnpm" \\| "bun"\` | \`"npm"\` | What the “Install” button uses for language servers from the npm registry, and what runs \`package.json\` scripts in a project without a lockfile. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |

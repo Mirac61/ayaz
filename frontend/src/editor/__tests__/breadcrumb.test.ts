@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { go } from "@codemirror/lang-go";
 import { javascript } from "@codemirror/lang-javascript";
-import { crumbs, pathParts, scopeName } from "../breadcrumb";
+import { crumbs, partPath, pathParts, scopeName } from "../breadcrumb";
 
 test("scopeName: the name out of the first line of a scope", () => {
   const cases: [string, string][] = [
@@ -85,4 +85,10 @@ test("scopeName: parentheses inside type parameters, nested decorator arguments"
   expect(scopeName("const f = <T,>(x: T) =>")).not.toBe("extends");
   const ts = at(javascript({ typescript: true }), "@Foo(bar(1))\nclass X {\n m() { | }\n}\n");
   expect(crumbs(ts.state, ts.pos).map((c) => c.name)).toEqual(["X", "m"]);
+});
+
+test("partPath: the path up to a part", () => {
+  expect(partPath(["a", "b", "c.go"], 0)).toBe("a");
+  expect(partPath(["a", "b", "c.go"], 1)).toBe("a/b");
+  expect(partPath(["a", "b", "c.go"], 2)).toBe("a/b/c.go");
 });

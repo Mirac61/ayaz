@@ -89,3 +89,15 @@ test("more than three scopes: only the innermost three and the filename with an 
   view.dispatch({ selection: { anchor: deepSrc.indexOf("return 1") } });
   expect(crumbs(el)).toEqual(["…", "deep.ts", "b", "c", "d"]);
 });
+
+test("every path part is a link that asks to reveal its folder", async () => {
+  loadSettings("");
+  const el = await mount("src/shell/a.ts");
+  const got: string[] = [];
+  const on = (e: Event) => got.push((e as CustomEvent).detail.path);
+  document.addEventListener("ayaz:reveal", on);
+  const links = [...panel(el).querySelectorAll<HTMLElement>(".cm-breadcrumb-link")];
+  links.forEach((l) => l.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })));
+  document.removeEventListener("ayaz:reveal", on);
+  expect(got).toEqual(["src", "src/shell", "src/shell/a.ts"]);
+});

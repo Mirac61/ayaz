@@ -705,7 +705,7 @@
   filter: saturate(0.75) brightness(0.92);
 }
 
-/* Rectangular sidebar: framed by crisp 1px borders, header aligned with the 36px tab strip. */
+/* Rectangular sidebar: framed by crisp 1px borders, header as high as the editor breadcrumb (27px). */
 .sidebar {
   position: relative;
   grid-row: 2 / 5;
@@ -787,8 +787,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--head);
-  min-height: var(--head);
+  height: 27px; /* as high as the editor breadcrumb beside it */
+  min-height: 27px; /* as high as the editor breadcrumb beside it */
   box-sizing: border-box;
   flex: none;
   padding: 0 8px;
@@ -883,8 +883,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 14px;
-  font-size: 11px;
+  box-sizing: border-box;
+  height: 27px; /* as high as the editor's pinned function line beside it */
+  padding: 0 14px;
+  font-size: var(--text-md);
   color: var(--fg-3);
   background: var(--bg-tabs);
 }
@@ -951,7 +953,7 @@
 }
 .git-remote-btn::before {
   content: attr(data-glyph);
-  font: var(--text-md) var(--font-mono);
+  font: 15px var(--font-mono); /* as big as the SVG icons beside it */
 }
 .git-remote-btn:hover:not(:disabled) {
   color: var(--fg-1);
@@ -1065,7 +1067,7 @@
 .git-pages {
   display: flex;
   flex: none;
-  height: var(--row-lg);
+  height: 27px; /* a header row like the others */
   border-bottom: 1px solid var(--edge);
 }
 .git-page-tabs {
@@ -1244,7 +1246,11 @@
 .branch-caret {
   flex: none;
   color: var(--fg-4);
-  font: 8px var(--font-mono);
+  font: 10px var(--font-mono);
+}
+.git-changes-branch .glyph {
+  width: auto;
+  font-size: 15px;
 }
 .git-status {
   width: 12px;
@@ -3441,10 +3447,11 @@ body.dragging {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: var(--head);
+  height: 27px; /* as high as the editor breadcrumb beside it */
   box-sizing: border-box;
   flex: none;
   padding: 0 8px 0 14px;
+  font: var(--text-md) var(--font-ui);
   color: var(--fg-3);
   border-bottom: 1px solid var(--edge);
 }
