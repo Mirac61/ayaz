@@ -134,8 +134,23 @@ function extractPlaceholder(action: CodeAction, edit: WorkspaceEdit, originalDoc
 const IDENT_START = /[\p{L}_$]/u;
 const IDENT_PART = /[\p{L}\p{N}_$]/u;
 
-// Rename whole identifier tokens outside strings and comments, so a generated placeholder inside the original body
-// text ("newFunction1" in a string or comment) stays untouched. The replacement is copied literally, never expanded.
+function isMemberName(text: string, at: number): boolean {
+  let k = at - 1;
+  while (k >= 0 && /\s/.test(text[k])) {
+    k--;
+  }
+  if (k < 0) {
+    return false;
+  }
+  if (text[k] === ".") {
+    return text[k - 1] !== ".";
+  }
+  return (text[k] === ">" && text[k - 1] === "-") || (text[k] === ":" && text[k - 1] === ":");
+}
+
+// Rename whole identifier tokens outside strings, comments, and member accesses, so a generated placeholder inside
+// the original body text ("newFunction1" in a string, comment, or field access) stays untouched. The replacement is
+// copied literally, never expanded.
 function renameIdentifierInCode(text: string, from: string, to: string, uri: string): string {
   const name = uri.split(/[?#]/)[0].split("/").pop() ?? "";
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
@@ -192,7 +207,7 @@ function renameIdentifierInCode(text: string, from: string, to: string, uri: str
         j++;
       }
       const token = text.slice(i, j);
-      out += token === from ? to : token;
+      out += token === from && !isMemberName(text, i) ? to : token;
       i = j;
       continue;
     }

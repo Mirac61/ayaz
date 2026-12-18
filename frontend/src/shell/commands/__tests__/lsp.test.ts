@@ -324,7 +324,7 @@ test("lsp.codeAction prompts for a name with live preview before applying Extrac
 
 test("named extraction renames identifiers only, keeps literals/comments and runs the action command", async () => {
   const uri = fileUri("/proj", "src/a.js");
-  const doc = 'function run() {\n  console.log("newFunction");\n  // newFunction\n  return true;\n}';
+  const doc = 'function run(item) {\n  console.log("newFunction");\n  // newFunction\n  item.newFunction();\n  return true;\n}';
   const applyEdit = vi.fn().mockResolvedValue(["src/a.js"]);
   const setPicker = vi.fn();
   const command = { title: "Extract function", command: "test.extract", arguments: [] };
@@ -339,9 +339,9 @@ test("named extraction renames identifiers only, keeps literals/comments and run
         changes: {
           [uri]: [
             {
-              range: { start: { line: 0, character: 0 }, end: { line: 4, character: 1 } },
+              range: { start: { line: 0, character: 0 }, end: { line: 5, character: 1 } },
               newText:
-                'function run() {\n  console.log("newFunction");\n  // newFunction\n  return newFunction();\n}\n\nfunction newFunction() {\n  return true;\n}',
+                'function run(item) {\n  console.log("newFunction");\n  // newFunction\n  item.newFunction();\n  return newFunction();\n}\n\nfunction newFunction() {\n  return true;\n}',
             },
           ],
         },
@@ -373,6 +373,7 @@ test("named extraction renames identifiers only, keeps literals/comments and run
   expect(text).toContain("function $$() {");
   expect(text).toContain('console.log("newFunction")');
   expect(text).toContain("// newFunction");
+  expect(text).toContain("item.newFunction();");
   expect(runCommand).toHaveBeenCalledWith(view, command);
 });
 
