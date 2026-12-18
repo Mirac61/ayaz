@@ -2,7 +2,6 @@
 import { createElement, type ReactNode } from "react";
 import { ArrowUpDown, Pencil, Sparkles, SquareFunction, Variable, WandSparkles, Wrench } from "lucide-react";
 import { nextDiagnostic, previousDiagnostic } from "@codemirror/lint";
-import { diff } from "@codemirror/merge";
 import type { EditorView } from "@codemirror/view";
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
@@ -149,15 +148,25 @@ function isMemberName(text: string, at: number): boolean {
   return (text[k] === ">" && text[k - 1] === "-") || (text[k] === ":" && text[k - 1] === ":");
 }
 
+// A field/struct key or label (`T{name: 1}`, `{ name: 1 }`, `name:`), not a Go short declaration (`name :=`).
+function isKeyName(text: string, start: number, end: number): boolean {
+  let a = end;
+  while (a < text.length && (text[a] === " " || text[a] === "\t")) {
+    a++;
+  }
+  if (text[a] !== ":" || text[a + 1] === ":" || text[a + 1] === "=") {
+    return false;
+  }
+  let b = start - 1;
+  while (b >= 0 && /\s/.test(text[b])) {
+    b--;
+  }
+  return b < 0 || "{,;".includes(text[b]);
+}
+
 // Rename whole identifier tokens introduced by the extraction edit, never pre-existing code (strings, comments,
-// field names or member accesses) that happens to use the same name. The replacement is copied literally.
-function renameIdentifierInCode(
-  text: string,
-  from: string,
-  to: string,
-  uri: string,
-  added: readonly { fromB: number; toB: number }[],
-): string {
+// field names, member accesses or moved lines) that happens to use the same name. The replacement is copied literally.
+function renameIdentifierInCode(text: string, from: string, to: string, uri: string, preserved: ReadonlySet<string>): string {
   const name = uri.split(/[?#]/)[0].split("/").pop() ?? "";
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
   const hashComments = ["py", "rb", "sh", "bash", "zsh", "yml", "yaml", "toml", "pl"].includes(ext);
@@ -213,7 +222,13 @@ function renameIdentifierInCode(
         j++;
       }
       const token = text.slice(i, j);
-      const generated = token === from && !isMemberName(text, i) && added.some((r) => r.fromB < j && r.toB > i);
+      let generated = false;
+      if (token === from && !isMemberName(text, i) && !isKeyName(text, i, j)) {
+        const lineStart = text.lastIndexOf("\n", i - 1) + 1;
+        const lineEndNl = text.indexOf("\n", j);
+        const lineEnd = lineEndNl < 0 ? text.length : lineEndNl;
+        generated = !preserved.has(text.slice(lineStart, lineEnd).trim());
+      }
       out += generated ? to : token;
       i = j;
       continue;
@@ -229,12 +244,9 @@ function renameEditPlaceholder(edit: WorkspaceEdit, from: string, to: string, or
     return edit;
   }
   const lines = originalDoc.split("\n");
+  const preserved = new Set(lines.map((l) => l.trim()).filter(Boolean));
   const mapEdits = <T extends RangeEdit>(edits: T[], uri: string) =>
-    edits.map((e) => {
-      const original = sliceRange(lines, e.range);
-      const added = diff(original, e.newText);
-      return { ...e, newText: renameIdentifierInCode(e.newText, from, to, uri, added) };
-    });
+    edits.map((e) => ({ ...e, newText: renameIdentifierInCode(e.newText, from, to, uri, preserved) }));
   return {
     ...(edit.changes
       ? {

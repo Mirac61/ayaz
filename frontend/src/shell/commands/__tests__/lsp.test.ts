@@ -434,6 +434,65 @@ test("lsp.codeAction finds the newly extracted gopls function when the edit rewr
   expect(text).not.toContain("func newFunction1");
 });
 
+test("named extraction keeps unrelated field names in moved code from a separate insertion edit", async () => {
+  const uri = fileUri("/proj", "app/swap.go");
+  const doc = "func writeAtomic(file string) error {\n\t_ = T{newFunction1: 1}\n\treturn nil\n}";
+  const applyEdit = vi.fn().mockResolvedValue(["app/swap.go"]);
+  const setPicker = vi.fn();
+  vi.mocked(references).mockResolvedValue(null);
+  vi.mocked(codeActions).mockResolvedValue([
+    {
+      title: "Extract function",
+      kind: "refactor.extract.function",
+      edit: {
+        documentChanges: [
+          {
+            textDocument: { uri },
+            edits: [
+              {
+                range: { start: { line: 1, character: 0 }, end: { line: 3, character: 0 } },
+                newText: "\treturn newFunction1()\n",
+              },
+              {
+                range: { start: { line: 3, character: 1 }, end: { line: 3, character: 1 } },
+                newText: "\n\nfunc newFunction1() error {\n\t_ = T{newFunction1: 1}\n\treturn nil\n}",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ]);
+  const c = {
+    ws: { id: "w", root: "/proj" },
+    ed: {
+      activeView: () => ({ state: EditorState.create({ doc, selection: { anchor: 39 } }) }),
+      current: () => ({ path: "app/swap.go" }),
+      applyEdit,
+    },
+    setPicker,
+    fail: vi.fn(),
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.codeAction")!;
+
+  await cmd.run("");
+  const refactor = setPicker.mock.calls[0][0] as PickerSource;
+  const items = await refactor.query("", () => {});
+  await refactor.pick(items[0], 0, false);
+
+  const naming = setPicker.mock.calls[1][0] as PickerSource;
+  expect(naming.initial).toBe("newFunction1");
+  const renamedItems = await naming.query("flushTmp", () => {});
+  await naming.pick(renamedItems[0], 0, false);
+
+  const applied = applyEdit.mock.calls[0][0];
+  expect(applied.documentChanges[0].edits[0].newText).toBe("\treturn flushTmp()\n");
+  const moved = applied.documentChanges[0].edits[1].newText;
+  expect(moved).toContain("_ = T{newFunction1: 1}");
+  expect(moved).toContain("func flushTmp() error {");
+  expect(moved).not.toContain("func newFunction1");
+});
+
 function copilotCmd(id: string) {
   const say = vi.fn();
   const fail = vi.fn();
