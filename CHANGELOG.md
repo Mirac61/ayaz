@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.30.0](https://github.com/Mirac61/ayaz/compare/v0.29.0...v0.30.0) (2026-12-21)
+
+
+### Features
+
+* Dateifilter mit -g und Meldungsverlauf (:messages) ([9668784](https://github.com/Mirac61/ayaz/commit/96687845d6a7e8a956b91e6d6a265953a818f262))
+* Inline-Blame abschaltbar und Änderungs-Vorschau wie in VS Code ([2ee1636](https://github.com/Mirac61/ayaz/commit/2ee16364409c1d242bae958c3bd64135fdd4c45c))
+* letzten Ordner wieder öffnen und leeren Editor anbieten ([657a9d8](https://github.com/Mirac61/ayaz/commit/657a9d8c3ab34d6cd10f7b55df8153eb3a5dc84b))
+* Speichern vor Tasks, Hot Exit beim Verlassen, Finder-Ranking und Suche im Ordner ([1d1ecf1](https://github.com/Mirac61/ayaz/commit/1d1ecf11f50ac9f61c2754ee35565710468aca66))
+
+
+### Bug Fixes
+
+* CodeRabbit-Befunde aus dem Release-PR ([#349](https://github.com/Mirac61/ayaz/issues/349)) ([8ad6501](https://github.com/Mirac61/ayaz/commit/8ad6501d46559f2b95c74548ca37b041d67f48e6))
+* Go-Code im Editor lesbarer ([37da2f6](https://github.com/Mirac61/ayaz/commit/37da2f6c401b88fe154086470a6336d40051e7ae))
+* offene Review-Punkte zu Swaps, Start, Speichern und Mermaid ([#350](https://github.com/Mirac61/ayaz/issues/350)) ([405683c](https://github.com/Mirac61/ayaz/commit/405683cf46c393e2e3977eac1c30b915f1710d5f))
+
 ## [0.29.0](https://github.com/Mirac61/ayaz/compare/v0.28.0...v0.29.0) (2026-12-18)
 
 
