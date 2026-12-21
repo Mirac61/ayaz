@@ -132,6 +132,11 @@ export class Buffers {
     for (const b of d) {
       await this.save(b);
     }
+    // whoever runs the files from disk must not start on older text than the one on screen
+    const late = this.dirty()[0];
+    if (late) {
+      throw new Error(`"${late.path}" changed while saving: run it again`);
+    }
     return d;
   }
   // Forgets a buffer whose file was renamed or trashed.

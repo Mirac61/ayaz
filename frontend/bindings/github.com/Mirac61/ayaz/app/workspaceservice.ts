@@ -599,6 +599,13 @@ export function ShouldQuit(): $CancellablePromise<boolean> {
 }
 
 /**
+ * SwapDiscard drops the swaps of path that hold exactly text: the one the user was shown and turned down.
+ */
+export function SwapDiscard(ws: string, path: string, text: string): $CancellablePromise<void> {
+    return $Call.ByID(3691759908, ws, path, text);
+}
+
+/**
  * SwapRemove drops path's swap after :w, a discard, or undo back to the saved text. No swap is fine.
  */
 export function SwapRemove(ws: string, path: string): $CancellablePromise<void> {

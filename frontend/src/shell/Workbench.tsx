@@ -68,7 +68,7 @@ import { Tree, type TreeHandle } from "./Tree";
 import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyProgress, type DropCopies } from "./dropCopies";
-import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
+import { loadSession, mergeBreakpoints, mergeCursors, saveSession, withoutCommands, type Session } from "./session";
 import { EditorState, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { errText, inTree, type Ctx } from "./commands/context";
@@ -198,17 +198,23 @@ export function Workbench({
   ws,
   onSwitch,
   initial,
+  reopened,
 }: {
   ws: Info;
   onSwitch(root: string | null): Promise<void> | void;
   initial?: string;
+  reopened?: boolean;
 }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   // The status line lives in its own store: a cursor move must not re-render the tree, tabs and panes.
   const pane = useStatusPane();
   const path = useStatusPath();
   const lastSplit = useRef(1); // the split pane to go back to from the panel
-  const [session] = useState<Session | null>(() => loadSession(ws.root)); // how this folder looked last time
+  // how this folder looked last time
+  const [session] = useState<Session | null>(() => {
+    const s = loadSession(ws.root);
+    return s && reopened ? withoutCommands(s) : s;
+  });
   const ed = useMemo(() => {
     const e = new Editors(files, ws.root, ws.id, (s) => {
       if (s.pane !== PANEL) {
@@ -1627,7 +1633,7 @@ export function Workbench({
             () => null,
           );
           if (disk !== null && disk === s.text) {
-            await files.swapRemove(s.path);
+            await files.swapDiscard(s.path, s.text);
           } else {
             offer.push(s);
           }
@@ -1641,7 +1647,12 @@ export function Workbench({
             title: `"${s.path}" has unsaved changes from last time`,
             query: async () => [{ label: "Restore", hint: "as unsaved changes" }, { label: "Discard" }],
             pick: (_it, i) =>
-              void (i === 0 ? restoreSwap(ed, s.path, s.text) : files.swapRemove(s.path)).catch((e) => fail(errText(e))),
+              void (
+                i === 0
+                  ? // writing the same text makes this window the swap's owner, so :w can remove it
+                    files.swapWrite(s.path, s.text).then(() => restoreSwap(ed, s.path, s.text))
+                  : files.swapDiscard(s.path, s.text)
+              ).catch((e) => fail(errText(e))),
             close: () => setTimeout(next), // after the picker that just closed is gone
           });
         };

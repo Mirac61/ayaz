@@ -34,6 +34,12 @@ export function saveSession(root: string, s: Session) {
   }
 }
 
+// Every terminal as a plain shell: for a folder that opens without being asked for, so nothing in it runs by itself.
+export const withoutCommands = (s: Session): Session => ({
+  ...s,
+  terms: Object.fromEntries(Object.keys(s.terms).map((id) => [id, ""])),
+});
+
 // null for anything that isn't a session this version wrote, so a broken entry just starts fresh.
 export function parseSession(text: string | null): Session | null {
   let v: unknown;

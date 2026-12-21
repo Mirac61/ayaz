@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -49,6 +50,10 @@ func writeSwap(root, path, text string) error {
 	if err != nil {
 		return err
 	}
+	return putSwap(file, path, text)
+}
+
+func putSwap(file, path, text string) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
@@ -84,15 +89,27 @@ func writeAtomic(file string, b []byte) error {
 	return os.Rename(tmp.Name(), file)
 }
 
-func removeSwap(root, path string) error {
-	file, err := swapFile(root, path)
+func readSwap(file string) (Swap, bool) {
+	b, err := os.ReadFile(file)
+	var s Swap
+	ok := err == nil && json.Unmarshal(b, &s) == nil && s.Path != ""
+	return s, ok
+}
+
+// swapsHolding lists path's swap files that hold exactly text.
+func swapsHolding(root, path, text string) ([]string, error) {
+	first, err := swapFile(root, path)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	all, err := filepath.Glob(strings.TrimSuffix(first, ".json") + "*.json")
+	var out []string
+	for _, f := range all {
+		if s, ok := readSwap(f); ok && s.Path == path && s.Text == text {
+			out = append(out, f)
+		}
 	}
-	return nil
+	return out, err
 }
 
 // readSwaps skips files it can't parse: a broken swap is no reason to refuse the others.
@@ -113,17 +130,17 @@ func readSwaps(root string) ([]Swap, error) {
 		if !strings.HasSuffix(n.Name(), ".json") {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(dir, n.Name()))
-		var s Swap
-		if err != nil || json.Unmarshal(b, &s) != nil || s.Path == "" {
-			continue
+		if sw, ok := readSwap(filepath.Join(dir, n.Name())); ok {
+			out = append(out, sw)
 		}
-		out = append(out, s)
 	}
 	return out, nil
 }
 
-// SwapWrite keeps path's unsaved text; path is workspace-relative.
+type swapKey struct{ ws, path string }
+
+// SwapWrite keeps path's unsaved text; path is workspace-relative. Two windows may show one folder, so a workspace
+// writes its own file and never replaces text it has not seen: it takes over a file only when that holds the same text.
 func (s *WorkspaceService) SwapWrite(ws, path, text string) error {
 	w, err := s.reg.Get(ws)
 	if err != nil {
@@ -132,16 +149,83 @@ func (s *WorkspaceService) SwapWrite(ws, path, text string) error {
 	if _, err := w.Resolve(path); err != nil {
 		return err
 	}
-	return writeSwap(w.Root, path, text)
+	s.swapMu.Lock()
+	defer s.swapMu.Unlock()
+	same, err := swapsHolding(w.Root, path, text)
+	if err != nil {
+		return err
+	}
+	key := swapKey{ws, path}
+	file := s.swapOwn[key]
+	if len(same) > 0 {
+		file = same[0]
+	}
+	if file == "" {
+		if file, err = freeSwapFile(w.Root, path); err != nil {
+			return err
+		}
+	}
+	if err := putSwap(file, path, text); err != nil {
+		return err
+	}
+	if s.swapOwn == nil {
+		s.swapOwn = map[swapKey]string{}
+	}
+	s.swapOwn[key] = file
+	return nil
 }
 
-// SwapRemove drops path's swap after :w, a discard, or undo back to the saved text. No swap is fine.
+// freeSwapFile is the first of path's swap file names that no file has yet.
+func freeSwapFile(root, path string) (string, error) {
+	file, err := swapFile(root, path)
+	if err != nil {
+		return "", err
+	}
+	base := strings.TrimSuffix(file, ".json")
+	for n := 1; ; n++ {
+		if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
+			return file, nil
+		} else if err != nil {
+			return "", err
+		}
+		file = fmt.Sprintf("%s-%d.json", base, n)
+	}
+}
+
+// SwapRemove drops the swap this workspace wrote for path, after :w or undo back to the saved text. No swap is fine.
 func (s *WorkspaceService) SwapRemove(ws, path string) error {
+	if _, err := s.reg.Get(ws); err != nil {
+		return err
+	}
+	s.swapMu.Lock()
+	defer s.swapMu.Unlock()
+	key := swapKey{ws, path}
+	file := s.swapOwn[key]
+	if file == "" {
+		return nil
+	}
+	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	delete(s.swapOwn, key)
+	return nil
+}
+
+// SwapDiscard drops the swaps of path that hold exactly text: the one the user was shown and turned down.
+func (s *WorkspaceService) SwapDiscard(ws, path, text string) error {
 	w, err := s.reg.Get(ws)
 	if err != nil {
 		return err
 	}
-	return removeSwap(w.Root, path)
+	s.swapMu.Lock()
+	defer s.swapMu.Unlock()
+	same, err := swapsHolding(w.Root, path, text)
+	for _, f := range same {
+		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return err
 }
 
 // Swaps lists the unsaved texts a previous run of this folder left behind.

@@ -56,6 +56,7 @@ function fakeFiles(init: Record<string, string>) {
     gitChangedSince: async () => [],
     gitRestoreFile: async () => {},
     swapWrite: async (path, text) => void swaps.set(path, text),
+    swapDiscard: async () => {},
     swapRemove: async (path) => void swaps.delete(path),
     swaps: async () => [...swaps].map(([path, text]) => ({ path, text })),
     history: async () => [],
@@ -401,4 +402,16 @@ test("backUp counts a buffer typed into during the swap write as not backed up",
     return set(k, v);
   };
   expect(await bufs.backUp()).toEqual([a]);
+});
+
+test("saveDirty rejects when a buffer is typed into while saving", async () => {
+  const { bufs, disk } = make({ "a.go": "x" });
+  const a = await bufs.open("a.go");
+  a.state = edit(a.state, "1");
+  const set = disk.set.bind(disk);
+  disk.set = (k, v) => {
+    a.state = edit(a.state, "2");
+    return set(k, v);
+  };
+  await expect(bufs.saveDirty()).rejects.toThrow("changed while saving");
 });
