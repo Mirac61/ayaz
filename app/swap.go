@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -113,7 +114,9 @@ func swapsHolding(root, path, text string) ([]string, error) {
 }
 
 // readSwaps skips files it can't parse: a broken swap is no reason to refuse the others.
-func readSwaps(root string) ([]Swap, error) {
+func readSwaps(root string) ([]Swap, error) { return readSwapsExcept(root, nil) }
+
+func readSwapsExcept(root string, skip map[string]bool) ([]Swap, error) {
 	dir, err := swapDir(root)
 	if err != nil {
 		return nil, err
@@ -130,7 +133,8 @@ func readSwaps(root string) ([]Swap, error) {
 		if !strings.HasSuffix(n.Name(), ".json") {
 			continue
 		}
-		if sw, ok := readSwap(filepath.Join(dir, n.Name())); ok {
+		file := filepath.Join(dir, n.Name())
+		if sw, ok := readSwap(file); ok && !skip[file] {
 			out = append(out, sw)
 		}
 	}
@@ -138,6 +142,30 @@ func readSwaps(root string) ([]Swap, error) {
 }
 
 type swapKey struct{ ws, path string }
+
+// openElsewhere is the swap files another window's workspace is writing right now: not ours to list, take or delete.
+// The server build never learns that a tab is gone (a reload is a new window), so there every file counts as left
+// behind.
+func (s *WorkspaceService) openElsewhere(ws string) map[string]bool {
+	if serverBuild {
+		return nil
+	}
+	s.mu.Lock()
+	open := map[string]bool{}
+	for _, other := range s.windows {
+		open[other] = other != ws
+	}
+	s.mu.Unlock()
+	s.swapMu.Lock()
+	defer s.swapMu.Unlock()
+	files := map[string]bool{}
+	for k, f := range s.swapOwn {
+		if open[k.ws] {
+			files[f] = true
+		}
+	}
+	return files
+}
 
 // SwapWrite keeps path's unsaved text; path is workspace-relative. Two windows may show one folder, so a workspace
 // writes its own file and never replaces text it has not seen: it takes over a file only when that holds the same text.
@@ -149,6 +177,7 @@ func (s *WorkspaceService) SwapWrite(ws, path, text string) error {
 	if _, err := w.Resolve(path); err != nil {
 		return err
 	}
+	busy := s.openElsewhere(ws)
 	s.swapMu.Lock()
 	defer s.swapMu.Unlock()
 	same, err := swapsHolding(w.Root, path, text)
@@ -156,9 +185,10 @@ func (s *WorkspaceService) SwapWrite(ws, path, text string) error {
 		return err
 	}
 	key := swapKey{ws, path}
-	file := s.swapOwn[key]
-	if len(same) > 0 {
-		file = same[0]
+	old := s.swapOwn[key]
+	file := old
+	if i := slices.IndexFunc(same, func(f string) bool { return !busy[f] }); i >= 0 {
+		file = same[i]
 	}
 	if file == "" {
 		if file, err = freeSwapFile(w.Root, path); err != nil {
@@ -172,6 +202,12 @@ func (s *WorkspaceService) SwapWrite(ws, path, text string) error {
 		s.swapOwn = map[swapKey]string{}
 	}
 	s.swapOwn[key] = file
+	if old != "" && old != file {
+		// our former file holds an older state of this buffer
+		if err := os.Remove(old); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -217,10 +253,14 @@ func (s *WorkspaceService) SwapDiscard(ws, path, text string) error {
 	if err != nil {
 		return err
 	}
+	busy := s.openElsewhere(ws)
 	s.swapMu.Lock()
 	defer s.swapMu.Unlock()
 	same, err := swapsHolding(w.Root, path, text)
 	for _, f := range same {
+		if busy[f] {
+			continue
+		}
 		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -234,5 +274,5 @@ func (s *WorkspaceService) Swaps(ws string) ([]Swap, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readSwaps(w.Root)
+	return readSwapsExcept(w.Root, s.openElsewhere(ws))
 }

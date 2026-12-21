@@ -96,3 +96,31 @@ func TestSwapsOfTwoWorkspaces(t *testing.T) {
 	check(s.SwapRemove(a.ID, "x.txt"), "from b")
 	check(s.SwapDiscard(a.ID, "x.txt", "from b"))
 }
+
+// Window b is shown nothing window a still writes, even when both hold the same text.
+func TestSwapOfAnOpenWindowStaysItsOwn(t *testing.T) {
+	t.Setenv("AYAZ_CACHE_DIR", t.TempDir())
+	root := t.TempDir()
+	s := NewWorkspaceService(nil)
+	a, errA := s.Open(context.Background(), root)
+	b, errB := s.Open(context.Background(), root)
+	if errA != nil || errB != nil {
+		t.Fatal(errA, errB)
+	}
+	s.windows[1], s.windows[2] = a.ID, b.ID
+	count := func(ws string, want int, err error) {
+		t.Helper()
+		got, listErr := s.Swaps(ws)
+		if err != nil || listErr != nil || len(got) != want {
+			t.Fatalf("swaps = %v, %v, %v; want %d", got, err, listErr, want)
+		}
+	}
+	count(a.ID, 1, s.SwapWrite(a.ID, "x.txt", "same"))
+	count(b.ID, 0, s.SwapDiscard(b.ID, "x.txt", "same"))
+	count(a.ID, 1, nil)
+	count(b.ID, 1, s.SwapWrite(b.ID, "x.txt", "same"))
+	count(b.ID, 0, s.SwapRemove(b.ID, "x.txt"))
+	count(a.ID, 1, nil)
+	delete(s.windows, 1)
+	count(b.ID, 1, nil)
+}
