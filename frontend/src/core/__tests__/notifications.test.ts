@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { notify, type ToastKind } from "../notifications";
+import { HISTORY_MAX, notify, type ToastKind } from "../notifications";
 
 describe("notify store", () => {
   beforeEach(() => {
@@ -161,5 +161,38 @@ describe("notify store", () => {
     expect(notify.toasts.length).toBe(1);
     vi.advanceTimersByTime(5);
     expect(notify.toasts.length).toBe(0);
+  });
+});
+
+describe("message history", () => {
+  beforeEach(() => {
+    notify.clear();
+    notify.clearHistory();
+  });
+
+  it("keeps a message after its toast is gone, newest first", () => {
+    const id = notify.fail("Build failed");
+    notify.say("File saved");
+    notify.dismiss(id);
+    notify.clear();
+    expect(notify.toasts).toHaveLength(0);
+    expect(notify.history.map((m) => [m.text, m.kind])).toEqual([
+      ["File saved", "success"],
+      ["Build failed", "error"],
+    ]);
+  });
+
+  it("does not repeat a message that updates in place", () => {
+    notify.warn("Server missing");
+    notify.warn("Server missing");
+    expect(notify.history).toHaveLength(1);
+  });
+
+  it("stops at HISTORY_MAX", () => {
+    for (let i = 0; i < HISTORY_MAX + 5; i++) {
+      notify.info(`m${i}`);
+    }
+    expect(notify.history).toHaveLength(HISTORY_MAX);
+    expect(notify.history[0].text).toBe(`m${HISTORY_MAX + 4}`);
   });
 });

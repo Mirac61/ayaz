@@ -35,10 +35,17 @@ export function byRecent<M extends { path: string; score: number }>(ms: M[], rec
   return [...ms].sort((a, b) => b.score + boost(b.path) - (a.score + boost(a.path)));
 }
 
-// "text in:src/shell,*.go" searches only those files (folders, or globs on the name); see Filter in internal/search.
-export function splitIn(query: string): { text: string; in: string } {
-  const m = /^(.*?)\s+in:(\S*)$/.exec(query);
-  return m ? { text: m[1], in: m[2] } : { text: query, in: "" };
+// "text -g *.go -g !*_test.go" like ripgrep: the globs after the first "-g" limit the files (one "-g" may carry several).
+export function splitGlobs(query: string): { text: string; globs: string[] } {
+  const m = /(^|\s)-g(\s|$)/.exec(query);
+  if (!m) {
+    return { text: query, globs: [] };
+  }
+  const globs = query
+    .slice(m.index)
+    .split(/\s+/)
+    .filter((g) => g && g !== "-g");
+  return { text: query.slice(0, m.index), globs };
 }
 
 // :b name: the exact path or file name, else the only path containing it; otherwise all candidates.
@@ -77,7 +84,7 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
   });
 
   // `regex` overrides the toggle for this picker only; `initial` is searched at once.
-  // `scope` limits it to a folder (the tree's "Search in folder"); a typed " in:" replaces it.
+  // `scope` limits it to a folder (the tree's "Search in folder"); typed -g globs narrow it further.
   const grepPicker = (o: { initial?: string; regex?: boolean; title?: string; scope?: string } = {}): PickerSource => {
     let g: Grep | null = null,
       hits: Loc[] = [],
@@ -91,13 +98,12 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
       query(query, update) {
         g?.cancel();
         hits = [];
-        const typed = splitIn(query);
-        text = typed.text;
-        if (!text.trim()) {
+        text = query;
+        const { text: find, globs } = splitGlobs(query);
+        if (!find.trim()) {
           return Promise.resolve([]);
         }
-        const only = typed.in || o.scope || "";
-        const cur = (g = files.grep(text, { regex, ignored: showIgnored, in: only }, (h) => {
+        const cur = (g = files.grep(find, { regex, ignored: showIgnored, dir: o.scope, globs }, (h) => {
           hits.push(...h);
           update(hits.slice(0, SHOWN).map(q.locItem));
         }));
@@ -106,7 +112,7 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
       },
       pick: (_, i) => void (hits[i] && q.jump(hits[i])),
       preview: async (_, i) => (hits[i] ? previewFile(files, hits[i].path, hits[i].line) : null),
-      placeholder: "Text to find, then in:folder,*.go to narrow it",
+      placeholder: "Text to find · -g *.go -g !*_test.go limits the files",
       limit: SHOWN,
       footer: "Enter open · Ctrl+Q quickfix list · Ctrl+D / Ctrl+U scroll the preview",
       all: () => q.set(`Search "${text}"`, hits, regex),

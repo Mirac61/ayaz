@@ -8,7 +8,7 @@ import { setZoom, zoomLevel } from "./zoom";
 import { Deferred } from "./Deferred";
 import { ago, sky } from "./startPage";
 import { resetStatus } from "./status";
-import { availableThemes, setThemeOverride, themeName } from "../core/settings";
+import { availableThemes, setThemeOverride, settings, themeName } from "../core/settings";
 // The start page (.welcome, .start) is styled here, so it must not wait for the lazy Workbench chunk.
 import "./shell.css";
 
@@ -76,7 +76,13 @@ export function Shell() {
     if (settingsWindow) {
       return void backend.configFolder().then(backend.openFolder).then(setWs, failed);
     }
-    backend.initialWorkspace().then(show, failed);
+    // Without a folder on the command line the last one opens again; a folder that is gone falls back to the start page.
+    const last = recentFolders()[0]?.root;
+    const restore = () => (settings().restoreFolder && last ? backend.openFolder(last).catch(() => null) : null);
+    backend
+      .initialWorkspace()
+      .then((w) => w ?? restore())
+      .then(show, failed);
   }, [settingsWindow]);
 
   const open = (root: string | null) => (root ? backend.openFolder(root) : backend.openFolderDialog());
@@ -203,6 +209,7 @@ export function Shell() {
   const actions: { key: string; label: string; run: () => void }[] = [
     { key: "o", label: "Open folder", run: () => void pick(null) },
     { key: "c", label: "Clone repository", run: () => setShowClone(true) },
+    { key: "e", label: "Empty editor", run: () => void backend.openScratch().then(show, (e) => setErr(errText(e))) },
     { key: "n", label: "New window", run: () => void backend.newWindow() },
   ];
   const extras: { key: string; label: string; title?: string; run: () => void }[] = [

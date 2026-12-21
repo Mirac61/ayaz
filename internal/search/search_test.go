@@ -306,20 +306,17 @@ func TestReadAllGrowsPastItsHintAndStopsAtTheLimit(t *testing.T) {
 	}
 }
 
-func TestFilter(t *testing.T) {
-	paths := []string{"main.go", "src/shell/a.ts", "src/shell/a_test.ts", "src/shellx/b.ts", "src/core/c.go", "README.md"}
-	for spec, want := range map[string][]string{
-		"":                    paths,
-		" , ":                 paths,
-		"src/shell":           {"src/shell/a.ts", "src/shell/a_test.ts"},
-		"src/shell/":          {"src/shell/a.ts", "src/shell/a_test.ts"},
-		"*.go":                {"main.go", "src/core/c.go"},
-		"src/shell/*_test.ts": {"src/shell/a_test.ts"},
-		"README.md, src/core": {"src/core/c.go", "README.md"},
-		"nothing":             nil,
+func TestUnder(t *testing.T) {
+	paths := []string{"main.go", "app/[id]/page.tsx", "app/i/x.ts", "a,b/c.go", "src/shell/a.ts", "src/shellx/b.ts"}
+	for dir, want := range map[string][]string{
+		"":          paths,
+		"app/[id]":  {"app/[id]/page.tsx"},
+		"a,b":       {"a,b/c.go"},
+		"src/shell": {"src/shell/a.ts"},
+		"nothing":   nil,
 	} {
-		if got := Filter(paths, spec); !reflect.DeepEqual(got, want) {
-			t.Errorf("Filter(%q) = %q, want %q", spec, got, want)
+		if got := Under(paths, dir); !reflect.DeepEqual(got, want) {
+			t.Errorf("Under(%q) = %q, want %q", dir, got, want)
 		}
 	}
 }

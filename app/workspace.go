@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -89,6 +90,19 @@ func (s *WorkspaceService) OpenDialog(ctx context.Context) (*Info, error) {
 		CanChooseDirectories(true).CanChooseFiles(false).CanCreateDirectories(true).
 		SetTitle("Open folder").PromptForSingleSelection()
 	if err != nil || dir == "" {
+		return nil, err
+	}
+	return s.Open(ctx, dir)
+}
+
+// Scratch opens the notes folder next to settings.json, created on first use: the editor without a project.
+func (s *WorkspaceService) Scratch(ctx context.Context) (*Info, error) {
+	dir, err := configDir()
+	if err != nil {
+		return nil, err
+	}
+	dir = filepath.Join(dir, "scratch")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
 	return s.Open(ctx, dir)

@@ -21,6 +21,24 @@ const listeners = new Set<Listener>();
 let toasts: Toast[] = [];
 let nextId = 1;
 
+// Every message shown, newest first, so one that faded can still be read (:messages).
+export interface PastMessage {
+  text: string;
+  kind: ToastKind;
+  timestamp: number;
+}
+export const HISTORY_MAX = 200;
+let past: PastMessage[] = [];
+
+function remember(text: string, kind: ToastKind) {
+  // The same message again (a toast updated in place) only moves its time.
+  if (past[0]?.text === text && past[0].kind === kind) {
+    past[0] = { ...past[0], timestamp: Date.now() };
+    return;
+  }
+  past = [{ text, kind, timestamp: Date.now() }, ...past].slice(0, HISTORY_MAX);
+}
+
 interface TimerState {
   handle: ReturnType<typeof setTimeout> | null;
   remaining: number;
@@ -63,6 +81,7 @@ export const notify = {
   },
   add(t: { text: string; kind: ToastKind; duration?: number; action?: ToastAction; key?: string }): string {
     const nextDuration = t.duration ?? 3200;
+    remember(t.text, t.kind);
     // A keyed slot (config/swap error) or the same message again updates in place instead of stacking copies.
     const same = toasts.find((x) => (t.key ? x.key === t.key : x.text === t.text && x.kind === t.kind));
     if (same) {
@@ -159,6 +178,12 @@ export const notify = {
   },
   get toasts() {
     return toasts;
+  },
+  get history(): readonly PastMessage[] {
+    return past;
+  },
+  clearHistory() {
+    past = [];
   },
 };
 

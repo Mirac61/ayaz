@@ -124,6 +124,7 @@ export interface Backend {
   initialWorkspace(): Promise<Info | null>;
   openFolderDialog(): Promise<Info | null>;
   openFolder(root: string): Promise<Info | null>;
+  openScratch(): Promise<Info | null>; // the notes folder next to settings.json
   folderSummary(root: string): Promise<Summary>; // branch and changes of a folder that is not open
   clone(repoURL: string): Promise<Info | null>;
   closeWorkspace(ws: string): Promise<void>; // watcher, index, shells, servers (ADR-0014)
@@ -233,7 +234,11 @@ export interface Files {
   // Fuzzy file search, best first; positions index into the path's code points. ignored: include Git-ignored files.
   find(query: string, limit: number, ignored: boolean): Promise<FileMatch[]>;
   // Project search over the same files as find (ADR-0016); hits arrive in batches.
-  grep(query: string, opts: { regex: boolean; ignored: boolean; in?: string }, onHits: (hits: Loc[]) => void): Grep;
+  grep(
+    query: string,
+    opts: { regex: boolean; ignored: boolean; dir?: string; globs?: string[] },
+    onHits: (hits: Loc[]) => void,
+  ): Grep;
   create(path: string, dir: boolean): Promise<void>; // missing parent folders too; rejects if path exists
   writeNew(path: string, data: Bytes): Promise<void>; // a new binary file (pasted image; a string is base64); rejects if path exists
   rename(from: string, to: string): Promise<void>; // rejects if `to` exists
@@ -341,6 +346,7 @@ export const backend: Backend = {
   initialWorkspace: () => WorkspaceService.Initial(),
   openFolderDialog: () => (isRemoteMode() ? Promise.resolve(null) : WorkspaceService.OpenDialog()),
   openFolder: (root) => WorkspaceService.Open(root),
+  openScratch: () => WorkspaceService.Scratch(),
   folderSummary: (root) => WorkspaceService.FolderSummary(root),
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),
   closeWorkspace: (ws) => WorkspaceService.Close(ws),
