@@ -124,6 +124,7 @@ export interface Backend {
   initialWorkspace(): Promise<Info | null>;
   openFolderDialog(): Promise<Info | null>;
   openFolder(root: string): Promise<Info | null>;
+  openScratch(): Promise<Info | null>; // the notes folder next to settings.json
   folderSummary(root: string): Promise<Summary>; // branch and changes of a folder that is not open
   clone(repoURL: string): Promise<Info | null>;
   closeWorkspace(ws: string): Promise<void>; // watcher, index, shells, servers (ADR-0014)
@@ -341,6 +342,7 @@ export const backend: Backend = {
   initialWorkspace: () => WorkspaceService.Initial(),
   openFolderDialog: () => (isRemoteMode() ? Promise.resolve(null) : WorkspaceService.OpenDialog()),
   openFolder: (root) => WorkspaceService.Open(root),
+  openScratch: () => WorkspaceService.Scratch(),
   folderSummary: (root) => WorkspaceService.FolderSummary(root),
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),
   closeWorkspace: (ws) => WorkspaceService.Close(ws),
