@@ -14,19 +14,27 @@ interface Hint {
 }
 
 class HintWidget extends WidgetType {
-  constructor(readonly text: string) {
+  constructor(
+    readonly text: string,
+    readonly left = false,
+    readonly right = false,
+  ) {
     super();
   }
   eq(o: HintWidget) {
-    return o.text === this.text;
+    return o.text === this.text && o.left === this.left && o.right === this.right;
   }
   toDOM() {
     const s = document.createElement("span");
-    s.className = "cm-inlay-hint";
+    // The server's padding as margin, so the space stays outside the pill.
+    s.className = "cm-inlay-hint" + (this.left ? " cm-inlay-padLeft" : "") + (this.right ? " cm-inlay-padRight" : "");
     s.textContent = this.text;
     return s;
   }
 }
+
+// A one-letter parameter name ("u:" in t.Before(u)) tells nothing the argument doesn't.
+export const worthShowing = (label: string) => !/^\w:$/.test(label.trim());
 
 const setHints = StateEffect.define<DecorationSet>();
 const hintField = StateField.define<DecorationSet>({
@@ -89,10 +97,13 @@ const fetcher = ViewPlugin.fromClass(
       if (this.gone || view.state.doc !== doc) {
         return;
       } // typed meanwhile: the next fetch is on its way
-      const decos = (hints ?? []).map((h) => {
+      const decos = (hints ?? []).flatMap((h) => {
         const label = typeof h.label === "string" ? h.label : h.label.map((p) => p.value).join("");
-        const text = (h.paddingLeft ? " " : "") + label + (h.paddingRight ? " " : "");
-        return Decoration.widget({ widget: new HintWidget(text), side: 1 }).range(plugin.fromPosition(h.position, doc));
+        if (!worthShowing(label)) {
+          return [];
+        }
+        const widget = new HintWidget(label.trim(), h.paddingLeft, h.paddingRight);
+        return [Decoration.widget({ widget, side: 1 }).range(plugin.fromPosition(h.position, doc))];
       });
       this.show(Decoration.set(decos, true));
     }
@@ -111,7 +122,17 @@ const fetcher = ViewPlugin.fromClass(
 );
 
 const theme = EditorView.baseTheme({
-  ".cm-inlay-hint": { color: "var(--syn-comment, #727169)", fontSize: "0.9em" }, // the theme's comment color
+  // The theme's comment color on a faint pill of the same color, so a hint never reads as code.
+  ".cm-inlay-hint": {
+    color: "var(--syn-comment, #727169)",
+    backgroundColor: "color-mix(in srgb, var(--syn-comment, #727169) 14%, transparent)",
+    borderRadius: "3px",
+    padding: "0 4px",
+    fontSize: "0.85em",
+    fontStyle: "normal",
+  },
+  ".cm-inlay-padLeft": { marginLeft: "4px" },
+  ".cm-inlay-padRight": { marginRight: "4px" },
 });
 
 export const inlayHints: Extension = [hintField, fetcher, theme];
