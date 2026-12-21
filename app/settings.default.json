@@ -36,6 +36,9 @@
   // The History page of the Git tab, with the commit graph.
   // "gitHistory": true,
 
+  // The first window opens the last folder again; false shows the start page.
+  // "restoreFolder": true,
+
   // Optional translucent chrome and blur on floating overlays; solid is the default.
   // "glass": false,
   // How see-through glass is, 0.3 (very) to 1 (as designed). The palette (<Space>fk) has "Toggle transparency", which switches it live.
