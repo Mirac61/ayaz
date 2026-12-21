@@ -288,6 +288,7 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 - `markdownHybrid` (`["tables", "code"]` by default) lists the Markdown elements the live view renders (`headings`, `text`, `links`, `lists`, `code`, `tables`, `images`); the rest stays source. `[]` is all source. The reading view and the docs are not affected. The settings window's Markdown page sets it per element (`Hybrid`/`Editor`) with a live preview drawn by `mdlive` itself (`shell/MdPreview.tsx`); the default set writes no line.
 - The Git tab's Stash page (`shell/GitStash`) calls `internal/git/stash.go`; entries are addressed by hash, never by `stash@{n}`.
 - `gitHistory` (`true` by default) shows the Git tab's History page; its `⋯` menu and `git.toggleHistory` write the same key.
+- `inlineBlame` (`false` by default) shows who last changed the cursor line, above it; `<Space>ub` (`git.toggleInlineBlame`) writes the same key.
 - `tasks` maps names to shell commands for `<Space>rr`, which also reads `package.json` scripts (run with the lockfile's package manager, else `packageManager`), `Makefile`, `Taskfile.yml` and shell/process tasks from `.vscode/tasks.json` (in priority order: `settings.json` before package.json before Makefile before Taskfile before VS Code).
 - `prose` (`false` by default; `<Space>up` toggles it per session) enables spelling and grammar checks in Markdown, Typst and plain text files through `harper-ls`.
 - `breadcrumb` (default `true`) shows the file path and enclosing classes/functions above the editor.

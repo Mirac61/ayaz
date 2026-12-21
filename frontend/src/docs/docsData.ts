@@ -163,6 +163,7 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
 | \`breadcrumb\` | \`boolean\` | \`true\` | Path and enclosing functions above the editor; every part is clickable. |
 | \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
+| \`inlineBlame\` | \`boolean\` | \`false\` | Who last changed the cursor line, shown above it after a short pause. \`<Space>ub\` toggles it. |
 | \`packageManager\` | \`"npm" \\| "pnpm" \\| "bun"\` | \`"npm"\` | What the “Install” button uses for language servers from the npm registry, and what runs \`package.json\` scripts in a project without a lockfile. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |
 | \`breadcrumb\` | \`boolean\` | \`true\` | Show file path and enclosing scopes above the editor. |
@@ -341,7 +342,7 @@ Ayaz features a complete, zero-terminal Git suite directly built into the editor
    - **Staged Changes vs. Changes:** Separate sections with single-click \`+\` (Stage), \`-\` (Unstage), and \`↺\` (Discard).
    - **Direct Commit Box:** Enter commit messages directly in the sidebar with \`Ctrl+Enter\`.
    - **Diff Splitting:** Press \`D\` on any changed item to inspect a side-by-side diff against HEAD.
-   - **Inline Blame:** Toggle ghost blame info with \`<Space>ub\` or view blame on current line with \`<Space>gb\`.
+   - **Inline Blame:** Off by default; \`<Space>ub\` or \`"inlineBlame"\` in \`settings.json\` turns it on. View blame on current line with \`<Space>gb\`.
    - **File history:** \`<Space>gH\` lists the commits that touched the file; Enter diffs the buffer against that commit.
    - **Line history:** \`<Space>gR\` does the same for the cursor line or the selected lines (the file must match the last commit). In both lists \`<C-y>\` copies the hash and \`<C-o>\` opens the commit on origin; on the History page the keys are \`y\` and \`o\`.
 `,

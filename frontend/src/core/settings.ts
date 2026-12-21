@@ -83,6 +83,8 @@ export interface Settings extends FileSettings {
   breadcrumb: boolean;
   sidebar: "left" | "right"; // the file tree's side of the window
   gitHistory: boolean; // the Git tab's History page
+  // who last changed the cursor line, above it (<Space>ub)
+  inlineBlame: boolean;
   whichKey: (typeof WHICH_KEY)[number]; // where the which-key hints show
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
   markdownHybrid: MdElement[]; // the elements the live view renders; the rest stays source
@@ -141,6 +143,7 @@ export const DEFAULTS: Settings = {
   breadcrumb: true,
   sidebar: "left",
   gitHistory: true,
+  inlineBlame: false,
   whichKey: "line",
   markdownSkin: "github",
   markdownHybrid: ["tables", "code"],
@@ -273,6 +276,7 @@ export function parseSettings(json: string): Settings {
     breadcrumb,
     sidebar,
     gitHistory,
+    inlineBlame,
     // read by earlier versions; the corners replaced the status line
     statusline: _oldStatusline,
     whichKey,
@@ -317,6 +321,7 @@ export function parseSettings(json: string): Settings {
     vim,
     onboarded,
     gitHistory,
+    inlineBlame,
   })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
@@ -536,6 +541,8 @@ export function parseSettings(json: string): Settings {
     ...(terminalFontSize !== undefined && { terminalFontSize: terminalFontSize as number }),
     ...(ligatures !== undefined && { ligatures: ligatures as boolean }), // checked above
     ...(gitHistory !== undefined && { gitHistory: gitHistory as boolean }), // checked above
+    // checked above
+    ...(inlineBlame !== undefined && { inlineBlame: inlineBlame as boolean }),
     ...(inlayHints !== undefined && { inlayHints }),
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),

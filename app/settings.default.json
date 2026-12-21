@@ -36,6 +36,9 @@
   // The History page of the Git tab, with the commit graph.
   // "gitHistory": true,
 
+  // Who last changed the cursor line, shown above it after a short pause (<Space>ub toggles it).
+  // "inlineBlame": false,
+
   // Optional translucent chrome and blur on floating overlays; solid is the default.
   // "glass": false,
   // How see-through glass is, 0.3 (very) to 1 (as designed). The palette (<Space>fk) has "Toggle transparency", which switches it live.
