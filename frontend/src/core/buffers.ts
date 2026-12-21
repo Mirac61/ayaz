@@ -126,6 +126,19 @@ export class Buffers {
   dirty() {
     return this.list().filter(isDirty);
   }
+  // Writes every dirty buffer (Vim's 'autowrite' before :make); stops at the first that fails. Returns what it wrote.
+  async saveDirty(): Promise<Buffer[]> {
+    const d = this.dirty();
+    for (const b of d) {
+      await this.save(b);
+    }
+    // whoever runs the files from disk must not start on older text than the one on screen
+    const late = this.dirty()[0];
+    if (late) {
+      throw new Error(`"${late.path}" changed while saving: run it again`);
+    }
+    return d;
+  }
   // Forgets a buffer whose file was renamed or trashed.
   drop(path: string) {
     this.m.delete(path);
@@ -286,6 +299,13 @@ export class Buffers {
       await this.files.swapRemove(path);
       this.swapped.delete(path);
     }
+  }
+
+  // Hot exit on leaving the folder: writes the swaps now and returns the unsaved buffers whose current text no swap holds (library
+  // files, or typed while a swap was being written).
+  async backUp(): Promise<Buffer[]> {
+    await this.syncSwaps();
+    return this.dirty().filter((b) => !this.swapped.get(b.path)?.eq(b.state.doc));
   }
 
   // b's text came from its swap (a restore): the swap file is ours to update or remove from now on.

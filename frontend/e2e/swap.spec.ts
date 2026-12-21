@@ -7,6 +7,47 @@ import { join } from "node:path";
 test.describe("hot exit", () => {
   test.use({ swaps: true });
 
+  // :qa no longer refuses unsaved text: it goes to its swap at once (no 2 s wait) and is offered back.
+  test("hot exit: :qa keeps typed text without waiting for the timer", async ({ page }) => {
+    writeFileSync(join(e2eWorkspace, "swap-q.txt"), "quit\n");
+    await page.goto("/");
+    const tree = page.getByRole("tree", { name: "Files" });
+    await expect(tree).toBeFocused();
+    await page.keyboard.press("/");
+    await page.keyboard.type("swap-q.txt");
+    const editor = page.locator(".cm-content");
+    await tree.getByRole("treeitem", { name: "swap-q.txt" }).click();
+    await expect(editor).toContainText("quit");
+    await page.keyboard.type("Ofast ");
+    await page.keyboard.press("Escape");
+    await page.keyboard.type(":qa");
+    // the window closes once the swap is written; 2829396127 is CloseWindow in the generated bindings
+    const closed = page.waitForResponse((r) => (r.request().postData() ?? "").includes("2829396127"));
+    await page.keyboard.press("Enter");
+    await closed;
+    await expect(page.locator(".notification-toast", { hasText: "Unsaved changes" })).toHaveCount(0);
+
+    await page.reload();
+    const picker = page.locator(".picker");
+    await expect(picker).toContainText('"swap-q.txt" has unsaved changes from last time');
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(":e swap-q.txt");
+    await page.keyboard.press("Enter");
+    await expect(editor).toContainText("fast quit");
+    expect(readFileSync(join(e2eWorkspace, "swap-q.txt"), "utf8")).toBe("quit\n");
+
+    // :w drops the swap again, so the specs after this one see no question
+    await page.keyboard.type(":w");
+    await page.keyboard.press("Enter");
+    // "O" opened a line above; :w trims the trailing space
+    await expect.poll(() => readFileSync(join(e2eWorkspace, "swap-q.txt"), "utf8")).toBe("fast\nquit\n");
+    await page.waitForTimeout(2500);
+    await page.reload();
+    await expect(page.getByRole("tree", { name: "Files" })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(picker).toHaveCount(0);
+  });
+
   // M49: unsaved text survives a reload (crash, killed app) and is offered back per file.
   test("hot exit: typed text comes back after a reload, or is discarded", async ({ page }) => {
     writeFileSync(join(e2eWorkspace, "swap-a.txt"), "alpha\n");

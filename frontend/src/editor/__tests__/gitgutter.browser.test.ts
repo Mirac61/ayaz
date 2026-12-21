@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { EditorState, Text } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
 import { editorExtensions } from "../editor";
 import { inlineBlame, showBlame } from "../blame";
@@ -44,7 +44,18 @@ test("]c jumps between hunks, reset puts one back and undo brings it again", () 
   expect(moveHunk(v, 1)).toBe(true); // wraps around
   expect(v.state.doc.lineAt(v.state.selection.main.head).number).toBe(1);
   expect(previewHunk(v)).toBe(true);
-  expect(v.dom.querySelector(".cm-git-preview")?.textContent).toBe("-one+Xone");
+  const rows = () => [...v.dom.querySelectorAll(".cm-git-preview > .del, .cm-git-preview > .add")].map((r) => r.textContent);
+  expect(v.dom.querySelector(".cm-git-preview-head")?.textContent).toBe("Change 1 of 2");
+  // old line number, new line number, text
+  expect(rows()).toEqual(["1one", "1Xone"]);
+  // the next button moves to the next change and shows it
+  v.dom.querySelector<HTMLButtonElement>(".cm-git-preview button[name=down]")!.dispatchEvent(new MouseEvent("mousedown"));
+  expect(v.dom.querySelector(".cm-git-preview-head")?.textContent).toBe("Change 2 of 2");
+  expect(rows()).toEqual(["3three", "3Ythree"]);
+  expect(runScopeHandlers(v, new KeyboardEvent("keydown", { key: "Escape" }), "editor")).toBe(true);
+  expect(v.dom.querySelector(".cm-git-preview")).toBeNull();
+  moveHunk(v, 1);
+  expect(previewHunk(v)).toBe(true);
   expect(resetHunk(v)).toBe(true);
   expect(v.state.doc.line(1).text).toBe("one");
   expect(signs(v, "cm-git-mod")).toBe(1);
@@ -84,21 +95,33 @@ test("<Space>fh: a diff against an older version stays when HEAD moves, <Space>g
   expect(isDiffing(v.state)).toBe(false);
 });
 
-test("the blame text sits inline at the end of the cursor line without shifting lines and goes when the cursor moves", async () => {
+test("the blame text sits after the cursor line, moves nothing, and goes when the cursor or the text moves", () => {
   const el = document.createElement("div");
   document.body.append(el);
   const v = new EditorView({ parent: el, state: EditorState.create({ doc: "one\ntwo\nthree", extensions: [inlineBlame] }) });
-  v.dispatch({ selection: { anchor: 5 } }); // in "two"
+  // in "two"
+  v.dispatch({ selection: { anchor: 5 } });
+  const lines = () => el.querySelectorAll(".cm-line").length;
   const threeTop = v.coordsAtPos(8)!.top;
   showBlame(v, "Ada, 3 days ago • a1b2c3d4 fix");
-  const blame = el.querySelector(".cm-blame");
-  expect(blame?.textContent).toBe("Ada, 3 days ago • a1b2c3d4 fix");
-  expect(blame?.parentElement?.textContent).toContain("two");
+  expect(lines()).toBe(3);
   expect(v.coordsAtPos(8)!.top).toBe(threeTop);
+  expect(el.querySelector(".cm-blame")?.closest(".cm-line")?.textContent).toBe("twoAda, 3 days ago • a1b2c3d4 fix");
   v.dispatch({ selection: { anchor: 0 } });
   expect(el.querySelector(".cm-blame")).toBeNull();
   showBlame(v, "again");
   v.dispatch({ changes: { from: 0, insert: "x" } });
+  expect(el.querySelector(".cm-blame")).toBeNull();
+  v.destroy();
+  el.remove();
+});
+
+test("blame hides while text is selected", () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const v = new EditorView({ parent: el, state: EditorState.create({ doc: "one\ntwo", extensions: [inlineBlame] }) });
+  v.dispatch({ selection: { anchor: 4, head: 6 } });
+  showBlame(v, "Ada");
   expect(el.querySelector(".cm-blame")).toBeNull();
   v.destroy();
   el.remove();
@@ -184,5 +207,17 @@ test("a wrapped Markdown line gets a taller stroke with the same gaps, and hunk 
   // the gutter is re-laid out in a later measure pass
   await vi.waitFor(() => expect(sign.getBoundingClientRect().height).toBeCloseTo(wrapped, 0));
   expect(previewHunk(view)).toBe(true);
-  expect(view.dom.querySelector(".cm-git-preview")?.textContent).toContain("-two");
+  expect(view.dom.querySelector(".cm-git-preview .del")?.textContent).toContain("two");
+});
+
+test("the preview's next button leaves a deletion", () => {
+  const v = mk();
+  const two = v.state.doc.line(2);
+  v.dispatch({ changes: { from: two.from, to: two.to + 1 } });
+  v.dispatch({ changes: { from: v.state.doc.line(3).from, insert: "Y" } });
+  // line 1 carries the deletion's sign
+  v.dispatch({ selection: { anchor: 0 } });
+  expect(previewHunk(v)).toBe(true);
+  v.dom.querySelector<HTMLButtonElement>(".cm-git-preview button[name=down]")!.click();
+  expect(v.dom.querySelector(".cm-git-preview-head")?.textContent).toBe("Change 2 of 2");
 });

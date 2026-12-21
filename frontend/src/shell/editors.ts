@@ -169,42 +169,28 @@ export class Editors {
     this.recentKey = `ayaz.recent:${root}`;
   }
 
-  private autoBlame = (() => {
-    try {
-      return localStorage.getItem("ayaz.inlineBlame") !== "off";
-    } catch {
-      return true;
-    }
-  })();
   private blameTimer: ReturnType<typeof setTimeout> | undefined;
   private blame?: { view: EditorView; path: string; line: number; text: string };
   private words = new WordCounts(() => this.emit());
   private searches = new SearchCounts(() => this.emit());
 
-  toggleAutoBlame(): boolean {
-    this.autoBlame = !this.autoBlame;
-    try {
-      localStorage.setItem("ayaz.inlineBlame", this.autoBlame ? "on" : "off");
-    } catch {
-      /* a convenience */
+  // After "inlineBlame" changed in settings.json: drop the shown blame, or fetch it for the cursor line.
+  private syncBlame() {
+    if (settings().inlineBlame) {
+      return this.scheduleBlame();
     }
-    if (!this.autoBlame) {
-      clearTimeout(this.blameTimer);
-      const v = this.activeView();
-      if (v) {
-        clearInlineBlame(v);
-      }
-      this.blame = undefined;
-      this.emit(false);
-    } else {
-      this.scheduleBlame();
+    clearTimeout(this.blameTimer);
+    const v = this.activeView();
+    if (v) {
+      clearInlineBlame(v);
     }
-    return this.autoBlame;
+    this.blame = undefined;
+    this.emit(false);
   }
 
   private scheduleBlame() {
     clearTimeout(this.blameTimer);
-    if (!this.autoBlame) {
+    if (!settings().inlineBlame) {
       return;
     }
     const p = this.panes.get(this.active);
@@ -232,7 +218,7 @@ export class Editors {
       }
       const doc = isDirty(b) ? v.state.doc.toString() : "";
       const info = await this.files.gitBlame(b.path, line, doc).catch(() => null);
-      if (this.activeView() !== v || v.state.selection.main.head !== head) {
+      if (!settings().inlineBlame || this.activeView() !== v || v.state.selection.main.head !== head) {
         return;
       }
       if (!info?.committed) {
@@ -1673,6 +1659,7 @@ export class Editors {
       }
     }
     this.hidden.setFont();
+    this.syncBlame();
   }
 
   // Re-reads the active buffer from disk (`:e!`).

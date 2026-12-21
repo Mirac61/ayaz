@@ -1,5 +1,6 @@
 // The debugger (M48, M70): breakpoints, starting, stepping, stopping and the variables of the stopped program.
 import { notFound } from "../../core/buffers";
+import { settings } from "../../core/settings";
 import type { Command } from "../../core/commands";
 import { expandTask, parseProblems } from "../../core/tasks";
 import { pickAdapter } from "../../debug/adapters";
@@ -274,7 +275,7 @@ export function debugCommands(c: Ctx): Command[] {
     {
       id: "debug.test",
       title: "Debug the test at the cursor (<Space>rd)",
-      run: () => {
+      run: async () => {
         const at = cursorTest(c);
         // pickAdapter falls back to Go for any file, so look at the extension
         if (!(at ?? c.ed.current())?.path.endsWith(".go")) {
@@ -289,7 +290,19 @@ export function debugCommands(c: Ctx): Command[] {
         // Delve builds the package from disk: an unsaved test isn't there yet and breakpoints would sit on old lines
         const dir = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);
         if (c.ed.buffers.dirty().some((b) => b.path.endsWith(".go") && dir(b.path) === dir(at.path))) {
-          return c.fail("Unsaved changes in this package: :wa saves them");
+          if (!settings().saveBeforeRun) {
+            return c.fail("Unsaved changes in this package: :wa saves them");
+          }
+          try {
+            await c.ed.buffers.saveDirty();
+          } catch (e) {
+            return c.fail(`Test not started: ${errText(e)}`);
+          }
+          c.ed.emit();
+          // the debugger takes the package of the file that is active now
+          if (c.ed.activePath() !== at.path) {
+            return c.fail("Test not started: another file was opened while saving");
+          }
         }
         return c.dbg.start({ test: at.name }).catch((e) => startFailed(e));
       },

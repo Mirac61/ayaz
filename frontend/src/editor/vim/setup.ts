@@ -198,6 +198,7 @@ const EX: [name: string, prefix: string, command: string][] = [
   ["bdelete", "bd", "tab.close"],
   ["only", "on", "pane.only"],
   ["help", "h", "app.docs"],
+  ["messages", "mes", "app.messages"],
   ["docs", "docs", "app.docs"],
 ];
 

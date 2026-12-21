@@ -57,3 +57,11 @@ test("start page: keys and recent folders", async ({ page }) => {
   await page.keyboard.press("1");
   await expect(page.getByRole("treeitem", { name: "main.go" })).toBeVisible();
 });
+
+// "e" opens the editor on the notes folder next to settings.json, no project needed.
+test("start page: empty editor", async ({ page }) => {
+  await page.goto("/?new");
+  await expect(page.locator(".welcome")).toBeFocused();
+  await page.keyboard.press("e");
+  await expect(page.locator(".workbench")).toBeVisible();
+});

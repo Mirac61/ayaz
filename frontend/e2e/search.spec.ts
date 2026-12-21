@@ -1,5 +1,6 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { e2eWorkspace } from "../playwright.config";
 
@@ -72,4 +73,66 @@ test("search streams over a WebSocket, never the poll transport", async ({ page 
   await socket;
   await expect(page.getByRole("dialog", { name: /Search in files/ }).getByRole("option")).toHaveCount(1);
   expect(polls).toEqual([]);
+});
+
+// The picker already says "No matches" while a search streams: resolves when the search sent with this text has ended.
+const searched = (page: Page, sent: string) =>
+  new Promise<void>((resolve) =>
+    page.on("websocket", (ws) => {
+      if (ws.url().includes("name=search")) {
+        ws.on("framesent", (f) => String(f.payload).includes(sent) && ws.on("close", () => resolve()));
+      }
+    }),
+  );
+
+// The tree's "Search in folder" searches only that folder; typed -g globs narrow it.
+test("search in folder, and -g narrows it", async ({ page }) => {
+  // late in the sort order and removed afterwards: other specs expect the tree's first rows of the shared workspace
+  mkdirSync(join(e2eWorkspace, "zz-scoped"), { recursive: true });
+  writeFileSync(join(e2eWorkspace, "zz-scoped", "in.txt"), "needle here\n");
+  writeFileSync(join(e2eWorkspace, "zz-out.txt"), "needle there\n");
+
+  await page.goto("/?renderer=dom");
+  const tree = page.getByRole("tree", { name: "Files" });
+  await expect(tree).toBeFocused();
+  await page.keyboard.press("/"); // the tree draws only the rows that fit: filter first
+  await page.keyboard.type("zz-scoped");
+  await tree.getByRole("treeitem", { name: "zz-scoped" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /Search in folder/ }).click();
+  const picker = page.getByRole("dialog", { name: /Search in "zz-scoped\/"/ });
+  await expect(picker).toBeVisible();
+  await page.keyboard.type("needle");
+  await expect(picker.getByRole("option")).toHaveCount(1);
+  await expect(picker.getByRole("option").first()).toContainText("zz-scoped/in.txt:");
+  const globbed = searched(page, '"*.md"');
+  await page.keyboard.type(" -g *.md");
+  await globbed;
+  await expect(picker.getByText("No matches")).toBeVisible();
+  rmSync(join(e2eWorkspace, "zz-scoped"), { recursive: true });
+  rmSync(join(e2eWorkspace, "zz-out.txt"));
+});
+
+test("-g limits a search to some files, :messages brings back what faded", async ({ page }) => {
+  writeFileSync(join(e2eWorkspace, "glob-a.txt"), "quokkaword one\n");
+  writeFileSync(join(e2eWorkspace, "glob-b.md"), "quokkaword two\n");
+  await page.goto("/");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  await page.keyboard.type(" fw");
+  const picker = page.getByRole("dialog", { name: /Search in files/ });
+  await page.keyboard.type("quokkaword");
+  await expect(picker.getByRole("option")).toHaveCount(2);
+  await page.keyboard.type(" -g *.md");
+  await expect(picker.getByRole("option")).toHaveCount(1);
+  await expect(picker.getByRole("option").first()).toContainText("glob-b.md:");
+  const excluded = searched(page, '"!glob-b*"');
+  await page.keyboard.type(" !glob-b*");
+  await excluded;
+  await expect(picker.getByText("No matches")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.type(" fk");
+  await page.keyboard.type(":messages");
+  await page.keyboard.press("Enter");
+  const messages = page.getByRole("dialog", { name: "Messages" });
+  await expect(messages).toBeVisible();
 });

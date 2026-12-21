@@ -644,6 +644,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row label="Breadcrumb" hint="The path and the enclosing functions above the editor. Every part is a link.">
                   <Switch label="Breadcrumb" on={form.breadcrumb} onChange={(v) => set("breadcrumb", v)} />
                 </Row>
+                <Row label="Inline blame" hint="Who last changed the cursor line, faded after its end. <Space>ub toggles it.">
+                  <Switch label="Inline blame" on={form.inlineBlame} onChange={(v) => set("inlineBlame", v)} />
+                </Row>
                 <Row
                   label="Package manager"
                   hint="For “Install” on language servers, and for package.json scripts in projects without a lockfile."
@@ -709,6 +712,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 </Row>
                 <Row label="Git history" hint="The History page of the Git tab, with the commit graph.">
                   <Switch label="Git history" on={form.gitHistory} onChange={(v) => set("gitHistory", v)} />
+                </Row>
+                <Row label="Reopen last folder" hint="The first window opens the last folder again instead of the start page.">
+                  <Switch label="Reopen last folder" on={form.restoreFolder} onChange={(v) => set("restoreFolder", v)} />
                 </Row>
                 <Row label="Glass" hint="Translucent chrome and blur on overlays.">
                   <Switch label="Glass" on={form.glass} onChange={(v) => set("glass", v)} />

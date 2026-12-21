@@ -56,6 +56,7 @@ function fakeFiles(init: Record<string, string>) {
     gitChangedSince: async () => [],
     gitRestoreFile: async () => {},
     swapWrite: async (path, text) => void swaps.set(path, text),
+    swapDiscard: async () => {},
     swapRemove: async (path) => void swaps.delete(path),
     swaps: async () => [...swaps].map(([path, text]) => ({ path, text })),
     history: async () => [],
@@ -117,6 +118,17 @@ describe("Buffers", () => {
     expect(disk.get("w.txt")?.content).toBe("xa\r\nb\r\n");
     touch("w.txt", "xa\r\nb\r\n"); // same text, new mtime: still clean
     expect(await bufs.checkDisk(b)).toEqual({ kind: "same" });
+  });
+
+  test("saveDirty writes only the dirty buffers and returns them", async () => {
+    const { bufs, disk } = make({ "a.go": "a", "b.go": "b" });
+    const [a] = await Promise.all([bufs.open("a.go"), bufs.open("b.go")]);
+    a.state = edit(a.state, "x");
+    expect(await bufs.saveDirty()).toEqual([a]);
+    expect(disk.get("a.go")).toEqual({ content: "xa", mtime: 2 });
+    expect(disk.get("b.go")?.mtime).toBe(1);
+    expect(bufs.dirty()).toEqual([]);
+    expect(await bufs.saveDirty()).toEqual([]);
   });
 
   test("open reads once, edits mark dirty, save clears it", async () => {
@@ -192,6 +204,18 @@ describe("Buffers", () => {
     expect(await bufs.checkDisk(b)).toEqual({ kind: "deleted" });
     expect(await bufs.checkDisk(await bufs.open("new.go"))).toEqual({ kind: "same" });
   });
+});
+
+test("backUp writes the swaps at once and returns the unsaved buffers no swap holds", async () => {
+  const { bufs, swaps } = make({ "a.go": "x", "/lib/b.go": "y" });
+  const a = await bufs.open("a.go"),
+    lib = await bufs.open("/lib/b.go");
+  expect(await bufs.backUp()).toEqual([]);
+  a.state = edit(a.state, "1");
+  expect(await bufs.backUp()).toEqual([]);
+  expect(swaps).toEqual(new Map([["a.go", "1x"]]));
+  lib.state = edit(lib.state, "2");
+  expect(await bufs.backUp()).toEqual([lib]);
 });
 
 test("syncSwaps: dirty buffers keep their text in a swap, clean ones lose it", async () => {
@@ -366,4 +390,28 @@ test("a rev:// side the commit does not have loads empty", async () => {
   const files = { gitFileAt: async () => ({ tracked: false, text: "" }) } as unknown as Files;
   const bufs = new Buffers(files, async (_p, doc) => EditorState.create({ doc }));
   expect((await bufs.open("rev://abc1234^/new.ts")).state.doc.toString()).toBe("");
+});
+
+test("backUp counts a buffer typed into during the swap write as not backed up", async () => {
+  const { bufs, swaps } = make({ "a.go": "x" });
+  const a = await bufs.open("a.go");
+  a.state = edit(a.state, "1");
+  const set = swaps.set.bind(swaps);
+  swaps.set = (k, v) => {
+    a.state = edit(a.state, "2");
+    return set(k, v);
+  };
+  expect(await bufs.backUp()).toEqual([a]);
+});
+
+test("saveDirty rejects when a buffer is typed into while saving", async () => {
+  const { bufs, disk } = make({ "a.go": "x" });
+  const a = await bufs.open("a.go");
+  a.state = edit(a.state, "1");
+  const set = disk.set.bind(disk);
+  disk.set = (k, v) => {
+    a.state = edit(a.state, "2");
+    return set(k, v);
+  };
+  await expect(bufs.saveDirty()).rejects.toThrow("changed while saving");
 });

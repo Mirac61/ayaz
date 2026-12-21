@@ -18,6 +18,7 @@ import {
   Pencil,
   Trash2,
   CopyPlus,
+  Search,
 } from "lucide-react";
 import { ContextMenu, type MenuItem } from "../ui/ui";
 
@@ -492,6 +493,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
         cmd("New folder…", "file.new", undefined, "dir", { icon: <FolderPlus /> }),
         cmd("Rename…", "file.rename", "r", undefined, { icon: <Pencil />, sep: true }),
         ...(r.dir ? [] : [cmd("Duplicate…", "file.duplicate", "c", undefined, { icon: <CopyPlus /> })]),
+        ...(r.dir ? [cmd("Search in folder…", "find.grepFolder", undefined, undefined, { icon: <Search />, sep: true })] : []),
         cmd("Copy relative path", "file.copyPath", "y", undefined, { icon: <Copy />, sep: true }),
         cmd("Copy absolute path", "file.copyAbsPath", "Y", undefined, { icon: <Copy /> }),
         cmd(revealLabel(), "file.reveal", "s", undefined, { icon: <FolderOpen />, disabled: isRemoteMode() }),

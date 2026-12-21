@@ -9,6 +9,8 @@ import { moveConflict, resolveAll, resolveConflict, type Pick } from "../../edit
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
 import { diffSide, isDirty, lf, parseRev, type Buffer } from "../../core/buffers";
 import type { Item } from "../Picker";
+import { DEFAULTS, loadSettings, parseSettings } from "../../core/settings";
+import { writeSettings } from "../../core/settingsJsonc";
 import { errText, onView, type Ctx } from "./context";
 
 // What a commit in a list offers besides its diff: the full hash to the clipboard, or its page on origin.
@@ -230,10 +232,23 @@ export function gitCommands(c: Ctx): Command[] {
     },
     {
       id: "git.toggleInlineBlame",
-      title: "Toggle inline ghost blame (<Space>ub)",
-      run: () => {
-        const on = c.ed.toggleAutoBlame();
-        c.say(on ? "Inline ghost blame on" : "Inline ghost blame off");
+      title: "Toggle inline blame (<Space>ub)",
+      // written to settings.json, so the settings page shows the same switch
+      async run() {
+        try {
+          // creates the explained file if there is none
+          await backend.configFolder();
+          const text = await backend.settings();
+          const on = !(text.trim() ? parseSettings(text) : DEFAULTS).inlineBlame;
+          const next = writeSettings(text, { inlineBlame: on || undefined });
+          parseSettings(next);
+          await backend.saveSettings(text, next);
+          loadSettings(next);
+          c.ed.settingsChanged();
+          c.say(on ? "Inline blame on" : "Inline blame off");
+        } catch (e) {
+          c.fail(errText(e));
+        }
       },
     },
     {

@@ -1,8 +1,10 @@
-import { StateEffect, StateField, type Extension } from "@codemirror/state";
+import { StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { getCM } from "@replit/codemirror-vim";
+import { ghostField } from "./ghost";
 
-// Inline git blame: who last changed the cursor line, shown calmly at the end of the line (no vertical layout shift),
-// hidden automatically when ghost completion is active, when editing, or when refactoring/renaming.
+// <Space>gb and inline blame: who last changed the cursor line, faded after its end like GitLens, until the cursor or
+// the text moves.
 
 export interface BlameInfo {
   hash: string;
@@ -72,15 +74,19 @@ export const blameField = StateField.define<DecorationSet>({
     }
     return tr.docChanged || tr.selection ? Decoration.none : d;
   },
-  provide: (f) => EditorView.decorations.from(f),
 });
+
+// Nothing while text is selected, while Vim inserts, or while a ghost completion owns the end of the line.
+export function blameHidden(s: EditorState, inserting: boolean): boolean {
+  return !s.selection.main.empty || inserting || !!s.field(ghostField, false);
+}
 
 const theme = EditorView.baseTheme({
   ".cm-blame": {
-    color: "var(--fg-4, #7d879a)",
-    paddingLeft: "3ch",
-    opacity: "0.65",
-    fontStyle: "italic",
+    // a bluish grey, so it is not mistaken for a comment
+    color: "color-mix(in srgb, var(--accent, #8fd0ff) 60%, var(--fg-4, #7d879a))",
+    marginLeft: "3em",
+    opacity: "0.6",
     whiteSpace: "pre",
     userSelect: "none",
     pointerEvents: "none",
@@ -90,12 +96,18 @@ const theme = EditorView.baseTheme({
   },
 });
 
-export const inlineBlame: Extension = [blameField, theme];
+export const inlineBlame: Extension = [
+  blameField,
+  // an inline widget after the code, so no line moves when it comes or goes
+  EditorView.decorations.of((v) =>
+    blameHidden(v.state, !!getCM(v)?.state.vim?.insertMode) ? Decoration.none : v.state.field(blameField),
+  ),
+  theme,
+];
 
-// Shows blame text inline at the end of the cursor line (no vertical layout shift).
+// Shows text after the end of the line the cursor is on.
 export function showBlame(view: EditorView, text: string) {
-  const line = view.state.doc.lineAt(view.state.selection.main.head);
-  view.dispatch({ effects: show.of({ at: line.to, text }) });
+  view.dispatch({ effects: show.of({ at: view.state.doc.lineAt(view.state.selection.main.head).to, text }) });
 }
 
 // Clears any active inline blame decoration on this view.

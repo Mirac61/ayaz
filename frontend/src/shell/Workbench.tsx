@@ -68,7 +68,7 @@ import { Tree, type TreeHandle } from "./Tree";
 import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyProgress, type DropCopies } from "./dropCopies";
-import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
+import { loadSession, mergeBreakpoints, mergeCursors, saveSession, withoutCommands, type Session } from "./session";
 import { EditorState, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { errText, inTree, type Ctx } from "./commands/context";
@@ -194,13 +194,27 @@ export function editorMenuItems(
     },
   ];
 }
-export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
+export function Workbench({
+  ws,
+  onSwitch,
+  initial,
+  reopened,
+}: {
+  ws: Info;
+  onSwitch(root: string | null): Promise<void> | void;
+  initial?: string;
+  reopened?: boolean;
+}) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   // The status line lives in its own store: a cursor move must not re-render the tree, tabs and panes.
   const pane = useStatusPane();
   const path = useStatusPath();
   const lastSplit = useRef(1); // the split pane to go back to from the panel
-  const [session] = useState<Session | null>(() => loadSession(ws.root)); // how this folder looked last time
+  // how this folder looked last time
+  const [session] = useState<Session | null>(() => {
+    const s = loadSession(ws.root);
+    return s && reopened ? withoutCommands(s) : s;
+  });
   const ed = useMemo(() => {
     const e = new Editors(files, ws.root, ws.id, (s) => {
       if (s.pane !== PANEL) {
@@ -512,10 +526,30 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   };
 
-  // Another folder in this window (null: the folder dialog); unsaved text stays, so it must be saved first.
-  const switchProject = (root: string | null) => {
-    const d = ed.buffers.dirty();
-    return d.length ? fail(`No write since last change for "${d[0].path}": save first (:w)`) : onSwitch(root);
+  // Hot exit (M49): leaving the folder writes unsaved text to its swaps, offered back when the folder opens again.
+  // Returns what still keeps the user here: text no swap holds (a file outside the folder), or all of it if a write fails.
+  const unbacked = () => ed.buffers.backUp().catch(() => ed.buffers.dirty());
+
+  // Another folder in this window (null: the folder dialog).
+  const switchProject = async (root: string | null) => {
+    // No typing between the backup and the new folder. Not a second look afterwards: the window already belongs to the
+    // new folder once it is open, so giving up then would leave a window that no close request reaches.
+    const el = document.querySelector<HTMLElement>(`.workbench[data-ws="${ws.id}"]`);
+    const focused = document.activeElement as HTMLElement | null;
+    el?.toggleAttribute("inert", true);
+    try {
+      const d = await unbacked();
+      if (d.length) {
+        return fail(`No write since last change for "${d[0].path}": save first (:w)`);
+      }
+      await onSwitch(root);
+    } finally {
+      // still here: cancelled or failed
+      if (el?.isConnected) {
+        el.removeAttribute("inert");
+        focused?.focus();
+      }
+    }
   };
   const commands = useMemo(() => new Commands(), []);
   const qf = useMemo(() => new Quickfix(), []);
@@ -674,8 +708,11 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   useEffect(() => {
     // Closes the window (ADR-0014: one workspace per window); the app quits after the last one.
     const quit = async (force: boolean) => {
-      const d = ed.buffers.dirty();
-      if (d.length && !force) {
+      const d = force ? [] : await unbacked();
+      if (!aliveRef.current) {
+        return;
+      }
+      if (d.length) {
         return notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
           label: "Discard & Close",
           run: () => void quit(true),
@@ -1239,32 +1276,46 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (cmd === null) {
         return fail(`Task "${name}" needs an open file`);
       }
-      say(`Task "${name}": ${cmd}`);
-      let hadLiveProblems = false;
-      termSplit(cmd, {
-        onExit: () => {}, // keep the pane and its output
-        onLiveOutput(text) {
-          onText?.(text, false);
-          const locs = parseWatcherProblems(text, ws.root, problemBase);
-          if (locs.length) {
-            hadLiveProblems = true;
-            q.set(`Task "${name}"`, locs, false, false);
-          } else if (hadLiveProblems) {
-            hadLiveProblems = false;
-            q.set(`Task "${name}"`, [], false, false);
-            say(`Task "${name}" compiled cleanly`);
-          }
+      const start = (cmd: string) => {
+        say(`Task "${name}": ${cmd}`);
+        let hadLiveProblems = false;
+        termSplit(cmd, {
+          onExit: () => {}, // keep the pane and its output
+          onLiveOutput(text) {
+            onText?.(text, false);
+            const locs = parseWatcherProblems(text, ws.root, problemBase);
+            if (locs.length) {
+              hadLiveProblems = true;
+              q.set(`Task "${name}"`, locs, false, false);
+            } else if (hadLiveProblems) {
+              hadLiveProblems = false;
+              q.set(`Task "${name}"`, [], false, false);
+              say(`Task "${name}" compiled cleanly`);
+            }
+          },
+          onOutput(text) {
+            onText?.(text, true);
+            const locs = parseWatcherProblems(text, ws.root, problemBase);
+            if (locs.length) {
+              q.set(`Task "${name}"`, locs, false, false);
+            } else if (!hadLiveProblems) {
+              say(`Task "${name}" ended, no file:line in its output`);
+            }
+          },
+        });
+      };
+      // The task reads the files from disk: unsaved text would build the old state, so everything is written first.
+      const command = cmd;
+      if (!settings().saveBeforeRun || !ed.buffers.dirty().length) {
+        return start(command);
+      }
+      void ed.buffers.saveDirty().then(
+        () => {
+          ed.emit();
+          start(command);
         },
-        onOutput(text) {
-          onText?.(text, true);
-          const locs = parseWatcherProblems(text, ws.root, problemBase);
-          if (locs.length) {
-            q.set(`Task "${name}"`, locs, false, false);
-          } else if (!hadLiveProblems) {
-            say(`Task "${name}" ended, no file:line in its output`);
-          }
-        },
-      });
+        (e) => fail(`Task "${name}" not started: ${errText(e)}`),
+      );
     };
 
     ed.onRunClick = (cmd) => runTask({ name: cmd, cmd }, false);
@@ -1582,7 +1633,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             () => null,
           );
           if (disk !== null && disk === s.text) {
-            await files.swapRemove(s.path);
+            await files.swapDiscard(s.path, s.text);
           } else {
             offer.push(s);
           }
@@ -1596,7 +1647,12 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
             title: `"${s.path}" has unsaved changes from last time`,
             query: async () => [{ label: "Restore", hint: "as unsaved changes" }, { label: "Discard" }],
             pick: (_it, i) =>
-              void (i === 0 ? restoreSwap(ed, s.path, s.text) : files.swapRemove(s.path)).catch((e) => fail(errText(e))),
+              void (
+                i === 0
+                  ? // writing the same text makes this window the swap's owner, so :w can remove it
+                    files.swapWrite(s.path, s.text).then(() => restoreSwap(ed, s.path, s.text))
+                  : files.swapDiscard(s.path, s.text)
+              ).catch((e) => fail(errText(e))),
             close: () => setTimeout(next), // after the picker that just closed is gone
           });
         };
@@ -1632,28 +1688,29 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   useEffect(() => backend.onOpen(ws.id, (e) => void openFile(e)), [ed]);
   useEffect(() => backend.onMarkdownDropped(ws.id, (paths) => void ed.dropImages(paths)), [ed, ws.id]);
 
-  // The window's close button: refuse while something is unsaved, like :qa.
+  // The window's close button: like :qa, unsaved text goes to its swaps; only text no swap holds stops it.
   useEffect(
     () =>
       backend.onCloseRequest(ws.id, () => {
-        const d = ed.buffers.dirty();
-        if (!d.length) {
-          saveNow();
-          void backend.closeWindow();
-          return;
-        }
-
         const now = Date.now();
-        // Double close attempt within 4 seconds forces close!
-        if (now - lastCloseAttempt.current < 4000) {
-          void quitRef.current(true);
-          return;
-        }
-        lastCloseAttempt.current = now;
+        void unbacked().then((d) => {
+          if (!aliveRef.current) {
+            return;
+          }
+          if (!d.length) {
+            saveNow();
+            return void backend.closeWindow();
+          }
+          // Double close attempt within 4 seconds forces close!
+          if (now - lastCloseAttempt.current < 4000) {
+            return void quitRef.current(true);
+          }
+          lastCloseAttempt.current = now;
 
-        notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
-          label: "Discard & Close",
-          run: () => void quitRef.current(true),
+          notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
+            label: "Discard & Close",
+            run: () => void quitRef.current(true),
+          });
         });
       }),
     [ed],

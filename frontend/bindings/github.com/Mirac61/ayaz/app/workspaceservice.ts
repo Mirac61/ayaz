@@ -482,6 +482,15 @@ export function Open(root: string): $CancellablePromise<$models.Info | null> {
 }
 
 /**
+ * Scratch opens the notes folder next to settings.json, created on first use: the editor without a project.
+ */
+export function Scratch(): $CancellablePromise<$models.Info | null> {
+    return $Call.ByID(1654306913).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * OpenDialog asks for a folder with the native dialog, nil if cancelled.
  */
 export function OpenDialog(): $CancellablePromise<$models.Info | null> {
@@ -587,6 +596,13 @@ export function SetTitle(title: string): $CancellablePromise<void> {
  */
 export function ShouldQuit(): $CancellablePromise<boolean> {
     return $Call.ByID(2366122077);
+}
+
+/**
+ * SwapDiscard drops the swaps of path that hold exactly text: the one the user was shown and turned down.
+ */
+export function SwapDiscard(ws: string, path: string, text: string): $CancellablePromise<void> {
+    return $Call.ByID(3691759908, ws, path, text);
 }
 
 /**
