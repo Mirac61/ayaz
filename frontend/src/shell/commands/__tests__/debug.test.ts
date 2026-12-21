@@ -22,12 +22,17 @@ function setup(path: string | null, at: string, { current = path, dirty = [] as 
   const state = EditorState.create({ doc: SRC, extensions: [go()], selection: { anchor: SRC.indexOf(at) } });
   const started: unknown[] = [];
   const failed: string[] = [];
+  const saved: string[] = [];
   const c = {
     ed: {
       activePath: () => path,
       activeView: () => ({ state }),
       current: () => (current === null ? null : { path: current }),
-      buffers: { dirty: () => dirty.map((p) => ({ path: p })) },
+      buffers: {
+        dirty: () => dirty.map((p) => ({ path: p })),
+        saveDirty: async () => void saved.push(...dirty.splice(0)),
+      },
+      emit() {},
     },
     dbg: { start: async (o: unknown) => void started.push(o) },
     fail: (m: string) => failed.push(m),
@@ -36,7 +41,7 @@ function setup(path: string | null, at: string, { current = path, dirty = [] as 
     debugCommands(c)
       .find((x) => x.id === "debug.test")!
       .run();
-  return { started, failed, run };
+  return { started, failed, saved, run };
 }
 
 test("debug.test starts the test under the cursor", async () => {
@@ -77,14 +82,16 @@ test("debug.test: a Go file outside the folder says so instead of 'Go files only
   expect(w.started).toEqual([]);
 });
 
-test("debug.test: unsaved Go files of the test's package stop it; other packages and non-Go files don't", async () => {
+test("debug.test: unsaved Go files of the test's package are written first; other packages and non-Go files aren't", async () => {
   const a = setup("pkg/p_test.go", 't.Log("a")', { dirty: ["pkg/p.go"] });
   await a.run();
-  expect(a.failed).toEqual(["Unsaved changes in this package: :wa saves them"]);
-  expect(a.started).toEqual([]);
+  expect(a.failed).toEqual([]);
+  expect(a.saved).toEqual(["pkg/p.go"]);
+  expect(a.started).toEqual([{ test: "TestA" }]);
   const b = setup("pkg/p_test.go", 't.Log("a")', { dirty: ["pkg/sub/q.go", "other/p.go", "pkg/README.md"] });
   await b.run();
   expect(b.failed).toEqual([]);
+  expect(b.saved).toEqual([]);
   expect(b.started).toEqual([{ test: "TestA" }]);
 });
 

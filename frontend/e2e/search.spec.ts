@@ -1,5 +1,5 @@
 import { expect, test } from "./test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { e2eWorkspace } from "../playwright.config";
 
@@ -76,20 +76,26 @@ test("search streams over a WebSocket, never the poll transport", async ({ page 
 
 // The tree's "Search in folder" searches only that folder; a typed in: picks other files instead.
 test("search in folder, and in: narrows a search", async ({ page }) => {
-  mkdirSync(join(e2eWorkspace, "scoped"), { recursive: true });
-  writeFileSync(join(e2eWorkspace, "scoped", "in.txt"), "needle here\n");
-  writeFileSync(join(e2eWorkspace, "out.txt"), "needle there\n");
+  // late in the sort order and removed afterwards: other specs expect the tree's first rows of the shared workspace
+  mkdirSync(join(e2eWorkspace, "zz-scoped"), { recursive: true });
+  writeFileSync(join(e2eWorkspace, "zz-scoped", "in.txt"), "needle here\n");
+  writeFileSync(join(e2eWorkspace, "zz-out.txt"), "needle there\n");
+
   await page.goto("/?renderer=dom");
   const tree = page.getByRole("tree", { name: "Files" });
   await expect(tree).toBeFocused();
-  await tree.getByRole("treeitem", { name: "scoped" }).click({ button: "right" });
+  await page.keyboard.press("/"); // the tree draws only the rows that fit: filter first
+  await page.keyboard.type("zz-scoped");
+  await tree.getByRole("treeitem", { name: "zz-scoped" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: /Search in folder/ }).click();
-  const picker = page.getByRole("dialog", { name: /Search in "scoped\/"/ });
+  const picker = page.getByRole("dialog", { name: /Search in "zz-scoped\/"/ });
   await expect(picker).toBeVisible();
   await page.keyboard.type("needle");
   await expect(picker.getByRole("option")).toHaveCount(1);
-  await expect(picker.getByRole("option").first()).toContainText("scoped/in.txt:");
-  await page.keyboard.type(" in:out.txt");
+  await expect(picker.getByRole("option").first()).toContainText("zz-scoped/in.txt:");
+  await page.keyboard.type(" in:zz-out.txt");
   await expect(picker.getByRole("option")).toHaveCount(1);
-  await expect(picker.getByRole("option").first()).toContainText("out.txt:");
+  await expect(picker.getByRole("option").first()).toContainText("zz-out.txt:");
+  rmSync(join(e2eWorkspace, "zz-scoped"), { recursive: true });
+  rmSync(join(e2eWorkspace, "zz-out.txt"));
 });

@@ -1186,7 +1186,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       };
       // The task reads the files from disk: unsaved text would build the old state, so everything is written first.
       const command = cmd;
-      if (!ed.buffers.dirty().length) {
+      if (!settings().saveBeforeRun || !ed.buffers.dirty().length) {
         return start(command);
       }
       void ed.buffers.saveDirty().then(
