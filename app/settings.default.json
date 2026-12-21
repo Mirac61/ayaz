@@ -166,6 +166,9 @@
   // Format through the language server or configured external formatter when saving.
   "formatOnSave": false,
 
+  // Tasks and tests (<Space>rr, <Space>rn) write unsaved files first, so they never run the old state.
+  "saveBeforeRun": true,
+
   // Per language, keyed by file extension. Overrides tabWidth, tabs, wrap, formatOnSave and formatter for those files.
   // "formatter" is a shell command reading stdin and writing stdout; ${file} expands to the shell-quoted file path.
   "languages": {

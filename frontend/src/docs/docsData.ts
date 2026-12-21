@@ -33,6 +33,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 |---|---|---|
 | \`<Space>ff\` / \`Cmd+P\` | \`find.files\` | Fast fuzzy file picker across workspace |
 | \`<Space>fw\` / \`Cmd+Shift+F\` | \`find.grep\` | Full-text grep search across project files |
+| tree menu on a folder | \`find.grepFolder\` | Search only that folder; in any search, \`text -g *.go -g !*_test.go\` narrows the files |
 | \`<Space>fo\` | \`find.recent\` | Recently opened files |
 | \`<Space>fb\` | \`find.buffers\` | List open editor buffers |
 | \`<Space>fp\` | \`folder.switch\` | Switch project: recent folders, or open another one |

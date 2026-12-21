@@ -78,6 +78,7 @@ export interface Settings extends FileSettings {
   inlayHints: boolean; // parameter names and types from the language server, inline
   semanticTokens: boolean; // the language server's token types colour the code over the syntax highlighting
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
+  saveBeforeRun: boolean; // tasks and tests write unsaved files first (Vim's 'autowrite')
   prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
   // the file path and the functions around the cursor, on top of the editor
   breadcrumb: boolean;
@@ -140,6 +141,7 @@ export const DEFAULTS: Settings = {
   inlayHints: false,
   semanticTokens: true,
   stickyScroll: true,
+  saveBeforeRun: true,
   prose: false,
   breadcrumb: true,
   sidebar: "left",
@@ -274,6 +276,7 @@ export function parseSettings(json: string): Settings {
     inlayHints,
     semanticTokens,
     stickyScroll,
+    saveBeforeRun,
     prose,
     breadcrumb,
     sidebar,
@@ -318,6 +321,7 @@ export function parseSettings(json: string): Settings {
     ligatures,
     semanticTokens,
     stickyScroll,
+    saveBeforeRun,
     prose,
     breadcrumb,
     glass,
@@ -551,6 +555,7 @@ export function parseSettings(json: string): Settings {
     ...(inlayHints !== undefined && { inlayHints }),
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
+    ...(saveBeforeRun !== undefined && { saveBeforeRun: saveBeforeRun as boolean }),
     ...(prose !== undefined && { prose: prose as boolean }),
     ...(breadcrumb !== undefined && { breadcrumb: breadcrumb as boolean }),
     ...(sidebar !== undefined && { sidebar }),

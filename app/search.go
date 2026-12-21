@@ -41,7 +41,7 @@ func (s *WorkspaceService) HandleSearch(c *application.StreamConn) {
 		_ = c.SendJSON(searchFrame{Error: err.Error()})
 		return
 	}
-	paths, err := search.Filter(ix.Paths(), cfg.Globs)
+	paths, err := search.Filter(search.Under(ix.Paths(), cfg.Dir), cfg.Globs)
 	if err != nil {
 		_ = c.SendJSON(searchFrame{Error: err.Error()})
 		return

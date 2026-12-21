@@ -234,7 +234,11 @@ export interface Files {
   // Fuzzy file search, best first; positions index into the path's code points. ignored: include Git-ignored files.
   find(query: string, limit: number, ignored: boolean): Promise<FileMatch[]>;
   // Project search over the same files as find (ADR-0016); hits arrive in batches.
-  grep(query: string, opts: { regex: boolean; ignored: boolean; globs?: string[] }, onHits: (hits: Loc[]) => void): Grep;
+  grep(
+    query: string,
+    opts: { regex: boolean; ignored: boolean; dir?: string; globs?: string[] },
+    onHits: (hits: Loc[]) => void,
+  ): Grep;
   create(path: string, dir: boolean): Promise<void>; // missing parent folders too; rejects if path exists
   writeNew(path: string, data: Bytes): Promise<void>; // a new binary file (pasted image; a string is base64); rejects if path exists
   rename(from: string, to: string): Promise<void>; // rejects if `to` exists

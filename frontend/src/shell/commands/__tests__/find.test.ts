@@ -1,27 +1,29 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Files } from "../../../core/backend";
 import type { PickerSource } from "../../Picker";
 import type { Ctx } from "../context";
-import { findCommands, matchBuffer, splitGlobs } from "../find";
+import { byRecent, findCommands, matchBuffer, splitGlobs } from "../find";
 import { forget, remember } from "../../resume";
 import type { QuickfixTools } from "../quickfix";
 
-function setup() {
+function setup(current?: string) {
   forget();
   const fails: string[] = [];
   const greps: { query: string; regex: boolean }[] = [];
+  const scopes: (string | undefined)[] = [];
   const globs: (string[] | undefined)[] = [];
   const pickers: PickerSource[] = [];
   const files = {
-    grep: (query: string, o: { regex: boolean; globs?: string[] }) => {
+    grep: (query: string, o: { regex: boolean; dir?: string; globs?: string[] }) => {
       greps.push({ query, regex: o.regex });
+      scopes.push(o.dir);
       globs.push(o.globs);
       return { done: Promise.resolve(null), cancel() {} };
     },
   } as unknown as Files;
   const c = {
     files,
-    ed: {},
+    ed: { current: () => (current ? { path: current } : undefined) },
     qf: {},
     run() {},
     say() {},
@@ -30,7 +32,7 @@ function setup() {
   } as unknown as Ctx;
   const cmds = findCommands(c, {} as QuickfixTools);
   const run = (id: string) => cmds.find((x) => x.id === id)!.run();
-  return { greps, globs, pickers, fails, run };
+  return { greps, scopes, globs, pickers, fails, run };
 }
 
 test("find.todos opens a regex search that starts at once; find.grep stays literal afterwards", () => {
@@ -81,6 +83,32 @@ test("matchBuffer prefers the exact file name, else a unique part", () => {
   expect(matchBuffer(paths, "main")).toEqual(["src/main.ts", "src/main.test.ts"]);
   expect(matchBuffer(paths, "nope")).toEqual([]);
   expect(matchBuffer(["main.ts", "src/main.ts"], "main.ts")).toBe("main.ts");
+});
+
+test("byRecent lifts recent files over close matches, not over a clearly better one", () => {
+  const m = (path: string, score: number) => ({ path, score });
+  const ms = [m("a/main.go", 100), m("b/main.go", 95), m("c/main.go", 90), m("d/x.go", 40)];
+  // the newest file passes a slightly better match; an older recent one only gains a little
+  expect(byRecent(ms, ["c/main.go", "d/x.go"]).map((x) => x.path)).toEqual(["c/main.go", "a/main.go", "b/main.go", "d/x.go"]);
+  expect(byRecent(ms, []).map((x) => x.path)).toEqual(ms.map((x) => x.path));
+});
+
+test("find.grepFolder searches the open file's folder; typed -g globs narrow it", () => {
+  vi.stubGlobal("document", { activeElement: null });
+  const { greps, scopes, globs, pickers, fails, run } = setup("src/shell/Tree.tsx");
+  run("find.grepFolder");
+  expect(pickers[0].title).toContain('"src/shell/"');
+  void pickers[0].query("Search", () => {});
+  void pickers[0].query("Search -g *.go", () => {});
+  expect(greps.map((g) => g.query)).toEqual(["Search", "Search"]);
+  expect(scopes).toEqual(["src/shell", "src/shell"]);
+  expect(globs).toEqual([[], ["*.go"]]);
+
+  const lib = setup("/usr/lib/go/x.go");
+  lib.run("find.grepFolder");
+  expect(lib.fails).toEqual(["Search in folder works for files in the workspace only"]);
+  expect(fails).toEqual([]);
+  vi.unstubAllGlobals();
 });
 
 test("splitGlobs takes ripgrep-style -g filters off the end of a search", () => {
