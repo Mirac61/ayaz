@@ -999,6 +999,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row label="Breadcrumb" hint="The path and the enclosing functions above the editor. Every part is a link.">
                   <Switch label="Breadcrumb" on={form.breadcrumb} onChange={(v) => set("breadcrumb", v)} />
                 </Row>
+                <Row label="Inline blame" hint="Who last changed the cursor line, faded after its end. <Space>ub toggles it.">
+                  <Switch label="Inline blame" on={form.inlineBlame} onChange={(v) => set("inlineBlame", v)} />
+                </Row>
                 <Row
                   label="Package manager"
                   hint="For “Install” on language servers, and for package.json scripts in projects without a lockfile."

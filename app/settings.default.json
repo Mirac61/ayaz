@@ -38,6 +38,8 @@
 
   // The first window opens the last folder again; false shows the start page.
   // "restoreFolder": true,
+  // Who last changed the cursor line, faded after its end (<Space>ub toggles it).
+  // "inlineBlame": false,
 
   // Optional translucent chrome and blur on floating overlays; solid is the default.
   // "glass": false,

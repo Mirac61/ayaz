@@ -127,6 +127,9 @@ test("the file tree goes left or right", () => {
   expect(parseSettings("{}").gitHistory).toBe(true);
   expect(parseSettings('{"gitHistory": false}').gitHistory).toBe(false);
   expect(() => parseSettings('{"gitHistory": "no"}')).toThrow('"gitHistory" must be a boolean');
+  expect(parseSettings("{}").inlineBlame).toBe(false);
+  expect(parseSettings('{"inlineBlame": true}').inlineBlame).toBe(true);
+  expect(() => parseSettings('{"inlineBlame": "no"}')).toThrow('"inlineBlame" must be a boolean');
   expect(() => parseSettings('{"sidebar": "top"}')).toThrow('"sidebar" must be "left" or "right"');
   expect(parseSettings('{"glassOpacity": 0.5}').glassOpacity).toBe(0.5);
   expect(() => parseSettings('{"glassOpacity": 0.1}')).toThrow('"glassOpacity" must be a number from 0.3 to 1');

@@ -5,11 +5,15 @@ import type { Files } from "../../../core/backend";
 import type { PickerSource } from "../../Picker";
 import type { Ctx } from "../context";
 import { browseURL, commitAction, gitCommands } from "../git";
+import { settings } from "../../../core/settings";
 
 // The clipboard is a Wails binding, which a unit test has none of.
 vi.mock("../../../core/backend", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../../../core/backend")>();
-  return { ...mod, backend: { ...mod.backend, copy: vi.fn() } };
+  return {
+    ...mod,
+    backend: { ...mod.backend, copy: vi.fn(), configFolder: vi.fn(), settings: vi.fn(), saveSettings: vi.fn() },
+  };
 });
 import { backend } from "../../../core/backend";
 
@@ -217,4 +221,28 @@ test("<C-o> on a listed commit reports why it cannot open", async () => {
   expect(key.match({ key: "x", ctrlKey: true } as never)).toBe(false);
   key.run();
   await vi.waitFor(() => expect(h.log).toContain("fail no remote named origin"));
+});
+
+test("git.toggleInlineBlame turns blame on in settings.json, and off again by dropping the line", async () => {
+  const log: string[] = [];
+  const c = {
+    ed: { settingsChanged: () => void log.push("changed") },
+    say: (t: string) => void log.push(t),
+    fail: (t: string) => void log.push(`fail ${t}`),
+  } as unknown as Ctx;
+  const toggle = gitCommands(c).find((x) => x.id === "git.toggleInlineBlame")!;
+  let file = '{\n  "wrap": true\n}\n';
+  vi.mocked(backend.settings).mockImplementation(async () => file);
+  vi.mocked(backend.saveSettings).mockImplementation(async (_was, next) => void (file = next));
+
+  await toggle.run();
+  expect(file).toContain('"inlineBlame": true');
+  expect(settings().inlineBlame).toBe(true);
+  expect(log).toEqual(["changed", "Inline blame on"]);
+
+  await toggle.run();
+  expect(file).not.toContain("inlineBlame");
+  expect(file).toContain('"wrap": true');
+  expect(settings().inlineBlame).toBe(false);
+  expect(log.slice(2)).toEqual(["changed", "Inline blame off"]);
 });

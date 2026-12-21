@@ -84,6 +84,8 @@ export interface Settings extends FileSettings {
   sidebar: "left" | "right"; // the file tree's side of the window
   gitHistory: boolean; // the Git tab's History page
   restoreFolder: boolean; // the first window reopens the last folder instead of the start page
+  // who last changed the cursor line, above it (<Space>ub)
+  inlineBlame: boolean;
   whichKey: (typeof WHICH_KEY)[number]; // where the which-key hints show
   markdownSkin: (typeof MD_SKINS)[number]; // the look of the rendered Markdown view (<Space>ms picks one)
   markdownHybrid: MdElement[]; // the elements the live view renders; the rest stays source
@@ -143,6 +145,7 @@ export const DEFAULTS: Settings = {
   sidebar: "left",
   gitHistory: true,
   restoreFolder: true,
+  inlineBlame: false,
   whichKey: "line",
   markdownSkin: "github",
   markdownHybrid: ["tables", "code"],
@@ -276,6 +279,7 @@ export function parseSettings(json: string): Settings {
     sidebar,
     gitHistory,
     restoreFolder,
+    inlineBlame,
     // read by earlier versions; the corners replaced the status line
     statusline: _oldStatusline,
     whichKey,
@@ -321,6 +325,7 @@ export function parseSettings(json: string): Settings {
     onboarded,
     gitHistory,
     restoreFolder,
+    inlineBlame,
   })) {
     if (v !== undefined && typeof v !== "boolean") {
       throw new Error(`settings.json: "${name}" must be a boolean`);
@@ -541,6 +546,8 @@ export function parseSettings(json: string): Settings {
     ...(ligatures !== undefined && { ligatures: ligatures as boolean }), // checked above
     ...(gitHistory !== undefined && { gitHistory: gitHistory as boolean }), // checked above
     ...(restoreFolder !== undefined && { restoreFolder: restoreFolder as boolean }), // checked above
+    // checked above
+    ...(inlineBlame !== undefined && { inlineBlame: inlineBlame as boolean }),
     ...(inlayHints !== undefined && { inlayHints }),
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
