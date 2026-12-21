@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { Picker, type PickerSource } from "../Picker";
 import { exItems } from "../exList";
+import type { Preview } from "../preview";
 
 let cleanup: (() => void) | null = null;
 afterEach(() => {
@@ -177,4 +178,125 @@ test("picking an incomplete ex template fills the input instead of closing and r
   await userEvent.keyboard("old/new/g{Enter}");
   expect(onPick).toHaveBeenCalledWith(":%s/old/new/g");
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("the preview pane renders a diff with gutter markers, preview badge, action unit and split footer", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const preview: Preview = {
+    title: "src/a.ts · +1 −1",
+    badge: "preview",
+    text: "function run() {\nconst value = 1;\nconst result = 1;",
+    first: 4,
+    more: false,
+    spans: [[["function run() {", ""]], [["const value = 1;", ""]], [["const result = 1;", ""]]],
+    lineNumbers: [4, 5, 5],
+    lineClasses: ["", "refactor-deleted", "refactor-added"],
+    gutterLabels: ["4", "−", "+"],
+    gutterClasses: ["", "refactor-marker deleted", "refactor-marker added"],
+  };
+  root.render(
+    createElement(Picker, {
+      source: {
+        title: "Refactor",
+        placeholder: "Filter actions...",
+        unit: ["action", "actions"],
+        footer: "Enter apply · ↑↓ select · Ctrl+D / Ctrl+U scroll preview",
+        footerRight: "Esc cancel",
+        query: async () => [
+          { label: "Extract function...", icon: ["ƒ", "var(--fg-3)"] as [string, string], hint: "refactor" },
+          { label: "Rename symbol (value)", icon: ["✎", "var(--fg-3)"] as [string, string], hint: "F2 · 4 refs" },
+        ],
+        pick() {},
+        preview: async () => preview,
+      },
+      onClose() {},
+    }),
+  );
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+
+  await vi.waitFor(() => expect(host.querySelector(".picker-preview-title-text")?.textContent).toBe("src/a.ts · +1 −1"));
+  expect(host.querySelector(".picker-head .picker-hint")?.textContent).toBe("2 actions");
+  expect(host.querySelector(".picker-preview-badge")?.textContent).toBe("preview");
+  expect(host.querySelector(".picker-code > div:first-child i")?.textContent).toBe("4");
+  expect(host.querySelector(".picker-code .refactor-deleted i")?.textContent).toBe("−");
+  expect(host.querySelector(".picker-code .refactor-added i")?.textContent).toBe("+");
+  expect(host.querySelector(".picker-code .hit")).toBeNull();
+  expect(host.querySelector(".picker-foot-right")?.textContent).toBe("Esc cancel");
+});
+
+test("a file preview marks only a real target line as hit, never every row", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const preview = (line?: number): Preview => ({
+    title: "src/a.ts",
+    text: "one\ntwo\nthree",
+    first: 1,
+    ...(line === undefined ? {} : { line }),
+    more: false,
+    spans: null,
+  });
+  let current: Preview = preview();
+  root.render(
+    createElement(Picker, {
+      source: {
+        title: "Files",
+        query: async () => [{ label: "First" }, { label: "Second" }],
+        pick() {},
+        preview: async (item) => {
+          current = item.label === "Second" ? preview(2) : preview();
+          return current;
+        },
+      },
+      onClose() {},
+    }),
+  );
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+
+  await vi.waitFor(() => expect(host.querySelector(".picker-preview-title-text")?.textContent).toBe("src/a.ts"));
+  expect(host.querySelectorAll(".picker-code .hit")).toHaveLength(0);
+
+  const second = host.querySelectorAll(".picker-item")[1] as HTMLElement;
+  second.dispatchEvent(new MouseEvent("mousemove", { clientX: 40, clientY: 60, bubbles: true }));
+  await vi.waitFor(() => expect(current.line).toBe(2));
+  await vi.waitFor(() => expect(host.querySelectorAll(".picker-code .hit")).toHaveLength(1));
+  expect(host.querySelector(".picker-code .hit")?.textContent).toContain("two");
+});
+
+test("moving the mouse over a picker item switches selection and updates preview", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  root.render(
+    createElement(Picker, {
+      source: {
+        title: "Refactor",
+        query: async () => [{ label: "First action" }, { label: "Second action" }],
+        pick() {},
+        preview: async (item) => ({
+          title: `Preview: ${item.label}`,
+          text: item.label,
+          first: 1,
+          more: false,
+          spans: null,
+        }),
+      },
+      onClose() {},
+    }),
+  );
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+
+  await vi.waitFor(() => expect(host.querySelector(".picker-preview-title-text")?.textContent).toBe("Preview: First action"));
+  const second = host.querySelectorAll(".picker-item")[1] as HTMLElement;
+  second.dispatchEvent(new MouseEvent("mousemove", { clientX: 40, clientY: 60, bubbles: true }));
+  await vi.waitFor(() => expect(second.getAttribute("aria-selected")).toBe("true"));
+  await vi.waitFor(() => expect(host.querySelector(".picker-preview-title-text")?.textContent).toBe("Preview: Second action"));
 });

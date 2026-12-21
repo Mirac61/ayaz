@@ -4,7 +4,7 @@ import type { LogCommit } from "../../../bindings/github.com/Mirac61/ayaz/intern
 import type { Command } from "../../core/commands";
 import { Text } from "@codemirror/state";
 import { getCM } from "@replit/codemirror-vim";
-import { ago, blameText, showBlame } from "../../editor/blame";
+import { ago, blameText } from "../../editor/blame";
 import { moveConflict, resolveAll, resolveConflict, type Pick } from "../../editor/conflicts";
 import { hunkPatch, moveHunk, previewHunk, resetHunk } from "../../editor/gitgutter";
 import { diffSide, isDirty, lf, parseRev, type Buffer } from "../../core/buffers";
@@ -58,7 +58,7 @@ export function gitCommands(c: Ctx): Command[] {
     if (!info) {
       return c.say("No git history for this file");
     }
-    showBlame(v, blameText(info));
+    c.ed.showBlame(v, blameText(info), line);
   };
 
   // A list of commits for the open file: Enter diffs the buffer against the file as that commit had it.

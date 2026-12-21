@@ -5,7 +5,7 @@ import type { SyntaxNode } from "@lezer/common";
 // Text objects: af/if (function), ac/ic (class, struct, interface), aa/ia (argument) from the syntax tree,
 // i"/a", i'/a' and it/at from the text of the line or the document, ]f/[f (next function) and growing a
 // selection by syntax nodes. Node names are those of the grammars we load (Go, JavaScript/TypeScript,
-// C/C++, Java); a name that isn't in the tables just finds nothing.
+// C/C++, Java, Python, Rust, PHP, Elixir, CSS, Vue/Svelte); a name that isn't in the tables just finds nothing.
 
 export type Kind = "function" | "class" | "argument";
 export interface Range {
@@ -21,29 +21,73 @@ const FUNCTION = new Set([
   "FunctionExpression",
   "ArrowFunction",
   "MethodDeclaration",
-  "ConstructorDeclaration", // JS/TS, Java
-  "FunctionDefinition", // C/C++
+  "ConstructorDeclaration", // JS/TS, Java, PHP
+  "FunctionDefinition", // C/C++, Python, PHP
+  "LambdaExpression", // C++
+  "FunctionItem",
+  "ClosureExpression", // Rust
+  "FunctionDefinitionCall", // Elixir
 ]);
 const CLASS = new Set([
   "TypeDecl", // Go
   "ClassDeclaration",
   "InterfaceDeclaration",
-  "EnumDeclaration", // JS/TS, Java
+  "EnumDeclaration", // JS/TS, Java, PHP
+  "RecordDeclaration",
+  "AnnotationTypeDeclaration", // Java
+  "TraitDeclaration", // PHP
   "ClassSpecifier",
-  "StructSpecifier", // C/C++
+  "StructSpecifier",
+  "EnumSpecifier",
+  "UnionSpecifier", // C/C++
+  "NamespaceDefinition", // C/C++, PHP
+  "ClassDefinition", // Python
+  "StructItem",
+  "EnumItem",
+  "TraitItem",
+  "ImplItem",
+  "ModItem", // Rust
+  "RuleSet",
+  "MediaStatement",
+  "KeyframesStatement", // CSS
 ]);
-const BLOCK = new Set(["Block", "CompoundStatement", "ConstructorBody"]);
-const CLASS_BODY = new Set(["ClassBody", "InterfaceBody", "EnumBody", "StructBody", "FieldDeclarationList"]);
+const BLOCK = new Set(["Block", "CompoundStatement", "ConstructorBody", "Body", "DoBlock"]);
+const CLASS_BODY = new Set([
+  "ClassBody",
+  "InterfaceBody",
+  "EnumBody",
+  "StructBody",
+  "FieldDeclarationList",
+  "EnumeratorList",
+  "RecordBody",
+  "AnnotationTypeBody",
+  "Body",
+  "DeclarationList",
+  "EnumVariantList",
+  "DoBlock",
+  "Block",
+  "CompoundStatement",
+]);
 const LIST = new Set(["Arguments", "Parameters", "ArgList", "ParamList", "ArgumentList", "ParameterList", "FormalParameters"]);
 const NOT_ARGUMENT = new Set(["(", ")", ",", "LineComment", "BlockComment", "Comment"]);
 
-const nodes = (kind: Kind) => (kind === "function" ? FUNCTION : kind === "class" ? CLASS : LIST);
+const ELIXIR_MODULE = /^def(?:module|protocol|impl)\b/;
 
-// The enclosing nodes of pos with a name in names, innermost first.
-function around(state: EditorState, pos: number, names: Set<string>): SyntaxNode[] {
+export function isClassNode(state: EditorState, n: SyntaxNode): boolean {
+  if (CLASS.has(n.name)) {
+    return true;
+  }
+  return n.name === "KernelCall" && ELIXIR_MODULE.test(state.doc.sliceString(n.from, Math.min(n.to, n.from + 16)));
+}
+
+const matchesKind = (state: EditorState, n: SyntaxNode, kind: Kind) =>
+  kind === "class" ? isClassNode(state, n) : (kind === "function" ? FUNCTION : LIST).has(n.name);
+
+// The enclosing nodes of pos matching kind, innermost first.
+function around(state: EditorState, pos: number, kind: Kind): SyntaxNode[] {
   const out: SyntaxNode[] = [];
   for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) {
-    if (names.has(n.name) && n.from <= pos && pos <= n.to) {
+    if (matchesKind(state, n, kind) && n.from <= pos && pos <= n.to) {
       out.push(n);
     }
   }
@@ -94,7 +138,7 @@ export function objectRange(state: EditorState, pos: number, kind: Kind, inner: 
   if (kind === "argument") {
     return argumentRange(state, pos, inner);
   }
-  const n = around(state, pos, nodes(kind))[count - 1];
+  const n = around(state, pos, kind)[count - 1];
   if (!n) {
     return null;
   }
@@ -111,7 +155,7 @@ export function objectRange(state: EditorState, pos: number, kind: Kind, inner: 
 }
 
 function argumentRange(state: EditorState, pos: number, inner: boolean): Range | null {
-  for (const list of around(state, pos, LIST)) {
+  for (const list of around(state, pos, "argument")) {
     // The children between commas: a TypeScript parameter with a default is three nodes (name, =, value).
     const args: Range[] = [];
     let open: Range | null = null;
@@ -350,11 +394,11 @@ export function growRange(state: EditorState, from: number, to: number): Range |
 
 // The named functions, methods and classes around pos, outermost first, for the sticky header. Anonymous ones
 // (function literals, arrow functions) are skipped: their line says nothing about where you are.
-const ANONYMOUS = new Set(["FunctionLiteral", "FunctionExpression", "ArrowFunction"]);
+const ANONYMOUS = new Set(["FunctionLiteral", "FunctionExpression", "ArrowFunction", "LambdaExpression", "ClosureExpression"]);
 export function scopesAt(state: EditorState, pos: number): Range[] {
   const out: Range[] = [];
   for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) {
-    if ((FUNCTION.has(n.name) && !ANONYMOUS.has(n.name)) || CLASS.has(n.name)) {
+    if ((FUNCTION.has(n.name) && !ANONYMOUS.has(n.name)) || isClassNode(state, n)) {
       out.unshift({ from: n.from, to: n.to });
     }
   }

@@ -91,6 +91,9 @@ const theme = EditorView.baseTheme({
     userSelect: "none",
     pointerEvents: "none",
   },
+  ".cm-line:has(.cm-ghost) .cm-blame": {
+    display: "none",
+  },
 });
 
 export const inlineBlame: Extension = [
@@ -107,10 +110,12 @@ export function showBlame(view: EditorView, text: string) {
   view.dispatch({ effects: show.of({ at: view.state.doc.lineAt(view.state.selection.main.head).to, text }) });
 }
 
-// Clears any active blame decoration on this view.
+// Clears any active inline blame decoration on this view.
 export function clearBlame(view: EditorView) {
-  view.dispatch({ effects: show.of(null) });
+  if (view.state.field(blameField, false)?.size) {
+    view.dispatch({ effects: show.of(null) });
+  }
 }
 
-// Inline blame sends the text of an unsaved file along; beyond about 1 MB (characters) it waits for the save.
+// Blame sends the text of an unsaved file along; beyond about 1 MB (characters) it waits for the save.
 export const blameWaitsForSave = (dirty: boolean, length: number) => dirty && length > 1_048_576;

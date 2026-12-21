@@ -1,0 +1,68 @@
+import { Copy, FolderOpen, PanelTopClose } from "lucide-react";
+import type { ReactNode } from "react";
+import { diff } from "../core/buffers";
+import { revealLabel } from "../core/keymap";
+import { isRemoteMode } from "../core/nativeBridge";
+import type { MenuItem } from "../ui/ui";
+import type { Editors } from "./editors";
+import { useStatus } from "./status";
+
+export function previewKindForPath(fromPath: string | undefined): "svg" | "html" | "markdown" {
+  if (fromPath && /\.svg$/i.test(fromPath)) {
+    return "svg";
+  }
+  if (fromPath && /\.html?$/i.test(fromPath)) {
+    return "html";
+  }
+  return "markdown";
+}
+
+export async function restoreSwap(ed: Editors, path: string, text: string) {
+  await ed.open(path);
+  const buf = ed.buffers.get(path) ?? (await ed.buffers.open(path));
+  const b = await ed.edit(path, [diff(buf.state.doc.toString(), text)]);
+  if (!b.mtime) {
+    // the file is not on disk: the swap is the only sign that it was created, even when it is empty
+    b.pendingCreate = true;
+  }
+  ed.buffers.adoptSwap(b);
+}
+
+// A native button turns Space into a click itself; the key sequencer must not swallow it.
+export const nativeActivation = (target: Element | null, key: string) => key === "<Space>" && !!target?.closest?.("button");
+
+// The agent panel follows the cursor; subscribing here keeps Workbench itself out of the per-keystroke updates.
+export function AgentLooking({ children }: { children(looking: string, selected: string): ReactNode }) {
+  const s = useStatus();
+  const looking =
+    s.path && !s.path.startsWith("/") && !s.path.includes("://") ? `${s.path.slice(s.path.lastIndexOf("/") + 1)}:${s.line}` : "";
+  return <>{children(looking, s.selected ?? "")}</>;
+}
+
+// The start page shows over an empty, untouched editor; typing into it (a new line or column) hides it.
+export function WhenBlank({ children }: { children: ReactNode }) {
+  const s = useStatus();
+  return s.path === null && s.lines === 1 && s.col === 1 ? <>{children}</> : null;
+}
+
+export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath: () => void; reveal: () => void }): MenuItem[] {
+  return [
+    {
+      label: "Close others",
+      icon: <PanelTopClose />,
+      run: ops.closeOthers,
+    },
+    {
+      label: "Copy relative path",
+      icon: <Copy />,
+      sep: true,
+      run: ops.copyPath,
+    },
+    {
+      label: revealLabel(),
+      icon: <FolderOpen />,
+      disabled: isRemoteMode(),
+      run: ops.reveal,
+    },
+  ];
+}

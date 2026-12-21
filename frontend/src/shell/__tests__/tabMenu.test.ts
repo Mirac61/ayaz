@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { revealLabel } from "../../core/keymap";
-import { fileTabMenuItems } from "../Workbench";
+import { editorMenuItems, fileTabMenuItems } from "../Workbench";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -16,4 +16,49 @@ test("fileTabMenuItems disables the reveal item in remote mode", () => {
   const localItems = fileTabMenuItems({ closeOthers: () => {}, copyPath: () => {}, reveal: () => {} });
   const localReveal = localItems.find((it) => it.label === revealLabel());
   expect(localReveal?.disabled).toBe(false);
+});
+
+test("editorMenuItems provides icons and platform shortcuts for every item", () => {
+  const noop = () => {};
+  const ops = {
+    selected: false,
+    editable: true,
+    canUseLsp: true,
+    cut: noop,
+    copy: noop,
+    paste: noop,
+    selectAll: noop,
+    refactor: noop,
+    rename: noop,
+    references: noop,
+    format: noop,
+  };
+  const macItems = editorMenuItems(ops, true);
+  expect(macItems.every((it) => Boolean(it.icon))).toBe(true);
+  expect(macItems.map((it) => [it.label, it.hint])).toEqual([
+    ["Cut", "⌘X"],
+    ["Copy", "⌘C"],
+    ["Paste", "⌘V"],
+    ["Select all", "⌘A"],
+    ["Refactor…", "⌘."],
+    ["Rename symbol", "F2"],
+    ["Find references", "⇧F12"],
+    ["Format document", "⇧⌥F"],
+  ]);
+  expect(macItems[0].disabled).toBe(true);
+  expect(macItems[1].disabled).toBe(true);
+  expect(macItems[2].disabled).toBe(false);
+
+  const linuxItems = editorMenuItems({ ...ops, selected: true, canUseLsp: false }, false);
+  expect(linuxItems.map((it) => it.hint)).toEqual([
+    "Ctrl+X",
+    "Ctrl+C",
+    "Ctrl+V",
+    "Ctrl+A",
+    "Ctrl+.",
+    "F2",
+    "Shift+F12",
+    "Shift+Alt+F",
+  ]);
+  expect(linuxItems.find((it) => it.label === "Refactor…")?.disabled).toBe(true);
 });

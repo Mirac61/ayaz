@@ -1,0 +1,166 @@
+/* Rectangular sidebar: framed by crisp 1px borders, header as high as the editor breadcrumb (27px). */
+.sidebar {
+  position: relative;
+  grid-row: 2 / 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--edge);
+}
+/* As a drawer it only fades in: the code moves over in one step, so editors and terminals lay out once. */
+.sidebar.drawer {
+  animation: drawer-in 160ms var(--ease);
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.drawer {
+    animation: none;
+  }
+}
+/* opacity, not visibility: Esc focuses the pane while the preview is still on screen */
+.pane.covered {
+  opacity: 0;
+}
+.pane-empty.covered {
+  display: none;
+}
+.peek-preview {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  background: var(--bg-1);
+  pointer-events: none;
+}
+.peek-preview:empty {
+  display: none;
+}
+.peek-preview > .cm-editor {
+  height: 100%;
+}
+/* The editors' scroll bars wait for the pointer, so nothing lies across the corners at rest */
+.pane .cm-scroller {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+.pane .cm-editor:not(:hover) .cm-scroller {
+  --scrollbar-thumb: transparent;
+}
+/* The previewed file stands in italics beside the open ones, whose underline waits */
+.titlebar.peeking .tab-plus {
+  display: none;
+}
+/* the previewed file has the colour while it shows */
+.titlebar.peeking .tabbar .tab.active {
+  color: var(--fg-1);
+}
+.titlebar.peeking .titlebar-tabs {
+  flex: 0 1 auto;
+}
+.titlebar-peek {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  font: italic var(--text-md) var(--font-ui);
+  color: var(--accent);
+}
+.sidebar-edge {
+  display: contents; /* only carries the double click that resets the width */
+}
+.sidebar-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 27px; /* as high as the editor breadcrumb beside it */
+  min-height: 27px; /* as high as the editor breadcrumb beside it */
+  box-sizing: border-box;
+  flex: none;
+  padding: 0 8px;
+  color: var(--fg-3);
+  background: none; /* the panel's own colour (--bg-sidebar) shows through, so header and tree are exactly one colour */
+  gap: 6px;
+  overflow: hidden;
+}
+.sidebar-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+/* Every header control is one 24 px square with its icon centered by flex (SVG, not a font glyph). */
+.sidebar-tab,
+.sidebar-tools .ui-icon {
+  box-sizing: border-box;
+  height: var(--row-sm);
+  min-width: var(--row-sm);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--fg-3);
+  cursor: pointer;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.sidebar-tab > svg,
+.sidebar-tools .ui-icon > svg {
+  flex: none;
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+.sidebar-tab:hover,
+.sidebar-tools .ui-icon:hover {
+  color: var(--fg-1);
+  background: var(--hover);
+}
+/* The tabs show with colour alone, never a box: the one you are on takes its colour, hover only brightens. */
+.sidebar-tab:hover,
+.sidebar-tab.active {
+  background: none;
+}
+.sidebar-tab.files.active {
+  color: var(--warning);
+}
+.sidebar-tab.git.active {
+  color: var(--status-terminal);
+}
+/* A tab with a badge is wider than a square: icon and count sit side by side, centered together. */
+.sidebar-tab:has(.sidebar-tab-badge) {
+  padding: 0 6px 0 5px;
+  gap: 4px;
+}
+.sidebar-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  padding: 0 4px;
+  min-width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  color: inherit;
+  line-height: 1;
+}
+.sidebar-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: auto;
+}

@@ -1,0 +1,345 @@
+.resize {
+  position: absolute;
+  z-index: 3;
+}
+.resize.row {
+  width: 6px;
+  margin-left: -3px;
+  cursor: col-resize;
+}
+.resize.col {
+  height: 6px;
+  margin-top: -3px;
+  cursor: row-resize;
+}
+.panel > .resize.col {
+  margin-top: -4px;
+}
+.resize:hover,
+.resize:active {
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.panel-head {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: flex;
+  padding-left: 0;
+}
+/* Many terminals scroll, the + and the tools stay. The padding is the room of the last tab's close box. */
+.panel-tabs {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.panel-head .panel-tabs .tab {
+  flex-shrink: 0;
+  position: relative;
+}
+/* always there: it says that more terminals are possible; a cell like the tabs */
+.tabbar.panel-head .tab-plus {
+  align-self: stretch;
+  width: 33px;
+  margin-left: 0;
+  padding: 0;
+  color: var(--fg-3);
+  border-radius: 0;
+}
+.panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding-right: 4px;
+}
+/* The panel docks to the right or the top of the editor area; maximized, it falls back to the bottom layout. */
+.workbench.dock-top {
+  grid-template-rows: var(--bar) auto 1fr 28px;
+}
+.workbench.dock-top .panel {
+  grid-row: 2;
+  border-top: 0;
+  border-bottom: 1px solid var(--edge-split);
+}
+.workbench.dock-top .stage {
+  grid-row: 3;
+}
+.workbench.dock-top.with-agent > .agent-panel {
+  grid-row: 3 / 5;
+}
+.workbench.dock-right {
+  grid-template-columns: var(--sidebar-w, 248px) 1fr auto;
+}
+.workbench.dock-right.with-agent {
+  grid-template-columns: var(--sidebar-w, 248px) minmax(0, 1fr) var(--agent-w, 380px) auto;
+}
+.workbench.dock-right.with-agent.sidebar-right {
+  grid-template-columns: minmax(0, 1fr) var(--agent-w, 380px) var(--sidebar-w, 248px) auto;
+}
+.workbench.dock-right.with-agent.nosidebar {
+  grid-template-columns: minmax(0, 1fr) var(--agent-w, 380px) auto;
+}
+.workbench.dock-right.nosidebar {
+  grid-template-columns: 1fr auto;
+}
+.workbench.dock-right.sidebar-right {
+  grid-template-columns: 1fr var(--sidebar-w, 248px) auto;
+}
+.workbench.dock-right .panel {
+  grid-column: 3;
+  grid-row: 2 / 4;
+  border-top: 0;
+  border-left: 1px solid var(--edge-split);
+}
+.workbench.dock-right.nosidebar .panel {
+  grid-column: 2;
+}
+.workbench.dock-right .stage {
+  grid-row: 2 / 4;
+}
+.workbench.dock-right.with-agent > .agent-panel {
+  grid-row: 2 / 4;
+  grid-column: 3;
+}
+.workbench.dock-right.with-agent > .panel {
+  grid-column: 4;
+}
+.workbench.dock-right.with-agent.nosidebar > .agent-panel {
+  grid-column: 2;
+}
+.workbench.dock-right.with-agent.nosidebar > .panel {
+  grid-column: 3;
+}
+.workbench.dock-right.with-agent.sidebar-right > .agent-panel {
+  grid-column: 2;
+}
+.workbench.dock-right.with-agent.sidebar-right > .panel {
+  grid-column: 4;
+}
+.workbench.dock-right .panel > .resize.row {
+  margin-left: -4px;
+}
+.panel[hidden] {
+  display: none;
+}
+.pane {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-1);
+  contain: strict;
+}
+.pane-name {
+  flex: none;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-4);
+  white-space: nowrap;
+  user-select: none;
+}
+.pane.strip > .pane-name,
+.single-pane .pane-name,
+.panel .pane-name {
+  display: none;
+}
+.pane-label {
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.pane.active .pane-label {
+  color: var(--accent);
+  font-weight: 500;
+}
+.pane-name .tab-close {
+  width: 14px;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0;
+}
+.pane-name .tab-close::after {
+  content: "\ea76";
+  font: 11px var(--font-mono);
+}
+.pane-name:hover .tab-close {
+  opacity: 0.7;
+}
+.pane-name .tab-close:hover {
+  opacity: 1;
+  color: var(--fg-1);
+}
+.render-toggle {
+  position: absolute;
+  top: 12px;
+  right: 26px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  font: 400 14px/1 var(--font-mono);
+  color: var(--fg-3);
+  background: var(--bg-tabs);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.workbench:not(.single-pane) .render-toggle {
+  top: 42px;
+}
+/* The 27px breadcrumb panel paints above the pane, so the toggle starts below it when it is shown. */
+.pane > .cm-editor:has(.cm-breadcrumb:not([hidden])) ~ .render-toggle {
+  top: 39px;
+}
+.workbench:not(.single-pane) .pane > .cm-editor:has(.cm-breadcrumb:not([hidden])) ~ .render-toggle {
+  top: 69px;
+}
+.pane:has(.html-preview) > .render-toggle {
+  top: 4px;
+  right: 8px;
+}
+.workbench:not(.single-pane) .pane:has(.html-preview) > .render-toggle {
+  top: 34px;
+}
+/* It would sit on the search bar's close button. */
+.pane:has(.cm-search) > .render-toggle {
+  display: none;
+}
+/* An SVG mask, not a font glyph: glyphs carry side bearing and sit off center. */
+.render-toggle::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentcolor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.render-toggle:hover {
+  color: var(--fg-1);
+  background: var(--hover);
+}
+.workbench.editor-menu-open .cm-tooltip {
+  display: none !important;
+}
+.pane-term {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 0 0 16px;
+  background: var(--term-bg, var(--bg-1));
+}
+.pane-term > .xterm {
+  height: 100%;
+}
+/* xterm paints its viewport black; it is a few pixels taller than the rows, and that strip must have the terminal's color. */
+.pane-term .xterm .xterm-viewport,
+.pane-term .xterm .xterm-scrollable-element {
+  /* xterm sets the theme colour inline */
+  background-color: transparent !important;
+}
+/* A window with no file open: the keys to start with, over the empty buffer; it goes with the first typed character. */
+.pane-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.pane-empty-logo {
+  margin-bottom: 4px;
+  filter: drop-shadow(0 0 16px rgba(112, 214, 255, 0.4));
+}
+.pane-empty-name {
+  margin-bottom: 14px;
+  font: 600 20px var(--font-ui);
+  color: var(--fg-3);
+}
+.pane-empty-row {
+  width: 280px;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  font: var(--text-md) var(--font-ui);
+  color: var(--fg-3);
+}
+.pane-empty-row kbd {
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg-2);
+}
+/* Last opened files, below the keys: a click opens one, <Space>fo lists them all. */
+.pane-empty-file {
+  width: 280px;
+  display: flex;
+  padding: 2px 6px;
+  margin-left: -6px;
+  font: var(--text-md) var(--font-ui);
+  color: var(--fg-2);
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.pane-empty-file:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.pane-empty-file.first {
+  margin-top: 14px;
+}
+.pane-empty-file .dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-4);
+}
+.term-search {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  width: 240px;
+  font: var(--text-md) var(--font-mono);
+  color: var(--fg-1);
+  background: var(--overlay);
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  outline: none;
+  z-index: 5;
+}
+.pane > .cm-editor {
+  flex: 1;
+  min-height: 0;
+}
+.pane.edge-left {
+  border-left: 1px solid var(--edge-split);
+}
+.pane.edge-top {
+  border-top: 1px solid var(--edge-split);
+}
+.glyph {
+  display: inline-block;
+  width: 16px;
+  flex: none;
+  text-align: center;
+  font-family: var(--font-mono);
+  filter: saturate(0.75) brightness(0.92);
+}

@@ -6,7 +6,7 @@ const at = (file: string, name?: string) => ({ file, name });
 test("go commands for the three scopes", () => {
   expect(goAdapter.command("file", at("a_test.go"))).toBe("go test -v .");
   expect(goAdapter.command("file", at("internal/git/a_test.go"))).toBe("go test -v ./internal/git");
-  expect(goAdapter.command("all", at("internal/git/a_test.go"))).toBe("go test -v ./...");
+  expect(goAdapter.command("all", at("internal/git/a_test.go"))).toBe("go test -fullpath -v ./...");
   expect(goAdapter.command("nearest", at("a_test.go", "TestX"))).toBe("go test -v -run '^TestX$' .");
   expect(goAdapter.command("nearest", at("internal/git/a_test.go", "TestX"))).toBe("go test -v -run '^TestX$' ./internal/git");
   expect(() => goAdapter.command("nearest", at("a_test.go"))).toThrow();
@@ -90,7 +90,7 @@ test("testCommand: nearest without ${name} throws; ${name} templates are for nea
     "No ${name} in your tests.go command",
   );
   expect(testCommand(goAdapter, "file", { file: "x_test.go" }, "t ${name}")).toBe("go test -v .");
-  expect(testCommand(goAdapter, "all", { file: "x_test.go" }, "t ${file}")).toBe("go test -v ./...");
+  expect(testCommand(goAdapter, "all", { file: "x_test.go" }, "t ${file}")).toBe("go test -fullpath -v ./...");
 });
 
 test("goAdapter: the file scope runs only the tests the file declares", () => {
@@ -171,7 +171,7 @@ test("go commands in a module in a subfolder run there, with the package path in
   expect(goAdapter.command("nearest", { ...at, name: "TestA" })).toBe("go test -C sub -v -run '^TestA$' ./src");
   expect(goAdapter.command("file", at)).toBe("go test -C sub -v ./src");
   expect(goAdapter.command("file", { ...at, names: ["TestA"] })).toBe("go test -C sub -v -run '^(TestA)$' ./src");
-  expect(goAdapter.command("all", at)).toBe("go test -C sub -v ./...");
+  expect(goAdapter.command("all", at)).toBe("go test -C sub -fullpath -v ./...");
   // the module folder itself
   expect(goAdapter.command("file", { file: "sub/p_test.go", modDir: "sub" })).toBe("go test -C sub -v .");
 });

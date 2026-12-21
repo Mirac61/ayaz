@@ -3,7 +3,7 @@ import type { EditorState, Extension } from "@codemirror/state";
 import { showPanel, EditorView, type Panel } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { settings } from "../core/settings";
-import { scopesAt } from "./vim/structure";
+import { isClassNode, scopesAt } from "./vim/structure";
 
 // Breadcrumb: the file's path and the functions and classes around the cursor, on top of the editor, like
 // "src › shell › Editors › open". A click on a function jumps to its start. "breadcrumb": false in settings.json.
@@ -14,18 +14,20 @@ const NAME_MAX = 24;
 const SEP = "\u203a";
 
 const ID = "[\\p{L}_$][\\p{L}\\p{N}_$]*";
+const QUALIFIED = `${ID}(?:(?:::|\\\\|\\.)${ID})*`;
 const GO_FUNC = new RegExp(`^func\\s+(?:\\([^)]*\\)\\s*)?(${ID})`, "u");
 const GO_TYPE = new RegExp(`^type\\s+(?:\\(\\s*)?(${ID})`, "u");
+const ELIXIR_DEF = new RegExp(`^def(?:p|macro|macrop|guard|guardp|delegate)?\\s+(${ID})`, "u");
 const CLASSLIKE = new RegExp(
-  `^(?:(?:export|default|abstract|public|private|protected|static|final|sealed|declare)\\s+)*(?:class|interface|enum|struct)\\s+(?!(?:extends|implements)\\b)(${ID})`,
+  `^(?:(?:export|default|abstract|public|private|protected|static|final|sealed|declare|readonly|pub(?:\\([^)]*\\))?)\\s+)*(?:class|@?interface|enum(?:\\s+(?:class|struct))?|struct|union|trait|record|namespace|mod|defmodule|defprotocol|defimpl)\\s+(?!(?:extends|implements)\\b)(${QUALIFIED})`,
   "u",
 );
-// the identifier before the "(", with the type parameters of a generic function in between
-const BEFORE_PAREN = new RegExp(`(${ID})\\s*(?:<.*>)?\\s*$`, "u");
-// the leading decorators and annotations (@Override, @Component({...})) are not the name
-const DECORATORS = /^(?:@[\w.$]+(?:\((?:[^()]|\([^()]*\))*\))?\s*)+/;
-// the same nodes as CLASS in vim/structure.ts
-const CLASS_NODE = /^(TypeDecl|ClassDeclaration|InterfaceDeclaration|EnumDeclaration|ClassSpecifier|StructSpecifier)$/;
+const RUST_IMPL = new RegExp(`^impl(?:<[^>]*>)?\\s+(?:.+?\\s+for\\s+)?(${ID})`, "u");
+// the identifier before the "(", with an optional C++ "~" destructor prefix and generic type parameters in between
+const BEFORE_PAREN = new RegExp(`(~?${ID})\\s*(?:<.*>)?\\s*$`, "u");
+// the leading decorators and annotations (@Override, @Component({...})) are not the name; @interface and CSS at-rules are kept
+const DECORATORS =
+  /^(?:@(?!interface\b|media\b|keyframes\b|supports\b|container\b|layer\b)[\w.$]+(?:\((?:[^()]|\([^()]*\))*\))?\s*)+/;
 
 // The name in the signature of a scope (its text up to the opening brace). cls says whether the scope is a class
 // (true), a function (false) or unknown: a C function returning "struct foo *" is not named foo.
@@ -48,7 +50,7 @@ function paramsStart(text: string): number {
 
 export function scopeName(signature: string, cls?: boolean): string {
   const text = signature.trim();
-  const go = cls === true ? null : GO_FUNC.exec(text);
+  const go = cls === true ? null : (GO_FUNC.exec(text) ?? ELIXIR_DEF.exec(text));
   if (go) {
     return go[1];
   }
@@ -59,11 +61,11 @@ export function scopeName(signature: string, cls?: boolean): string {
       return ident[1];
     }
   }
-  const m = cls === false ? null : (GO_TYPE.exec(text) ?? CLASSLIKE.exec(text));
+  const m = cls === false ? null : (GO_TYPE.exec(text) ?? CLASSLIKE.exec(text) ?? RUST_IMPL.exec(text));
   if (m) {
     return m[1];
   }
-  const parenFallback = paren;
+  const parenFallback = text.startsWith("@") ? -1 : paren;
   const ident = parenFallback > 0 ? BEFORE_PAREN.exec(text.slice(0, parenFallback)) : null;
   if (ident) {
     return ident[1];
@@ -76,7 +78,7 @@ export type Crumb = { name: string; at: number };
 
 const isClass = (state: EditorState, from: number, to: number): boolean => {
   for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1); n; n = n.parent) {
-    if (n.from === from && n.to === to && CLASS_NODE.test(n.name)) {
+    if (n.from === from && n.to === to && isClassNode(state, n)) {
       return true;
     }
   }
@@ -91,11 +93,44 @@ function signature(state: EditorState, from: number, to: number): string {
   return (brace >= 0 ? text.slice(0, brace) : text).replace(/\s+/g, " ").trim();
 }
 
+const ATX = /^ATXHeading([1-6])$/;
+
+// Markdown has a flat heading tree: build the heading hierarchy above pos so the breadcrumb shows "Top › Sub".
+function markdownCrumbs(state: EditorState, pos: number): Crumb[] {
+  const root = syntaxTree(state).topNode;
+  if (root.name !== "Document") {
+    return [];
+  }
+  const stack: { level: number; name: string; at: number }[] = [];
+  for (let n = root.firstChild; n && n.from <= pos; n = n.nextSibling) {
+    const m = ATX.exec(n.name);
+    if (!m) {
+      continue;
+    }
+    const level = Number(m[1]);
+    const raw = state.doc
+      .sliceString(n.from, n.to)
+      .replace(/^#+\s*/, "")
+      .replace(/\s+#+\s*$/, "")
+      .trim();
+    if (!raw) {
+      continue;
+    }
+    while (stack.length && stack[stack.length - 1].level >= level) {
+      stack.pop();
+    }
+    const chars = [...raw];
+    stack.push({ level, name: chars.length > NAME_MAX ? `${chars.slice(0, NAME_MAX).join("")}…` : raw, at: n.from });
+  }
+  return stack.map(({ name, at }) => ({ name, at }));
+}
+
 // The named scopes around pos, outermost first, each with the position of its start.
 export function crumbs(state: EditorState, pos: number): Crumb[] {
-  return scopesAt(state, pos)
+  const scopes = scopesAt(state, pos)
     .map((s) => ({ name: scopeName(signature(state, s.from, s.to), isClass(state, s.from, s.to)), at: s.from }))
     .filter((c) => c.name !== "");
+  return scopes.length ? scopes : markdownCrumbs(state, pos);
 }
 
 // "src/shell/editors.ts" → its parts. A virtual buffer (docs://, head://, debug://) or no path has none.
@@ -131,7 +166,7 @@ function panel(view: EditorView, path: string, ws?: string): Panel {
     }
     shown = key;
     // a lone file name in the project root only repeats the tab
-    dom.style.display = parts.length > 1 || scopes.length ? "" : "none";
+    dom.hidden = !(parts.length > 1 || scopes.length);
     const item = (text: string, cls: string) => {
       const el = document.createElement("span");
       el.className = cls;
@@ -167,12 +202,15 @@ function panel(view: EditorView, path: string, ws?: string): Panel {
     if (cut) {
       add(item("…", "cm-breadcrumb-path"));
     }
-    // every part of the path leads to its folder (or the file) in the tree
+    // every part of the path leads to its folder (or the file) in the tree; external files are not in the workspace
+    const external = path.startsWith("/");
     const first = parts.length - shownParts.length;
     shownParts.forEach((p, i) => {
-      const el = item(p, "cm-breadcrumb-path cm-breadcrumb-link");
-      const target = partPath(parts, first + i);
-      press(el, () => document.dispatchEvent(new CustomEvent<RevealDetail>(REVEAL_EVENT, { detail: { ws, path: target } })));
+      const el = item(p, external ? "cm-breadcrumb-path" : "cm-breadcrumb-path cm-breadcrumb-link");
+      if (!external) {
+        const target = partPath(parts, first + i);
+        press(el, () => document.dispatchEvent(new CustomEvent<RevealDetail>(REVEAL_EVENT, { detail: { ws, path: target } })));
+      }
       add(el);
     });
     for (const c of scopes) {

@@ -1,0 +1,57 @@
+/* -------------------------------------------------------------------------- */
+/* Responsive Layout                                                          */
+/* -------------------------------------------------------------------------- */
+
+@media (max-width: 1023px) {
+  .docs-toc {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .docs-mobile-toggle {
+    display: flex;
+  }
+
+  .docs-back-label {
+    display: none;
+  }
+
+  .docs-sidebar {
+    position: fixed;
+    top: var(--bar);
+    bottom: 0;
+    left: 0;
+    z-index: 100;
+    width: 280px;
+    background: var(--bg-0);
+    box-shadow: 4px 0 24px color-mix(in srgb, var(--bg-0) 80%, transparent);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform var(--t) var(--ease),
+      visibility var(--t) var(--ease);
+  }
+
+  .docs-sidebar.open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .docs-mobile-backdrop {
+    position: fixed;
+    inset: var(--bar) 0 0;
+    background: color-mix(in srgb, var(--bg-0) 65%, transparent);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 99;
+  }
+
+  .docs-search-wrap {
+    width: 260px;
+  }
+
+  .docs-content-inner {
+    padding: 28px 20px 64px;
+  }
+}

@@ -1,0 +1,51 @@
+/* Documentation Hub - Ayaz Graphite & Keyboard-first Aesthetic */
+
+.docs-backdrop {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg-0) 80%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  z-index: 1000;
+  display: flex;
+  animation: docs-fade-in var(--t) var(--ease);
+}
+
+@keyframes docs-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.docs-container {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-1);
+  color: var(--fg-1);
+  overflow: hidden;
+  border-radius: var(--radius);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.docs-container.light {
+  color-scheme: light;
+  --bg-0: rgb(238 238 240);
+  --bg-sidebar: rgb(243 243 245);
+  --bg-1: rgb(250 250 251);
+  --bg-2: rgb(255 255 255);
+  --bg-3: rgb(207 207 214);
+  --hover: rgb(227 227 232);
+  --fg-1: rgb(29 29 33);
+  --fg-2: rgb(65 65 74);
+  --fg-3: rgb(88 88 98);
+  --fg-4: rgb(106 106 117);
+  --accent: rgb(43 95 184);
+  --edge: rgb(0 0 0 / 0.1);
+  --edge-overlay: rgb(0 0 0 / 0.16);
+}

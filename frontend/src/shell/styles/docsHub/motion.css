@@ -1,0 +1,21 @@
+/* -------------------------------------------------------------------------- */
+/* Prefers Reduced Motion                                                     */
+/* -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-backdrop,
+  .docs-sidebar,
+  .docs-nav-item,
+  .docs-toc-link,
+  .docs-pagination-btn,
+  .docs-tool-btn,
+  .docs-back-btn,
+  .docs-search-input {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .docs-content {
+    scroll-behavior: auto !important;
+  }
+}

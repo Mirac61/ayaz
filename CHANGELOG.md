@@ -1,5 +1,89 @@
 # Changelog
 
+## [0.29.0](https://github.com/Mirac61/ayaz/compare/v0.28.0...v0.29.0) (2026-12-18)
+
+
+### Features
+
+* **editor:** clickable breadcrumb and even header rows ([6adc290](https://github.com/Mirac61/ayaz/commit/6adc290295534056981050b8244ec3ed5fb4bb77))
+* **editor:** clickable breadcrumb, settings switch and even 27px header rows ([f042b7f](https://github.com/Mirac61/ayaz/commit/f042b7f72f31f5667ee223a66e25e5c58983290e))
+* **editor:** polish refactor picker, extract naming, context menu and inline blame ([cafa027](https://github.com/Mirac61/ayaz/commit/cafa027437100e3171bad037d4e3cd37d622d12d))
+* **editor:** polish test quickfix, merge close and scopes for more languages ([59f42d1](https://github.com/Mirac61/ayaz/commit/59f42d193ab1a50b2c9e62acac5683b7469d6a29))
+* everyday polish and refactor large frontend modules ([62b2e6e](https://github.com/Mirac61/ayaz/commit/62b2e6e37b8a3992c1d56274c142c1a77c4c4a72))
+
+
+### Bug Fixes
+
+* **editor:** address refactor picker review findings ([f873a32](https://github.com/Mirac61/ayaz/commit/f873a32197a23007fe70db87a73a8c3fd2a175d4))
+* **editor:** preserve moved field names when renaming extracted symbols ([7a3b5fb](https://github.com/Mirac61/ayaz/commit/7a3b5fb93002d08cea9e13f12d25f52e0ac4f90c))
+* **editor:** preserve unrelated locals when renaming extracted symbols ([768f9e4](https://github.com/Mirac61/ayaz/commit/768f9e4380b34f02010d27b144a857d3ff07c4d4))
+* **editor:** rename generated extract calls by token context, not line text ([e97fabc](https://github.com/Mirac61/ayaz/commit/e97fabc47e45452a317e18cae16f16a0a6b4a45e))
+* **editor:** rename only newly generated extract symbols ([f96deed](https://github.com/Mirac61/ayaz/commit/f96deed6a436a91ee6cbc37affed7f41b0ce384e))
+* **editor:** skip member accesses in extract renames ([21e7e9d](https://github.com/Mirac61/ayaz/commit/21e7e9dda95c03ec5fa5979a293e629ed7429777))
+* **shell:** show render toggle below the breadcrumb row ([820f842](https://github.com/Mirac61/ayaz/commit/820f8427d0546250476e1a7b66cd8639c274390b))
+* **shell:** show render toggle below the breadcrumb row ([02d0c19](https://github.com/Mirac61/ayaz/commit/02d0c196f3281f4a58260135ae753a7d4d847667))
+
+## [0.28.0](https://github.com/Mirac61/ayaz/compare/v0.27.0...v0.28.0) (2026-12-17)
+
+
+### Features
+
+* **ci:** a gzip budget for the frontend start chunk ([4a42d3d](https://github.com/Mirac61/ayaz/commit/4a42d3d5df82063d879ec78c4ae925205d475afb))
+* **ci:** a gzip budget for the frontend start chunk ([#326](https://github.com/Mirac61/ayaz/issues/326)) ([0cae6a5](https://github.com/Mirac61/ayaz/commit/0cae6a560e2cfbc3c9a4ca31fe2391eedad70da6))
+* **copilot:** sign-in dialog, live status check, quiet status line ([8e7c981](https://github.com/Mirac61/ayaz/commit/8e7c9810056154f4b485ddb251f5cb22a3966a32))
+* **copilot:** sign-in dialog, live status check, quiet status line ([c280ffb](https://github.com/Mirac61/ayaz/commit/c280ffb9ac8c49d22b0b508f85227883034a9f81))
+* **editor:** ghost hint row, asks on cursor and insert mode, blame above the line ([169b9dc](https://github.com/Mirac61/ayaz/commit/169b9dc7c3dd3c7ee47f610c7924f8df280c3667))
+* **editor:** grey ghost suggestions behind the cursor ([e254765](https://github.com/Mirac61/ayaz/commit/e2547657a26a2ae4cdee7f2b342883b0fbdb39a0))
+* **editor:** grey ghost suggestions behind the cursor ([9aca8a6](https://github.com/Mirac61/ayaz/commit/9aca8a6edb193c13038e2ff7f044c0f7c8e4d50c))
+* **ghost:** finalize FIM provider notice handling ([7e2a5c3](https://github.com/Mirac61/ayaz/commit/7e2a5c32879b6077d87225bff58720c9ec4623ed))
+* **ghost:** OpenAI-compatible FIM service with a keychain key bound to its endpoint ([0fb929e](https://github.com/Mirac61/ayaz/commit/0fb929ebce111c166346999a5101f332a70e3d39))
+* **ghost:** OpenAI-compatible FIM service with a keychain key bound to its endpoint ([9ed6d2a](https://github.com/Mirac61/ayaz/commit/9ed6d2a083a0b2b679ea63032bcd4a67d033220f))
+* **ghost:** own API key and Ollama as a ghost provider ([37fd940](https://github.com/Mirac61/ayaz/commit/37fd940dc36f1644a6a364e6242cc34c3b515e86))
+* **ghost:** own API key and Ollama as a ghost provider ([2aeb2a7](https://github.com/Mirac61/ayaz/commit/2aeb2a7841acb2c2441d7f370d95a4ca7b9c3a74))
+* **lsp:** choose the package manager and run package.json scripts ([8ba5be8](https://github.com/Mirac61/ayaz/commit/8ba5be8ee939b621f97d5fc01b85ee212099f739))
+* **lsp:** choose the package manager and run package.json scripts ([755302b](https://github.com/Mirac61/ayaz/commit/755302b597cd9651369401baf466fe2f27bad5bc))
+* **remote:** add ayaz remote command and native window ([c79e07e](https://github.com/Mirac61/ayaz/commit/c79e07e42ddf2afb3395adce0bf8360819a6fce9))
+* **remote:** add ayaz remote SSH tunnel command ([364f613](https://github.com/Mirac61/ayaz/commit/364f613a93bce0bfd7f3792297dd5f2e3dc0f3a8))
+* **remote:** disable native dialogs and local menus in remote mode ([7fd846d](https://github.com/Mirac61/ayaz/commit/7fd846dfbbe9e894ad6e910be587c337a64608a5))
+* **remote:** disable native dialogs and local menus in remote mode ([780e278](https://github.com/Mirac61/ayaz/commit/780e2787dded34f3ef361c5297dce4c32e8e3d7b))
+* **remote:** open native Wails window on SSH tunnel ([7147ce8](https://github.com/Mirac61/ayaz/commit/7147ce897a374d8ed91983fb227ee2b15e6b83ee))
+* **remote:** reconnect SSH tunnel, streams, and idle server timeout ([42ee895](https://github.com/Mirac61/ayaz/commit/42ee895814a946399d8a169f5d1775fd061e0065))
+* **remote:** reconnect SSH tunnel, streams, and idle server timeout ([76b5fe9](https://github.com/Mirac61/ayaz/commit/76b5fe95a28c09cc96887d6eed6f861767862a95))
+* **server:** enforce localhost binding and session token auth ([b794147](https://github.com/Mirac61/ayaz/commit/b794147d51ff7c938ec774a97abf3ba4d3cb4107))
+* **server:** enforce localhost binding and session token auth ([#169](https://github.com/Mirac61/ayaz/issues/169)) ([0e6eec3](https://github.com/Mirac61/ayaz/commit/0e6eec3aa5d45783e87da34b8e9290517a66e9c1))
+* **test-runner:** Go-Modul im Unterordner ([8e70940](https://github.com/Mirac61/ayaz/commit/8e70940039985542170c89a85a6144f19b6b8175))
+* **test-runner:** run Go tests in the module of the file ([0a7cd2d](https://github.com/Mirac61/ayaz/commit/0a7cd2daf216478a0b1bcb60227318b73222a0eb))
+
+
+### Bug Fixes
+
+* **ci:** lower the bundle budget to 150 KiB so the warning is meaningful ([818f2ec](https://github.com/Mirac61/ayaz/commit/818f2ec451bb84d1121ac38081823f156d1c4b30))
+* **ci:** pick the start chunk from index.html, not by gzip size ([e608c1d](https://github.com/Mirac61/ayaz/commit/e608c1d838c6e7578544b9b5e0c9222ae49cf057))
+* **editor:** keep ghost completion out of snippets and selections ([c0ebc1e](https://github.com/Mirac61/ayaz/commit/c0ebc1e23f90a644907af5a05aa7801f93b47b07))
+* **frontend:** ignore clean or client-closed streams in disconnect detection ([5c32371](https://github.com/Mirac61/ayaz/commit/5c32371555d6410be4c3f7c074c32d92aa8b14d6))
+* **ghost:** cancel in-flight Go request on abort ([e0ffa45](https://github.com/Mirac61/ayaz/commit/e0ffa450c6ba19073730a32c291e7345ecbae2b6))
+* **remote:** add startup timeout and stream SSH stderr ([e52382c](https://github.com/Mirac61/ayaz/commit/e52382c4ba3ae38d245124af644606a1c1091d5f))
+* **remote:** align tunnel port with remote server port ([6b628c7](https://github.com/Mirac61/ayaz/commit/6b628c79fb10843b451b8a20e547fdaf0af3fcfa))
+* **remote:** block file.reveal command and backend call in remote mode ([4eca4df](https://github.com/Mirac61/ayaz/commit/4eca4df83e96a6784b7ede9412e32be081371d58))
+* **remote:** explicitly ignore gz.Close error in extractServerBinary ([13efe7a](https://github.com/Mirac61/ayaz/commit/13efe7a0023edc0543781766f3dd9e8d0d45810c))
+* **remote:** handle gz.Close errcheck and log race on fast exit ([eefb6b4](https://github.com/Mirac61/ayaz/commit/eefb6b4c04cf8976b5b56372f9a80de73d69fedc))
+* **remote:** harden SSH reconnect loop and Close synchronization ([9a126ea](https://github.com/Mirac61/ayaz/commit/9a126ea77b20c30bbe0cdfaf2c0567aa20e85c32))
+* **remote:** prevent SSH option and shell injection ([e3f4273](https://github.com/Mirac61/ayaz/commit/e3f4273b4ca448128517995377fb941cb87d7fa7))
+* **remote:** quote shell paths and detach server stdio ([6a9d3b8](https://github.com/Mirac61/ayaz/commit/6a9d3b8246cc930ed9274a540b2cba54e21fed31))
+* **remote:** report unavailable toast for folder.open and disable picker Cmd+O ([d65207b](https://github.com/Mirac61/ayaz/commit/d65207b1f37b2aaf3d320a69b2e67d1df7875620))
+* **remote:** silence unchecked gz.Close in extractServerBinary ([7fef2da](https://github.com/Mirac61/ayaz/commit/7fef2da317811e686d2d3b9d18ff86586f5255c3))
+* repair the six red E2E tests ([2db87c0](https://github.com/Mirac61/ayaz/commit/2db87c0310b5b2e9cc2538d64a30c40e66d3ce3d))
+* repair the six red E2E tests ([bff58f2](https://github.com/Mirac61/ayaz/commit/bff58f204a0b97872d08fed4fefb77bf8a157a6e))
+* **server:** add explicit AYAZ_ALLOW_NONLOCAL opt-out for Docker ([d6c9a42](https://github.com/Mirac61/ayaz/commit/d6c9a428cd98568e81c0a918c23e98da00389bc1))
+* **server:** track active streams and shutdown gracefully when idle ([834715f](https://github.com/Mirac61/ayaz/commit/834715f6b53cd5f9f53313c8f812421f603ae734))
+* **settings:** trim ghost endpoint and model in default comparison ([3ff4ca2](https://github.com/Mirac61/ayaz/commit/3ff4ca2184b23af45094c188bc66ca3967a6aa2b))
+* **tasks:** resolve module-root build errors with ./ prefix ([7a5458e](https://github.com/Mirac61/ayaz/commit/7a5458e03b73d01202ecad4953f5aaa143530a0c))
+* **tests:** queue test.last while adapter detection is pending ([ada60a0](https://github.com/Mirac61/ayaz/commit/ada60a0d6b451da98b2a3a2df8d2362fb7f16fa4))
+* **ui:** replace unmounted Svelte ReconnectBanner with React component ([3650c4a](https://github.com/Mirac61/ayaz/commit/3650c4a21fbac9d6af4309af7c8119065860e352))
+* **ui:** skip disabled context menu items on keyboard nav and grey them out ([2dd3b04](https://github.com/Mirac61/ayaz/commit/2dd3b04db50b5723695b73fe5ae617e689a607cc))
+* **window:** Ayaz beendet sich unter Linux nach dem letzten Fenster ([221cd7d](https://github.com/Mirac61/ayaz/commit/221cd7db38362a37fd09e7aa7494050a6de10d13))
+* **window:** quit on Linux after the last window closes ([c6503c8](https://github.com/Mirac61/ayaz/commit/c6503c81210f6f0eb93a87f23fcee43868bdb3dd))
+
 ## [0.27.0](https://github.com/Mirac61/ayaz/compare/v0.26.0...v0.27.0) (2026-12-14)
 
 

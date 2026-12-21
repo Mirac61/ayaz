@@ -1,0 +1,166 @@
+.tree {
+  flex: 1;
+  overflow: auto;
+  outline: none;
+  padding: 0 0 8px;
+  color: var(--fg-2);
+  /* The free space under the rows opens the new-file prompt (see Tree.tsx), so the box is clickable; rows keep the arrow. */
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease);
+}
+.tree-rows {
+  cursor: default;
+}
+/* The scrollbar shows only while the pointer is over the tree, so it doesn't sit next to the panel's border as a second line. */
+.tree:not(:hover) {
+  --scrollbar-thumb: transparent;
+}
+.tree-row.cursor .tree-name {
+  color: var(--fg-1);
+}
+.tree-row {
+  position: absolute;
+  left: 4px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  background-image: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 10%, var(--edge-split)) 0 1px,
+    transparent 1px 16px
+  );
+  background-size: calc(var(--depth, 0) * 16px) 100%;
+  background-repeat: no-repeat;
+  background-position: 13px 0;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.tree-row:hover {
+  background-color: color-mix(in srgb, var(--accent) 5%, var(--hover));
+  color: var(--fg-1);
+}
+.tree-row.cursor {
+  background-color: color-mix(in srgb, var(--accent) 8%, var(--hover));
+  color: var(--fg-1);
+}
+.tree:focus .tree-row.cursor {
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--fg-1);
+}
+/* Finder or tree rows dragged over the tree (VS Code / Zed style): a closed folder tints its row, an open folder tints
+   the folder and its entries as one seamless block, and root tints the whole tree uniformly without hover/cursor stripes. */
+.tree[data-drop-active] .tree-row:not([data-drop-scope]),
+.tree[data-drop-active]:focus .tree-row:not([data-drop-scope]) {
+  background-color: transparent;
+}
+.tree-row[data-drop-scope],
+.tree-row[data-drop-scope]:hover,
+.tree:focus .tree-row[data-drop-scope] {
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--fg-1);
+}
+.tree-row[data-drop-scope] + .tree-row[data-drop-scope] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.tree-row[data-drop-scope]:has(+ .tree-row[data-drop-scope]) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.tree[data-drop-root] {
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.tree-chevron {
+  width: 12px;
+  flex: none;
+  color: var(--fg-4);
+  font: 10px var(--font-mono);
+}
+.tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-action-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  margin-right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--fg-4);
+  font: 12px/1 var(--font-mono);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  flex: none;
+  transition:
+    color var(--t-fast) var(--ease),
+    background var(--t-fast) var(--ease);
+}
+.tree-row:hover .tree-action-btn,
+.tree-row.cursor .tree-action-btn {
+  display: inline-flex;
+}
+.tree-action-btn:hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+.tree-action-btn + .tree-git-badge {
+  margin-left: 2px;
+}
+.tree-git-badge {
+  flex: none;
+  margin-left: auto;
+  font: 10px var(--font-mono);
+  font-weight: 700;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 3px;
+  opacity: 0.9;
+}
+.tree-git-badge.git-mod {
+  color: var(--git-mod);
+}
+.tree-git-badge.git-add {
+  color: var(--git-add);
+}
+.tree-git-badge.git-conflict {
+  color: var(--git-del);
+}
+.tree-filter {
+  flex: none;
+  margin: 0;
+  padding: 6px 12px;
+  font: var(--text-md) var(--font-mono);
+  color: var(--fg-1);
+  background: var(--bg-0);
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  border-radius: var(--radius);
+  outline: none;
+}
+.tree-name.git-mod {
+  color: var(--git-mod);
+}
+.tree-name.git-add {
+  color: var(--git-add);
+}
+.tree-name.git-conflict {
+  color: var(--git-del);
+}
+.tree-row:has(.git-ignored) > * {
+  opacity: 0.45;
+}

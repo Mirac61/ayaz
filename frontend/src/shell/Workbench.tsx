@@ -8,6 +8,7 @@ import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Bot,
+  ClipboardPaste,
   Copy,
   FilePlus,
   FolderOpen,
@@ -16,7 +17,12 @@ import {
   GitCommitHorizontal,
   ListChevronsDownUp,
   PanelBottom,
-  PanelTopClose,
+  Pencil,
+  Scissors,
+  SearchCode,
+  SquareDashedText,
+  TextAlignStart,
+  WandSparkles,
   X,
 } from "lucide-react";
 import { flushSync } from "react-dom";
@@ -30,19 +36,18 @@ import {
   mergeKeymap,
   parseUserKeymap,
   resetOnFocus,
-  revealLabel,
   Sequencer,
   viewerOwnsKey,
   withLeader,
   type Binding,
 } from "../core/keymap";
-import { diff, lf, diffSide, parseRev, revSides } from "../core/buffers";
+import { lf, diffSide, parseRev, revSides, type Buffer } from "../core/buffers";
 import { AgentLive, AgentPanel } from "./AgentPanel";
 import { PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
 import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
-import { setLspMessages, installHint, installCommand, retryServer } from "../editor/lsp";
+import { hasLsp, installCommand, installHint, retryServer, setLspMessages } from "../editor/lsp";
 import { firstMissing, warnMissing } from "./lspMissing";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
@@ -50,8 +55,10 @@ import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/se
 import { openTerminal, type TermHandle, type TermOptions } from "../terminal/terminal";
 import type { TermLauncher } from "../agent/terminals";
 import { Statusline } from "./Statusline";
-import { setStatus, subscribeStatus, useStatus, useStatusPane, useStatusPath } from "./status";
+import { setStatus, subscribeStatus, useStatusPane, useStatusPath } from "./status";
 import { Editors, PANEL, revPanePlan } from "./editors";
+import { AgentLooking, WhenBlank, fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
+export { fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
 import { borders, close, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
 import { isVim, loadSettings, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
@@ -62,7 +69,8 @@ import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyProgress, type DropCopies } from "./dropCopies";
 import { loadSession, mergeBreakpoints, mergeCursors, saveSession, type Session } from "./session";
-import { Text } from "@codemirror/state";
+import { EditorState, Text } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import { errText, inTree, type Ctx } from "./commands/context";
 import { fileCommands } from "./commands/file";
 import { findCommands } from "./commands/find";
@@ -106,7 +114,6 @@ const WhatsNewDialog = lazy(() => import("./WhatsNewDialog").then((m) => ({ defa
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
 import { Handle, Hints, Pane } from "./parts";
 import { SIDEBAR_CLOSE, SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
-import { isRemoteMode } from "../core/nativeBridge";
 import { ContextMenu, IconButton, type MenuItem } from "../ui/ui";
 import "./shell.css";
 
@@ -117,66 +124,76 @@ const GIT_GAP = 300; // ms between two `git status` runs while files keep changi
 // One workspace: tree on the left, editor panes in splits, status line. Every action is a command (ADR-0010).
 // onSwitch opens another folder in this window: a root from the recent list, or null for the folder dialog.
 // initial: a file to open in pane 1 after the session is back (settings.json in the settings window).
-export function previewKindForPath(fromPath: string | undefined): "svg" | "html" | "markdown" {
-  if (fromPath && /\.svg$/i.test(fromPath)) {
-    return "svg";
+// The editor, document and selection a clipboard command started from: async clipboard work must not land in
+// another tab, pane or changed document.
+export interface ClipboardOrigin {
+  view: EditorView;
+  buf: Buffer;
+  doc: Text;
+  from: number;
+  to: number;
+}
+
+export function clipboardOrigin(ed: Pick<Editors, "current" | "activeView">, view: EditorView): ClipboardOrigin | null {
+  const buf = ed.current();
+  if (!buf || ed.activeView() !== view || !view.dom.isConnected || view.state.facet(EditorState.readOnly)) {
+    return null;
   }
-  if (fromPath && /\.html?$/i.test(fromPath)) {
-    return "html";
-  }
-  return "markdown";
+  const { from, to } = view.state.selection.main;
+  return { view, buf, doc: view.state.doc, from, to };
 }
 
-export async function restoreSwap(ed: Editors, path: string, text: string) {
-  await ed.open(path);
-  const buf = ed.buffers.get(path) ?? (await ed.buffers.open(path));
-  const b = await ed.edit(path, [diff(buf.state.doc.toString(), text)]);
-  if (!b.mtime) {
-    // the file is not on disk: the swap is the only sign that it was created, even when it is empty
-    b.pendingCreate = true;
-  }
-  ed.buffers.adoptSwap(b);
+export function clipboardOriginValid(ed: Pick<Editors, "current" | "activeView">, origin: ClipboardOrigin): boolean {
+  const { view } = origin;
+  return (
+    view.dom.isConnected &&
+    ed.activeView() === view &&
+    ed.current() === origin.buf &&
+    view.state.doc === origin.doc &&
+    !view.state.facet(EditorState.readOnly)
+  );
 }
 
-// A native button turns Space into a click itself; the key sequencer must not swallow it.
-export const nativeActivation = (target: Element | null, key: string) => key === "<Space>" && !!target?.closest?.("button");
-
-// The agent panel follows the cursor; subscribing here keeps Workbench itself out of the per-keystroke updates.
-function AgentLooking({ children }: { children(looking: string, selected: string): ReactNode }) {
-  const s = useStatus();
-  const looking =
-    s.path && !s.path.startsWith("/") && !s.path.includes("://") ? `${s.path.slice(s.path.lastIndexOf("/") + 1)}:${s.line}` : "";
-  return <>{children(looking, s.selected ?? "")}</>;
-}
-
-// The start page shows over an empty, untouched editor; typing into it (a new line or column) hides it.
-function WhenBlank({ children }: { children: ReactNode }) {
-  const s = useStatus();
-  return s.path === null && s.lines === 1 && s.col === 1 ? <>{children}</> : null;
-}
-
-export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath: () => void; reveal: () => void }): MenuItem[] {
+export function editorMenuItems(
+  ops: {
+    selected: boolean;
+    editable: boolean;
+    canUseLsp: boolean;
+    cut: () => void;
+    copy: () => void;
+    paste: () => void;
+    selectAll: () => void;
+    refactor: () => void;
+    rename: () => void;
+    references: () => void;
+    format: () => void;
+  },
+  mac = isMac,
+): MenuItem[] {
+  const mod = mac ? "⌘" : "Ctrl+";
   return [
+    { label: "Cut", icon: <Scissors />, hint: `${mod}X`, disabled: !ops.editable || !ops.selected, run: ops.cut },
+    { label: "Copy", icon: <Copy />, hint: `${mod}C`, disabled: !ops.selected, run: ops.copy },
+    { label: "Paste", icon: <ClipboardPaste />, hint: `${mod}V`, disabled: !ops.editable, run: ops.paste },
+    { label: "Select all", icon: <SquareDashedText />, hint: `${mod}A`, sep: true, run: ops.selectAll },
+    { label: "Refactor…", icon: <WandSparkles />, hint: `${mod}.`, sep: true, disabled: !ops.canUseLsp, run: ops.refactor },
+    { label: "Rename symbol", icon: <Pencil />, hint: "F2", disabled: !ops.canUseLsp, run: ops.rename },
     {
-      label: "Close others",
-      icon: <PanelTopClose />,
-      run: ops.closeOthers,
+      label: "Find references",
+      icon: <SearchCode />,
+      hint: mac ? "⇧F12" : "Shift+F12",
+      disabled: !ops.canUseLsp,
+      run: ops.references,
     },
     {
-      label: "Copy relative path",
-      icon: <Copy />,
-      sep: true,
-      run: ops.copyPath,
-    },
-    {
-      label: revealLabel(),
-      icon: <FolderOpen />,
-      disabled: isRemoteMode(),
-      run: ops.reveal,
+      label: "Format document",
+      icon: <TextAlignStart />,
+      hint: mac ? "⇧⌥F" : "Shift+Alt+F",
+      disabled: !ops.editable,
+      run: ops.format,
     },
   ];
 }
-
 export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   // The status line lives in its own store: a cursor move must not re-render the tree, tabs and panes.
@@ -227,6 +244,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   }, [panelH, dock]);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null); // right click on a tab
+  const [editorMenu, setEditorMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [plus, setPlus] = useState<{ x: number; y: number; id: number } | null>(null); // the + menu under a tab bar's button
   const [max, setMax] = useState(false); // the panel fills the editor area
   const panesEl = useRef<HTMLDivElement>(null);
@@ -831,6 +849,66 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       }
       setTabMenu({ ...at, items });
     };
+    ed.onEditorMenu = (at, view) => {
+      const { from, to } = view.state.selection.main;
+      const selected = from !== to;
+      const editable = !view.state.facet(EditorState.readOnly);
+      const canUseLsp = editable && hasLsp(view);
+      setEditorMenu({
+        ...at,
+        items: editorMenuItems({
+          selected,
+          editable,
+          canUseLsp,
+          cut: () => {
+            const origin = clipboardOrigin(ed, view);
+            if (!origin) {
+              return;
+            }
+            void backend.copy(view.state.sliceDoc(origin.from, origin.to)).then(
+              () => {
+                if (clipboardOriginValid(ed, origin)) {
+                  origin.view.dispatch({
+                    changes: { from: origin.from, to: origin.to, insert: "" },
+                    selection: { anchor: origin.from },
+                  });
+                }
+              },
+              (e) => fail(errText(e)),
+            );
+          },
+          copy: () => void backend.copy(view.state.sliceDoc(from, to)).catch((e) => fail(errText(e))),
+          paste: () => {
+            const origin = clipboardOrigin(ed, view);
+            if (!origin) {
+              return;
+            }
+            const clipboard = navigator.clipboard;
+            if (!clipboard?.readText) {
+              return fail("Clipboard access is unavailable");
+            }
+            void clipboard
+              .readText()
+              .then((text) => {
+                if (!clipboardOriginValid(ed, origin)) {
+                  return;
+                }
+                const range = origin.view.state.selection.main;
+                origin.view.dispatch({
+                  changes: { from: range.from, to: range.to, insert: text },
+                  selection: { anchor: range.from + text.length },
+                });
+              })
+              .catch((e) => fail(errText(e)));
+          },
+          selectAll: () => view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }),
+          refactor: () => void run("lsp.codeAction"),
+          rename: () => void run("lsp.rename"),
+          references: () => void run("lsp.references"),
+          format: () => void run("lsp.format"),
+        }),
+      });
+    };
     ed.onPaneClose = (id) => {
       ed.focus(id);
       void run("pane.close");
@@ -927,6 +1005,14 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     };
 
     // One comparison of a file at a time (the file pane has one set of marks): opening another kind closes the open one.
+    const closeMergeSides = async (path: string) => {
+      for (const p of [`stage://2/${path}`, `stage://3/${path}`]) {
+        const id = ed.findPaneWithPath(p);
+        if (id !== null && panes(lay.current).includes(id) && panes(lay.current).length > 1) {
+          await closeSide(id, p);
+        }
+      }
+    };
     const closeSides = async (path: string) => {
       for (const p of [`head://${path}`, `idx://${path}`, `stage://2/${path}`, `stage://3/${path}`]) {
         const id = ed.findPaneWithPath(p);
@@ -935,6 +1021,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         }
       }
     };
+    ed.onMergeResolved = closeMergeSides;
 
     // The same split against HEAD or against the index; an open one of that kind closes.
     const diffSplit = async (scheme: "head" | "idx", path: string) => {
@@ -1407,6 +1494,16 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     const on = (e: Event) => {
       const d = (e as CustomEvent<RevealDetail>).detail;
       if (d && (!d.ws || d.ws === ws.id)) {
+        // The Files tab and sidebar have to be on screen before the tree can reveal a row.
+        flushSync(() => {
+          if (sideTabRef.current !== "files") {
+            setSideTab("files");
+          }
+          if (!sidebarOn.current) {
+            setPeek(true);
+            sidebarOn.current = true;
+          }
+        });
         void tree.current?.reveal(d.path);
       }
     };
@@ -1759,7 +1856,7 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   );
   return (
     <div
-      className={`workbench${max && panel === "shown" ? " max" : ` dock-${dock}`}${sidebar ? ` sidebar-${side}` : " nosidebar"}${agentOpen ? " with-agent" : ""}${zen ? " zen" : ""}${panes(layout).length === 1 ? " single-pane" : ""}`}
+      className={`workbench${max && panel === "shown" ? " max" : ` dock-${dock}`}${sidebar ? ` sidebar-${side}` : " nosidebar"}${agentOpen ? " with-agent" : ""}${zen ? " zen" : ""}${editorMenu ? " editor-menu-open" : ""}${panes(layout).length === 1 ? " single-pane" : ""}`}
       style={{ "--sidebar-w": `${sidebarW}px` } as React.CSSProperties}
       data-ws={ws.id}
     >
@@ -2416,6 +2513,15 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
         />
       )}
       {tabMenu && <ContextMenu at={tabMenu} items={tabMenu.items} onClose={() => setTabMenu(null)} />}
+      {editorMenu && (
+        <ContextMenu
+          at={editorMenu}
+          items={editorMenu.items}
+          onClose={() => {
+            setEditorMenu(null);
+          }}
+        />
+      )}
       {hints && (
         <Hints keys={hints.keys} next={hints.next} title={(id) => commands.list().find((c) => c.id === id)?.title ?? id} />
       )}
