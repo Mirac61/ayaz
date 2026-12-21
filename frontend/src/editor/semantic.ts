@@ -154,14 +154,21 @@ const fetcher = ViewPlugin.fromClass(
 );
 
 // Only what the grammar can't tell: names by what they are. Variables, strings, numbers and keywords stay as they are.
+// The syntax highlighter's span can sit inside the token's span ("Lock" in s.mu.Lock() is a field to the grammar),
+// so each rule also colours what is inside, or the inner colour wins.
+const deep = (sel: string) =>
+  sel
+    .split(", ")
+    .flatMap((s) => [s, `${s} *`])
+    .join(", ");
 const theme = EditorView.baseTheme({
-  ".cm-sem-namespace, .cm-sem-type, .cm-sem-class, .cm-sem-struct, .cm-sem-interface, .cm-sem-enum, .cm-sem-typeParameter": {
-    color: c.type,
-  },
-  ".cm-sem-function, .cm-sem-method": { color: c.fn },
-  ".cm-sem-parameter": { color: c.param },
-  ".cm-sem-enumMember, .cm-sem-readonly": { color: c.constant },
-  ".cm-sem-macro, .cm-sem-decorator": { color: c.special },
+  [deep(
+    ".cm-sem-namespace, .cm-sem-type, .cm-sem-class, .cm-sem-struct, .cm-sem-interface, .cm-sem-enum, .cm-sem-typeParameter",
+  )]: { color: c.type },
+  [deep(".cm-sem-function, .cm-sem-method")]: { color: c.fn },
+  [deep(".cm-sem-parameter")]: { color: c.param },
+  [deep(".cm-sem-enumMember, .cm-sem-readonly")]: { color: c.constant },
+  [deep(".cm-sem-macro, .cm-sem-decorator")]: { color: c.special },
   ".cm-sem-deprecated": { textDecoration: "line-through" },
 });
 

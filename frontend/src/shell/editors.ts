@@ -256,39 +256,25 @@ export class Editors {
     this.recentKey = `ayaz.recent:${root}`;
   }
 
-  private autoBlame = (() => {
-    try {
-      return localStorage.getItem("ayaz.inlineBlame") !== "off";
-    } catch {
-      return true;
-    }
-  })();
   private blameTimer: ReturnType<typeof setTimeout> | undefined;
   private words = new WordCounts(() => this.emit());
   private searches = new SearchCounts(() => this.emit());
 
-  toggleAutoBlame(): boolean {
-    this.autoBlame = !this.autoBlame;
-    try {
-      localStorage.setItem("ayaz.inlineBlame", this.autoBlame ? "on" : "off");
-    } catch {
-      /* a convenience */
+  // After "inlineBlame" changed in settings.json: drop the shown blame, or fetch it for the cursor line.
+  private syncBlame() {
+    if (settings().inlineBlame) {
+      return this.scheduleBlame();
     }
-    if (!this.autoBlame) {
-      clearTimeout(this.blameTimer);
-      const v = this.activeView();
-      if (v) {
-        clearBlame(v);
-      }
-    } else {
-      this.scheduleBlame();
+    clearTimeout(this.blameTimer);
+    const v = this.activeView();
+    if (v) {
+      clearBlame(v);
     }
-    return this.autoBlame;
   }
 
   private scheduleBlame() {
     clearTimeout(this.blameTimer);
-    if (!this.autoBlame) {
+    if (!settings().inlineBlame) {
       return;
     }
     const p = this.panes.get(this.active);
@@ -1707,6 +1693,7 @@ export class Editors {
       }
     }
     this.hidden.setFont();
+    this.syncBlame();
   }
 
   // Re-reads the active buffer from disk (`:e!`).

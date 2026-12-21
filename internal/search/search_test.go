@@ -305,3 +305,18 @@ func TestReadAllGrowsPastItsHintAndStopsAtTheLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestUnder(t *testing.T) {
+	paths := []string{"main.go", "app/[id]/page.tsx", "app/i/x.ts", "a,b/c.go", "src/shell/a.ts", "src/shellx/b.ts"}
+	for dir, want := range map[string][]string{
+		"":          paths,
+		"app/[id]":  {"app/[id]/page.tsx"},
+		"a,b":       {"a,b/c.go"},
+		"src/shell": {"src/shell/a.ts"},
+		"nothing":   nil,
+	} {
+		if got := Under(paths, dir); !reflect.DeepEqual(got, want) {
+			t.Errorf("Under(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}

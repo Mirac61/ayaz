@@ -29,7 +29,7 @@ test("git gutter, hunk keys, branch and a commit from outside", async ({ page })
   await page.keyboard.type("gg]c");
   await expect(status).toHaveAttribute("data-position", "3:1");
   await page.keyboard.type(" hp");
-  await expect(page.locator(".cm-git-preview")).toContainText("-three");
+  await expect(page.locator(".cm-git-preview .del")).toContainText("three");
   await page.keyboard.type(" hr");
   await expect(page.locator(".cm-git-mod")).toHaveCount(0);
   await expect(page.locator(".titlebar .dirty:visible")).toHaveCount(0);

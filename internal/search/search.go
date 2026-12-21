@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"regexp/syntax"
 	"runtime"
+	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf16"
@@ -36,6 +37,24 @@ type Hit struct {
 type Options struct {
 	Query string `json:"query"`
 	Regex bool   `json:"regex"` // Go RE2 syntax; otherwise a literal
+	// Dir limits the search to one folder, see Under.
+	Dir string `json:"dir,omitempty"`
+	// Globs limit the files searched, see Filter.
+	Globs []string `json:"globs,omitempty"`
+}
+
+// Under keeps the paths inside dir ("" keeps all). dir is a plain folder name, not a glob: "app/[id]" is just that folder.
+func Under(paths []string, dir string) []string {
+	if dir == "" {
+		return paths
+	}
+	var out []string
+	for _, p := range paths {
+		if strings.HasPrefix(p, dir+"/") {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // Compile turns the options into a regexp. Smart case like Vim: case-insensitive unless the query has an upper-case letter.
