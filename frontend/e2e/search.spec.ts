@@ -73,3 +73,26 @@ test("search streams over a WebSocket, never the poll transport", async ({ page 
   await expect(page.getByRole("dialog", { name: /Search in files/ }).getByRole("option")).toHaveCount(1);
   expect(polls).toEqual([]);
 });
+
+test("-g limits a search to some files, :messages brings back what faded", async ({ page }) => {
+  writeFileSync(join(e2eWorkspace, "glob-a.txt"), "quokkaword one\n");
+  writeFileSync(join(e2eWorkspace, "glob-b.md"), "quokkaword two\n");
+  await page.goto("/");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  await page.keyboard.type(" fw");
+  const picker = page.getByRole("dialog", { name: /Search in files/ });
+  await page.keyboard.type("quokkaword");
+  await expect(picker.getByRole("option")).toHaveCount(2);
+  await page.keyboard.type(" -g *.md");
+  await expect(picker.getByRole("option")).toHaveCount(1);
+  await expect(picker.getByRole("option").first()).toContainText("glob-b.md:");
+  await page.keyboard.type(" !glob-b*");
+  await expect(picker.getByText("No matches")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.type(" fk");
+  await page.keyboard.type(":messages");
+  await page.keyboard.press("Enter");
+  const messages = page.getByRole("dialog", { name: "Messages" });
+  await expect(messages).toBeVisible();
+});

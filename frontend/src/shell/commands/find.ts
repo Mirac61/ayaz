@@ -24,6 +24,19 @@ const fileItem = (path: string, positions: number[] | null | undefined, hint?: s
   dir: true,
 });
 
+// "text -g *.go -g !*_test.go" like ripgrep: the globs after the first "-g" limit the files (one "-g" may carry several).
+export function splitGlobs(query: string): { text: string; globs: string[] } {
+  const m = /(^|\s)-g(\s|$)/.exec(query);
+  if (!m) {
+    return { text: query, globs: [] };
+  }
+  const globs = query
+    .slice(m.index)
+    .split(/\s+/)
+    .filter((g) => g && g !== "-g");
+  return { text: query.slice(0, m.index), globs };
+}
+
 // :b name: the exact path or file name, else the only path containing it; otherwise all candidates.
 export function matchBuffer(paths: string[], name: string): string | string[] {
   if (paths.includes(name)) {
@@ -74,10 +87,11 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
         g?.cancel();
         hits = [];
         text = query;
-        if (!query.trim()) {
+        const { text: find, globs } = splitGlobs(query);
+        if (!find.trim()) {
           return Promise.resolve([]);
         }
-        const cur = (g = files.grep(query, { regex, ignored: showIgnored }, (h) => {
+        const cur = (g = files.grep(find, { regex, ignored: showIgnored, globs }, (h) => {
           hits.push(...h);
           update(hits.slice(0, SHOWN).map(q.locItem));
         }));
@@ -86,7 +100,7 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
       },
       pick: (_, i) => void (hits[i] && q.jump(hits[i])),
       preview: async (_, i) => (hits[i] ? previewFile(files, hits[i].path, hits[i].line) : null),
-      placeholder: "Text to find",
+      placeholder: "Text to find · -g *.go -g !*_test.go limits the files",
       limit: SHOWN,
       footer: "Enter open · Ctrl+Q quickfix list · Ctrl+D / Ctrl+U scroll the preview",
       all: () => q.set(`Search "${text}"`, hits, regex),

@@ -1,6 +1,7 @@
-// Commands of the window itself: quit, updates, What's new and the docs.
+// Commands of the window itself: quit, updates, What's new, the docs and the message history.
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
+import { notify, type ToastKind } from "../../core/notifications";
 import { updaterStore } from "../../core/updater";
 import { bang, errText, type Ctx } from "./context";
 
@@ -102,5 +103,44 @@ export function appCommands({ ed, say, fail, setPicker, run }: Ctx, ops: AppOps)
           pick: (it) => openDocs(it.hint ?? true),
         }),
     },
+    {
+      id: "app.messages",
+      title: "Message history (:messages)",
+      run: () =>
+        setPicker({
+          title: "Messages",
+          placeholder: "Filter messages",
+          footer: "Enter copies the message",
+          async query(q) {
+            const ql = q.toLowerCase();
+            const now = Date.now();
+            return notify.history
+              .filter((m) => m.text.toLowerCase().includes(ql))
+              .map((m) => ({ label: m.text, icon: KIND_ICON[m.kind], hint: ago(now - m.timestamp) }));
+          },
+          pick: (it) =>
+            void backend.copy(it.label).then(
+              () => say("Message copied"),
+              (e) => fail(errText(e)),
+            ),
+        }),
+    },
   ];
+}
+
+// Nerd Font glyphs in the toasts' own colours (UI rules: no new colours).
+const KIND_ICON: Record<ToastKind, [string, string]> = {
+  info: ["\uf05a", "var(--accent)"],
+  success: ["\uf058", "var(--git-add)"],
+  warning: ["\uf071", "var(--warning)"],
+  error: ["\uf057", "var(--error)"],
+};
+
+export function ago(ms: number): string {
+  const s = Math.round(ms / 1000);
+  if (s < 60) {
+    return "just now";
+  }
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 }
