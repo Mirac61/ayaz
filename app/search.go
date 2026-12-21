@@ -67,7 +67,7 @@ func (s *WorkspaceService) HandleSearch(c *application.StreamConn) {
 			}
 		}
 	}()
-	search.Run(c.Context(), root, ix.Paths(), re, func(h []search.Hit) {
+	search.Run(c.Context(), root, search.Filter(ix.Paths(), cfg.In), re, func(h []search.Hit) {
 		mu.Lock()
 		batch = append(batch, h...)
 		mu.Unlock()

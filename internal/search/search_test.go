@@ -305,3 +305,21 @@ func TestReadAllGrowsPastItsHintAndStopsAtTheLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestFilter(t *testing.T) {
+	paths := []string{"main.go", "src/shell/a.ts", "src/shell/a_test.ts", "src/shellx/b.ts", "src/core/c.go", "README.md"}
+	for spec, want := range map[string][]string{
+		"":                    paths,
+		" , ":                 paths,
+		"src/shell":           {"src/shell/a.ts", "src/shell/a_test.ts"},
+		"src/shell/":          {"src/shell/a.ts", "src/shell/a_test.ts"},
+		"*.go":                {"main.go", "src/core/c.go"},
+		"src/shell/*_test.ts": {"src/shell/a_test.ts"},
+		"README.md, src/core": {"src/core/c.go", "README.md"},
+		"nothing":             nil,
+	} {
+		if got := Filter(paths, spec); !reflect.DeepEqual(got, want) {
+			t.Errorf("Filter(%q) = %q, want %q", spec, got, want)
+		}
+	}
+}

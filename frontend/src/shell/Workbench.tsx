@@ -494,9 +494,13 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     }
   };
 
-  // Another folder in this window (null: the folder dialog); unsaved text stays, so it must be saved first.
-  const switchProject = (root: string | null) => {
-    const d = ed.buffers.dirty();
+  // Hot exit (M49): leaving the folder writes unsaved text to its swaps, offered back when the folder opens again.
+  // Returns what still keeps the user here: text no swap holds (a file outside the folder), or all of it if a write fails.
+  const unbacked = () => ed.buffers.backUp().catch(() => ed.buffers.dirty());
+
+  // Another folder in this window (null: the folder dialog).
+  const switchProject = async (root: string | null) => {
+    const d = await unbacked();
     return d.length ? fail(`No write since last change for "${d[0].path}": save first (:w)`) : onSwitch(root);
   };
   const commands = useMemo(() => new Commands(), []);
@@ -656,8 +660,8 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   useEffect(() => {
     // Closes the window (ADR-0014: one workspace per window); the app quits after the last one.
     const quit = async (force: boolean) => {
-      const d = ed.buffers.dirty();
-      if (d.length && !force) {
+      const d = force ? [] : await unbacked();
+      if (d.length) {
         return notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
           label: "Discard & Close",
           run: () => void quit(true),
@@ -1152,32 +1156,46 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       if (cmd === null) {
         return fail(`Task "${name}" needs an open file`);
       }
-      say(`Task "${name}": ${cmd}`);
-      let hadLiveProblems = false;
-      termSplit(cmd, {
-        onExit: () => {}, // keep the pane and its output
-        onLiveOutput(text) {
-          onText?.(text, false);
-          const locs = parseWatcherProblems(text, ws.root, problemBase);
-          if (locs.length) {
-            hadLiveProblems = true;
-            q.set(`Task "${name}"`, locs, false, false);
-          } else if (hadLiveProblems) {
-            hadLiveProblems = false;
-            q.set(`Task "${name}"`, [], false, false);
-            say(`Task "${name}" compiled cleanly`);
-          }
+      const start = (cmd: string) => {
+        say(`Task "${name}": ${cmd}`);
+        let hadLiveProblems = false;
+        termSplit(cmd, {
+          onExit: () => {}, // keep the pane and its output
+          onLiveOutput(text) {
+            onText?.(text, false);
+            const locs = parseWatcherProblems(text, ws.root, problemBase);
+            if (locs.length) {
+              hadLiveProblems = true;
+              q.set(`Task "${name}"`, locs, false, false);
+            } else if (hadLiveProblems) {
+              hadLiveProblems = false;
+              q.set(`Task "${name}"`, [], false, false);
+              say(`Task "${name}" compiled cleanly`);
+            }
+          },
+          onOutput(text) {
+            onText?.(text, true);
+            const locs = parseWatcherProblems(text, ws.root, problemBase);
+            if (locs.length) {
+              q.set(`Task "${name}"`, locs, false, false);
+            } else if (!hadLiveProblems) {
+              say(`Task "${name}" ended, no file:line in its output`);
+            }
+          },
+        });
+      };
+      // The task reads the files from disk: unsaved text would build the old state, so everything is written first.
+      const command = cmd;
+      if (!ed.buffers.dirty().length) {
+        return start(command);
+      }
+      void ed.buffers.saveDirty().then(
+        () => {
+          ed.emit();
+          start(command);
         },
-        onOutput(text) {
-          onText?.(text, true);
-          const locs = parseWatcherProblems(text, ws.root, problemBase);
-          if (locs.length) {
-            q.set(`Task "${name}"`, locs, false, false);
-          } else if (!hadLiveProblems) {
-            say(`Task "${name}" ended, no file:line in its output`);
-          }
-        },
-      });
+        (e) => fail(`Task "${name}" not started: ${errText(e)}`),
+      );
     };
 
     ed.onRunClick = (cmd) => runTask({ name: cmd, cmd }, false);
@@ -1535,28 +1553,26 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
   useEffect(() => backend.onOpen(ws.id, (e) => void openFile(e)), [ed]);
   useEffect(() => backend.onMarkdownDropped(ws.id, (paths) => void ed.dropImages(paths)), [ed, ws.id]);
 
-  // The window's close button: refuse while something is unsaved, like :qa.
+  // The window's close button: like :qa, unsaved text goes to its swaps; only text no swap holds stops it.
   useEffect(
     () =>
       backend.onCloseRequest(ws.id, () => {
-        const d = ed.buffers.dirty();
-        if (!d.length) {
-          saveNow();
-          void backend.closeWindow();
-          return;
-        }
-
         const now = Date.now();
-        // Double close attempt within 4 seconds forces close!
-        if (now - lastCloseAttempt.current < 4000) {
-          void quitRef.current(true);
-          return;
-        }
-        lastCloseAttempt.current = now;
+        void unbacked().then((d) => {
+          if (!d.length) {
+            saveNow();
+            return void backend.closeWindow();
+          }
+          // Double close attempt within 4 seconds forces close!
+          if (now - lastCloseAttempt.current < 4000) {
+            return void quitRef.current(true);
+          }
+          lastCloseAttempt.current = now;
 
-        notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
-          label: "Discard & Close",
-          run: () => void quitRef.current(true),
+          notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
+            label: "Discard & Close",
+            run: () => void quitRef.current(true),
+          });
         });
       }),
     [ed],

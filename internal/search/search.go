@@ -6,10 +6,12 @@ import (
 	"context"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"regexp/syntax"
 	"runtime"
+	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf16"
@@ -36,6 +38,44 @@ type Hit struct {
 type Options struct {
 	Query string `json:"query"`
 	Regex bool   `json:"regex"` // Go RE2 syntax; otherwise a literal
+	In    string `json:"in"`    // which files, see Filter; "" is all of them
+}
+
+// Filter keeps the paths that match one of the comma-separated patterns in spec ("" keeps all). A pattern with a glob
+// character (*?[) matches the file name, or the whole path when it has a "/" ("*.go", "src/*_test.go"); any other is
+// a folder or file, so "src/shell" keeps everything under it.
+func Filter(paths []string, spec string) []string {
+	var pats []string
+	for _, p := range strings.Split(spec, ",") {
+		if p = strings.Trim(strings.TrimSpace(p), "/"); p != "" {
+			pats = append(pats, p)
+		}
+	}
+	if len(pats) == 0 {
+		return paths
+	}
+	var out []string
+	for _, p := range paths {
+		for _, pat := range pats {
+			if matches(p, pat) {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func matches(p, pat string) bool {
+	if !strings.ContainsAny(pat, "*?[") {
+		return p == pat || strings.HasPrefix(p, pat+"/")
+	}
+	name := p
+	if !strings.Contains(pat, "/") {
+		name = path.Base(p)
+	}
+	ok, _ := path.Match(pat, name)
+	return ok
 }
 
 // Compile turns the options into a regexp. Smart case like Vim: case-insensitive unless the query has an upper-case letter.

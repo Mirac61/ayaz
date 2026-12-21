@@ -119,6 +119,17 @@ describe("Buffers", () => {
     expect(await bufs.checkDisk(b)).toEqual({ kind: "same" });
   });
 
+  test("saveDirty writes only the dirty buffers and returns them", async () => {
+    const { bufs, disk } = make({ "a.go": "a", "b.go": "b" });
+    const [a] = await Promise.all([bufs.open("a.go"), bufs.open("b.go")]);
+    a.state = edit(a.state, "x");
+    expect(await bufs.saveDirty()).toEqual([a]);
+    expect(disk.get("a.go")).toEqual({ content: "xa", mtime: 2 });
+    expect(disk.get("b.go")?.mtime).toBe(1);
+    expect(bufs.dirty()).toEqual([]);
+    expect(await bufs.saveDirty()).toEqual([]);
+  });
+
   test("open reads once, edits mark dirty, save clears it", async () => {
     const { bufs, disk } = make({ "a.go": "x" });
     const b = await bufs.open("a.go");
@@ -192,6 +203,18 @@ describe("Buffers", () => {
     expect(await bufs.checkDisk(b)).toEqual({ kind: "deleted" });
     expect(await bufs.checkDisk(await bufs.open("new.go"))).toEqual({ kind: "same" });
   });
+});
+
+test("backUp writes the swaps at once and returns the unsaved buffers no swap holds", async () => {
+  const { bufs, swaps } = make({ "a.go": "x", "/lib/b.go": "y" });
+  const a = await bufs.open("a.go"),
+    lib = await bufs.open("/lib/b.go");
+  expect(await bufs.backUp()).toEqual([]);
+  a.state = edit(a.state, "1");
+  expect(await bufs.backUp()).toEqual([]);
+  expect(swaps).toEqual(new Map([["a.go", "1x"]]));
+  lib.state = edit(lib.state, "2");
+  expect(await bufs.backUp()).toEqual([lib]);
 });
 
 test("syncSwaps: dirty buffers keep their text in a swap, clean ones lose it", async () => {

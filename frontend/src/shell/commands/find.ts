@@ -8,7 +8,7 @@ import { fileIcon } from "../../theme/icons";
 import type { Item, PickerSource } from "../Picker";
 import { previewFile } from "../preview";
 import { resumed } from "../resume";
-import { LIMIT, SHOWN, type Ctx } from "./context";
+import { inTree, LIMIT, SHOWN, type Ctx } from "./context";
 import type { QuickfixTools } from "./quickfix";
 
 const FILE_KEYS = "Enter open · Cmd/Ctrl+Enter in a split · Ctrl+D / Ctrl+U scroll the preview";
@@ -24,6 +24,23 @@ const fileItem = (path: string, positions: number[] | null | undefined, hint?: s
   dir: true,
 });
 
+// While you type, the files you were just in rank higher too (like telescope-frecency): the newest gains about one
+// well-matched letter of score, older ones less, so a clearly better match still comes first.
+export function byRecent<M extends { path: string; score: number }>(ms: M[], recent: string[]): M[] {
+  const rank = new Map(recent.map((p, i) => [p, i]));
+  const boost = (p: string) => {
+    const i = rank.get(p);
+    return i === undefined ? 0 : Math.max(8, 32 - 2 * i);
+  };
+  return [...ms].sort((a, b) => b.score + boost(b.path) - (a.score + boost(a.path)));
+}
+
+// "text in:src/shell,*.go" searches only those files (folders, or globs on the name); see Filter in internal/search.
+export function splitIn(query: string): { text: string; in: string } {
+  const m = /^(.*?)\s+in:(\S*)$/.exec(query);
+  return m ? { text: m[1], in: m[2] } : { text: query, in: "" };
+}
+
 // :b name: the exact path or file name, else the only path containing it; otherwise all candidates.
 export function matchBuffer(paths: string[], name: string): string | string[] {
   if (paths.includes(name)) {
@@ -35,7 +52,7 @@ export function matchBuffer(paths: string[], name: string): string | string[] {
 }
 
 export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
-  const { files, ed, qf, run, say, fail, setPicker } = c;
+  const { files, ed, qf, run, say, fail, setPicker, tree } = c;
   let showIgnored = false;
   let grepRegex = false;
   // Cmd/Ctrl+Enter opens a file next to the current one; a terminal in the buffer list just comes back.
@@ -60,24 +77,27 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
   });
 
   // `regex` overrides the toggle for this picker only; `initial` is searched at once.
-  const grepPicker = (o: { initial?: string; regex?: boolean; title?: string } = {}): PickerSource => {
+  // `scope` limits it to a folder (the tree's "Search in folder"); a typed " in:" replaces it.
+  const grepPicker = (o: { initial?: string; regex?: boolean; title?: string; scope?: string } = {}): PickerSource => {
     let g: Grep | null = null,
       hits: Loc[] = [],
       text = "";
     const regex = o.regex ?? grepRegex; // the quickfix list remembers it for :Replace's $1, $2
     return {
-      title: o.title ?? `Search in files${regex ? " (regex)" : ""} · <C-q> to quickfix`,
+      title: o.title ?? `Search in ${o.scope ? `"${o.scope}/"` : "files"}${regex ? " (regex)" : ""} · <C-q> to quickfix`,
       initial: o.initial,
       selectInitial: "all",
       resumable: true,
       query(query, update) {
         g?.cancel();
         hits = [];
-        text = query;
-        if (!query.trim()) {
+        const typed = splitIn(query);
+        text = typed.text;
+        if (!text.trim()) {
           return Promise.resolve([]);
         }
-        const cur = (g = files.grep(query, { regex, ignored: showIgnored }, (h) => {
+        const only = typed.in || o.scope || "";
+        const cur = (g = files.grep(text, { regex, ignored: showIgnored, in: only }, (h) => {
           hits.push(...h);
           update(hits.slice(0, SHOWN).map(q.locItem));
         }));
@@ -86,7 +106,7 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
       },
       pick: (_, i) => void (hits[i] && q.jump(hits[i])),
       preview: async (_, i) => (hits[i] ? previewFile(files, hits[i].path, hits[i].line) : null),
-      placeholder: "Text to find",
+      placeholder: "Text to find, then in:folder,*.go to narrow it",
       limit: SHOWN,
       footer: "Enter open · Ctrl+Q quickfix list · Ctrl+D / Ctrl+U scroll the preview",
       all: () => q.set(`Search "${text}"`, hits, regex),
@@ -107,17 +127,15 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
           async query(query) {
             const target = fileTarget(query);
             at = target;
-            const ms = await files.find(target.text, LIMIT, showIgnored);
+            const here = ed.current()?.path;
+            const others = ed.recent().filter((p) => p !== here);
+            const ms = byRecent(await files.find(target.text, LIMIT, showIgnored), others);
             const found = ms.map((m) => fileItem(m.path, m.positions, target.line ? `line ${target.line}` : undefined));
             if (query.trim()) {
               return found;
             }
             // Nothing typed yet: the files you were just in come first, so <Space>ff Enter is "back to where I was".
-            const here = ed.current()?.path;
-            const recent = ed
-              .recent()
-              .filter((p) => p !== here)
-              .slice(0, RECENT_SHOWN);
+            const recent = others.slice(0, RECENT_SHOWN);
             return [...recent.map((p) => fileItem(p, [], "recent")), ...found.filter((it) => !recent.includes(it.label))];
           },
           pick(it, _i, side) {
@@ -143,6 +161,19 @@ export function findCommands(c: Ctx, q: QuickfixTools): Command[] {
       },
     },
     { id: "find.grep", title: "Search in files", run: () => setPicker(grepPicker()) },
+    {
+      id: "find.grepFolder",
+      title: "Search in folder (the tree's row, else the open file's folder)",
+      run: () => {
+        const sel = inTree() ? tree.current?.selected() : null;
+        const path = sel ? sel.path : (ed.current()?.path ?? "");
+        const scope = sel?.dir ? path : path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+        if (path.startsWith("/") || path.includes("://")) {
+          return fail("Search in folder works for files in the workspace only");
+        }
+        setPicker(grepPicker({ scope }));
+      },
+    },
     {
       id: "find.todos",
       title: "List TODO, FIXME and HACK comments",
