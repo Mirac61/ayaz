@@ -36,6 +36,8 @@ type Hit struct {
 type Options struct {
 	Query string `json:"query"`
 	Regex bool   `json:"regex"` // Go RE2 syntax; otherwise a literal
+	// Globs limit the files searched, see Filter.
+	Globs []string `json:"globs,omitempty"`
 }
 
 // Compile turns the options into a regexp. Smart case like Vim: case-insensitive unless the query has an upper-case letter.

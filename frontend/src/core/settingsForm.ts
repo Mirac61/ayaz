@@ -33,6 +33,7 @@ export interface FormValues {
   themeDark: string;
   sidebar: "left" | "right";
   gitHistory: boolean;
+  restoreFolder: boolean;
   inlineBlame: boolean;
   glass: boolean;
   glassOpacity: string;
@@ -73,6 +74,7 @@ export function fromSettings(s: Settings): FormValues {
     themeDark: s.themeDark,
     sidebar: s.sidebar,
     gitHistory: s.gitHistory,
+    restoreFolder: s.restoreFolder,
     inlineBlame: s.inlineBlame,
     glass: !!s.glass,
     glassOpacity: String(s.glassOpacity),
@@ -142,6 +144,7 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
     themeDark: f.themeDark === DEFAULTS.themeDark ? undefined : f.themeDark,
     sidebar: f.sidebar === DEFAULTS.sidebar ? undefined : f.sidebar,
     gitHistory: f.gitHistory === DEFAULTS.gitHistory ? undefined : f.gitHistory,
+    restoreFolder: f.restoreFolder === DEFAULTS.restoreFolder ? undefined : f.restoreFolder,
     // off is the default, and the default is no line
     inlineBlame: f.inlineBlame ? true : undefined,
     glass: f.glass ? true : undefined, // off is the default, and the default is no line

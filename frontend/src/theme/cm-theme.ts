@@ -35,7 +35,8 @@ const theme = EditorView.theme(
       fontFamily: "var(--font-mono)",
       fontVariantLigatures: "var(--editor-ligatures, normal)",
       fontSize: "var(--editor-font-size, 13px)", // settings.json; tests run without tokens.css
-      lineHeight: "calc(var(--editor-font-size, 13px) + 11px)",
+      // About Neovim's density in a terminal; +11px gave 1.8 at 14px and spread the code apart.
+      lineHeight: "calc(var(--editor-font-size, 13px) * 1.4)",
       paddingTop: "4px",
     },
     ".cm-content": { caretColor: c.cursor },
@@ -343,14 +344,15 @@ const theme = EditorView.theme(
 
 export const highlightStyle = HighlightStyle.define([
   { tag: t.comment, color: c.comment, fontStyle: "italic" },
-  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.definitionKeyword], color: c.keyword },
+  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.definitionKeyword], color: c.keyword, fontStyle: "italic" },
   { tag: [t.function(t.variableName), t.function(t.propertyName), t.macroName], color: c.fn },
   { tag: [t.string, t.special(t.string), t.regexp], color: c.string },
   { tag: [t.number, t.bool], color: c.number },
   { tag: [t.typeName, t.className, t.namespace], color: c.type },
   { tag: [t.constant(t.variableName), t.null, t.atom], color: c.constant },
-  { tag: [t.operator, t.derefOperator], color: c.operator },
-  { tag: [t.punctuation, t.bracket, t.separator], color: c.punct },
+  { tag: t.operator, color: c.operator },
+  // The dot in a.b is punctuation, like the comma: in the operator color every selector gets a red speck.
+  { tag: [t.punctuation, t.bracket, t.separator, t.derefOperator], color: c.punct },
   { tag: [t.propertyName, t.attributeName], color: c.field },
   { tag: t.tagName, color: c.fn },
   { tag: t.heading, color: c.fn, fontWeight: "bold" },

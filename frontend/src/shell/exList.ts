@@ -27,6 +27,7 @@ export const EX: [cmd: string, desc: string][] = [
   ["retab", "Rewrite the tabs of the file (retab! for spaces too)"],
   ["checkupdate", "Check for Ayaz updates"],
   ["help", "Show key bindings"],
+  ["messages", "Show the messages that faded"],
 ];
 
 // The rows for a palette query that starts with ":": the line as typed first (it runs as is), then the known lines it prefixes.

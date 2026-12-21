@@ -1068,6 +1068,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row label="Git history" hint="The History page of the Git tab, with the commit graph.">
                   <Switch label="Git history" on={form.gitHistory} onChange={(v) => set("gitHistory", v)} />
                 </Row>
+                <Row label="Reopen last folder" hint="The first window opens the last folder again instead of the start page.">
+                  <Switch label="Reopen last folder" on={form.restoreFolder} onChange={(v) => set("restoreFolder", v)} />
+                </Row>
                 <Row label="Glass" hint="Translucent chrome and blur on overlays.">
                   <Switch label="Glass" on={form.glass} onChange={(v) => set("glass", v)} />
                 </Row>
