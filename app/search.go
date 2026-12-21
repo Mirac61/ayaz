@@ -41,6 +41,11 @@ func (s *WorkspaceService) HandleSearch(c *application.StreamConn) {
 		_ = c.SendJSON(searchFrame{Error: err.Error()})
 		return
 	}
+	paths, err := search.Filter(ix.Paths(), cfg.Globs)
+	if err != nil {
+		_ = c.SendJSON(searchFrame{Error: err.Error()})
+		return
+	}
 
 	var mu sync.Mutex
 	var batch []search.Hit
@@ -67,7 +72,7 @@ func (s *WorkspaceService) HandleSearch(c *application.StreamConn) {
 			}
 		}
 	}()
-	search.Run(c.Context(), root, ix.Paths(), re, func(h []search.Hit) {
+	search.Run(c.Context(), root, paths, re, func(h []search.Hit) {
 		mu.Lock()
 		batch = append(batch, h...)
 		mu.Unlock()
