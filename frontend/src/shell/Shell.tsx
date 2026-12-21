@@ -46,6 +46,7 @@ export function Shell() {
   const [cloneUrl, setCloneUrl] = useState("");
   const [cloning, setCloning] = useState(false);
   const [initial, setInitial] = useState<string | undefined>(); // a file the next workbench opens first
+  const reopened = useRef<string | undefined>(undefined); // the workspace that came back by itself at start
 
   const [picture, setPicture] = useState("");
   const loadPicture = () => backend.background().then(setPicture, (e) => setErr(errText(e)));
@@ -78,7 +79,16 @@ export function Shell() {
     }
     // Without a folder on the command line the last one opens again; a folder that is gone falls back to the start page.
     const last = recentFolders()[0]?.root;
-    const restore = () => (settings().restoreFolder && last ? backend.openFolder(last).catch(() => null) : null);
+    const restore = () =>
+      settings().restoreFolder && last
+        ? backend.openFolder(last).then(
+            (w) => {
+              reopened.current = w?.id;
+              return w;
+            },
+            () => null,
+          )
+        : null;
     backend
       .initialWorkspace()
       .then((w) => w ?? restore())
@@ -151,7 +161,7 @@ export function Shell() {
     }
     return (
       <Deferred onFail={() => void backend.closeWindow()} what="editor">
-        <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={initial} />
+        <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={initial} reopened={reopened.current === ws.id} />
       </Deferred>
     );
   }

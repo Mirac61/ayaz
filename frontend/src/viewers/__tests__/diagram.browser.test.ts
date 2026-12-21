@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { renderSvg } from "../../core/diagram";
 import { mountDiagram } from "../diagram";
 import { viewerFor } from "../../core/viewers";
 // The tool row takes its 36 px from the viewer and its buttons from ui.css, as in the app.
@@ -24,4 +25,13 @@ test("a diagram draws, but has no save tool: a PNG of it is not the file", async
   const img = el.querySelector<HTMLImageElement>(".image-viewer img")!;
   await vi.waitFor(() => expect(decodeURIComponent(img.src.split(",")[1] ?? "")).toContain("Start"), { timeout: 10000 }); // mermaid drew the live text
   h.dispose();
+});
+
+test("look: handDrawn still sketches the diagram with Mermaid 13", async () => {
+  const graph = "graph TD\n  A[Start] --> B[End]";
+  const plain = await renderSvg("mermaid", graph);
+  const sketched = await renderSvg("mermaid", `---\nconfig:\n  look: handDrawn\n---\n${graph}`);
+  // roughjs draws the outlines as paths where the plain look uses rectangles
+  const paths = (svg: string) => svg.split("<path").length;
+  expect(paths(sketched)).toBeGreaterThan(paths(plain));
 });

@@ -292,7 +292,8 @@ export interface Files {
   gitDeleteBranch?(branch: string): Promise<void>; // safely deletes a merged local branch
   // Hot exit: unsaved text kept in the user cache, outside the project.
   swapWrite(path: string, text: string): Promise<void>;
-  swapRemove(path: string): Promise<void>;
+  swapRemove(path: string): Promise<void>; // the swap this workspace wrote
+  swapDiscard(path: string, text: string): Promise<void>; // the swaps of path holding text
   swaps(): Promise<Swap[]>; // what a previous run of this folder left unsaved
   history(path: string): Promise<Version[]>; // texts earlier saves replaced, newest first
   historyText(path: string, time: number): Promise<string>;
@@ -565,6 +566,7 @@ export const backend: Backend = {
     gitCheckout: (branch) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.GitCheckout", ws, branch),
     swapWrite: (path, text) => WorkspaceService.SwapWrite(ws, path, text),
     swapRemove: (path) => WorkspaceService.SwapRemove(ws, path),
+    swapDiscard: (path, text) => WorkspaceService.SwapDiscard(ws, path, text),
     swaps: async () => (await WorkspaceService.Swaps(ws)) ?? [],
     history: async (path) => (await WorkspaceService.History(ws, path)) ?? [],
     historyText: (path, time) => WorkspaceService.HistoryText(ws, path, time),

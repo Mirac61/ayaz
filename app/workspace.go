@@ -35,6 +35,9 @@ type WorkspaceService struct {
 	startup  map[uint]*startOpen           // new window → the file it opens with (`ayaz file`), see open.go
 	waits    map[int]*wait                 // `ayaz --wait` calls still waiting for their file to close
 	nextWait int
+
+	swapMu  sync.Mutex         // guards swapOwn and the choice of a swap file
+	swapOwn map[swapKey]string // the swap file each workspace writes per path
 }
 
 // closer is a running child process the service ends with its workspace: a language server or a debug adapter.

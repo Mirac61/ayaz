@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { mergeBreakpoints, mergeCursors, parseSession } from "../session";
+import { mergeBreakpoints, mergeCursors, parseSession, withoutCommands } from "../session";
 
 const layout = { dir: "row", children: [{ pane: 1 }, { pane: 2 }], sizes: [0.3, 0.7] };
 
@@ -113,4 +113,9 @@ test("mergeCursors: newer wins and moves to the end, at most 200 files", () => {
   expect(Object.keys(m)).toHaveLength(200);
   expect(m.new).toBe(1);
   expect(m.f0).toBeUndefined();
+});
+
+test("withoutCommands keeps the terminal panes and drops what they would run", () => {
+  const s = { terms: { 2: "make deploy", 3: "" } } as unknown as Parameters<typeof withoutCommands>[0];
+  expect(withoutCommands(s).terms).toEqual({ 2: "", 3: "" });
 });
