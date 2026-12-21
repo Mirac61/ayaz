@@ -127,9 +127,9 @@ export function swapState(view: EditorView, state: EditorState) {
   }
 }
 
-// Theme-derived indent guides so light themes (paper, dawn) do not paint dark lines.
-export const INDENT_COLOR = "color-mix(in srgb, var(--fg-4, #7d879a) 22%, transparent)";
-export const INDENT_ACTIVE_COLOR = "color-mix(in srgb, var(--fg-3, #939db0) 55%, transparent)";
+// Theme-derived indent guides so light themes (paper, dawn) do not paint dark lines; strong enough to follow a block like in Neovim.
+export const INDENT_COLOR = "color-mix(in srgb, var(--fg-4, #7d879a) 40%, transparent)";
+export const INDENT_ACTIVE_COLOR = "color-mix(in srgb, var(--fg-3, #939db0) 85%, transparent)";
 
 // vim() goes first so its keymap wins over the defaults when enabled.
 export const editorExtensions = (): Extension[] => [
