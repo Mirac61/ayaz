@@ -16,12 +16,12 @@ export class CatalogPack {
     "description": string;
 
     /**
-     * "themes" or "icons", the folder it installs into
+     * "themes", "icons" or "languages", the folder it installs into
      */
     "kind": string;
 
     /**
-     * theme.json or icons.json
+     * theme.json, icons.json or language.json
      */
     "file": PackFile;
     "preview": PackFile | null;
@@ -254,6 +254,86 @@ export class Info {
 }
 
 /**
+ * InstalledLanguage is one folder under <config>/languages; Problem says why it is skipped.
+ */
+export class InstalledLanguage {
+    "id": string;
+    "name": string;
+    "version": string;
+    "problem": string;
+
+    /** Creates a new InstalledLanguage instance. */
+    constructor($$source: Partial<InstalledLanguage> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("problem" in $$source)) {
+            this["problem"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InstalledLanguage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InstalledLanguage {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new InstalledLanguage($$parsedSource as Partial<InstalledLanguage>);
+    }
+}
+
+/**
+ * LanguagePreview is what the user confirms; SHA256 names the bytes that will be installed.
+ */
+export class LanguagePreview {
+    "id": string;
+    "name": string;
+    "version": string;
+    "sha256": string;
+    "commands": PackCommand[];
+
+    /** Creates a new LanguagePreview instance. */
+    constructor($$source: Partial<LanguagePreview> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("sha256" in $$source)) {
+            this["sha256"] = "";
+        }
+        if (!("commands" in $$source)) {
+            this["commands"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LanguagePreview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LanguagePreview {
+        const $$createField4_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("commands" in $$parsedSource) {
+            $$parsedSource["commands"] = $$createField4_0($$parsedSource["commands"]);
+        }
+        return new LanguagePreview($$parsedSource as Partial<LanguagePreview>);
+    }
+}
+
+/**
  * Match has the shape a fuzzy finder result will have in M2.
  */
 export class Match {
@@ -280,7 +360,7 @@ export class Match {
      * Creates a new Match instance from a string or object.
      */
     static createFrom($$source: any = {}): Match {
-        const $$createField2_0 = $$createType2;
+        const $$createField2_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("positions" in $$parsedSource) {
             $$parsedSource["positions"] = $$createField2_0($$parsedSource["positions"]);
@@ -331,12 +411,13 @@ export class OpenEvent {
 }
 
 /**
- * PackCatalog is index.json, normalised so both kinds list the same way.
+ * PackCatalog is index.json, normalised so every kind lists the same way.
  */
 export class PackCatalog {
     "version": number;
     "themes": CatalogPack[];
     "icons": CatalogPack[];
+    "languages": CatalogPack[];
 
     /** Creates a new PackCatalog instance. */
     constructor($$source: Partial<PackCatalog> = {}) {
@@ -349,6 +430,9 @@ export class PackCatalog {
         if (!("icons" in $$source)) {
             this["icons"] = [];
         }
+        if (!("languages" in $$source)) {
+            this["languages"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -357,8 +441,9 @@ export class PackCatalog {
      * Creates a new PackCatalog instance from a string or object.
      */
     static createFrom($$source: any = {}): PackCatalog {
-        const $$createField1_0 = $$createType4;
-        const $$createField2_0 = $$createType4;
+        const $$createField1_0 = $$createType6;
+        const $$createField2_0 = $$createType6;
+        const $$createField3_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("themes" in $$parsedSource) {
             $$parsedSource["themes"] = $$createField1_0($$parsedSource["themes"]);
@@ -366,7 +451,38 @@ export class PackCatalog {
         if ("icons" in $$parsedSource) {
             $$parsedSource["icons"] = $$createField2_0($$parsedSource["icons"]);
         }
+        if ("languages" in $$parsedSource) {
+            $$parsedSource["languages"] = $$createField3_0($$parsedSource["languages"]);
+        }
         return new PackCatalog($$parsedSource as Partial<PackCatalog>);
+    }
+}
+
+/**
+ * PackCommand is one command of a language pack, as the confirmation shows it.
+ */
+export class PackCommand {
+    "label": string;
+    "command": string;
+
+    /** Creates a new PackCommand instance. */
+    constructor($$source: Partial<PackCommand> = {}) {
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("command" in $$source)) {
+            this["command"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PackCommand instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PackCommand {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PackCommand($$parsedSource as Partial<PackCommand>);
     }
 }
 
@@ -599,6 +715,8 @@ export class Version {
 // Private type creation functions
 const $$createType0 = PackFile.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = CatalogPack.createFrom;
-const $$createType4 = $Create.Array($$createType3);
+const $$createType2 = PackCommand.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = CatalogPack.createFrom;
+const $$createType6 = $Create.Array($$createType5);

@@ -15,7 +15,7 @@ import { BUILTIN_THEMES } from "../../theme/themes";
 import { ThemeGallery } from "../ThemeGallery";
 
 beforeEach(() => {
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [], icons: [], languages: [] });
   vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
 });
 
@@ -1614,7 +1614,7 @@ const catalogueTheme = {
 
 test("the Themes list appends the catalogue and a click previews what is not installed", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   const { host, root } = render();
 
   try {
@@ -1646,7 +1646,7 @@ test("an install from the list hands the folders back and the row turns installe
     json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord", ui: { bg0: "#f2ecbc" } }),
   };
   vi.spyOn(backend, "themePacks").mockResolvedValueOnce([]).mockResolvedValue([lotus]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   vi.spyOn(backend, "installPack").mockResolvedValue();
   const { host, root } = render();
 
@@ -1667,7 +1667,7 @@ test("an install from the list hands the folders back and the row turns installe
 
 test("the scope filter hides the installed packs or the catalogue", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   const { host, root } = render();
 
   try {
@@ -1693,7 +1693,7 @@ test("a catalogue that cannot be read says so in the list and retries", async ()
   const read = vi
     .spyOn(backend, "packCatalog")
     .mockRejectedValueOnce(new Error("network is unreachable"))
-    .mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+    .mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   const { host, root } = render();
 
   try {
@@ -1755,7 +1755,7 @@ test("an installed pack carries a quiet check", async () => {
 
 test("the catalogue's rows start as skeletons while index.json is on its way", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  let arrive: (v: { version: number; themes: (typeof catalogueTheme)[]; icons: never[] }) => void = () => {};
+  let arrive: (v: { version: number; themes: (typeof catalogueTheme)[]; icons: never[]; languages: never[] }) => void = () => {};
   vi.spyOn(backend, "packCatalog").mockImplementation(
     () =>
       new Promise((resolve) => {
@@ -1766,7 +1766,7 @@ test("the catalogue's rows start as skeletons while index.json is on its way", a
 
   try {
     await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-themes .tg-skeleton").length).toBe(3));
-    arrive({ version: 1, themes: [catalogueTheme], icons: [] });
+    arrive({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
     await vi.waitFor(() => expect(host.querySelectorAll("#tg-panel-themes .tg-skeleton").length).toBe(0));
     expect(host.querySelector('#tg-panel-themes .tg-row[data-catalog="lotus"]')).not.toBeNull();
   } finally {
@@ -1776,7 +1776,7 @@ test("the catalogue's rows start as skeletons while index.json is on its way", a
 
 test("a picked catalogue row takes the selection from the installed list", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([pack]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   const { host, root } = render();
 
   try {
@@ -1819,7 +1819,12 @@ const catalogueIcon = {
 test("a theme search leaves the icon packs alone", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   vi.spyOn(backend, "iconPacks").mockResolvedValue([]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [catalogueIcon] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({
+    version: 1,
+    themes: [catalogueTheme],
+    icons: [catalogueIcon],
+    languages: [],
+  });
   const { host, root } = render();
 
   try {
@@ -1871,6 +1876,7 @@ test("the arrows walk from the last installed row into the catalogue", async () 
     version: 1,
     themes: [catalogueTheme, { ...catalogueTheme, id: "second", name: "Second Pack" }],
     icons: [],
+    languages: [],
   });
   const { host, root } = render();
 
@@ -1908,7 +1914,7 @@ test("an older pack read does not undo a newer one", async () => {
   vi.spyOn(backend, "themePacks")
     .mockReturnValueOnce(mountRead.promise as never)
     .mockReturnValueOnce(installRead.promise as never);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   vi.spyOn(backend, "installPack").mockResolvedValue();
   const { host, root } = render();
 
@@ -1931,7 +1937,7 @@ test("an older pack read does not undo a newer one", async () => {
 
 test("a double click on a catalogue row installs it", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   vi.spyOn(backend, "installPack").mockResolvedValue();
   const { host, root } = render();
 
@@ -1956,7 +1962,7 @@ test("an install that outlives the gallery shows as busy and lands in the next o
     json: JSON.stringify({ id: "lotus", name: "Kanagawa Lotus", extends: "nord" }),
   };
   const installed = vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   let finish = () => {};
   vi.spyOn(backend, "installPack").mockReturnValue(new Promise<void>((r) => (finish = r)));
   const row = (host: HTMLElement) => host.querySelector<HTMLElement>('#tg-panel-themes .tg-row[data-catalog="lotus"]');
@@ -1979,7 +1985,7 @@ test("an install that outlives the gallery shows as busy and lands in the next o
 
 test("a search without a match does not claim that everything is installed", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   const { host, root } = render();
   try {
     await vi.waitFor(() => expect(host.querySelector('[data-catalog="lotus"]')).not.toBeNull());
@@ -2002,7 +2008,12 @@ const find = (host: HTMLElement, query: string) =>
 test("Esc on a catalogue row goes back to the pack in use of that list, even under Available", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
   vi.spyOn(backend, "iconPacks").mockResolvedValue([iconPackFile]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [catalogueIcon] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({
+    version: 1,
+    themes: [catalogueTheme],
+    icons: [catalogueIcon],
+    languages: [],
+  });
   const { host, root } = render();
   try {
     for (const [tab, panel, installed] of [
@@ -2025,7 +2036,7 @@ test("Esc on a catalogue row goes back to the pack in use of that list, even und
 
 test("changing the tab with the keyboard drops the catalogue selection", async () => {
   vi.spyOn(backend, "themePacks").mockResolvedValue([]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   const { host, root } = render();
   try {
     (await find(host, "#tg-panel-themes .tg-row[data-catalog]")).click();
@@ -2048,7 +2059,7 @@ test("a pack list that cannot be read after an install can be read again", async
     .mockResolvedValueOnce([])
     .mockRejectedValueOnce(new Error("permission denied"))
     .mockResolvedValue([lotus]);
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [catalogueTheme], icons: [], languages: [] });
   const install = vi.spyOn(backend, "installPack").mockResolvedValue();
   const { host, root } = render();
   try {

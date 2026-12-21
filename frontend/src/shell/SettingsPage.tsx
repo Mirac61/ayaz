@@ -31,6 +31,7 @@ import { errText } from "./commands/context";
 import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
+import { LanguagePacks } from "./LanguagePacks";
 import { ThemeGallery } from "./ThemeGallery";
 import { CommandList, knownCommands } from "./commandList";
 import { CodeEditor, Num, Row, Select, Switch, Text } from "./settingsControls";
@@ -48,6 +49,7 @@ const SECTIONS = [
   { id: "server", title: "Language server", hint: "What the server shows while you type." },
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
   { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
+  { id: "languages", title: "Languages", hint: "Language packs from the ayaz-packs catalogue." },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
@@ -731,6 +733,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 </Row>
               </div>
             )}
+
+            {panel === "languages" && <LanguagePacks />}
 
             {panel === "themes" && (
               <ThemeGallery

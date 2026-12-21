@@ -17,6 +17,7 @@ import type {
   CatalogPack,
   HeadFile,
   Info,
+  InstalledLanguage,
   Match,
   OpenEvent,
   PackCatalog,
@@ -46,6 +47,7 @@ export type {
   FileStatus,
   HeadFile,
   Info,
+  InstalledLanguage,
   LogCommit,
   Match,
   OpenEvent,
@@ -90,11 +92,21 @@ export interface GhostRequest {
   model: string;
 }
 
-// index.json as this module hands it out: both kinds always a list, so the caller never checks for null.
+// index.json as this module hands it out: every kind always a list, so the caller never checks for null.
 export interface PackCatalogView {
   version: number;
   themes: CatalogPack[];
   icons: CatalogPack[];
+  languages: CatalogPack[];
+}
+
+// What the confirmation of a language pack shows; sha256 names the file that would be installed.
+export interface LanguagePreview {
+  id: string;
+  name: string;
+  version: string;
+  sha256: string;
+  commands: { label: string; command: string }[];
 }
 
 // One download step of a pack install: bytes written of the catalogue's size (0 while the size is unknown).
@@ -151,10 +163,15 @@ export interface Backend {
   removeThemePack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   iconPacks(): Promise<PackIconFile[]>; // the icon folders under <config>/icons
   removeIconPack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
-  // The ayaz-packs catalogue, both kinds. Offline it throws: the caller shows the error and its retry.
+  // The ayaz-packs catalogue, every kind. Offline it throws: the caller shows the error and its retry.
   packCatalog(): Promise<PackCatalogView>;
   // Downloads one catalogue pack, checks its sha256 and writes it into <config>/<kind>/<id>.
   installPack(kind: "themes" | "icons", id: string): Promise<void>;
+  // Language packs carry shell commands: preview returns them all, install writes exactly the previewed file.
+  installedLanguages(): Promise<InstalledLanguage[]>;
+  previewLanguagePack(id: string): Promise<LanguagePreview>;
+  installLanguagePack(id: string, sha256: string): Promise<void>;
+  removeLanguagePack(id: string): Promise<void>;
   // While a pack installs: bytes written of the catalogue's size. Returns the unsubscribe function.
   onPackProgress(fn: (p: PackProgress) => void): () => void;
   themeBackground(id: string): Promise<string>; // the picture of one theme as a URL (a data URL without /media/), "" if none
@@ -379,9 +396,21 @@ export const backend: Backend = {
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),
   packCatalog: async () => {
     const catalog = await ConfigService.PackCatalog();
-    return { version: catalog.version, themes: catalog.themes ?? [], icons: catalog.icons ?? [] };
+    return {
+      version: catalog.version,
+      themes: catalog.themes ?? [],
+      icons: catalog.icons ?? [],
+      languages: catalog.languages ?? [],
+    };
   },
   installPack: (kind, id) => ConfigService.InstallPack(kind, id),
+  installedLanguages: async () => (await ConfigService.InstalledLanguages()) ?? [],
+  previewLanguagePack: async (id) => {
+    const p = await ConfigService.PreviewLanguagePack(id);
+    return { ...p, commands: p.commands ?? [] };
+  },
+  installLanguagePack: (id, sha256) => ConfigService.InstallLanguagePack(id, sha256),
+  removeLanguagePack: (id) => ConfigService.RemoveLanguagePack(id),
   onPackProgress: (fn) =>
     Events.On("ayaz:packs:progress", (e: { data: PackProgress }) => {
       if (e?.data) {
