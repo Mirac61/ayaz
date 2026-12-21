@@ -47,15 +47,15 @@ func TestExpandFormatCommand(t *testing.T) {
 }
 
 func TestResolveFormatter(t *testing.T) {
-	if got := resolveFormatter("src/main.cpp", ""); got != "clang-format --assume-filename=${file}" {
+	if got := resolveFormatter("src/main.cpp", "", nil); got != "clang-format --assume-filename=${file}" {
 		t.Fatalf("default cpp = %q", got)
 	}
 	for file, want := range map[string]string{"a.sh": "shfmt", "a.bash": "shfmt", "a.py": "ruff format --stdin-filename ${file} -", "a.lua": "stylua -", "a.zsh": ""} {
-		if got := resolveFormatter(file, ""); got != want {
+		if got := resolveFormatter(file, "", nil); got != want {
 			t.Fatalf("default %s = %q, want %q", file, got, want)
 		}
 	}
-	if got := resolveFormatter("main.go", ""); got != "" {
+	if got := resolveFormatter("main.go", "", nil); got != "" {
 		t.Fatalf("default go = %q, want empty", got)
 	}
 	cfg := `{
@@ -65,18 +65,18 @@ func TestResolveFormatter(t *testing.T) {
 			"c": { "formatter": "" },
 		}
 	}`
-	if got := resolveFormatter("a.cpp", cfg); got != "clang-format --style=Google --assume-filename=${file}" {
+	if got := resolveFormatter("a.cpp", cfg, nil); got != "clang-format --style=Google --assume-filename=${file}" {
 		t.Fatalf("override cpp = %q", got)
 	}
-	if got := resolveFormatter("a.c", cfg); got != "" {
+	if got := resolveFormatter("a.c", cfg, nil); got != "" {
 		t.Fatalf("disabled c = %q, want empty", got)
 	}
 	// Global formatter must not override built-in C/C++ defaults, only extensions without a built-in default.
 	globalCfg := `{ "formatter": "prettier --stdin-filepath ${file}" }`
-	if got := resolveFormatter("a.cpp", globalCfg); got != "clang-format --assume-filename=${file}" {
+	if got := resolveFormatter("a.cpp", globalCfg, nil); got != "clang-format --assume-filename=${file}" {
 		t.Fatalf("global formatter over cpp = %q", got)
 	}
-	if got := resolveFormatter("a.ts", globalCfg); got != "prettier --stdin-filepath ${file}" {
+	if got := resolveFormatter("a.ts", globalCfg, nil); got != "prettier --stdin-filepath ${file}" {
 		t.Fatalf("global formatter over ts = %q", got)
 	}
 }

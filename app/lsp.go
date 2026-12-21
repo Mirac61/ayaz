@@ -71,7 +71,7 @@ func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
 	if err := c.ReceiveJSON(&cfg); err != nil {
 		return
 	}
-	command, ok := lookupServer(cfg.Lang, userServers())
+	command, ok := lookupServer(cfg.Lang, userServers(), languagePacks())
 	w, err := s.reg.Get(cfg.WS)
 	if !ok || err != nil {
 		return
@@ -163,9 +163,15 @@ func parseUserServers(text string) map[string]string {
 	return out
 }
 
-func lookupServer(name string, user map[string]string) (string, bool) {
+// lookupServer picks the command for a server name: settings.json before a language pack before built-in.
+func lookupServer(name string, user map[string]string, packs []languagePack) (string, bool) {
 	if cmd, ok := user[name]; ok && strings.TrimSpace(cmd) != "" {
 		return cmd, true
+	}
+	for _, p := range packs {
+		if p.Server != nil && p.Server.Name == name {
+			return p.Server.Command, true
+		}
 	}
 	cmd, ok := lspServers[name]
 	return cmd, ok
