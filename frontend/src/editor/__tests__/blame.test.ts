@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { ago, blameField, blameText, blameWaitsForSave, show } from "../blame";
+import { ago, blameField, blameHidden, blameText, blameWaitsForSave, show } from "../blame";
 
 const NOW = 1_800_000_000;
 
@@ -27,6 +27,13 @@ test("show effect sets the blame decoration and null removes it", () => {
   expect(s.field(blameField).size).toBe(1);
   s = s.update({ effects: show.of(null) }).state;
   expect(s.field(blameField).size).toBe(0);
+});
+
+test("blame hides for a selection and while inserting", () => {
+  const s = EditorState.create({ doc: "line 1\nline 2" });
+  expect(blameHidden(s, false)).toBe(false);
+  expect(blameHidden(s, true)).toBe(true);
+  expect(blameHidden(s.update({ selection: { anchor: 0, head: 3 } }).state, false)).toBe(true);
 });
 
 test("a big unsaved file waits for its save, a big saved one and a small unsaved one do not", () => {

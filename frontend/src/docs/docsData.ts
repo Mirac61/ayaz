@@ -163,7 +163,7 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
 | \`breadcrumb\` | \`boolean\` | \`true\` | Path and enclosing functions above the editor; every part is clickable. |
 | \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
-| \`inlineBlame\` | \`boolean\` | \`false\` | Who last changed the cursor line, shown above it after a short pause. \`<Space>ub\` toggles it. |
+| \`inlineBlame\` | \`boolean\` | \`false\` | Who last changed the cursor line, faded after its end (hidden while selecting or typing). \`<Space>ub\` toggles it. |
 | \`packageManager\` | \`"npm" \\| "pnpm" \\| "bun"\` | \`"npm"\` | What the “Install” button uses for language servers from the npm registry, and what runs \`package.json\` scripts in a project without a lockfile. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |
 | \`breadcrumb\` | \`boolean\` | \`true\` | Show file path and enclosing scopes above the editor. |

@@ -36,7 +36,7 @@
   // The History page of the Git tab, with the commit graph.
   // "gitHistory": true,
 
-  // Who last changed the cursor line, shown above it after a short pause (<Space>ub toggles it).
+  // Who last changed the cursor line, faded after its end (<Space>ub toggles it).
   // "inlineBlame": false,
 
   // Optional translucent chrome and blur on floating overlays; solid is the default.
