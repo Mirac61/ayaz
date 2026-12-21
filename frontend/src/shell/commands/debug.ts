@@ -299,6 +299,10 @@ export function debugCommands(c: Ctx): Command[] {
             return c.fail(`Test not started: ${errText(e)}`);
           }
           c.ed.emit();
+          // the debugger takes the package of the file that is active now
+          if (c.ed.activePath() !== at.path) {
+            return c.fail("Test not started: another file was opened while saving");
+          }
         }
         return c.dbg.start({ test: at.name }).catch((e) => startFailed(e));
       },

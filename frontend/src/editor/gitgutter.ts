@@ -162,6 +162,7 @@ class Peek extends WidgetType {
     readonly at: number,
     readonly title: string,
     readonly lines: PeekLine[],
+    readonly index: number,
   ) {
     super();
   }
@@ -174,8 +175,15 @@ class Peek extends WidgetType {
     const head = box.appendChild(document.createElement("div"));
     head.className = "cm-git-preview-head";
     head.append(Object.assign(document.createElement("span"), { textContent: this.title }));
+    // by the change's number, not the cursor line: a deletion marks the line before the one ]c lands on
     const go = (d: 1 | -1) => () => {
-      moveHunk(view, d);
+      const all = chunksOf(view.state),
+        c = all[(this.index + d + all.length) % all.length];
+      if (!c) {
+        return;
+      }
+      const at = Math.min(c.fromB === c.toB ? Math.max(0, c.fromB - 1) : c.fromB, view.state.doc.length);
+      view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
       previewHunk(view);
     };
     head.append(
@@ -256,6 +264,12 @@ function iconButton(type: keyof typeof ICONS, title: string, action: (e: MouseEv
     // keeps the editor's focus and selection; the action decides
     e.preventDefault();
     action(e);
+  };
+  // Enter and Space come as a click without a mouse press
+  b.onclick = (e) => {
+    if (e.detail === 0) {
+      action(e);
+    }
   };
   return b;
 }
@@ -383,7 +397,7 @@ export function previewHunk(view: EditorView): boolean {
   // below the change's last line; a deletion sits below the line it marks
   const end = c.fromB === c.toB ? Math.max(0, Math.min(c.fromB, s.doc.length) - 1) : Math.min(c.endB, s.doc.length);
   const title = `Change ${all.indexOf(c) + 1} of ${all.length}`;
-  view.dispatch({ effects: showPreview.of(new Peek(s.doc.lineAt(end).to, title, rows)) });
+  view.dispatch({ effects: showPreview.of(new Peek(s.doc.lineAt(end).to, title, rows, all.indexOf(c))) });
   return true;
 }
 

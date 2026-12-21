@@ -63,7 +63,8 @@ const theme = EditorView.theme(
     ".cm-git-deltop::after": { top: "-4px" },
     // the change preview, a box between two lines like VS Code's peek
     ".cm-git-preview": {
-      margin: "4px 0",
+      // padding, not margin: CodeMirror measures a block widget without its margins
+      padding: "4px 0",
       borderTop: "1px solid var(--git-mod)",
       borderBottom: "1px solid var(--git-mod)",
       backgroundColor: "var(--bg-1, #0c0f14)",

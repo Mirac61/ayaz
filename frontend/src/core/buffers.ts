@@ -296,10 +296,11 @@ export class Buffers {
     }
   }
 
-  // Hot exit on leaving the folder: writes the swaps now and returns the unsaved buffers no swap holds (library files).
+  // Hot exit on leaving the folder: writes the swaps now and returns the unsaved buffers whose current text no swap holds (library
+  // files, or typed while a swap was being written).
   async backUp(): Promise<Buffer[]> {
     await this.syncSwaps();
-    return this.dirty().filter((b) => !this.swapped.has(b.path));
+    return this.dirty().filter((b) => !this.swapped.get(b.path)?.eq(b.state.doc));
   }
 
   // b's text came from its swap (a restore): the swap file is ours to update or remove from now on.

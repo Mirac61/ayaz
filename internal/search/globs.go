@@ -55,5 +55,5 @@ func globMatch(g, p string) bool {
 		return ok || (!strings.ContainsAny(g, "*?[") && strings.HasPrefix(p, g+"/"))
 	}
 	ok, _ := path.Match(g, path.Base(p))
-	return ok
+	return ok || (!strings.ContainsAny(g, "*?[") && globMatch(g+"/", p))
 }

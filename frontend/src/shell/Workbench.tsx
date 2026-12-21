@@ -194,7 +194,15 @@ export function editorMenuItems(
     },
   ];
 }
-export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: string | null): void; initial?: string }) {
+export function Workbench({
+  ws,
+  onSwitch,
+  initial,
+}: {
+  ws: Info;
+  onSwitch(root: string | null, keep?: () => Promise<boolean>): void;
+  initial?: string;
+}) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   // The status line lives in its own store: a cursor move must not re-render the tree, tabs and panes.
   const pane = useStatusPane();
@@ -518,8 +526,17 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
 
   // Another folder in this window (null: the folder dialog).
   const switchProject = async (root: string | null) => {
-    const d = await unbacked();
-    return d.length ? fail(`No write since last change for "${d[0].path}": save first (:w)`) : onSwitch(root);
+    const keep = async () => {
+      const d = await unbacked();
+      if (d.length) {
+        fail(`No write since last change for "${d[0].path}": save first (:w)`);
+      }
+      return !d.length;
+    };
+    // asked again once the other folder is open: typing goes on until then
+    if (await keep()) {
+      onSwitch(root, keep);
+    }
   };
   const commands = useMemo(() => new Commands(), []);
   const qf = useMemo(() => new Quickfix(), []);
@@ -679,6 +696,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
     // Closes the window (ADR-0014: one workspace per window); the app quits after the last one.
     const quit = async (force: boolean) => {
       const d = force ? [] : await unbacked();
+      if (!aliveRef.current) {
+        return;
+      }
       if (d.length) {
         return notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
           label: "Discard & Close",
@@ -1656,6 +1676,9 @@ export function Workbench({ ws, onSwitch, initial }: { ws: Info; onSwitch(root: 
       backend.onCloseRequest(ws.id, () => {
         const now = Date.now();
         void unbacked().then((d) => {
+          if (!aliveRef.current) {
+            return;
+          }
           if (!d.length) {
             saveNow();
             return void backend.closeWindow();
