@@ -30,6 +30,8 @@ func TestFilter(t *testing.T) {
 		{"folder name anywhere", []string{"!__tests__/"}, []string{"main.go", "main_test.go", "app/search.go", "app/search_test.go", "frontend/src/core/backend.ts", "README.md"}},
 		{"path without wildcard is a folder", []string{"frontend/src/core"}, []string{"frontend/src/core/backend.ts"}},
 		{"path glob matches the whole path", []string{"app/*.go"}, []string{"app/search.go", "app/search_test.go"}},
+		{"bare folder name", []string{"frontend"}, []string{"frontend/src/core/backend.ts", "frontend/src/shell/__tests__/find.test.ts"}},
+		{"bare folder name excluded", []string{"!__tests__", "*.ts"}, []string{"frontend/src/core/backend.ts"}},
 		{"no match", []string{"*.rs"}, nil},
 	}
 	for _, c := range cases {

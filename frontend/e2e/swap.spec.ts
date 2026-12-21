@@ -21,7 +21,10 @@ test.describe("hot exit", () => {
     await page.keyboard.type("Ofast ");
     await page.keyboard.press("Escape");
     await page.keyboard.type(":qa");
+    // the window closes once the swap is written; 2829396127 is CloseWindow in the generated bindings
+    const closed = page.waitForResponse((r) => (r.request().postData() ?? "").includes("2829396127"));
     await page.keyboard.press("Enter");
+    await closed;
     await expect(page.locator(".notification-toast", { hasText: "Unsaved changes" })).toHaveCount(0);
 
     await page.reload();

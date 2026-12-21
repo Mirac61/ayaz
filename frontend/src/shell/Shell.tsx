@@ -94,7 +94,7 @@ export function Shell() {
 
   const switchTo = (root: string | null) => {
     const old = ws;
-    open(root)
+    return open(root)
       .then(async (w) => {
         if (!w || !old) {
           return;

@@ -102,8 +102,10 @@ test("the blame text sits after the cursor line, moves nothing, and goes when th
   // in "two"
   v.dispatch({ selection: { anchor: 5 } });
   const lines = () => el.querySelectorAll(".cm-line").length;
+  const threeTop = v.coordsAtPos(8)!.top;
   showBlame(v, "Ada, 3 days ago • a1b2c3d4 fix");
   expect(lines()).toBe(3);
+  expect(v.coordsAtPos(8)!.top).toBe(threeTop);
   expect(el.querySelector(".cm-blame")?.closest(".cm-line")?.textContent).toBe("twoAda, 3 days ago • a1b2c3d4 fix");
   v.dispatch({ selection: { anchor: 0 } });
   expect(el.querySelector(".cm-blame")).toBeNull();
@@ -206,4 +208,16 @@ test("a wrapped Markdown line gets a taller stroke with the same gaps, and hunk 
   await vi.waitFor(() => expect(sign.getBoundingClientRect().height).toBeCloseTo(wrapped, 0));
   expect(previewHunk(view)).toBe(true);
   expect(view.dom.querySelector(".cm-git-preview .del")?.textContent).toContain("two");
+});
+
+test("the preview's next button leaves a deletion", () => {
+  const v = mk();
+  const two = v.state.doc.line(2);
+  v.dispatch({ changes: { from: two.from, to: two.to + 1 } });
+  v.dispatch({ changes: { from: v.state.doc.line(3).from, insert: "Y" } });
+  // line 1 carries the deletion's sign
+  v.dispatch({ selection: { anchor: 0 } });
+  expect(previewHunk(v)).toBe(true);
+  v.dom.querySelector<HTMLButtonElement>(".cm-git-preview button[name=down]")!.click();
+  expect(v.dom.querySelector(".cm-git-preview-head")?.textContent).toBe("Change 2 of 2");
 });

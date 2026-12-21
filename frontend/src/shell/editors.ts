@@ -218,7 +218,7 @@ export class Editors {
       }
       const doc = isDirty(b) ? v.state.doc.toString() : "";
       const info = await this.files.gitBlame(b.path, line, doc).catch(() => null);
-      if (this.activeView() !== v || v.state.selection.main.head !== head) {
+      if (!settings().inlineBlame || this.activeView() !== v || v.state.selection.main.head !== head) {
         return;
       }
       if (!info?.committed) {

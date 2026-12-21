@@ -390,3 +390,15 @@ test("a rev:// side the commit does not have loads empty", async () => {
   const bufs = new Buffers(files, async (_p, doc) => EditorState.create({ doc }));
   expect((await bufs.open("rev://abc1234^/new.ts")).state.doc.toString()).toBe("");
 });
+
+test("backUp counts a buffer typed into during the swap write as not backed up", async () => {
+  const { bufs, swaps } = make({ "a.go": "x" });
+  const a = await bufs.open("a.go");
+  a.state = edit(a.state, "1");
+  const set = swaps.set.bind(swaps);
+  swaps.set = (k, v) => {
+    a.state = edit(a.state, "2");
+    return set(k, v);
+  };
+  expect(await bufs.backUp()).toEqual([a]);
+});

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -74,6 +75,16 @@ test("search streams over a WebSocket, never the poll transport", async ({ page 
   expect(polls).toEqual([]);
 });
 
+// The picker already says "No matches" while a search streams: resolves when the search sent with this text has ended.
+const searched = (page: Page, sent: string) =>
+  new Promise<void>((resolve) =>
+    page.on("websocket", (ws) => {
+      if (ws.url().includes("name=search")) {
+        ws.on("framesent", (f) => String(f.payload).includes(sent) && ws.on("close", () => resolve()));
+      }
+    }),
+  );
+
 // The tree's "Search in folder" searches only that folder; typed -g globs narrow it.
 test("search in folder, and -g narrows it", async ({ page }) => {
   // late in the sort order and removed afterwards: other specs expect the tree's first rows of the shared workspace
@@ -93,7 +104,9 @@ test("search in folder, and -g narrows it", async ({ page }) => {
   await page.keyboard.type("needle");
   await expect(picker.getByRole("option")).toHaveCount(1);
   await expect(picker.getByRole("option").first()).toContainText("zz-scoped/in.txt:");
+  const globbed = searched(page, '"*.md"');
   await page.keyboard.type(" -g *.md");
+  await globbed;
   await expect(picker.getByText("No matches")).toBeVisible();
   rmSync(join(e2eWorkspace, "zz-scoped"), { recursive: true });
   rmSync(join(e2eWorkspace, "zz-out.txt"));
@@ -111,7 +124,9 @@ test("-g limits a search to some files, :messages brings back what faded", async
   await page.keyboard.type(" -g *.md");
   await expect(picker.getByRole("option")).toHaveCount(1);
   await expect(picker.getByRole("option").first()).toContainText("glob-b.md:");
+  const excluded = searched(page, '"!glob-b*"');
   await page.keyboard.type(" !glob-b*");
+  await excluded;
   await expect(picker.getByText("No matches")).toBeVisible();
   await page.keyboard.press("Escape");
 
