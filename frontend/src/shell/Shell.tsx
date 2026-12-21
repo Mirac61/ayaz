@@ -92,15 +92,12 @@ export function Shell() {
       (e) => setErr(errText(e)),
     );
 
-  const switchTo = (root: string | null, keep?: () => Promise<boolean>) => {
+  const switchTo = (root: string | null) => {
     const old = ws;
-    open(root)
+    return open(root)
       .then(async (w) => {
         if (!w || !old) {
           return;
-        }
-        if (keep && !(await keep())) {
-          return backend.closeWorkspace(w.id);
         }
         show(w);
         // The editor's chunks are already here; the import keeps CodeMirror out of the start page.

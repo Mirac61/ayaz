@@ -200,7 +200,7 @@ export function Workbench({
   initial,
 }: {
   ws: Info;
-  onSwitch(root: string | null, keep?: () => Promise<boolean>): void;
+  onSwitch(root: string | null): Promise<void> | void;
   initial?: string;
 }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
@@ -526,16 +526,23 @@ export function Workbench({
 
   // Another folder in this window (null: the folder dialog).
   const switchProject = async (root: string | null) => {
-    const keep = async () => {
+    // No typing between the backup and the new folder. Not a second look afterwards: the window already belongs to the
+    // new folder once it is open, so giving up then would leave a window that no close request reaches.
+    const el = document.querySelector<HTMLElement>(`.workbench[data-ws="${ws.id}"]`);
+    const focused = document.activeElement as HTMLElement | null;
+    el?.toggleAttribute("inert", true);
+    try {
       const d = await unbacked();
       if (d.length) {
-        fail(`No write since last change for "${d[0].path}": save first (:w)`);
+        return fail(`No write since last change for "${d[0].path}": save first (:w)`);
       }
-      return !d.length;
-    };
-    // asked again once the other folder is open: typing goes on until then
-    if (await keep()) {
-      onSwitch(root, keep);
+      await onSwitch(root);
+    } finally {
+      // still here: cancelled or failed
+      if (el?.isConnected) {
+        el.removeAttribute("inert");
+        focused?.focus();
+      }
     }
   };
   const commands = useMemo(() => new Commands(), []);
