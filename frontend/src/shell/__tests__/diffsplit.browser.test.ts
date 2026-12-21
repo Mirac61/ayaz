@@ -381,4 +381,47 @@ describe("diff split in a pane pair", () => {
     expect(view!.state.readOnly).toBe(true);
     expect(ed.pathOf(1)).toBe("rev://abc1234/logo.svg");
   });
+
+  test("gitChanged closes merge sides once both conflict stages are gone (after git add)", async () => {
+    const host = document.createElement("div");
+    const els = [1, 2, 3].map((id) => {
+      const el = document.createElement("div");
+      el.className = id === 1 ? "pane active" : "pane";
+      el.style.cssText = "position:relative;width:300px;height:260px";
+      host.append(el);
+      return el;
+    });
+    document.body.append(host);
+    let conflicted = true;
+    const files = {
+      list: async () => [],
+      readText: async () => ({ content: "result\n", mtime: 1000 }),
+      gitHead: async () => ({ tracked: false, text: "" }),
+      gitIndex: async () => ({ tracked: false, text: "" }),
+      gitStage: async (_: string, n: number) =>
+        conflicted ? { tracked: true, text: n === 2 ? "ours\n" : "theirs\n" } : { tracked: false, text: "" },
+      gitBlame: async () => null,
+    } as unknown as Files;
+    const ed = new Editors(files, "/ws", "", () => {});
+    const resolved: string[] = [];
+    ed.onMergeResolved = async (path) => {
+      resolved.push(path);
+    };
+    els.forEach((el, i) => ed.attach(i + 1, el));
+    cleanup.push(() => {
+      [1, 2, 3].forEach((id) => ed.detach(id, true));
+      host.remove();
+    });
+    await ed.open("a.txt", 1);
+    await ed.open("stage://2/a.txt", 2);
+    await ed.open("stage://3/a.txt", 3);
+    // Still conflicted: gitChanged keeps the merge view open.
+    ed.gitChanged();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(resolved).toEqual([]);
+    // After git add, stages 2 and 3 disappear: onMergeResolved fires once for the file.
+    conflicted = false;
+    ed.gitChanged();
+    await vi.waitFor(() => expect(resolved).toEqual(["a.txt"]));
+  });
 });

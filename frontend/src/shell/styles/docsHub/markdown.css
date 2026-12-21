@@ -1,0 +1,222 @@
+/* -------------------------------------------------------------------------- */
+/* Markdown Typography & Scale                                                */
+/* -------------------------------------------------------------------------- */
+
+.docs-markdown {
+  max-width: 860px;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.72;
+  color: var(--fg-2);
+}
+
+/* Article title */
+.docs-markdown h1 {
+  font-family: var(--font-ui);
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--fg-1);
+  letter-spacing: -0.02em;
+  margin: 0 0 16px;
+}
+
+/* Summary / lead paragraph right after title */
+.docs-markdown > p:first-of-type {
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--fg-2);
+  margin-bottom: 28px;
+}
+
+.docs-markdown h2 {
+  font-family: var(--font-ui);
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--fg-1);
+  letter-spacing: -0.015em;
+  margin: 44px 0 16px;
+  position: relative;
+}
+
+.docs-markdown h3 {
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--fg-1);
+  letter-spacing: -0.01em;
+  margin: 32px 0 12px;
+  position: relative;
+}
+
+.docs-markdown h4 {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--fg-1);
+  margin: 24px 0 8px;
+}
+
+.docs-markdown h2[id],
+.docs-markdown h3[id] {
+  scroll-margin-top: 28px;
+}
+
+/* Heading anchor */
+.docs-heading-anchor {
+  position: absolute;
+  left: -20px;
+  width: 16px;
+  text-align: center;
+  color: var(--fg-4);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 14px;
+  opacity: 0;
+  transition:
+    opacity var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+
+.docs-markdown h2:hover .docs-heading-anchor,
+.docs-markdown h3:hover .docs-heading-anchor,
+.docs-heading-anchor:focus {
+  opacity: 0.7;
+}
+
+.docs-heading-anchor:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.docs-markdown p {
+  margin: 16px 0;
+  color: var(--fg-2);
+}
+
+.docs-markdown strong {
+  color: var(--fg-1);
+  font-weight: 600;
+}
+
+.docs-markdown a {
+  color: var(--accent);
+  text-decoration: none;
+  transition: text-decoration var(--t-fast) var(--ease);
+}
+
+.docs-markdown a:hover {
+  text-decoration: underline;
+}
+
+.docs-markdown ul,
+.docs-markdown ol {
+  padding-left: 22px;
+  margin: 18px 0;
+}
+
+.docs-markdown li {
+  margin: 8px 0;
+  line-height: 1.7;
+  color: var(--fg-2);
+}
+
+.docs-markdown li::marker {
+  color: var(--fg-4);
+}
+
+.docs-markdown blockquote {
+  margin: 22px 0;
+  padding: 6px 0 6px 18px;
+  border-left: 2px solid var(--edge-overlay);
+  color: var(--fg-2);
+}
+
+.docs-markdown hr {
+  border: none;
+  border-top: 1px solid var(--edge);
+  margin: 40px 0;
+}
+
+/* Code & Preformatted Blocks */
+.docs-markdown pre {
+  background: var(--bg-0);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  padding: 16px 20px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fg-1);
+  margin: 22px 0;
+}
+
+/* Inline code: subtle token-based pill without hover effect */
+.docs-markdown code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: var(--bg-0);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  color: var(--fg-1);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.docs-markdown pre code {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* Tables */
+.docs-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 28px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-family: var(--font-ui);
+}
+
+.docs-markdown th {
+  text-align: left;
+  padding: 10px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-ui);
+  color: var(--fg-4);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--edge);
+  background: transparent;
+}
+
+.docs-markdown td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--edge);
+  color: var(--fg-2);
+  vertical-align: top;
+}
+
+.docs-markdown td:first-child {
+  white-space: nowrap;
+}
+
+.docs-markdown tr:last-child td {
+  border-bottom: none;
+}
+
+.docs-markdown tr:hover td {
+  background: color-mix(in srgb, var(--fg-1) 5%, transparent);
+}
