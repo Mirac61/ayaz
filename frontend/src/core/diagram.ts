@@ -27,14 +27,12 @@ type Mermaid = typeof import("mermaid").default;
 let loaded: Promise<Mermaid> | undefined;
 const mermaid = () =>
   (loaded ??= import("mermaid").then(({ default: m }) => {
-    // Plain SVG text instead of HTML labels: the result is shown through <img>, which draws foreignObject unreliably.
+    // Mermaid 13 draws plain SVG text by default (no HTML labels plugin): the result is shown through <img>, which draws foreignObject unreliably.
     m.initialize({
       startOnLoad: false,
       securityLevel: "strict",
       theme: "default",
       suppressErrorRendering: true,
-      htmlLabels: false,
-      flowchart: { htmlLabels: false },
     });
     return m;
   }));
