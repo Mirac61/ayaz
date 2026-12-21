@@ -1,0 +1,214 @@
+<!-- Written by Ayaz on every start. Delete this line to keep your own version. -->
+# Changing Ayaz's settings
+
+You are in the config folder of the Ayaz editor. To change how the editor behaves, edit these files; saving applies them right away, no restart.
+
+- `settings.json`: editor, theme, font, language servers, tasks, agent, ...
+- `keymap.json`: key bindings
+- `snippets.json`: snippets
+
+## Rules
+
+- Change only what was asked, and keep the user's other entries and comments. If a file is missing, create it.
+- Comments and trailing commas are allowed. A key that is absent has its default.
+- Use only the keys and command IDs listed here. A broken file keeps the defaults and Ayaz shows the reason in the status line.
+- Never write API keys or tokens into these files.
+- Theme packs live in `themes/<id>/theme.json`, icon packs in `icons/<id>/icons.json`. For your own colours, use `"themes"` in `settings.json`.
+
+## Settings not in the template below
+
+- `"ligatures"` (true/false): the editor font's ligatures.
+- `"markdownHybrid"` (list of "headings", "text", "links", "lists", "code", "tables", "images"): what the live Markdown view renders.
+- `"packageManager"`: what "Install" uses for language servers from npm. `"npm"` (default), `"pnpm"` or `"bun"`.
+- `"debugProgram"` (path): your own debugger binary, for example lldb-dap.
+
+## Command IDs (for `keymap.json`)
+
+- `agent.accept`: Agent: keep its edits (<Space>Iy, :AgentAccept)
+- `agent.ask`: Agent: ask (<Space>I, :Agent)
+- `agent.cancel`: Agent: stop the answer (<Space>Ix)
+- `agent.history`: Agent: earlier conversations (<Space>Ih, :AgentHistory)
+- `agent.mode`: Agent: next mode, ask / auto / plan (<Space>Ie, :AgentMode)
+- `agent.option`: Agent: change model, effort or mode
+- `agent.reject`: Agent: undo its edits (<Space>Il, :AgentReject)
+- `agent.reset`: Agent: new conversation (<Space>In)
+- `agent.select`: Agent: choose which agent to talk to (<Space>Ia, :AgentSelect)
+- `agent.thread`: Agent: show or hide the panel (<Space>It)
+- `app.docs`: Docs (<F1>, :help, :help <topic>)
+- `app.docsTopics`: Docs: find topic
+- `app.messages`: Message history (:messages)
+- `app.quit`: Close window (:qa)
+- `app.quitAllSave`: Save all and close window (:wqa)
+- `ayaz.checkForUpdates`: Ayaz: Check for updates (:checkupdate)
+- `ayaz.whatsNew`: What's new in Ayaz (Feature highlights)
+- `browser.open`: Browser tab for a local page or HTML file (:browse 3000)
+- `buffer.open`: Switch buffer (:b name)
+- `copilot.signIn`: Copilot: Sign In
+- `copilot.signOut`: Copilot: Sign Out
+- `debug.addWatch`: Debug: add watch expression (<Space>dw)
+- `debug.callstack`: Debug: call stack (<Space>dk)
+- `debug.conditionalBreakpoint`: Edit conditional breakpoint (<Space>dB)
+- `debug.configs`: Debug: choose a launch configuration (<Space>dD)
+- `debug.continue`: Debug: continue, or start (F5, <Space>dc)
+- `debug.evaluate`: Debug: evaluate expression at cursor (<Space>de)
+- `debug.next`: Debug: step over (F10, <Space>dn)
+- `debug.output`: Debug: show the program's output (<Space>dl)
+- `debug.start`: Debug: the chosen configuration or the active file (<Space>dd)
+- `debug.stepIn`: Debug: step into (F11, <Space>ds)
+- `debug.stepOut`: Debug: step out (Shift+F11, <Space>do)
+- `debug.stop`: Debug: stop (<Space>dq)
+- `debug.test`: Debug the test at the cursor (<Space>rd)
+- `debug.toggleBreakpoint`: Toggle breakpoint on this line (<Space>db)
+- `debug.variables`: Debug: variables of the stopped program (<Space>dv)
+- `editor.toggleVim`: Toggle Vim mode (modal / standard)
+- `file.copyAbsPath`: Copy absolute path
+- `file.copyPath`: Copy relative path
+- `file.copyPathLine`: Copy relative path:line of the cursor
+- `file.duplicate`: Duplicate file
+- `file.history`: Local history: diff against or restore an earlier save
+- `file.info`: File info: language, position, indentation
+- `file.new`: New file or folder
+- `file.open`: Open file (:e)
+- `file.openSide`: Open file in a split on the right (Cmd/Ctrl+Enter in the file pickers)
+- `file.rename`: Rename or move file
+- `file.reveal`: Show the file in the system file manager
+- `file.save`: Save file (:w)
+- `file.saveAll`: Save all files (:wa)
+- `file.saveClose`: Save and close pane (:wq)
+- `file.trash`: Move file to trash
+- `find.buffers`: Buffers
+- `find.commands`: Command palette
+- `find.files`: Find files
+- `find.grep`: Search in files
+- `find.grepFolder`: Search in folder (the tree's row, else the open file's folder)
+- `find.recent`: Recent files
+- `find.resume`: Resume the last picker
+- `find.todos`: List TODO, FIXME and HACK comments
+- `find.toggleIgnored`: Toggle ignored files in Find files
+- `find.toggleRegex`: Toggle regex in Search in files
+- `folder.open`: Open folder
+- `folder.switch`: Switch project (<Space>fp)
+- `git.blame`: Git blame of this line (<Space>gb)
+- `git.branch`: Git switch branch
+- `git.browse`: Open this line on GitHub (<Space>go)
+- `git.commit`: Git commit (<Space>gc, :Gcommit)
+- `git.conflictAllOurs`: Merge conflicts: take ours in the whole file
+- `git.conflictAllTheirs`: Merge conflicts: take theirs in the whole file
+- `git.conflictBoth`: Merge conflict: take both (<Space>mb)
+- `git.conflictOurs`: Merge conflict: take ours (<Space>mo)
+- `git.conflictTheirs`: Merge conflict: take theirs (<Space>mt)
+- `git.copyLink`: Copy a permalink to this line (<Space>gy)
+- `git.diff`: Toggle diff against HEAD (<Space>gd)
+- `git.diffIndex`: Diff split against the index (<Space>gI, :Gdiffindex)
+- `git.diffSplit`: Diff split against HEAD (<Space>gD, :Gvdiffsplit)
+- `git.discardFile`: Discard changes in active file
+- `git.fetch`: Git fetch from remote (<Space>gf, :Gfetch)
+- `git.fileHistory`: Git history of this file: diff against a commit (<Space>gH)
+- `git.lineHistory`: Git history of these lines (<Space>gR)
+- `git.mergeView`: Merge view: ours, result, theirs (<Space>mv, :Gmerge)
+- `git.nextConflict`: Next merge conflict (]x)
+- `git.nextHunk`: Next git hunk (]c)
+- `git.prevConflict`: Previous merge conflict ([x)
+- `git.prevHunk`: Previous git hunk ([c)
+- `git.previewHunk`: Preview git hunk
+- `git.pull`: Git pull from remote (<Space>gl, :Gpull)
+- `git.push`: Git push to remote (<Space>gp, :Gpush)
+- `git.rebase`: Git rebase (<Space>grb, :Grebase)
+- `git.resetHunk`: Reset git hunk
+- `git.stageAll`: Stage all changes (<Space>gA)
+- `git.stageFile`: Stage active file (<Space>ga)
+- `git.stageHunk`: Stage git hunk (<Space>hs)
+- `git.status`: Show Git changes in sidebar (<Space>gs)
+- `git.toggleGraphLines`: Toggle git graph lines
+- `git.toggleHistory`: Show or hide git history
+- `git.toggleInlineBlame`: Toggle inline blame (<Space>ub)
+- `git.unstageAll`: Unstage all changes (<Space>gU)
+- `git.unstageFile`: Unstage active file (<Space>gu)
+- `git.unstageHunk`: Unstage git hunk (<Space>hu)
+- `harpoon.goto1`: Harpoon: jump to slot 1 (<Space>1)
+- `harpoon.goto2`: Harpoon: jump to slot 2 (<Space>2)
+- `harpoon.goto3`: Harpoon: jump to slot 3 (<Space>3)
+- `harpoon.goto4`: Harpoon: jump to slot 4 (<Space>4)
+- `harpoon.menu`: Harpoon: show pinned files (<Space>fa, :harpoon)
+- `harpoon.toggle`: Harpoon: mark or unmark current file (<Space>a)
+- `keymap.show`: Show all key bindings (:keymap)
+- `link.browser`: Open link in browser (gx)
+- `link.file`: Go to linked file (gf)
+- `lsp.codeAction`: Refactor / code actions
+- `lsp.diagnostics`: Diagnostics in the folder
+- `lsp.format`: Format document
+- `lsp.hover`: Hover info (K)
+- `lsp.incomingCalls`: Incoming calls (callers of the function)
+- `lsp.nextDiagnostic`: Next diagnostic (]d)
+- `lsp.outgoingCalls`: Outgoing calls (functions it calls)
+- `lsp.prevDiagnostic`: Previous diagnostic ([d)
+- `lsp.references`: References (gr)
+- `lsp.rename`: Rename symbol
+- `lsp.symbols`: Symbols in file
+- `lsp.workspaceSymbols`: Symbols in project
+- `md.outline`: Document headings / outline (<Space>mh)
+- `md.preview`: Toggle preview in a split (Markdown, Typst, LaTeX, SVG, HTML)
+- `md.reading`: Toggle rendered view and source (Markdown, SVG, HTML)
+- `md.skin`: Markdown skin (rendered view)
+- `nav.back`: Back to the previous file
+- `nav.forward`: Forward to the next file
+- `pane.close`: Close pane (:q)
+- `pane.down`: Go to pane below
+- `pane.equal`: Equal pane sizes (<C-w>=)
+- `pane.left`: Go to left pane
+- `pane.narrower`: Pane narrower (<C-w><)
+- `pane.next`: Go to next pane (<C-w>w)
+- `pane.only`: Close all other panes (:only, <C-w>o)
+- `pane.right`: Go to right pane
+- `pane.shorter`: Pane shorter (<C-w>-)
+- `pane.splitDown`: Split pane down (:split)
+- `pane.splitRight`: Split pane right (:vsplit)
+- `pane.taller`: Pane taller (<C-w>+)
+- `pane.up`: Go to pane above
+- `pane.wider`: Pane wider (<C-w>>)
+- `prose.toggle`: Toggle prose check (<Space>up)
+- `qf.next`: Next quickfix entry (:cn)
+- `qf.open`: Quickfix list (:copen)
+- `qf.prev`: Previous quickfix entry (:cp)
+- `qf.replace`: Replace quickfix matches (:Replace text)
+- `qf.replaceNow`: Replace quickfix matches without preview
+- `settings.open`: Open settings (:settings)
+- `tab.alternate`: Switch to the alternate file (<C-^>)
+- `tab.close`: Close tab (:bd)
+- `tab.next`: Next tab (gt)
+- `tab.prev`: Previous tab (gT)
+- `tab.reopen`: Reopen closed tab
+- `task.last`: Run the last task again
+- `task.run`: Run a task (settings.json, Makefile, Taskfile, .vscode/tasks.json)
+- `term.dock`: Move terminal panel (bottom, right, top)
+- `term.float`: Toggle floating scratch terminal (<Space>tf)
+- `term.lazygit`: lazygit
+- `term.maximize`: Maximize terminal panel
+- `term.moveToEditor`: Move panel terminal to editor tab (<Space>to)
+- `term.moveToPanel`: Move terminal to bottom panel
+- `term.normal`: Terminal normal mode
+- `term.panel`: Toggle terminal panel
+- `term.send`: Send line or selection to terminal (<Space>ts)
+- `term.split`: Terminal in a split (:terminal)
+- `term.tab`: Terminal in a tab (<Space>tt)
+- `test.all`: Test: run all tests
+- `test.file`: Test: run the tests of this file
+- `test.last`: Test: run the last test again
+- `test.nearest`: Test: run the test at the cursor
+- `theme.switch`: Switch theme
+- `tree.focus`: Focus file tree
+- `tree.revealCurrent`: Show current file in tree
+- `view.cmdline`: Open command line (:)
+- `view.diagnosticText`: Toggle diagnostic text after the line
+- `view.glass`: Toggle transparency
+- `view.number`: Toggle line numbers (:set nu)
+- `view.relativeNumber`: Toggle relative line numbers (:set rnu)
+- `view.sidebar`: Toggle file tree (pinned beside the code)
+- `view.spellcheck`: Toggle prose spellcheck (<Space>us)
+- `view.tabs`: Toggle tab bar
+- `view.wrap`: Toggle line wrap
+- `view.zen`: Toggle Zen mode (<Space>uz, :zen)
+- `view.zoomIn`: Zoom in
+- `view.zoomOut`: Zoom out
+- `view.zoomReset`: Reset zoom
+- `window.new`: New window

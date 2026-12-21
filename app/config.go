@@ -103,6 +103,40 @@ var defaultKeymap []byte
 //go:embed snippets.default.json
 var defaultSnippets []byte
 
+// agents.default.md explains the config folder to an AI model; the templates above are appended to it.
+//
+//go:embed agents.default.md
+var agentsIntro string
+
+// The first line of AGENTS.md: a file that still starts with it is Ayaz's and is rewritten to match the version.
+const agentsMarker = "<!-- Written by Ayaz on every start. Delete this line to keep your own version. -->"
+
+// writeAgentDocs writes AGENTS.md, and a CLAUDE.md pointing to it, into the config folder. The user's own files stay.
+func writeAgentDocs(dir string) error {
+	doc := agentsIntro
+	for _, t := range []struct {
+		name string
+		text []byte
+	}{{"settings.json", defaultSettings}, {"keymap.json", defaultKeymap}, {"snippets.json", defaultSnippets}} {
+		doc += "\n## Template: " + t.name + "\n\n```jsonc\n" + string(t.text) + "```\n"
+	}
+	file := filepath.Join(dir, "AGENTS.md")
+	old, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err != nil || strings.HasPrefix(string(old), agentsMarker) {
+		if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
+			return err
+		}
+	}
+	file = filepath.Join(dir, "CLAUDE.md")
+	if _, err := os.Lstat(file); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.WriteFile(file, []byte("@AGENTS.md\n"), 0o644)
+}
+
 // Folder creates the config folder, settings.json, keymap.json and snippets.json (explained) if missing, and returns the folder.
 func (ConfigService) Folder() (string, error) {
 	dir, err := configDir()
@@ -277,6 +311,10 @@ func (ConfigService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 	err = watchConfig(ctx, dir, configChanged)
 	if err != nil {
 		log.Printf("watch config: %v", err)
+	}
+	// after watchConfig, which creates the folder
+	if err := writeAgentDocs(dir); err != nil {
+		log.Printf("write AGENTS.md: %v", err)
 	}
 	return nil
 }

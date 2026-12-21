@@ -262,6 +262,8 @@ In the pickers: `Ctrl-n/p` or `Ctrl-j/k` move, `Enter` opens, `Esc` closes.
 
 ### Settings
 
+Ayaz also writes `AGENTS.md` there on every start (`app/agents.default.md` plus the three templates; `CLAUDE.md` points to it), so an AI model can change the settings without the repository.
+
 `settings.json` in the same folder, read at start. Every key is optional; `languages` is keyed by file extension and overrides the values above it for those files:
 
 ```json
