@@ -33,6 +33,7 @@ ayaz/
     git/                  # runs `git`: status, blame, hunks, stage, branch
     proc/                 # login-shell PATH lookup, platform process flags
     remote/               # SSH tunnel + remote server bootstrap (`ayaz remote`)
+    preview/              # component preview: preview.mjs runs the project's own Vite for one component
   app/                    # Wails services, streams, event bridge, windows, settings/keymap/snippets (config.go + *.default.json)
   frontend/               # Bun + Vite + React + TS
     src/
