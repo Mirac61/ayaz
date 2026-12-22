@@ -51,6 +51,20 @@ export function close(l: Layout, id: number): Layout | null {
 const sizesOf = (l: Split) => l.sizes ?? l.children.map(() => 1 / l.children.length);
 const MIN = 0.05; // smallest share a drag or <C-w>- leaves a pane
 
+// Pane id's share of the column it is stacked in, and what it has together with the neighbor resize() takes from.
+// undefined when it is not stacked.
+export function columnShare(l: Layout, id: number): { share: number; pair: number } | undefined {
+  if ("pane" in l) {
+    return undefined;
+  }
+  const i = l.children.findIndex((c) => "pane" in c && c.pane === id);
+  if (i < 0) {
+    return l.children.map((c) => columnShare(c, id)).find((s) => s !== undefined);
+  }
+  const s = sizesOf(l);
+  return l.dir === "col" ? { share: s[i], pair: s[i] + s[i + 1 < s.length ? i + 1 : i - 1] } : undefined;
+}
+
 // <C-w>=: equal shares everywhere.
 export function equalize(l: Layout): Layout {
   return "pane" in l ? l : { dir: l.dir, children: l.children.map(equalize) };

@@ -74,6 +74,15 @@ const RECENT_MAX = 100;
 const TERM = "term://"; // a terminal's tab, next to the files'
 const isTermTab = (t: string) => t.startsWith(TERM);
 
+function showPress(btn: HTMLElement) {
+  btn.addEventListener("pointerdown", () => {
+    btn.classList.add("pressed");
+    for (const end of ["pointerup", "pointercancel"]) {
+      addEventListener(end, () => setTimeout(() => btn.classList.remove("pressed"), 120), { once: true });
+    }
+  });
+}
+
 export class Editors {
   readonly buffers: Buffers;
   private panes = new Map<number, Pane>();
@@ -128,6 +137,8 @@ export class Editors {
   // the x behind a split pane's name
   onPaneClose: (id: number) => void = () => {};
   onLivePreview: (file: string) => void = () => {};
+  // a preview pane would like to be `px` tall, its tab bar included
+  onPreviewHeight: (id: number, px: number) => void = () => {};
   // where the top line shows the files
   private tabHost: HTMLElement | null = null;
   private strips: { id: number; w: number }[] = []; // top-edge panes, see setStrips
@@ -541,6 +552,36 @@ export class Editors {
     this.renderTabs(id);
   }
 
+  // In a preview's bar: the color behind the component, and back to none.
+  private renderBackground(bar: HTMLElement, id: number, preview: boolean) {
+    const viewer = this.panes.get(id)?.viewer;
+    let pick = bar.querySelector<HTMLInputElement>(":scope > .tab-bg");
+    let none = bar.querySelector<HTMLButtonElement>(":scope > .tab-bg-none");
+    if (!preview || !viewer?.background) {
+      pick?.remove();
+      none?.remove();
+      return;
+    }
+    if (!pick || !none) {
+      pick = Object.assign(document.createElement("input"), { type: "color", className: "tab-bg", title: "Background color" });
+      pick.setAttribute("aria-label", "Background color");
+      none = Object.assign(document.createElement("button"), { type: "button", className: "tab-bg-none", textContent: "⌀" });
+      none.title = "Transparent background";
+      none.setAttribute("aria-label", "Transparent background");
+      bar.append(pick, none);
+    }
+    const [input, reset] = [pick, none];
+    const show = (color: string) => {
+      input.value = color || "#ffffff";
+      input.toggleAttribute("data-unset", !color);
+      reset.hidden = !color;
+    };
+    const set = (color: string) => show(this.panes.get(id)!.viewer!.background!(color));
+    input.oninput = () => set(input.value);
+    reset.onclick = () => set("");
+    show(viewer.background());
+  }
+
   // Pane `id`, a Live Preview, shows another component: its tab is replaced, the focus stays.
   swapLive(id: number, file: string, fresh = false) {
     // a new split starts with a copy of the code: beside the preview it would be a second tab of the same name
@@ -602,6 +643,7 @@ export class Editors {
     const btn = Object.assign(document.createElement("button"), { type: "button", className, title });
     btn.setAttribute("aria-label", label);
     btn.tabIndex = -1;
+    showPress(btn);
     p.el.append(btn);
     return btn;
   }
@@ -939,6 +981,7 @@ export class Editors {
       bar.append(x);
     }
     const viewer = this.panes.get(id)?.viewer;
+    this.renderBackground(bar, id, preview);
     const had = bar.querySelector<HTMLButtonElement>(":scope > .tab-props");
     if (!preview || !viewer?.props) {
       had?.remove();
@@ -952,6 +995,7 @@ export class Editors {
       props.onclick = () => props.setAttribute("aria-expanded", String(this.panes.get(id)!.viewer!.props!(true)));
       // moving it would drop the keyboard focus
       if (!had) {
+        showPress(props);
         bar.append(props);
       }
     }
@@ -1324,6 +1368,7 @@ export class Editors {
       buffers: this.buffers,
       states: this.viewStates,
       onStatus: () => id === this.active && this.emit(),
+      onHeight: (px) => this.onPreviewHeight(id, px + el.offsetHeight - body.offsetHeight),
       onNavigate: (address) => this.browserNavigated(id, address),
       startPreview: (file) => this.files.previewStart(file),
       saveNew: (dir, name, data) => this.saveNew(dir, name, data),

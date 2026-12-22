@@ -232,7 +232,7 @@ export function Statusline(props: Props) {
       )),
     ]);
   }
-  facts.push(["Position", <span className="location">{status.info ?? `${status.line}:${status.col}`}</span>]);
+  facts.push(["Position", <span className="location">{status.info || `${status.line}:${status.col}`}</span>]);
   if (ft) {
     facts.push(["Language", <span className="filetype">{ft}</span>]);
   }

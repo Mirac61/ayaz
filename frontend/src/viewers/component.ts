@@ -10,6 +10,8 @@ const el = <T extends HTMLElement = HTMLElement>(tag: string, className: string,
 
 // The props last applied for a file (the key is its URL), so closing and opening its tab keeps them. Not written to disk.
 const typed = new Map<string, string>();
+// the color behind every preview; empty lets the theme show through
+const BACKGROUND = "ayaz.preview.background";
 
 export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandle {
   const box = el<HTMLDivElement>("div", "component-preview", { tabIndex: 0 });
@@ -19,6 +21,8 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
   const frame = el<HTMLIFrameElement>("iframe", "component-preview-frame", { title: "Live Preview" });
   // As in the browser viewer: another origin, so the page can't reach the app.
   frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-same-origin");
+
+  frame.style.background = localStorage.getItem(BACKGROUND) ?? "";
 
   const props = el("div", "component-preview-props");
   const field = el<HTMLInputElement>("input", "", { spellcheck: false, placeholder: '{"label": "Save"}  ↵' });
@@ -94,6 +98,14 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
     e.stopPropagation();
   });
 
+  // the page tells how tall the component is; only our own frame is listened to
+  const measured = (e: MessageEvent) => {
+    const height = (e.data as { ayazPreviewHeight?: unknown } | null)?.ayazPreviewHeight;
+    if (e.source === frame.contentWindow && typeof height === "number" && Number.isFinite(height)) {
+      ctx.onHeight?.(height + props.offsetHeight);
+    }
+  };
+  addEventListener("message", measured);
   box.append(props, message, retry, frame);
   parent.append(box);
   void start();
@@ -102,9 +114,17 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
     focus: () => (state === "failed" ? retry.focus() : box.focus()),
     dispose: () => {
       disposed = true;
+      removeEventListener("message", measured);
       box.remove();
     },
-    status: () => `live preview: ${state}`,
+    status: () => (state === "ready" ? "" : `live preview: ${state}`),
+    background: (color) => {
+      if (color !== undefined) {
+        localStorage.setItem(BACKGROUND, color);
+        frame.style.background = color;
+      }
+      return localStorage.getItem(BACKGROUND) ?? "";
+    },
     props: (toggle) => {
       if (toggle) {
         props.hidden = !props.hidden;

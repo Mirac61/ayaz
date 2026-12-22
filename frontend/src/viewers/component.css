@@ -16,8 +16,9 @@
 .component-preview-frame {
   flex: 1;
   border: 0;
-  /* like any web page, so a component without its own background stays readable on a dark theme */
-  background: white;
+  /* the theme shows through; a color scheme that differs from the page's would paint an opaque canvas */
+  background: transparent;
+  color-scheme: normal;
 }
 
 .component-preview-message {

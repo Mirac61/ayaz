@@ -169,6 +169,40 @@ test("the tree menu asks for trust once, then opens the preview beside the code,
   await vi.waitFor(() => expect(files.previewStart).toHaveBeenCalledTimes(2));
   expect(el.querySelectorAll(".component-preview")).toHaveLength(1);
 
+  // the pane follows the height the page reports, between a quarter and three quarters; other windows are ignored
+  const share = () =>
+    el.querySelector<HTMLElement>(".component-preview")!.closest<HTMLElement>("[data-pane]")!.offsetHeight /
+    el.querySelector<HTMLElement>("[data-pane]")!.parentElement!.offsetHeight;
+  const report = (ayazPreviewHeight: number, source: Window | null) =>
+    window.dispatchEvent(new MessageEvent("message", { data: { ayazPreviewHeight }, source }));
+  const own = () => el.querySelector<HTMLIFrameElement>(".component-preview-frame")!.contentWindow;
+  const small = share();
+  report(5000, window);
+  await new Promise((r) => setTimeout(r, 30));
+  expect(share()).toBeCloseTo(small, 2);
+  report(5000, own());
+  await vi.waitFor(() => expect(share()).toBeGreaterThan(0.65));
+  report(20, own());
+  await vi.waitFor(() => expect(share()).toBeCloseTo(small, 1));
+  // two messages in the same tick: the second measures the pane the first one sized
+  report(300, own());
+  report(300, own());
+  await new Promise((r) => setTimeout(r, 50));
+  expect(el.querySelector<HTMLElement>(".component-preview")!.closest<HTMLElement>("[data-pane]")!.offsetHeight).toBeLessThan(
+    360,
+  ); // 300 of content and the tab bar, not scaled twice
+
+  // the background: none at first, a picked color stays, the reset takes it away
+  const swatch = el.querySelector<HTMLInputElement>(".tabbar.pane-bar .tab-bg")!;
+  const behind = () => el.querySelector<HTMLIFrameElement>(".component-preview-frame")!.style.background;
+  expect(swatch.hasAttribute("data-unset")).toBe(true);
+  swatch.value = "#ff0000";
+  swatch.dispatchEvent(new Event("input"));
+  expect(behind()).toBe("rgb(255, 0, 0)");
+  expect(localStorage.getItem("ayaz.preview.background")).toBe("#ff0000");
+  el.querySelector<HTMLButtonElement>(".tabbar.pane-bar .tab-bg-none")!.click();
+  expect(behind()).toBe("");
+
   // the tab bar of the preview holds the props button
   const toggle = el.querySelector<HTMLButtonElement>(".tabbar.pane-bar .tab-props")!;
   expect(el.querySelector(".tabbar.pane-bar .tab-plus, .tabbar.pane-bar .pane-close")).toBeNull();
@@ -264,7 +298,7 @@ test("a failed start shows why, and Retry starts again", async () => {
   await vi.waitFor(() => expect(el.textContent).toContain("preview did not start"));
   expect(view.status()).toBe("live preview: failed");
   el.querySelector<HTMLButtonElement>(".component-preview-retry")!.click();
-  await vi.waitFor(() => expect(view.status()).toBe("live preview: ready"));
+  await vi.waitFor(() => expect(view.status()).toBe(""));
   expect(document.activeElement).toBe(el.querySelector(".component-preview"));
   expect(el.querySelector<HTMLIFrameElement>("iframe")!.getAttribute("sandbox")).toBe(
     "allow-scripts allow-forms allow-modals allow-same-origin",
@@ -298,7 +332,7 @@ test("props are applied with Enter, invalid text reloads nothing, and the value 
   const mount = async () => {
     const view = mountComponent(el, ctx);
     cleanup.push(() => view.dispose());
-    await vi.waitFor(() => expect(view.status()).toBe("live preview: ready"));
+    await vi.waitFor(() => expect(view.status()).toBe(""));
     return view;
   };
   const view = await mount();
@@ -336,7 +370,7 @@ test("props applied while the server still starts are in the first page it shows
   field.value = '{"n": 1}';
   field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
   ready("http://127.0.0.1:9/__ayaz_preview?file=Early.tsx");
-  await vi.waitFor(() => expect(view.status()).toBe("live preview: ready"));
+  await vi.waitFor(() => expect(view.status()).toBe(""));
   expect(new URL(el.querySelector<HTMLIFrameElement>("iframe")!.src).searchParams.get("props")).toBe('{"n":1}');
 });
 

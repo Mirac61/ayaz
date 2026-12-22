@@ -222,3 +222,42 @@
   color: var(--fg-1);
   background: var(--hover);
 }
+
+/* the color behind a Live Preview; it takes the free space, { } follows */
+.tabbar .tab-bg {
+  align-self: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.tabbar .tab-bg::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+.tabbar .tab-bg::-webkit-color-swatch {
+  border: 1px solid var(--fg-4);
+  border-radius: var(--radius-sm);
+}
+.tabbar .tab-bg[data-unset]::-webkit-color-swatch {
+  /* no color yet: an empty, dashed swatch */
+  background: transparent !important;
+  border-style: dashed;
+}
+.tabbar .tab-bg-none {
+  align-self: center;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.tabbar .tab-bg-none[hidden] {
+  display: none;
+}
+.tabbar .tab-bg ~ .tab-props {
+  margin-left: 4px;
+}

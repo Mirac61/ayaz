@@ -59,7 +59,20 @@ import { setStatus, subscribeStatus, useStatusPane, useStatusPath } from "./stat
 import { Editors, PANEL, revPanePlan } from "./editors";
 import { AgentLooking, WhenBlank, fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
 export { fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
-import { borders, close, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
+import {
+  borders,
+  close,
+  neighbor,
+  panes,
+  rects,
+  resize,
+  columnShare,
+  setBorder,
+  split,
+  topStrips,
+  type Dir,
+  type Layout,
+} from "./layout";
 import { isVim, loadSettings, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
 import { Picker, type PickerSource } from "./Picker";
@@ -384,6 +397,7 @@ export function Workbench({
   const previewNext = useRef(new Set<number>()); // new panes that turn into a Markdown preview once mounted
   // new panes that show a Live Preview
   const liveNext = useRef(new Map<number, { path: string; from: number }>());
+  const autoShare = useRef(new Map<number, number>()); // the height share last set for a preview pane
   const previews = useRef(new Set<number>()); // panes showing a preview
   const sidebarKey = "ayaz.sidebar";
   // The tree is either pinned beside the code (kept per user) or a drawer: out for one trip, gone once a pane has
@@ -715,6 +729,23 @@ export function Workbench({
       dbg.breakpointsChanged(path, bps);
     };
     ed.onTestClick = () => void run("test.nearest");
+    // A preview grows with its component, from a quarter up to three quarters. A size dragged by hand stays.
+    ed.onPreviewHeight = (id, px) => {
+      const now = columnShare(lay.current, id);
+      const tall = document.querySelector<HTMLElement>(`[data-pane="${id}"]`)?.offsetHeight;
+      const set = autoShare.current.get(id);
+      if (!now || !tall || (set !== undefined && Math.abs(now.share - set) > 0.005)) {
+        return;
+      }
+      // the neighbor above keeps at least a quarter of what the two have
+      const want = Math.min(0.75 * now.pair, Math.max(0.25 * now.pair, (px / tall) * now.share));
+      autoShare.current.set(id, want);
+      if (Math.abs(want - now.share) > 0.005) {
+        lay.current = resize(lay.current, id, "col", want - now.share);
+        // rendered at once: the next message measures this pane again
+        flushSync(() => setLayout(lay.current));
+      }
+    };
     ed.onLivePreview = (file) => void run("view.livePreview", file);
     // StrictMode runs setup, cleanup, setup on the same instance
     dbg.attach();
@@ -809,7 +840,10 @@ export function Workbench({
         return ed.focus(from);
       }
       // low under the code: a component is small, the code keeps the full width
-      liveNext.current.set(splitPane("col", undefined, from, false, 0.25), { path, from });
+      const nid = splitPane("col", undefined, from, false, 0.25);
+      // a size dragged while the server starts counts too
+      autoShare.current.set(nid, columnShare(lay.current, nid)!.share);
+      liveNext.current.set(nid, { path, from });
     };
 
     // A shell that exits closes its pane (Editors finds the pane, it may have moved); the last pane turns back into an editor.
