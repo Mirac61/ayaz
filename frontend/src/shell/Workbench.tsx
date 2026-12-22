@@ -57,8 +57,16 @@ import type { TermLauncher } from "../agent/terminals";
 import { Statusline } from "./Statusline";
 import { setStatus, subscribeStatus, useStatusPane, useStatusPath } from "./status";
 import { Editors, PANEL, revPanePlan } from "./editors";
-import { AgentLooking, WhenBlank, fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
-export { fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
+import {
+  AgentLooking,
+  WhenBlank,
+  fileTabMenuItems,
+  nativeActivation,
+  previewKindForPath,
+  restoreSwap,
+  tabMenuFile,
+} from "./workbenchParts";
+export { fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap, tabMenuFile } from "./workbenchParts";
 import { borders, close, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
 import { isVim, loadSettings, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
@@ -879,6 +887,8 @@ export function Workbench({
           },
         });
       } else {
+        // a Live Preview tab is named component://…: copy and reveal act on the component file itself
+        const file = tabMenuFile(path);
         items.push(
           ...fileTabMenuItems({
             closeOthers: async () => {
@@ -889,8 +899,8 @@ export function Workbench({
                 }
               }
             },
-            copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
-            reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
+            copyPath: () => void backend.copy(file).then(() => say(`Copied "${file}"`)),
+            reveal: () => void files.reveal(file).catch((e) => fail(errText(e))),
           }),
         );
       }

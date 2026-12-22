@@ -4,6 +4,7 @@ import { diff } from "../core/buffers";
 import { revealLabel } from "../core/keymap";
 import { isRemoteMode } from "../core/nativeBridge";
 import type { MenuItem } from "../ui/ui";
+import { COMPONENT } from "../core/viewers";
 import type { Editors } from "./editors";
 import { useStatus } from "./status";
 
@@ -43,6 +44,11 @@ export function AgentLooking({ children }: { children(looking: string, selected:
 export function WhenBlank({ children }: { children: ReactNode }) {
   const s = useStatus();
   return s.path === null && s.lines === 1 && s.col === 1 ? <>{children}</> : null;
+}
+
+// A Live Preview tab names its component file: path actions use the file, not the component:// URL.
+export function tabMenuFile(path: string): string {
+  return path.startsWith(COMPONENT) ? path.slice(COMPONENT.length) : path;
 }
 
 export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath: () => void; reveal: () => void }): MenuItem[] {
