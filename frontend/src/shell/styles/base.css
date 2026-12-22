@@ -1,4 +1,4 @@
-/* One ground: the top line, the code and the two corners stand on the same surface, without bars or lines between. */
+/* One ground: the top line, the code and the two corners stand on the same surface, without bars between, only hairlines. */
 .workbench {
   display: grid;
   grid-template-columns: var(--sidebar-w, 248px) 1fr;
