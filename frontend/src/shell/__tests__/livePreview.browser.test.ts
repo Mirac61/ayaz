@@ -236,3 +236,52 @@ test("a pane closed while the server starts stays quiet, whatever the start ends
     expect(frame.getAttribute("src")).toBeNull();
   }
 });
+
+test("props are applied with Cmd+Enter, invalid text reloads nothing, and the value survives closing the tab", async () => {
+  const el = host();
+  const startPreview = async () => "http://127.0.0.1:9/__ayaz_preview?file=UserCard.tsx";
+  const ctx = { url: "/fs/w/component%3A//UserCard.tsx", onStatus: () => {}, startPreview };
+  const mount = async () => {
+    const view = mountComponent(el, ctx);
+    cleanup.push(() => view.dispose());
+    await vi.waitFor(() => expect(view.status()).toBe("live preview: ready"));
+    return view;
+  };
+  const view = await mount();
+  const frame = () => el.querySelector<HTMLIFrameElement>("iframe")!;
+  const field = () => el.querySelector<HTMLTextAreaElement>("textarea")!;
+  const submit = (text: string) => {
+    field().value = text;
+    field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+  };
+  const props = () => new URL(frame().src).searchParams.get("props");
+
+  submit('{"name": "Ada"}');
+  expect(props()).toBe('{"name":"Ada"}');
+  submit("{oops");
+  expect(props()).toBe('{"name":"Ada"}');
+  expect(el.querySelector('[role="alert"]')!.textContent).toContain("Not valid JSON");
+
+  view.dispose();
+  await mount();
+  expect(field().value).toBe('{"name": "Ada"}');
+  expect(el.querySelector("details")!.open).toBe(true);
+  expect(props()).toBe('{"name":"Ada"}');
+});
+
+test("props applied while the server still starts are in the first page it shows", async () => {
+  let ready!: (url: string) => void;
+  const el = host();
+  const view = mountComponent(el, {
+    url: "/fs/w/component%3A//Early.tsx",
+    onStatus: () => {},
+    startPreview: () => new Promise<string>((resolve) => (ready = resolve)),
+  });
+  cleanup.push(() => view.dispose());
+  const field = el.querySelector<HTMLTextAreaElement>("textarea")!;
+  field.value = '{"n": 1}';
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+  ready("http://127.0.0.1:9/__ayaz_preview?file=Early.tsx");
+  await vi.waitFor(() => expect(view.status()).toBe("live preview: ready"));
+  expect(new URL(el.querySelector<HTMLIFrameElement>("iframe")!.src).searchParams.get("props")).toBe('{"n":1}');
+});

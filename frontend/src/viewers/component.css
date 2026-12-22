@@ -31,3 +31,33 @@
   align-self: flex-start;
   margin: 0 16px;
 }
+
+.component-preview-props {
+  flex: none;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--bg-tabs);
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-2);
+}
+
+.component-preview-props summary {
+  cursor: pointer;
+}
+
+.component-preview-props textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  resize: vertical;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
+  color: var(--fg-1);
+  font-family: var(--font-mono);
+}
+
+.component-preview-invalid {
+  color: var(--error);
+}

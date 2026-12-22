@@ -2,10 +2,14 @@
 // Tab path: "component://src/Button.tsx". Saving updates the page through Vite itself, so there is no reload here.
 import { registerViewer, COMPONENT, type ViewContext, type ViewHandle } from "../core/viewers";
 import { errText } from "../shell/commands/context";
+import { withProps } from "./componentProps";
 import "./component.css";
 
 const el = <T extends HTMLElement = HTMLElement>(tag: string, className: string, props: Partial<T> = {}) =>
   Object.assign(document.createElement(tag), { className }, props) as T;
+
+// The props last applied for a file (the key is its URL), so closing and opening its tab keeps them. Not written to disk.
+const typed = new Map<string, string>();
 
 export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandle {
   const box = el<HTMLDivElement>("div", "component-preview", { tabIndex: 0 });
@@ -15,6 +19,24 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
   const frame = el<HTMLIFrameElement>("iframe", "component-preview-frame", { title: "Live Preview" });
   // As in the browser viewer: another origin, so the page can't reach the app.
   frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-same-origin");
+
+  const props = el<HTMLDetailsElement>("details", "component-preview-props");
+  const field = el<HTMLTextAreaElement>("textarea", "", { rows: 4, spellcheck: false, placeholder: '{"label": "Save"}' });
+  field.setAttribute("aria-label", "Props as JSON");
+  // macOS would turn the quotes of the JSON into typographic ones
+  field.setAttribute("autocorrect", "off");
+  field.value = typed.get(ctx.url) ?? "";
+  props.open = !!field.value;
+  const invalid = el("div", "component-preview-invalid");
+  invalid.setAttribute("role", "alert");
+  props.append(
+    el("summary", "", { textContent: "Props" }),
+    field,
+    invalid,
+    el("div", "component-preview-hint", { textContent: "⌘↵ or Ctrl+↵ applies" }),
+  );
+  // the page without props, once the server answers
+  let page = "";
 
   let state: "starting" | "failed" | "ready" = "starting";
   let disposed = false;
@@ -32,7 +54,8 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
     try {
       const url = await ctx.startPreview!();
       if (!disposed) {
-        frame.src = url;
+        page = url;
+        frame.src = withProps(url, typed.get(ctx.url) ?? "");
         show("ready");
       }
     } catch (e) {
@@ -47,7 +70,36 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
     void start();
   });
 
-  box.append(message, retry, frame);
+  const apply = () => {
+    let next: string;
+    try {
+      // without a server yet, only check the text; the start takes it from the map
+      next = withProps(page || "http://localhost/", field.value);
+    } catch (e) {
+      invalid.textContent = errText(e);
+      return;
+    }
+    invalid.textContent = "";
+    typed.set(ctx.url, field.value);
+    if (page) {
+      frame.src = next;
+    }
+  };
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      apply();
+    } else if (e.key === "Escape") {
+      box.focus();
+    } else if (e.metaKey || e.ctrlKey) {
+      // the app's own shortcuts
+      return;
+    }
+    // plain keys are text here, not commands
+    e.stopPropagation();
+  });
+
+  box.append(props, message, retry, frame);
   parent.append(box);
   void start();
 
