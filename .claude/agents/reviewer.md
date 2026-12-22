@@ -149,8 +149,8 @@ des Diffs, keine Wiederholung des Task-Titels.
 - Bei `EditorView`, xterm oder pdf.js: deckt ein Browser-Test das Verhalten ab?
 - UI und Design (Layout, Optik, Drag & Drop, Dock, Fokus, native Fenster) kann
   kein Test hier voll belegen. Melde es nie als geprüft: Schreib unter NOT CHECKED
-  konkrete Klickschritte. Fehlt im PR-Body ein „Manual Check“ mit solchen
-  Schritten, ist das SHOULD-FIX.
+  konkrete Klickschritte. Wurde dir ein PR-Body übergeben und fehlt darin ein
+  „Manual Check“ mit solchen Schritten, ist das SHOULD-FIX.
 
 ### Tests
 
