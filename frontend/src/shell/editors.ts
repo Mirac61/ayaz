@@ -283,7 +283,7 @@ export class Editors {
 
   // Creates the view for pane `id`. A split passes `from`, and the new pane shows the same buffer.
   // With term, the pane runs a terminal instead.
-  attach(id: number, parent: HTMLElement, from?: number, term?: TermOptions) {
+  attach(id: number, parent: HTMLElement, from?: number, term?: TermOptions, focus = true) {
     if (term) {
       // Its own box, so a hidden terminal can move to another pane.
       const box = document.createElement("div");
@@ -297,12 +297,17 @@ export class Editors {
         onOpenFile: (...a) => this.termLink(...a),
         onExit: () => this.termExited(handle!, term.onExit),
       });
-      this.showTerm(id, parent, {
-        term: handle,
-        box,
-        title: this.freshTermTitle(term.title ?? term.cmd ?? "shell"),
-        cmd: term.cmd ?? "",
-      });
+      this.showTerm(
+        id,
+        parent,
+        {
+          term: handle,
+          box,
+          title: this.freshTermTitle(term.title ?? term.cmd ?? "shell"),
+          cmd: term.cmd ?? "",
+        },
+        focus,
+      );
       term.onOpen?.(handle);
       return;
     }

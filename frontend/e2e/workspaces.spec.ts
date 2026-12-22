@@ -54,13 +54,18 @@ test("workspaces: switch, move, close and reload", async ({ page }) => {
   await page.keyboard.press("Meta+1");
   await expect(spaces).toHaveCount(0, { timeout: 8000 });
 
-  // two workspaces survive a reload
+  // workspaces survive a reload; the shell of a hidden one must not pull the view over to it
+  await page.keyboard.press("Meta+2");
+  await ex(":terminal"); // takes over the blank pane
+  await expect(shown).toHaveCount(1);
+  await page.waitForTimeout(400);
   await page.keyboard.press("Meta+4");
   await ex(":e notes.md");
   await expect(tab).toContainText("notes.md");
   await page.waitForTimeout(800);
   await page.reload();
-  await expect(spaces.getByRole("button")).toHaveText(["1", "4"]);
+  await expect(spaces.getByRole("button")).toHaveText(["1", "2", "4"]);
+  await expect(spaces.locator("[aria-current]")).toHaveText("4");
   await expect(tab).toContainText("notes.md");
   await page.keyboard.press("Meta+1");
   await expect(tab).toContainText("hello.go");

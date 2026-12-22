@@ -311,7 +311,16 @@ export function Workbench({
       hintTimer.current = setTimeout(() => set({ keys, next }), 200);
     }
   };
-  const [layout, setLayout] = useState<Layout>(session?.layout ?? { pane: 1 });
+  // the terminal pane of workspace 1's start layout, in a folder opened for the first time
+  const startTerm = useRef(0);
+  const [layout, setLayout] = useState<Layout>(() => {
+    const start = settings().workspaceLayouts[0];
+    if (session || (start !== "terminal-below" && start !== "terminal-right")) {
+      return session?.layout ?? { pane: 1 };
+    }
+    startTerm.current = 2;
+    return split({ pane: 1 }, 1, start === "terminal-below" ? "col" : "row", 2);
+  });
   // which workspace that layout is, and the hidden ones
   const [spaces, setSpaces] = useState<Omit<Desk, "layout">>(() => ({ n: session?.space ?? 1, rest: session?.rest ?? {} }));
   const [gap, setGap] = useState(() => settings().paneGap);
@@ -453,7 +462,6 @@ export function Workbench({
   lay.current = layout;
   const spc = useRef(spaces);
   spc.current = spaces;
-  const focusNext = useRef(0); // a new workspace's pane, focused once it is mounted
   const desk = (): Desk => ({ ...spc.current, layout: lay.current });
   const commit = (d: Desk, active: number) => {
     lay.current = d.layout;
@@ -470,9 +478,9 @@ export function Workbench({
   };
   const nextPane = () => (topPane.current = Math.max(topPane.current, ...allPanes(desk())) + 1);
   // Where a pane goes when nobody said: settings.json "newPane".
-  const newDir = (from = ed.active): "row" | "col" => {
+  const newDir = (from = ed.active, of = lay.current): "row" | "col" => {
     const way = settings().newPane;
-    const r = way === "auto" ? rects(lay.current).get(from) : undefined;
+    const r = way === "auto" ? rects(of).get(from) : undefined;
     const box = panesEl.current;
     return way === "down" || (r && box && r.h * box.clientHeight > r.w * box.clientWidth) ? "col" : "row";
   };
@@ -494,9 +502,8 @@ export function Workbench({
     const { desk: next, active } = switchTo(d, to, leaving, drop, d.rest[to] ? d.layout : freshLayout(to));
     const fromPanel = ed.active === PANEL;
     lastSplit.current = active;
-    focusNext.current = fromPanel ? 0 : active;
-    commit(next, active);
-    if (focusNext.current) {
+    commit(next, active); // mounts a new workspace's panes; a shell among them takes the focus, taken back below
+    if (!fromPanel) {
       ed.focus(active);
     }
   };
@@ -521,7 +528,7 @@ export function Workbench({
     if (blank()) {
       return;
     }
-    const { desk: next, active } = movePane(desk(), id, to, newDir(target?.active ?? id));
+    const { desk: next, active } = movePane(desk(), id, to, target ? newDir(target.active, target.layout) : "row");
     lastSplit.current = active;
     commit(next, active);
     ed.focus(active);
@@ -530,7 +537,8 @@ export function Workbench({
   useEffect(() => {
     ed.onReveal = (id) => {
       const n = spaceOf(desk(), id);
-      if (restoring.current || n === undefined) {
+      // a session's terminal takes the focus as it attaches: that must not switch
+      if (restoring.current || unrestored.current.has(id) || n === undefined) {
         return false;
       }
       goSpace(n);
@@ -1987,7 +1995,9 @@ export function Workbench({
   // In the workspaces' order, so a switch never moves a pane in the DOM.
   const mounted = numbers({ ...spaces, layout }).flatMap((n) => {
     const hidden = n !== spaces.n;
-    return [...rects(hidden ? spaces.rest[n].layout : layout)].map(([id, r]) => ({ id, r, hidden }));
+    const tree = hidden ? spaces.rest[n].layout : layout;
+    // a hidden pane keeps the header it had when shown (none when alone or on the top edge), so its shell is not resized
+    return [...rects(tree)].map(([id, r]) => ({ id, r, hidden, bare: "pane" in tree || r.y === 0 }));
   });
   const peekPane = pane > 0 ? pane : lastSplit.current;
   // The statusline spans the pane in use.
@@ -2239,7 +2249,7 @@ export function Workbench({
         )}
       </aside>
       <div className="stage">
-        <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer}>
+        <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer} style={gap ? { background: "var(--bg-3)" } : undefined}>
           {debug !== "idle" && (
             <div className="debug-toolbar" role="toolbar" aria-label="Debug step controls">
               <span className="debug-toolbar-status">{debug}</span>
@@ -2320,11 +2330,12 @@ export function Workbench({
               </button>
             </div>
           )}
-          {mounted.map(({ id, r, hidden }) => (
+          {mounted.map(({ id, r, hidden, bare }) => (
             <Pane
               key={id}
               id={id}
               active={id === pane && !hidden}
+              away={hidden ? (bare ? "bare" : "named") : undefined}
               covered={peekShown !== null && id === peekPane}
               style={hidden ? { ...paneStyle(r), visibility: "hidden" } : paneStyle(r)}
               edge={{ left: r.x > 0, top: r.y > 0 }}
@@ -2352,6 +2363,9 @@ export function Workbench({
                   };
                 }
 
+                if (id === startTerm.current) {
+                  termFor.current.set(id, { ws: ws.id });
+                }
                 const from = splitFrom.current.get(id);
                 const cmd = unrestored.current.has(id) ? session?.terms[id] : undefined; // a terminal from the session
                 ed.attach(
@@ -2359,9 +2373,13 @@ export function Workbench({
                   el,
                   from,
                   termFor.current.get(id) ?? (cmd === undefined ? undefined : { ws: ws.id, cmd: cmd || undefined }),
+                  id !== startTerm.current, // the start layout's shell leaves the focus where a new window has it
                 );
                 splitFrom.current.delete(id);
                 termFor.current.delete(id);
+                if (id === startTerm.current) {
+                  startTerm.current = 0;
+                }
                 if (previewNext.current.delete(id)) {
                   const fromPath = from !== undefined ? ed.pathOf(from) : undefined;
                   const kind = previewKindForPath(fromPath);
@@ -2393,10 +2411,6 @@ export function Workbench({
                   );
                 }
                 let ready: Promise<unknown> = Promise.resolve();
-                if (focusNext.current === id) {
-                  focusNext.current = 0;
-                  ed.focus(id);
-                }
                 if (id === first && initial) {
                   ready = restore(id)
                     .then(() => ed.open(initial, first))

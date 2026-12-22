@@ -150,6 +150,13 @@
 .panel .pane-name {
   display: none;
 }
+/* a hidden workspace's pane, whatever the visible layout says */
+.workbench .pane.away.named > .pane-name {
+  display: flex;
+}
+.workbench .pane.away.bare > .pane-name {
+  display: none;
+}
 .pane-label {
   height: 22px;
   display: inline-flex;
