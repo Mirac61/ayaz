@@ -27,6 +27,8 @@ func TestListLanguagePacks(t *testing.T) {
 		"python":           "",
 		"cpp":              "",
 		"rust":             "",
+		"java":             "",
+		"csharp":           "",
 		"broken":           "not valid JSON",
 		"wrong-id":         "must match the folder name",
 		"unknown-field":    "unknown or empty field",
@@ -50,7 +52,7 @@ func TestListLanguagePacks(t *testing.T) {
 			t.Errorf("%s: problem %q, want %q", p.ID, p.Problem, w)
 		}
 	}
-	if usable := languagePacks(); len(usable) != 3 {
+	if usable := languagePacks(); len(usable) != 5 {
 		t.Errorf("usable: %+v", usable)
 	}
 }
@@ -98,8 +100,10 @@ func TestLanguagePackPrecedence(t *testing.T) {
 }
 
 func TestPackSwitchesPythonOn(t *testing.T) {
-	if _, ok := lookupServer("pyright", nil, nil); ok {
-		t.Fatal("pyright is built in")
+	for _, name := range []string{"pyright", "clangd", "rust-analyzer", "jdtls", "roslyn"} {
+		if _, ok := lookupServer(name, nil, nil); ok {
+			t.Fatal(name, "is built in")
+		}
 	}
 	if got := resolveFormatter("a.py", "", nil); got != "" {
 		t.Fatalf("formatter without a pack = %q", got)
@@ -136,7 +140,7 @@ func TestLanguageIDs(t *testing.T) {
 
 func TestAdapterNeedsItsPack(t *testing.T) {
 	lldb := []languagePack{{Debugger: "lldb"}}
-	for _, name := range []string{"lldb", "gdb", "python"} {
+	for _, name := range []string{"lldb", "gdb", "python", "coreclr"} {
 		if adapterEnabled(name, nil) {
 			t.Errorf("%s runs without a pack", name)
 		}
@@ -157,4 +161,27 @@ func TestInstalledLanguageCarriesLanguageIDs(t *testing.T) {
 		}
 	}
 	t.Fatal("no cpp pack")
+}
+
+func TestJavaAndCSharpPacks(t *testing.T) {
+	testPacks(t)
+	packs := languagePacks()
+	for name, want := range map[string]string{"jdtls": "jdtls", "roslyn": "roslyn-language-server --stdio --autoLoadProjects"} {
+		if got, ok := lookupServer(name, nil, packs); !ok || got != want {
+			t.Errorf("%s: %q, %v", name, got, ok)
+		}
+	}
+	if !adapterEnabled("coreclr", packs) {
+		t.Error("the C# pack does not switch netcoredbg on")
+	}
+}
+
+func TestProjectCommand(t *testing.T) {
+	a, b := projectCommand("jdtls", "jdtls", "/a"), projectCommand("jdtls", "jdtls", "/b")
+	if !strings.HasPrefix(a, "jdtls -data '") || !strings.Contains(a, "jdtls"+string(filepath.Separator)) || a == b {
+		t.Errorf("jdtls: %q, %q", a, b)
+	}
+	if got := projectCommand("roslyn", "r --stdio", "/a"); got != "r --stdio" {
+		t.Errorf("roslyn: %q", got)
+	}
 }

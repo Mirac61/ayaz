@@ -1,0 +1,22 @@
+{
+  "id": "csharp",
+  "name": "C#",
+  "version": "1.0.0",
+  "extensions": [
+    "cs"
+  ],
+  "languageId": "csharp",
+  "server": {
+    "name": "roslyn",
+    "command": "roslyn-language-server --stdio --autoLoadProjects",
+    "install": {
+      "all": "dotnet tool install --global roslyn-language-server --prerelease"
+    }
+  },
+  "debuggerInstall": {
+    "darwin": "no official Apple Silicon build: build github.com/Samsung/netcoredbg from source and put netcoredbg in PATH",
+    "windows": "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
+    "linux": "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH"
+  },
+  "debugger": "coreclr"
+}

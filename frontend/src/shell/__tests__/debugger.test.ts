@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { fakeAdapter } from "../../debug/fakeAdapter";
 import { Debugger, type DebugEditor, type DebugStatus } from "../debugger";
 import { setLanguagePacks } from "../../lang/packs";
-import { CPP_PACK, NATIVE_PACKS, RUST_PACK } from "../../lang/__tests__/nativePacks";
+import { CPP_PACK, CSHARP_PACK, NATIVE_PACKS, RUST_PACK } from "../../lang/__tests__/nativePacks";
 import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
 
 setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
@@ -528,6 +528,19 @@ test("without the Python pack a .py file and a python config are refused, not ha
     "needs the Python language pack",
   );
   expect([file.connects(), config.connects()]).toEqual([0, 0]);
+  setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
+});
+
+test("without the C# pack a .cs file is refused; with it, markup files start netcoredbg too", async () => {
+  setLanguagePacks([]);
+  const cs = setup({}, "Web/Program.cs");
+  await expect(cs.dbg.start()).rejects.toThrow("needs the C# language pack");
+  expect(cs.connects()).toBe(0);
+  setLanguagePacks([CSHARP_PACK]);
+  // the pack serves .cs only, netcoredbg starts from a .razor file too
+  const razor = setup({}, "Web/Index.razor");
+  await razor.dbg.start();
+  expect(razor.connects()).toBe(1);
   setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 });
 

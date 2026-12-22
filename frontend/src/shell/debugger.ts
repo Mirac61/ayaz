@@ -22,12 +22,13 @@ export interface DebugEditor {
 export type DebugStatus = "idle" | DebugState;
 
 // These are only debugged with their language pack.
-const PACKED: Record<string, string> = { python: "Python", lldb: "Rust or C/C++" };
+const PACKED: Record<string, string> = { python: "Python", lldb: "Rust or C/C++", coreclr: "C#" };
 
 function requirePack(adapter: string, file?: string) {
   // one adapter for both: the file says which of them it is
   const name = adapter === "lldb" && file !== undefined ? (extOf(file) === "rs" ? "Rust" : "C/C++") : PACKED[adapter];
-  const ext = file === undefined ? undefined : extOf(file);
+  // only lldb has two packs; netcoredbg also starts from markup files, which the C# pack does not serve
+  const ext = adapter === "lldb" && file !== undefined ? extOf(file) : undefined;
   if (name && !packDebugger(adapter, ext)) {
     throw new Error(`Debugging ${name} needs the ${name} language pack (Settings → Languages)`);
   }

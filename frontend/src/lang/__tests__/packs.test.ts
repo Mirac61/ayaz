@@ -80,14 +80,26 @@ test("without their packs Rust and C/C++ have no formatter or install hint", () 
   expect(installHint("rust-analyzer", "linux", "npm")).toBe("");
 });
 
+test("without their packs Java and C# have no server or install hint", () => {
+  for (const f of ["A.java", "Program.cs"]) {
+    expect(serverFor(f), f).toBeUndefined();
+  }
+  expect([languageIdFor("A.java"), languageIdFor("Program.cs")]).toEqual(["java", "csharp"]);
+  for (const program of ["jdtls", "roslyn", "netcoredbg"]) {
+    expect(installHint(program, "linux", "npm"), program).toBe("");
+  }
+});
+
 test("the hint comes once per pack and names what that pack brings", () => {
   const warn = vi.fn();
-  for (const f of ["a.rs", "b.rs", "a.h", "b.cpp", "a.py"]) {
+  for (const f of ["a.rs", "b.rs", "a.h", "b.cpp", "a.py", "A.java", "P.cs"]) {
     offerPack(f, { warn }, () => {});
   }
   expect(warn.mock.calls.map((c) => c[0])).toEqual([
     "Rust is now a language pack. Without it there are colors only: no language server or debugger.",
     "C/C++ is now a language pack. Without it there are colors only: no language server, formatter or debugger.",
     "Python is now a language pack. Without it there are colors only: no language server, formatter, debugger or tests.",
+    "Java is now a language pack. Without it there are colors only: no language server.",
+    "C# is now a language pack. Without it there are colors only: no language server or debugger.",
   ]);
 });

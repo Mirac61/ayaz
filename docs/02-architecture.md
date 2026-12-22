@@ -336,7 +336,7 @@ Every overlay (picker, menus, the clone dialog) looks and behaves the same:
 
 ## Adding a language
 
-Python, Rust and C/C++ are language packs (`languageIds` gives single extensions their own LSP id, such as `c`): `lang/registry.ts` only colors them, and server, formatter, debugger and test runner come from `<config>/languages/<id>/language.json` (`app/langpacks.go`, `lang/packs.ts`). Debugger and test logic stay in the app, the pack switches them on.
+Python, Rust, C/C++, Java and C# are language packs (`languageIds` gives single extensions their own LSP id, such as `c`): `lang/registry.ts` only colors them, and server, formatter, debugger and test runner come from `<config>/languages/<id>/language.json` (`app/langpacks.go`, `lang/packs.ts`). Debugger and test logic stay in the app, the pack switches them on.
 
 Three ways to add a language, in order of effort:
 

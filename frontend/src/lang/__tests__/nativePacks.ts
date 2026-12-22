@@ -1,4 +1,4 @@
-// The Rust and C/C++ packs of the catalogue, for tests that need these languages switched on.
+// The Rust, C/C++, Java and C# packs of the catalogue, for tests that need these languages switched on.
 import type { LanguagePack } from "../packs";
 
 const lldb = { darwin: "xcode-select --install or brew install llvm", "linux-debian": "sudo apt install lldb" };
@@ -41,4 +41,33 @@ export const CPP_PACK: LanguagePack = {
   },
 };
 
-export const NATIVE_PACKS = [RUST_PACK, CPP_PACK];
+export const JAVA_PACK: LanguagePack = {
+  id: "java",
+  problem: "",
+  extensions: ["java"],
+  languageId: "java",
+  server: "jdtls",
+  serverCommand: "jdtls",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: { jdtls: { darwin: "brew install jdtls" } },
+};
+
+export const CSHARP_PACK: LanguagePack = {
+  id: "csharp",
+  problem: "",
+  extensions: ["cs"],
+  languageId: "csharp",
+  server: "roslyn",
+  serverCommand: "roslyn-language-server --stdio --autoLoadProjects",
+  formatter: "",
+  debugger: "coreclr",
+  tests: "",
+  install: {
+    roslyn: { all: "dotnet tool install --global roslyn-language-server --prerelease" },
+    netcoredbg: { linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH" },
+  },
+};
+
+export const NATIVE_PACKS = [RUST_PACK, CPP_PACK, JAVA_PACK, CSHARP_PACK];
