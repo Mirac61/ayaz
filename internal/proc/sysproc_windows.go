@@ -16,3 +16,6 @@ func SetHideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr.HideWindow = true
 	cmd.SysProcAttr.CreationFlags |= 0x08000000 // CREATE_NO_WINDOW
 }
+
+// SetGroup does nothing on Windows: Kill ends the process tree with taskkill.
+func SetGroup(*exec.Cmd) {}

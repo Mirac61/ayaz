@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mirac61/ayaz/internal/git"
 	"github.com/Mirac61/ayaz/internal/index"
+	"github.com/Mirac61/ayaz/internal/preview"
 	"github.com/Mirac61/ayaz/internal/proc"
 	"github.com/Mirac61/ayaz/internal/pty"
 	"github.com/Mirac61/ayaz/internal/watch"
@@ -36,11 +37,14 @@ type WorkspaceService struct {
 	waits    map[int]*wait                 // `ayaz --wait` calls still waiting for their file to close
 	nextWait int
 
+	previews preview.Servers // Live Preview, one per workspace and project root
+
 	swapMu  sync.Mutex         // guards swapOwn and the choice of a swap file
 	swapOwn map[swapKey]string // the swap file each workspace writes per path
 }
 
-// closer is a running child process the service ends with its workspace: a language server or a debug adapter.
+// closer is a running child process the service ends with its workspace: a language server, a debug adapter or a
+// preview server.
 type closer interface{ Close() }
 
 type indexKey struct {
