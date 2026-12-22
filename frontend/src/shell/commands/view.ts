@@ -1,5 +1,6 @@
 // Commands for the window around the editor: tabs, back/forward, wrap, zoom, new window, settings.
 import { EditorView } from "@codemirror/view";
+import { requestExtensions } from "../extensions";
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
 import {
@@ -337,6 +338,14 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
     },
     { id: "window.new", title: "New window", run: () => backend.newWindow() },
     { id: "settings.open", title: "Open settings (:settings)", run: () => backend.openSettings() },
+    {
+      id: "extensions.open",
+      title: "Open extensions",
+      run: () => {
+        requestExtensions();
+        return backend.openSettings();
+      },
+    },
     { id: "view.zoomIn", title: "Zoom in", run: () => zoomBy(ZOOM_STEP) },
     { id: "view.zoomOut", title: "Zoom out", run: () => zoomBy(-ZOOM_STEP) },
     { id: "view.zoomReset", title: "Reset zoom", run: () => zoomBy(0) },

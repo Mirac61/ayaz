@@ -230,7 +230,10 @@ export function CodeEditor({ file, value, onChange }: { file: string; value: str
         v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: latestValue.current } });
       }
       view.current = v;
-      v.focus();
+      // arrowing through the categories stays on them
+      if (!document.activeElement?.matches('[role="tab"]:focus-visible')) {
+        v.focus();
+      }
     });
     return () => {
       dead = true;

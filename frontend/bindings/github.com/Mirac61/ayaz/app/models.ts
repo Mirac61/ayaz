@@ -16,12 +16,12 @@ export class CatalogPack {
     "description": string;
 
     /**
-     * "themes", "icons" or "languages", the folder it installs into
+     * "themes", "icons", "languages" or "plugins", the folder it installs into
      */
     "kind": string;
 
     /**
-     * theme.json, icons.json or language.json
+     * theme.json, icons.json, language.json or the .wasm
      */
     "file": PackFile;
     "preview": PackFile | null;
@@ -466,6 +466,7 @@ export class PackCatalog {
     "themes": CatalogPack[];
     "icons": CatalogPack[];
     "languages": CatalogPack[];
+    "plugins": CatalogPack[];
 
     /** Creates a new PackCatalog instance. */
     constructor($$source: Partial<PackCatalog> = {}) {
@@ -481,6 +482,9 @@ export class PackCatalog {
         if (!("languages" in $$source)) {
             this["languages"] = [];
         }
+        if (!("plugins" in $$source)) {
+            this["plugins"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -492,6 +496,7 @@ export class PackCatalog {
         const $$createField1_0 = $$createType9;
         const $$createField2_0 = $$createType9;
         const $$createField3_0 = $$createType9;
+        const $$createField4_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("themes" in $$parsedSource) {
             $$parsedSource["themes"] = $$createField1_0($$parsedSource["themes"]);
@@ -501,6 +506,9 @@ export class PackCatalog {
         }
         if ("languages" in $$parsedSource) {
             $$parsedSource["languages"] = $$createField3_0($$parsedSource["languages"]);
+        }
+        if ("plugins" in $$parsedSource) {
+            $$parsedSource["plugins"] = $$createField4_0($$parsedSource["plugins"]);
         }
         return new PackCatalog($$parsedSource as Partial<PackCatalog>);
     }

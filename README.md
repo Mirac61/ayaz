@@ -131,6 +131,10 @@ Three JSON files, created on first start with comments that explain the format. 
 
 They live in `~/Library/Application Support/ayaz` (macOS), `~/.config/ayaz` (Linux) or `%AppData%\ayaz` (Windows).
 
+## Plugins (test version)
+
+A WASI program in `<config folder>/plugins/` becomes the command `Plugin: <name>`: text in, text out, no files or network. Loading a plugin has no time or memory limit and WebAssembly tables are not limited, so only run plugins you trust. See [examples/plugins](examples/plugins/README.md). Installed plugins are listed under Settings → Extensions (command `Open extensions`), with Remove and Reload; the same page installs and updates the plugins of the [ayaz-packs](https://github.com/Mirac61/ayaz-packs) catalogue, checked against its sha256.
+
 ## Develop
 
 ```sh

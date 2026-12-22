@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { backend, type Info } from "../core/backend";
 import { isMac, parseUserKeymap } from "../core/keymap";
 import {
@@ -34,6 +44,8 @@ import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
 import { LanguagePacks } from "./LanguagePacks";
 import { ThemeGallery } from "./ThemeGallery";
 import { CommandList, knownCommands } from "./commandList";
+import { PluginList } from "./PluginList";
+import { EXTENSIONS_KEY, clearExtensionsRequest, extensionsRequested } from "./extensions";
 import { CodeEditor, Num, Row, Select, Switch, Text } from "./settingsControls";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
@@ -51,6 +63,11 @@ const SECTIONS = [
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
   { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
   { id: "languages", title: "Languages", hint: "Language packs from the ayaz-packs catalogue." },
+  {
+    id: "plugins",
+    title: "Plugins",
+    hint: "WebAssembly plugins from the ayaz-packs catalogue and the plugin folder (test version).",
+  },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
@@ -71,6 +88,9 @@ const SECTIONS = [
   },
 ] as const;
 type Panel = (typeof SECTIONS)[number]["id"];
+
+// The sections of the "Extensions" group, which "extensions.open" leads to.
+const EXTENSIONS: readonly string[] = ["themes", "languages", "plugins"];
 
 const shorten = (root: string) => root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
 
@@ -95,7 +115,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [keymap, setKeymap] = useState("");
   const [keymapMtime, setKeymapMtime] = useState(0);
   const [keymapLoaded, setKeymapLoaded] = useState(false);
-  const [panel, setPanel] = useState<Panel>(() => (languagesPanelRequested() ? "languages" : "editor"));
+  const [panel, setPanel] = useState<Panel>(() =>
+    languagesPanelRequested() ? "languages" : extensionsRequested() ? "themes" : "editor",
+  );
   const [systemDark, setSystemDark] = useState(systemIsDark);
   const [note, setNote] = useState(""); // "Saved", briefly
   const [problem, setProblem] = useState("");
@@ -534,6 +556,48 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
   selectRef.current = select;
 
+  const onTabKey = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const i = tabs.indexOf(e.target as HTMLButtonElement);
+    const step = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (i < 0 || step === undefined || removingPackRef.current) {
+      return;
+    }
+    e.preventDefault();
+    const next = (step + tabs.length) % tabs.length;
+    select(SECTIONS[next].id);
+    tabs[next].focus();
+  };
+
+  // Settings was already open when a window asked for the extensions.
+  useEffect(() => {
+    clearExtensionsRequest(); // read into the first panel above
+    const follow = (e: StorageEvent) => {
+      if (e.key === EXTENSIONS_KEY && extensionsRequested()) {
+        clearExtensionsRequest();
+        selectRef.current("themes");
+      }
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, []);
+
+  // Esc closes the extension pages; a dialog or a text field keeps it for itself.
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing && EXTENSIONS.includes(panelRef.current)) {
+        if (!document.querySelector('dialog[open], [role="alertdialog"]')) {
+          closeRef.current();
+        }
+      }
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, []);
+
   const revert = () => {
     setNote("");
     if (raw === KEYMAP) {
@@ -577,21 +641,34 @@ export function SettingsPage({ ws }: { ws: Info }) {
       </header>
 
       <div className="settings-main">
-        <nav className="settings-nav" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
+        <nav
+          className="settings-nav"
+          role="tablist"
+          aria-label="Settings categories"
+          aria-orientation="vertical"
+          onKeyDown={onTabKey}
+        >
           {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              id={`settings-tab-${s.id}`}
-              aria-selected={panel === s.id}
-              aria-controls="settings-panel"
-              tabIndex={panel === s.id ? 0 : -1}
-              disabled={removingPack}
-              onClick={() => select(s.id)}
-            >
-              {s.title}
-            </button>
+            <Fragment key={s.id}>
+              {s.id === "themes" && (
+                <span className="settings-nav-head" role="presentation">
+                  Extensions
+                </span>
+              )}
+              <button
+                type="button"
+                role="tab"
+                id={`settings-tab-${s.id}`}
+                aria-selected={panel === s.id}
+                aria-controls="settings-panel"
+                tabIndex={panel === s.id ? 0 : -1}
+                disabled={removingPack}
+                onClick={() => select(s.id)}
+              >
+                {s.title}
+              </button>
+              {s.id === "plugins" && <span className="settings-nav-head" role="presentation" />}
+            </Fragment>
           ))}
         </nav>
 
@@ -751,6 +828,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
             )}
 
             {panel === "languages" && <LanguagePacks />}
+            {panel === "plugins" && <PluginList />}
 
             {panel === "themes" && (
               <ThemeGallery

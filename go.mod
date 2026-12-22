@@ -6,6 +6,7 @@ require (
 	github.com/UserExistsError/conpty v0.1.4
 	github.com/creack/pty v1.1.24
 	github.com/sgtdi/fswatcher/v2 v2.1.0
+	github.com/tetratelabs/wazero v1.9.0
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/sys v0.51.0
 )
