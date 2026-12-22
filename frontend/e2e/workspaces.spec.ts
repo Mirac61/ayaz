@@ -13,6 +13,11 @@ test("workspaces: switch, move, close and reload", async ({ page }) => {
     await page.keyboard.press("Enter");
   };
   await expect(tree).toBeFocused();
+  // from a blank workspace to another: the blank one goes, the number says where we are
+  await page.keyboard.press("Meta+2");
+  await expect(spaces.getByRole("button")).toHaveText(["2"]);
+  await page.keyboard.press("Meta+1");
+  await expect(spaces).toHaveCount(0);
   await tree.getByRole("treeitem", { name: "hello.go" }).click();
   await expect(page.locator(".cm-content")).toContainText("package");
   await ex(":vsplit");

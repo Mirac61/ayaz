@@ -115,7 +115,8 @@ export function Statusline(props: Props) {
   const line = (
     <div className="corners" style={{ marginLeft: `${props.corner.x * 100}%`, width: `${props.corner.w * 100}%` }}>
       {mode}
-      {props.spaces.length > 1 && (
+      {/* also alone when it is not the first: a blank one that was left is gone, and nothing else would show the switch */}
+      {(props.spaces.length > 1 || props.space !== 1) && (
         <span className="spaces" role="group" aria-label="Workspaces">
           {props.spaces.map((n) => (
             <button
