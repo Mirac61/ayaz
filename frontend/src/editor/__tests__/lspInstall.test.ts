@@ -115,23 +115,9 @@ test("retryServer: connects a missing server again, and only one that has a clie
 });
 
 test("installCommand: every server in the table is either a button or advice, nothing else", () => {
-  const button = [
-    "gopls",
-    "dlv",
-    "ts",
-    "html",
-    "css",
-    "json",
-    "yaml",
-    "dockerfile",
-    "vue",
-    "svelte",
-    "nim",
-    "prettier",
-    "copilot",
-  ];
+  const button = ["gopls", "dlv", "ts", "html", "css", "json", "yaml", "dockerfile", "prettier", "copilot"];
   const all = installableServers();
-  expect(all.length).toBeGreaterThan(25);
+  expect(all.length).toBeGreaterThan(20);
   // a new entry with a package-tool command has to be listed here on purpose
   expect(all.filter((s) => installCommand(s)).sort()).toEqual(button.sort());
   for (const s of all) {

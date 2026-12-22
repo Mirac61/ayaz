@@ -29,6 +29,11 @@ func TestListLanguagePacks(t *testing.T) {
 		"rust":             "",
 		"java":             "",
 		"csharp":           "",
+		"vue":              "",
+		"svelte":           "",
+		"elixir":           "",
+		"nim":              "",
+		"terraform":        "",
 		"broken":           "not valid JSON",
 		"wrong-id":         "must match the folder name",
 		"unknown-field":    "unknown or empty field",
@@ -52,7 +57,7 @@ func TestListLanguagePacks(t *testing.T) {
 			t.Errorf("%s: problem %q, want %q", p.ID, p.Problem, w)
 		}
 	}
-	if usable := languagePacks(); len(usable) != 5 {
+	if usable := languagePacks(); len(usable) != 10 {
 		t.Errorf("usable: %+v", usable)
 	}
 }
@@ -100,7 +105,7 @@ func TestLanguagePackPrecedence(t *testing.T) {
 }
 
 func TestPackSwitchesPythonOn(t *testing.T) {
-	for _, name := range []string{"pyright", "clangd", "rust-analyzer", "jdtls", "roslyn"} {
+	for _, name := range []string{"pyright", "clangd", "rust-analyzer", "jdtls", "roslyn", "vue", "svelte", "elixir", "nim", "terraform"} {
 		if _, ok := lookupServer(name, nil, nil); ok {
 			t.Fatal(name, "is built in")
 		}
@@ -174,6 +179,28 @@ func TestJavaAndCSharpPacks(t *testing.T) {
 	if !adapterEnabled("coreclr", packs) {
 		t.Error("the C# pack does not switch netcoredbg on")
 	}
+}
+
+func TestEditorPacks(t *testing.T) {
+	testPacks(t)
+	packs := languagePacks()
+	for name, want := range map[string]string{
+		"vue": "vue-language-server --stdio", "svelte": "svelteserver --stdio", "elixir": "elixir-ls",
+		"nim": "nimlangserver", "terraform": "terraform-ls serve",
+	} {
+		if got, ok := lookupServer(name, nil, packs); !ok || got != want {
+			t.Errorf("%s: %q, %v", name, got, ok)
+		}
+	}
+	for _, p := range packs {
+		if p.ID == "terraform" {
+			if id := installedLanguage(p).LanguageIDs["tfvars"]; id != "terraform-vars" {
+				t.Errorf("tfvars: %q", id)
+			}
+			return
+		}
+	}
+	t.Fatal("no terraform pack")
 }
 
 func TestProjectCommand(t *testing.T) {

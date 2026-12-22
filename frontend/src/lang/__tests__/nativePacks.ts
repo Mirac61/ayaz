@@ -1,4 +1,4 @@
-// The Rust, C/C++, Java and C# packs of the catalogue, for tests that need these languages switched on.
+// The Rust, C/C++, Java, C#, Vue, Svelte, Elixir, Nim and Terraform packs of the catalogue, for tests that need these languages switched on.
 import type { LanguagePack } from "../packs";
 
 const lldb = { darwin: "xcode-select --install or brew install llvm", "linux-debian": "sudo apt install lldb" };
@@ -70,4 +70,111 @@ export const CSHARP_PACK: LanguagePack = {
   },
 };
 
-export const NATIVE_PACKS = [RUST_PACK, CPP_PACK, JAVA_PACK, CSHARP_PACK];
+export const VUE_PACK: LanguagePack = {
+  id: "vue",
+  problem: "",
+  extensions: ["vue"],
+  languageId: "vue",
+  server: "vue",
+  serverCommand: "vue-language-server --stdio",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: {
+    vue: {
+      all: "npm i -g @vue/language-server",
+    },
+  },
+};
+
+export const SVELTE_PACK: LanguagePack = {
+  id: "svelte",
+  problem: "",
+  extensions: ["svelte"],
+  languageId: "svelte",
+  server: "svelte",
+  serverCommand: "svelteserver --stdio",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: {
+    svelte: {
+      all: "npm i -g svelte-language-server",
+    },
+  },
+};
+
+export const ELIXIR_PACK: LanguagePack = {
+  id: "elixir",
+  problem: "",
+  extensions: ["ex", "exs"],
+  languageId: "elixir",
+  server: "elixir",
+  serverCommand: "elixir-ls",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: {
+    elixir: {
+      darwin: "brew install elixir-ls",
+      windows:
+        "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases, keep the release files together, and create elixir-ls.bat next to language_server.bat that calls it, then put elixir-ls.bat on PATH",
+      "linux-arch":
+        "install elixir-ls from the AUR (for example yay -S elixir-ls), or use the release from github.com/elixir-lsp/elixir-ls/releases",
+      linux: "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases and put language_server.sh on PATH as elixir-ls",
+    },
+  },
+};
+
+export const NIM_PACK: LanguagePack = {
+  id: "nim",
+  problem: "",
+  extensions: ["nim", "nims", "nimble"],
+  languageId: "nim",
+  server: "nim",
+  serverCommand: "nimlangserver",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: {
+    nim: {
+      all: "nimble install nimlangserver",
+    },
+  },
+};
+
+export const TERRAFORM_PACK: LanguagePack = {
+  id: "terraform",
+  problem: "",
+  extensions: ["tf", "tfvars"],
+  languageId: "terraform",
+  languageIds: {
+    tfvars: "terraform-vars",
+  },
+  server: "terraform",
+  serverCommand: "terraform-ls serve",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: {
+    terraform: {
+      darwin: "brew install hashicorp/tap/terraform-ls",
+      windows: "winget install Hashicorp.TerraformLanguageServer",
+      "linux-arch":
+        "install terraform-ls from the AUR (for example yay -S terraform-ls), or install it from github.com/hashicorp/terraform-ls/releases",
+      linux: "install terraform-ls from github.com/hashicorp/terraform-ls/releases",
+    },
+  },
+};
+
+export const NATIVE_PACKS = [
+  RUST_PACK,
+  CPP_PACK,
+  JAVA_PACK,
+  CSHARP_PACK,
+  VUE_PACK,
+  SVELTE_PACK,
+  ELIXIR_PACK,
+  NIM_PACK,
+  TERRAFORM_PACK,
+];

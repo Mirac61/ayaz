@@ -1,0 +1,16 @@
+{
+  "id": "svelte",
+  "name": "Svelte",
+  "version": "1.0.0",
+  "extensions": [
+    "svelte"
+  ],
+  "languageId": "svelte",
+  "server": {
+    "name": "svelte",
+    "command": "svelteserver --stdio",
+    "install": {
+      "all": "npm i -g svelte-language-server"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "nim",
+  "name": "Nim",
+  "version": "1.0.0",
+  "extensions": [
+    "nim",
+    "nims",
+    "nimble"
+  ],
+  "languageId": "nim",
+  "server": {
+    "name": "nim",
+    "command": "nimlangserver",
+    "install": {
+      "all": "nimble install nimlangserver"
+    }
+  }
+}
