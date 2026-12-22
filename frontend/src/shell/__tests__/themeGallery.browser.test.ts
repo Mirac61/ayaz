@@ -726,8 +726,8 @@ test("appearance controls use settings rows and the preview keeps workbench geom
     await vi.waitFor(() => expect(host.querySelectorAll(".tg-row").length).toBeGreaterThan(0));
     expect(host.querySelectorAll(".tg-options .set-row")).toHaveLength(2);
     expect(host.querySelector(".tg-side .tg-filter")).not.toBeNull();
-    // the desktop is light here, so the light slot is the one being edited
-    expect(host.querySelector("#tg-panel-themes .tg-preview-head h2")!.textContent).toBe("Paper");
+    // the desktop is light here, so the light slot is the one being edited; an effect selects it after the rows show
+    await vi.waitFor(() => expect(host.querySelector("#tg-panel-themes .tg-preview-head h2")!.textContent).toBe("Paper"));
     expect(host.querySelector("#tg-panel-themes .tg-preview-head .settings-btn.save")!.textContent).toBe("Use for light");
 
     const height = (selector: string) => host.querySelector(selector)!.getBoundingClientRect().height;
