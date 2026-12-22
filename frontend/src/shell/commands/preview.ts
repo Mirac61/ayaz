@@ -1,8 +1,9 @@
 // The preview split: Markdown, Typst, LaTeX, SVG and HTML beside their source (ADR-0003).
 import { docBuild, type DocBuild } from "../../core/docBuild";
 import type { Command } from "../../core/commands";
+import { isComponentFile } from "../../core/viewers";
 import type { TermOptions } from "../../terminal/terminal";
-import type { Ctx } from "./context";
+import { errText, type Ctx } from "./context";
 
 // The panes that show a preview, and the build that fills a pane once its file exists, are the Workbench's.
 export interface PreviewOps {
@@ -10,11 +11,36 @@ export interface PreviewOps {
   splitPane(dir: "row" | "col", term?: TermOptions, at?: number, before?: boolean): number;
   previews: { current: Set<number> };
   previewNext: { current: Set<number> };
+  // shows component://path beside the code, which keeps the focus
+  openLive(path: string): void;
 }
 
-export function previewCommands({ ed, fail, closePane }: Ctx, ops: PreviewOps): Command[] {
-  const { buildDoc, previewNext, previews, splitPane } = ops;
+export function previewCommands({ ed, fail, closePane, files, setPicker }: Ctx, ops: PreviewOps): Command[] {
+  const { buildDoc, openLive, previewNext, previews, splitPane } = ops;
+  const failed = (e: unknown) => fail(errText(e));
   return [
+    {
+      id: "view.livePreview",
+      title: "Live Preview (React or Vue component)",
+      async run(arg) {
+        const path = arg || ed.current()?.path;
+        if (!path || !isComponentFile(path)) {
+          return fail("Live Preview is for .tsx, .jsx and .vue files");
+        }
+        const trusted = await files.previewTrusted(path).catch(failed);
+        if (trusted === true) {
+          openLive(path);
+        } else if (trusted === false) {
+          // once per project: its Vite config is code that runs on this machine
+          setPicker({
+            title: "Trust this project? Live Preview runs its Vite config.",
+            footer: "Enter trusts and previews, Esc cancels",
+            query: async () => [{ label: "Trust and preview" }],
+            pick: () => void files.previewTrust(path).then(() => openLive(path), failed),
+          });
+        }
+      },
+    },
     {
       id: "md.preview",
       title: "Toggle preview in a split (Markdown, Typst, LaTeX, SVG, HTML)",

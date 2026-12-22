@@ -31,8 +31,9 @@ import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
 import { resolveLink } from "../terminal/links";
 import { openTerminal, setTermZoom, termFontSize, termZoom, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { BROWSER, PREVIEW, rememberBrowse, viewerFor } from "../core/viewers";
+import { BROWSER, COMPONENT, PREVIEW, rememberBrowse, viewerFor } from "../core/viewers";
 import "../viewers/browser";
+import "../viewers/component";
 import "../viewers/html";
 import "../viewers/image";
 import "../viewers/diagram";
@@ -668,7 +669,11 @@ export class Editors {
       textContent: cur ? this.tabLabel(cur) : "[No Name]",
       title: cur ?? "",
     });
-    const bufPath = cur?.startsWith(PREVIEW) ? cur.slice(PREVIEW.length) : cur;
+    const bufPath = cur?.startsWith(PREVIEW)
+      ? cur.slice(PREVIEW.length)
+      : cur?.startsWith(COMPONENT)
+        ? cur.slice(COMPONENT.length)
+        : cur;
     const b = bufPath === undefined ? undefined : this.buffers.get(bufPath);
     if (b && isDirty(b)) {
       label.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
@@ -781,7 +786,8 @@ export class Editors {
       ...shown.map((path) => {
         const term = isTermTab(path);
         const web = path.startsWith(BROWSER);
-        const isPreview = path.startsWith(PREVIEW);
+        const isLive = path.startsWith(COMPONENT);
+        const isPreview = path.startsWith(PREVIEW) || isLive;
         const active = path === cur,
           slash = term || web || isPreview || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
         const t = document.createElement("button");
@@ -793,7 +799,13 @@ export class Editors {
         const name = Object.assign(document.createElement("span"), { className: "tab-name" });
         const diff = diffSide(path),
           rev = parseRev(path);
-        const real = diff ? diff.real : rev ? rev.file : isPreview ? path.slice(PREVIEW.length) : path;
+        const real = diff
+          ? diff.real
+          : rev
+            ? rev.file
+            : isPreview
+              ? path.slice(isLive ? COMPONENT.length : PREVIEW.length)
+              : path;
         const headSlash = diff || rev || isPreview ? real.lastIndexOf("/") : slash;
         if (diff || rev) {
           const badge = document.createElement("span");
@@ -805,7 +817,7 @@ export class Editors {
         } else if (isPreview) {
           const badge = document.createElement("span");
           badge.className = "tab-preview-badge";
-          badge.textContent = "BROWSER";
+          badge.textContent = isLive ? "LIVE" : "BROWSER";
           const base = Object.assign(document.createElement("span"), {
             className: "base",
             textContent: real.slice(headSlash + 1),
@@ -1138,7 +1150,7 @@ export class Editors {
       // A viewer that holds edits in memory must stay mounted on a tab click (image, PDF); a browser keeps its page.
       // An HTML preview refreshes by remounting on purpose, so it stays out.
       const here = this.panes.get(id);
-      const keepsMount = path.startsWith(BROWSER) || ["image", "pdf"].includes(viewerFor(path)!.id);
+      const keepsMount = path.startsWith(BROWSER) || path.startsWith(COMPONENT) || ["image", "pdf"].includes(viewerFor(path)!.id);
       if (here?.viewer && here.title === path && keepsMount) {
         if (focus) {
           this.focus(id);
@@ -1245,10 +1257,11 @@ export class Editors {
       states: this.viewStates,
       onStatus: () => id === this.active && this.emit(),
       onNavigate: (address) => this.browserNavigated(id, address),
+      startPreview: (file) => this.files.previewStart(file),
       saveNew: (dir, name, data) => this.saveNew(dir, name, data),
     });
     el.addEventListener("focusin", () => this.setActive(id));
-    if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW)) {
+    if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW) && !path.startsWith(COMPONENT)) {
       this.touch(path);
     } // an address isn't a recent file
     this.addTab(id, path);
@@ -1403,7 +1416,9 @@ export class Editors {
     const panes: Record<number, string> = {};
     const terms: Record<number, string> = {};
     for (const [id, p] of this.panes) {
-      const path = p.buf?.path ?? (p.viewer ? p.title : undefined);
+      const shown = p.buf?.path ?? (p.viewer ? p.title : undefined);
+      // A Live Preview is kept as its source file: restoring it would run the project's Vite config unasked.
+      const path = shown?.startsWith(COMPONENT) ? shown.slice(COMPONENT.length) : shown;
       if (path && id > 0 && !isVirtual(path)) {
         panes[id] = path;
       } // the debugger's output isn't a file to open again
@@ -1421,7 +1436,9 @@ export class Editors {
       panes,
       terms,
       tabs: Object.fromEntries(
-        [...this.tabs].filter(([id]) => id > 0).map(([id, l]) => [id, l.filter((t) => !isTermTab(t) && !isVirtual(t))]),
+        [...this.tabs]
+          .filter(([id]) => id > 0)
+          .map(([id, l]) => [id, l.filter((t) => !isTermTab(t) && !isVirtual(t) && !t.startsWith(COMPONENT))]),
       ),
       active: this.active,
       cursors,

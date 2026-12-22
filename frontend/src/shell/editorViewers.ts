@@ -1,4 +1,4 @@
-import { BROWSER, PREVIEW, fsUrl, viewerFor, type ViewHandle } from "../core/viewers";
+import { BROWSER, COMPONENT, PREVIEW, fsUrl, viewerFor, type ViewHandle } from "../core/viewers";
 import { diagramKind } from "../core/diagram";
 import { browsable } from "../editor/mdlive";
 import { backend } from "../core/backend";
@@ -44,6 +44,7 @@ export interface MountHooks {
   states: Map<string, unknown>;
   onStatus: () => void;
   onNavigate: (address: string) => void;
+  startPreview: (path: string) => Promise<string>;
   saveNew: (dir: string, name: string, data: Bytes) => Promise<string>;
 }
 
@@ -55,6 +56,7 @@ export function mountViewer(body: HTMLElement, path: string, hooks: MountHooks):
     onStatus: hooks.onStatus,
     onNavigate: hooks.onNavigate,
     openURL: (u) => browsable(u) && void backend.openURL(u),
+    startPreview: () => hooks.startPreview(path.slice(COMPONENT.length)),
     getContent: () => hooks.buffers.get(cleanPath)?.state.doc.toString() ?? null,
     saveNew: (name, data) => hooks.saveNew(cleanPath.slice(0, cleanPath.lastIndexOf("/") + 1), name, data),
     state: hooks.states.get(path),

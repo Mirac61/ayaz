@@ -1,0 +1,33 @@
+.component-preview {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.component-preview:focus {
+  outline: none;
+}
+
+.component-preview [hidden] {
+  display: none;
+}
+
+.component-preview-frame {
+  flex: 1;
+  border: 0;
+  /* like any web page, so a component without its own background stays readable on a dark theme */
+  background: white;
+}
+
+.component-preview-message {
+  margin: 16px;
+  color: var(--fg-2);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.component-preview-retry {
+  align-self: flex-start;
+  margin: 0 16px;
+}
