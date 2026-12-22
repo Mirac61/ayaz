@@ -56,3 +56,7 @@
 .component-preview-invalid {
   color: var(--error);
 }
+
+.component-preview-needs {
+  padding: 2px 0 4px;
+}

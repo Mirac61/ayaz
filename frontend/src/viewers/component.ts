@@ -33,7 +33,9 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
   props.hidden = !field.value;
   const invalid = el("div", "component-preview-invalid");
   invalid.setAttribute("role", "alert");
-  props.append(field, invalid);
+  const needs = el("div", "component-preview-needs", { hidden: true });
+  needs.setAttribute("role", "status");
+  props.append(needs, field, invalid);
   // the page without props, once the server answers
   let page = "";
 
@@ -79,6 +81,7 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
       return;
     }
     invalid.textContent = "";
+    needs.hidden = true;
     typed.set(ctx.url, field.value);
     if (page) {
       frame.src = next;
@@ -100,9 +103,29 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
 
   // the page tells how tall the component is; only our own frame is listened to
   const measured = (e: MessageEvent) => {
-    const height = (e.data as { ayazPreviewHeight?: unknown } | null)?.ayazPreviewHeight;
-    if (e.source === frame.contentWindow && typeof height === "number" && Number.isFinite(height)) {
+    if (e.source !== frame.contentWindow) {
+      return;
+    }
+    const data = e.data as { ayazPreviewHeight?: unknown; ayazPreviewNeeds?: unknown } | null;
+    const height = data?.ayazPreviewHeight;
+    if (typeof height === "number" && Number.isFinite(height)) {
       ctx.onHeight?.(height + props.offsetHeight);
+    }
+    const missing = data?.ayazPreviewNeeds;
+    if (missing === null) {
+      needs.hidden = true;
+    } else if (typeof missing === "object") {
+      // the field opens with a skeleton to fill in; the focus stays where it is
+      const names = Object.keys(missing);
+      needs.textContent = names.length ? `Needs props: ${names.join(", ")}` : "Does this component need props?";
+      // opened once: a field the user closed stays closed while errors repeat
+      if (needs.hidden) {
+        needs.hidden = false;
+        props.hidden = false;
+      }
+      if (!field.value && names.length) {
+        field.value = JSON.stringify(missing);
+      }
     }
   };
   addEventListener("message", measured);

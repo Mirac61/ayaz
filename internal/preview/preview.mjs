@@ -73,10 +73,20 @@ if (!C) {
 }`;
   if (file.endsWith(".vue")) {
     return [...head, `import { createApp } from "vue";`, pick,
-      `const app = createApp(C, props);
-app.config.errorHandler = fail;
-app.config.warnHandler = fail;
-app.mount("#ayaz-root");`].join("\n");
+      // Vue says which props a component needs: ask for them instead of mounting into errors
+      `const sample = (t) => new Map([[String, ""], [Number, 0], [Boolean, false], [Array, []]]).get([t].flat()[0]) ?? {};
+const missing = Object.entries(C.props ?? {}).filter(([name, p]) => p?.required && !(name in props));
+if (missing.length) {
+  window.__ayazNeeds(Object.fromEntries(missing.map(([name, p]) => [name, sample(p.type)])));
+  // nothing is mounted that a save could update: start over, the prop may be optional by now
+  import.meta.hot?.on("vite:afterUpdate", () => location.reload());
+} else {
+  const app = createApp(C, props);
+  app.config.errorHandler = fail;
+  app.config.warnHandler = fail;
+  app.mount("#ayaz-root");
+  window.__ayazNeeds(null);
+}`].join("\n");
   }
   return [...head, `import { createElement } from "react";`, `import { createRoot } from "react-dom/client";`, pick,
     `createRoot(document.getElementById("ayaz-root"), { onUncaughtError: fail, onCaughtError: fail }).render(createElement(C, props));`].join("\n");
@@ -84,7 +94,16 @@ app.mount("#ayaz-root");`].join("\n");
 
 const PAGE_HTML = (src) => `<!doctype html><html><head><meta charset="utf-8">
 <script>
-window.__ayazError = (e) => (document.getElementById("ayaz-error").textContent += String(e?.message ?? e) + "\\n");
+window.__ayazNeeds = (props) => parent.postMessage({ ayazPreviewNeeds: props }, "*");
+window.__ayazError = (e) => {
+  const out = document.getElementById("ayaz-error");
+  out.textContent += String(e?.message ?? e) + "\\n";
+  // without props the usual reason is that the component needs some: a quiet note, not an alarm
+  if (!new URLSearchParams(location.search).get("props")) {
+    out.style.color = "#8a8f98";
+    window.__ayazNeeds({});
+  }
+};
 addEventListener("error", (e) => __ayazError(e.error ?? e.message));
 addEventListener("unhandledrejection", (e) => __ayazError(e.reason));
 // The editor sizes its pane to the component. Only our two elements are measured: the body of a project may be as

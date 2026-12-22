@@ -410,3 +410,22 @@ test("the panes around a preview: files go to the code, other tabs survive, a cl
   ed.swapLive(2, "f.tsx");
   expect(ed.tabPaths(2)).toEqual(["e.tsx", "component://f.tsx"]);
 });
+
+test("missing props open the field with a skeleton, without taking the focus", async () => {
+  const el = host();
+  const view = mountComponent(el, { url: "/x", onStatus: () => {}, startPreview: async () => "about:blank" });
+  cleanup.push(() => view.dispose());
+  await vi.waitFor(() => expect(view.status()).toBe(""));
+  const source = el.querySelector<HTMLIFrameElement>("iframe")!.contentWindow;
+  window.dispatchEvent(new MessageEvent("message", { data: { ayazPreviewNeeds: { user: {} } }, source }));
+  expect(el.querySelector<HTMLInputElement>("input")!.value).toBe('{"user":{}}');
+  expect(el.textContent).toContain("Needs props: user");
+  expect(view.props!()).toBe(true);
+  expect(document.activeElement).not.toBe(el.querySelector("input"));
+  // closed by the user it stays closed; once the component shows, the note goes
+  view.props!(true);
+  window.dispatchEvent(new MessageEvent("message", { data: { ayazPreviewNeeds: { user: {} } }, source }));
+  expect(view.props!()).toBe(false);
+  window.dispatchEvent(new MessageEvent("message", { data: { ayazPreviewNeeds: null }, source }));
+  expect(el.querySelector<HTMLElement>(".component-preview-needs")!.hidden).toBe(true);
+});
