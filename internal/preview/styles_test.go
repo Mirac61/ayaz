@@ -11,7 +11,7 @@ func TestStylesScript(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not found")
 	}
-	out, err := exec.Command("node", "--test", ".").CombinedOutput()
+	out, err := exec.Command("node", "--test", "styles.test.mjs").CombinedOutput()
 	if err != nil {
 		t.Fatalf("node --test: %v\n%s", err, out)
 	}
