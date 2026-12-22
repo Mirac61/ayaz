@@ -262,6 +262,22 @@ export class InstalledLanguage {
     "version": string;
     "problem": string;
 
+    /**
+     * What the pack switches on in the app; all empty for a skipped one.
+     */
+    "extensions": string[];
+    "languageId": string;
+    "server": string;
+    "serverCommand": string;
+    "formatter": string;
+    "debugger": string;
+    "tests": string;
+
+    /**
+     * Install holds the install hints by program name, each by platform.
+     */
+    "install": { [_ in string]?: { [_ in string]?: string } };
+
     /** Creates a new InstalledLanguage instance. */
     constructor($$source: Partial<InstalledLanguage> = {}) {
         if (!("id" in $$source)) {
@@ -276,6 +292,30 @@ export class InstalledLanguage {
         if (!("problem" in $$source)) {
             this["problem"] = "";
         }
+        if (!("extensions" in $$source)) {
+            this["extensions"] = [];
+        }
+        if (!("languageId" in $$source)) {
+            this["languageId"] = "";
+        }
+        if (!("server" in $$source)) {
+            this["server"] = "";
+        }
+        if (!("serverCommand" in $$source)) {
+            this["serverCommand"] = "";
+        }
+        if (!("formatter" in $$source)) {
+            this["formatter"] = "";
+        }
+        if (!("debugger" in $$source)) {
+            this["debugger"] = "";
+        }
+        if (!("tests" in $$source)) {
+            this["tests"] = "";
+        }
+        if (!("install" in $$source)) {
+            this["install"] = {};
+        }
 
         Object.assign(this, $$source);
     }
@@ -284,7 +324,15 @@ export class InstalledLanguage {
      * Creates a new InstalledLanguage instance from a string or object.
      */
     static createFrom($$source: any = {}): InstalledLanguage {
+        const $$createField4_0 = $$createType2;
+        const $$createField11_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("extensions" in $$parsedSource) {
+            $$parsedSource["extensions"] = $$createField4_0($$parsedSource["extensions"]);
+        }
+        if ("install" in $$parsedSource) {
+            $$parsedSource["install"] = $$createField11_0($$parsedSource["install"]);
+        }
         return new InstalledLanguage($$parsedSource as Partial<InstalledLanguage>);
     }
 }
@@ -324,7 +372,7 @@ export class LanguagePreview {
      * Creates a new LanguagePreview instance from a string or object.
      */
     static createFrom($$source: any = {}): LanguagePreview {
-        const $$createField4_0 = $$createType3;
+        const $$createField4_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commands" in $$parsedSource) {
             $$parsedSource["commands"] = $$createField4_0($$parsedSource["commands"]);
@@ -360,7 +408,7 @@ export class Match {
      * Creates a new Match instance from a string or object.
      */
     static createFrom($$source: any = {}): Match {
-        const $$createField2_0 = $$createType4;
+        const $$createField2_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("positions" in $$parsedSource) {
             $$parsedSource["positions"] = $$createField2_0($$parsedSource["positions"]);
@@ -441,9 +489,9 @@ export class PackCatalog {
      * Creates a new PackCatalog instance from a string or object.
      */
     static createFrom($$source: any = {}): PackCatalog {
-        const $$createField1_0 = $$createType6;
-        const $$createField2_0 = $$createType6;
-        const $$createField3_0 = $$createType6;
+        const $$createField1_0 = $$createType9;
+        const $$createField2_0 = $$createType9;
+        const $$createField3_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("themes" in $$parsedSource) {
             $$parsedSource["themes"] = $$createField1_0($$parsedSource["themes"]);
@@ -715,8 +763,11 @@ export class Version {
 // Private type creation functions
 const $$createType0 = PackFile.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = PackCommand.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = CatalogPack.createFrom;
+const $$createType2 = $Create.Array($Create.Any);
+const $$createType3 = $Create.Map($Create.Any, $Create.Any);
+const $$createType4 = $Create.Map($Create.Any, $$createType3);
+const $$createType5 = PackCommand.createFrom;
 const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $Create.Array($Create.Any);
+const $$createType8 = CatalogPack.createFrom;
+const $$createType9 = $Create.Array($$createType8);

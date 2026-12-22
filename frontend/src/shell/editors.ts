@@ -12,7 +12,15 @@ import { indentUnit } from "@codemirror/language";
 import type { Files } from "../core/backend";
 import type { Bytes } from "../core/upload";
 import { Buffers, DOCS, diff, diffSide, isDirty, isVirtual, parseRev, type Buffer } from "../core/buffers";
-import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
+import {
+  closeServer,
+  setLspHost,
+  formatDocument,
+  fileOps,
+  toChanges,
+  type FormatResult,
+  type WorkspaceEdit,
+} from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
   createState,
@@ -22,11 +30,14 @@ import {
   setNumbers,
   setWrap,
   settingsEffects,
+  reloadLanguageTools,
   spellchecking,
   spellcheckAttr,
   noSpellcheckAttr,
   swapState,
 } from "../editor/editor";
+import type { LanguagePack } from "../lang/packs";
+import { setDiagnostics } from "@codemirror/lint";
 import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
 import { resolveLink } from "../terminal/links";
@@ -1660,6 +1671,37 @@ export class Editors {
     }
     this.hidden.setFont();
     this.syncBlame();
+  }
+
+  // A language pack was installed, updated or removed: restart its server and rebuild what it switches on.
+  languagesChanged(changed: LanguagePack[]) {
+    for (const server of new Set(changed.map((p) => p.server).filter(Boolean))) {
+      closeServer(this.wsId, server);
+    }
+    const exts = new Set(changed.flatMap((p) => p.extensions ?? []));
+    // the old server's underlines go first, then the extensions are built anew
+    const reload = (state: EditorState) => [setDiagnostics(state, []), { effects: reloadLanguageTools.of(exts) }];
+    const shown = new Set<Buffer>();
+    for (const p of this.panes.values()) {
+      if (p.view && p.buf && exts.has(extOf(p.buf.path))) {
+        for (const spec of reload(p.view.state)) {
+          p.view.dispatch(spec);
+        }
+        shown.add(p.buf);
+      }
+    }
+    for (const b of this.buffers.list()) {
+      if (!exts.has(extOf(b.path))) {
+        continue;
+      }
+      if (!shown.has(b)) {
+        for (const spec of reload(b.state)) {
+          b.state = b.state.update(spec).state;
+        }
+      }
+      this.shownResults.delete(b.path);
+      this.pushResults(b.path);
+    }
   }
 
   // Re-reads the active buffer from disk (`:e!`).

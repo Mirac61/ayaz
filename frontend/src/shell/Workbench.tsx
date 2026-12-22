@@ -49,6 +49,8 @@ import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { hasLsp, installCommand, installHint, retryServer, setLspMessages } from "../editor/lsp";
 import { firstMissing, warnMissing } from "./lspMissing";
+import { onPacksChanged } from "../lang/packs";
+import { offerPack, requestLanguagesPanel } from "./packHint";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
@@ -232,6 +234,27 @@ export function Workbench({
     void backend.setTitle(titleFile ? `${titleFile} — ${ws.name}` : ws.name).catch(() => {});
   }, [titleFile, ws.name]);
   useEffect(() => forget, [ed]); // the last picker holds this folder's files
+  useEffect(
+    () =>
+      onPacksChanged((changed) => {
+        ed.languagesChanged(changed);
+        // a server that was missing is asked for again, with the new pack's install hint
+        for (const server of changed.map((p) => p.server)) {
+          lspToldRef.current.delete(server);
+          setLspMissing((m) => new Set([...m].filter((s) => s !== server)));
+        }
+      }),
+    [ed],
+  );
+  useEffect(() => {
+    // a file of this folder, not a diff, a revision or the docs
+    if (path && !path.startsWith("/") && !path.includes("://")) {
+      offerPack(path, notify, () => {
+        requestLanguagesPanel();
+        void backend.openSettings();
+      });
+    }
+  }, [path]);
   useEffect(() => installMarkJump((path, line, col) => void ed.openAt(path, line + 1, col)), [ed]);
   // null: no panel terminal; "hidden": it runs but isn't shown (Cmd+J toggles, like VS Code).
   const [panel, setPanel] = useState<"shown" | "hidden" | null>(null);
@@ -1434,6 +1457,9 @@ export function Workbench({
     // the keymapPreset is part of the keymap: a saved settings.json that changes it builds the keymap again
     let preset = settings().keymapPreset;
     const offConfig = backend.onConfigChanged(async (file) => {
+      if (file === "languages") {
+        return; // App keeps the pack list, onPacksChanged above follows it
+      }
       if (file === "keymap.json") {
         return void loadKeymap();
       }

@@ -336,11 +336,13 @@ Every overlay (picker, menus, the clone dialog) looks and behaves the same:
 
 ## Adding a language
 
-Three ways, in order of effort:
+Python is a language pack: `lang/registry.ts` only colors it, and server, formatter, debugger and test runner come from `<config>/languages/python/language.json` (`app/langpacks.go`, `lang/packs.ts`). Debugger and test logic stay in the app, the pack switches them on.
+
+Three ways to add a language, in order of effort:
 
 1. **Do nothing (fallback highlighting):** Languages listed in `legacyLanguages` (`frontend/src/lang/legacy.ts`, backed by `@codemirror/legacy-modes`) highlight by extension, filename, and Markdown code-fence info string automatically. The fallback provides highlighting only: no LSP, no `formatOnSave`, no indentation rules, no debugger, and no structural text objects (`af`/`ic`).
 2. **One entry in `settings.json`:** Add the server under `servers` in the global `settings.json` (`setUserServers` in `frontend/src/lang/userServers.ts`, `lookupServer` in `app/lsp.go`) — works immediately without rebuilding Go.
-3. **Curated row in code:** Add a Lezer or stream parser entry in `frontend/src/lang/registry.ts`, the server command in `lspServers` (`app/lsp.go`), per-platform install hints in `INSTALL_TABLE` (`frontend/src/editor/lsp.ts`), and if needed a debug adapter in `frontend/src/debug/adapters.ts`.
+3. **Curated row in code:** Add a Lezer or stream parser entry in `frontend/src/lang/registry.ts`, the server command in `lspServers` (`app/lsp.go`), per-platform install hints in `INSTALL_TABLE` (`frontend/src/editor/lspInstall.ts`), and if needed a debug adapter in `frontend/src/debug/adapters.ts`.
 
 ## Extension points
 

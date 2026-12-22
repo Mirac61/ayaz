@@ -25,7 +25,8 @@ import (
 // (macOS: ~/Library/Application Support/ayaz, Linux: ~/.config/ayaz), or from $AYAZ_CONFIG_DIR (E2E).
 type ConfigService struct{}
 
-// ConfigChange is the "config:changed" event payload: settings.json, keymap.json or snippets.json was saved.
+// ConfigChange is the "config:changed" event payload: settings.json, keymap.json or snippets.json was saved,
+// or "languages" for an installed or removed language pack.
 type ConfigChange struct {
 	File string `json:"file"`
 }

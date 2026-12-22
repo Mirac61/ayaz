@@ -1,6 +1,7 @@
 import type { Breakpoint } from "../editor/breakpoints";
 import { pickAdapter, type DebugIO } from "../debug/adapters";
 import { DapClient, type RunInTerminalArgs, type Transport } from "../debug/dap";
+import { packDebugger } from "../lang/packs";
 import { adapterForType, launchArgs, substitute, type LaunchConfig } from "../debug/launchConfig";
 import { DebugSession, type DebugState, type Step } from "../debug/session";
 import { scopeRow, toggle, type Row } from "../debug/variables";
@@ -18,6 +19,13 @@ export interface DebugEditor {
 }
 
 export type DebugStatus = "idle" | DebugState;
+
+// Python is only debugged with its language pack.
+function requirePack(adapter: string) {
+  if (adapter === "python" && !packDebugger(adapter)) {
+    throw new Error("Debugging Python needs the Python language pack (Settings → Languages)");
+  }
+}
 
 export class Debugger {
   private session: DebugSession | null = null;
@@ -158,6 +166,7 @@ export class Debugger {
 
   private activeFile() {
     const { adapter, target } = pickAdapter(this.ed.activePath());
+    requirePack(adapter.id);
     return { adapter, program: target ? `${this.root}/${target}` : undefined, args: undefined };
   }
 
@@ -169,6 +178,7 @@ export class Debugger {
     if (!adapter) {
       throw new Error(`No debug adapter for type "${config.type}"`);
     }
+    requirePack(adapter.id);
     const filled = substitute(config, { root: this.root, file: file ?? undefined });
     // read by the caller, so the adapter never sees envFile; merged after substitute, so the file's values stay as written
     delete filled.envFile;

@@ -4,6 +4,10 @@ import { rustLanguage } from "@codemirror/lang-rust";
 import { expect, test } from "vitest";
 import { legacyLanguages } from "../legacy";
 import { codeLanguages, curatedKeys, loadLanguage, serverFor, setUserServers, userServerCommand } from "../registry";
+import { setLanguagePacks } from "../packs";
+import { PYTHON_PACK } from "../__tests__/pythonPack";
+
+setLanguagePacks([PYTHON_PACK]);
 
 test("every listed extension loads a parser that parses a line", async () => {
   const files = [

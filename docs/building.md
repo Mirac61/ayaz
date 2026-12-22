@@ -31,7 +31,7 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | TypeScript, JavaScript | `bun add -g typescript typescript-language-server` |
 | HTML, CSS, JSON, YAML | `bun add -g vscode-langservers-extracted yaml-language-server` |
 | Java | `jdtls` (Homebrew or AUR) |
-| Python | `pyright-langserver` (`bun add -g pyright`) |
+| Python (language pack, Settings → Languages) | `pyright-langserver` (`bun add -g pyright`) |
 | Rust | `rust-analyzer` |
 | Lua | `lua-language-server` |
 | TOML | `taplo` |
@@ -43,4 +43,4 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | Nim | `nimlangserver` (`nimble install nimlangserver`) |
 | Terraform | `terraform-ls` |
 
-Debugging needs the adapter for the language: `dlv` (Go), `debugpy` (Python), `lldb-dap` (C, C++, Rust).
+Debugging needs the adapter for the language: `dlv` (Go), `debugpy` (Python, with the language pack), `lldb-dap` (C, C++, Rust).

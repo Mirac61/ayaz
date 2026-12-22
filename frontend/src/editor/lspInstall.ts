@@ -1,3 +1,4 @@
+import { packInstall, packServerCommand } from "../lang/packs";
 import { userServerCommand } from "../lang/registry";
 import { settings, type Settings } from "../core/settings";
 import { currentPlatform, type PlatformId } from "./platform";
@@ -21,9 +22,7 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   css: { all: "npm i -g vscode-langservers-extracted" },
   json: { all: "npm i -g vscode-langservers-extracted" },
   yaml: { all: "npm i -g yaml-language-server" },
-  pyright: { all: "npm i -g pyright" },
   roslyn: { all: "dotnet tool install --global roslyn-language-server --prerelease" },
-  debugpy: { all: "pip install debugpy" },
   netcoredbg: {
     darwin: "no official Apple Silicon build: build github.com/Samsung/netcoredbg from source and put netcoredbg in PATH",
     windows: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
@@ -97,12 +96,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-arch": "sudo pacman -S shfmt",
     linux: "install shfmt with your package manager",
   },
-  ruff: {
-    darwin: "brew install ruff",
-    windows: "winget install astral-sh.ruff",
-    "linux-arch": "sudo pacman -S ruff",
-    linux: "pipx install ruff",
-  },
   stylua: {
     darwin: "brew install stylua",
     windows: "scoop install stylua",
@@ -174,7 +167,6 @@ const DEFAULT_BIN: Record<string, string> = {
   html: "vscode-html-language-server",
   css: "vscode-css-language-server",
   json: "vscode-json-language-server",
-  pyright: "pyright-langserver",
   roslyn: "roslyn-language-server",
   yaml: "yaml-language-server",
   dockerfile: "docker-langserver",
@@ -207,16 +199,21 @@ export function forPlatform(cmd: string, platform: PlatformId, pm: Settings["pac
   return `env PATH="$HOME/.local/bin:$PATH" pnpm add -g --config.global-bin-dir="$HOME/.local/bin" ${linker}${pkgs}`;
 }
 
+// An installed language pack's entry wins over the table; its commands were shown before it was installed.
+const entryFor = (program: string): PlatformMap | undefined =>
+  packInstall(program) ?? (Object.prototype.hasOwnProperty.call(INSTALL_TABLE, program) ? INSTALL_TABLE[program] : undefined);
+
 export function installHint(
   server: string,
   platform: PlatformId = currentPlatform(),
   pm: Settings["packageManager"] = settings().packageManager,
 ): string {
   const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
-  const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
+  const entry = entryFor(server);
+  const bin = packServerCommand(server)?.trim().split(/\s+/)[0] ?? DEFAULT_BIN[server] ?? server;
   // A configured command that points at another executable wins: installing the default server would not fix it.
   // Arguments alone ("gopls -remote=auto") keep the install hint, and a server without one still names the command.
-  if (cmd && (cmd !== (DEFAULT_BIN[server] ?? server) || !entry)) {
+  if (cmd && (cmd !== bin || !entry)) {
     return `${cmd} not found in PATH`;
   }
   if (!entry) {
@@ -242,12 +239,12 @@ const INSTALL_TOOLS = new Set(["go", "npm", "pnpm", "bun", "dotnet", "rustup", "
 export const installableServers = () => Object.keys(INSTALL_TABLE);
 
 // What the "Install" button runs: the program (to check it is there first) and the command. Only from the table in this
-// file, never from settings or the network; null when the entry is advice, or settings.json runs another executable.
+// file or a confirmed language pack, never from settings; null when the entry is advice, or settings.json runs another executable.
 export function installCommand(server: string): { tool: string; cmd: string } | null {
-  const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
+  const entry = entryFor(server);
   const cmd = entry?.all && forPlatform(entry.all, currentPlatform(), settings().packageManager);
   // "env PATH=… pnpm": the program to look for is pnpm
-  const tool = cmd?.startsWith("env ") ? "pnpm" : cmd?.split(/\s+/)[0];
+  const tool = cmd?.startsWith('env PATH="$HOME/.local/bin:$PATH" pnpm ') ? "pnpm" : cmd?.split(/\s+/)[0];
   if (!cmd || !tool || !INSTALL_TOOLS.has(tool) || installHint(server) !== cmd) {
     return null;
   }

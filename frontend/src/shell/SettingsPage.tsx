@@ -37,6 +37,7 @@ import { CommandList, knownCommands } from "./commandList";
 import { CodeEditor, Num, Row, Select, Switch, Text } from "./settingsControls";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
+import { PANEL_KEY, clearPanelRequest, languagesPanelRequested } from "./packHint";
 
 // The settings window (Cmd+,): one page per category in the sidebar, plus the raw files for everything the form leaves
 // alone. The form pages save settings.json; writeSettings rewrites only the edited values, so the comments stay.
@@ -94,7 +95,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [keymap, setKeymap] = useState("");
   const [keymapMtime, setKeymapMtime] = useState(0);
   const [keymapLoaded, setKeymapLoaded] = useState(false);
-  const [panel, setPanel] = useState<Panel>("editor");
+  const [panel, setPanel] = useState<Panel>(() => (languagesPanelRequested() ? "languages" : "editor"));
   const [systemDark, setSystemDark] = useState(systemIsDark);
   const [note, setNote] = useState(""); // "Saved", briefly
   const [problem, setProblem] = useState("");
@@ -502,6 +503,20 @@ export function SettingsPage({ ws }: { ws: Info }) {
     }
   };
 
+  const selectRef = useRef<(next: Panel) => void>(() => {});
+  // Settings was already open when a window asked for the language packs.
+  useEffect(() => {
+    clearPanelRequest(); // read into the first panel above
+    const follow = (e: StorageEvent) => {
+      if (e.key === PANEL_KEY && languagesPanelRequested()) {
+        clearPanelRequest();
+        selectRef.current("languages");
+      }
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, []);
+
   const select = (next: Panel) => {
     if (removingPackRef.current || next === panel) {
       return;
@@ -517,6 +532,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
     }
     setPanel(next);
   };
+  selectRef.current = select;
 
   const revert = () => {
     setNote("");

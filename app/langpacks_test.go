@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -90,5 +91,33 @@ func TestLanguagePackPrecedence(t *testing.T) {
 		if got := resolveFormatter(c.file, c.settings, packs); got != c.want {
 			t.Errorf("%s %s: got %q, want %q", c.file, c.settings, got, c.want)
 		}
+	}
+}
+
+func TestPackSwitchesPythonOn(t *testing.T) {
+	if _, ok := lookupServer("pyright", nil, nil); ok {
+		t.Fatal("pyright is built in")
+	}
+	if got := resolveFormatter("a.py", "", nil); got != "" {
+		t.Fatalf("formatter without a pack = %q", got)
+	}
+	if adapterEnabled("python", nil) || !adapterEnabled("go", nil) {
+		t.Fatal("python debugging without a pack")
+	}
+	pack := languagePack{
+		ID: "python", Debugger: "python", Tests: "py", Extensions: []string{"py"}, LanguageID: "python",
+		Server:          &packServer{Name: "pyright", Command: "p --stdio", Install: &platformCommands{All: "i-server"}},
+		DebuggerInstall: &platformCommands{All: "i-debug"},
+		Formatter:       &packFormatter{Command: "ruff format -", Install: &platformCommands{Darwin: "i-ruff"}},
+	}
+	if !adapterEnabled("python", []languagePack{pack}) {
+		t.Fatal("the pack does not switch python debugging on")
+	}
+	got := installedLanguage(pack)
+	want := map[string]map[string]string{
+		"pyright": {"all": "i-server"}, "debugpy": {"all": "i-debug"}, "ruff": {"darwin": "i-ruff"},
+	}
+	if !reflect.DeepEqual(got.Install, want) || got.Server != "pyright" || got.ServerCmd != "p --stdio" || got.Tests != "py" {
+		t.Fatalf("installed = %+v", got)
 	}
 }

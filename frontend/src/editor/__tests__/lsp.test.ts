@@ -13,6 +13,10 @@ import {
 } from "../lsp";
 import { serverFor, setUserServers } from "../../lang/registry";
 import { setPlatform } from "../platform";
+import { setLanguagePacks } from "../../lang/packs";
+import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
+
+setLanguagePacks([PYTHON_PACK]);
 
 const dec = new TextDecoder();
 
