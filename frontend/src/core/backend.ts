@@ -166,8 +166,10 @@ export interface Backend {
   removeIconPack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   // The ayaz-packs catalogue, every kind. Offline it throws: the caller shows the error and its retry.
   packCatalog(): Promise<PackCatalogView>;
-  // Downloads one catalogue pack, checks its sha256 and writes it into <config>/<kind>/<id>, a plugin to plugins/<id>.wasm.
-  installPack(kind: "themes" | "icons" | "plugins", id: string): Promise<void>;
+  // Downloads one catalogue pack, checks its sha256 and writes it into <config>/<kind>/<id>.
+  installPack(kind: "themes" | "icons", id: string): Promise<void>;
+  // Plugins install only the confirmed file: the sha256 from the confirmation must still name the catalogue's file.
+  installPlugin(id: string, sha256: string): Promise<void>;
   // Language packs carry shell commands: preview returns them all, install writes exactly the previewed file.
   installedLanguages(): Promise<InstalledLanguage[]>;
   previewLanguagePack(id: string): Promise<LanguagePreview>;
@@ -417,6 +419,7 @@ export const backend: Backend = {
     };
   },
   installPack: (kind, id) => ConfigService.InstallPack(kind, id),
+  installPlugin: (id, sha256) => ConfigService.InstallPlugin(id, sha256),
   installedLanguages: async () => (await ConfigService.InstalledLanguages()) ?? [],
   previewLanguagePack: async (id) => {
     const p = await ConfigService.PreviewLanguagePack(id);
