@@ -2,6 +2,6 @@
 package main
 
 func main() {
-	for {
+	for { //nolint:staticcheck // spinning is the point
 	}
 }

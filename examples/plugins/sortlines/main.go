@@ -20,5 +20,5 @@ func main() {
 	if newline {
 		out += "\n"
 	}
-	os.Stdout.WriteString(out)
+	_, _ = os.Stdout.WriteString(out)
 }
