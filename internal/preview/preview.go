@@ -19,6 +19,9 @@ import (
 //go:embed preview.mjs
 var script []byte
 
+//go:embed styles.mjs
+var styles []byte
+
 const (
 	grace    = 3 * time.Second
 	tailSize = 2 << 10
@@ -193,20 +196,29 @@ func (s *Servers) start(root, dir string) (*Server, error) {
 	return srv, nil
 }
 
-// writeScript puts the embedded script into dir. Written aside and renamed, so a running start never reads half of it.
+// writeScript puts the embedded script and its styles module into dir. Written aside and renamed, so a running
+// start never reads half of it.
 func writeScript(dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(dir, ".preview-*")
-	if err != nil {
-		return "", err
+	for _, name := range []string{"styles.mjs", "preview.mjs"} {
+		data := script
+		if name == "styles.mjs" {
+			data = styles
+		}
+		tmp, err := os.CreateTemp(dir, ".preview-*")
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(tmp.Name())
+		_, err = tmp.Write(data)
+		if err = errors.Join(err, tmp.Close()); err != nil {
+			return "", err
+		}
+		if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
+			return "", err
+		}
 	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(script)
-	if err = errors.Join(err, tmp.Close()); err != nil {
-		return "", err
-	}
-	file := filepath.Join(dir, "preview.mjs")
-	return file, os.Rename(tmp.Name(), file)
+	return filepath.Join(dir, "preview.mjs"), nil
 }

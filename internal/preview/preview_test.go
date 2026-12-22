@@ -66,6 +66,9 @@ func TestReusesAndRestartsAfterACrash(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(dir, "preview.mjs")); err != nil || string(b) != string(script) {
 		t.Fatalf("script not written: %v", err)
 	}
+	if b, err := os.ReadFile(filepath.Join(dir, "styles.mjs")); err != nil || string(b) != string(styles) {
+		t.Fatalf("styles module not written: %v", err)
+	}
 }
 
 func TestCloseEndsTheProcessGroup(t *testing.T) {
