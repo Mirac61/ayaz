@@ -13,6 +13,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as plugins$0 from "../internal/plugins/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -155,11 +159,29 @@ export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
 }
 
 /**
+ * PluginSums maps every installed plugin to the sha256 of its file.
+ */
+export function PluginSums(): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(2646440339).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
+ * Plugins names the WebAssembly plugins under <config>/plugins.
+ */
+export function Plugins(): $CancellablePromise<string[]> {
+    return $Call.ByID(1715578396).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
  * PreviewLanguagePack downloads one language pack of the catalogue and returns every command it names.
  */
 export function PreviewLanguagePack(id: string): $CancellablePromise<$models.LanguagePreview> {
     return $Call.ByID(2628053283, id).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -169,6 +191,13 @@ export function PreviewLanguagePack(id: string): $CancellablePromise<$models.Lan
  */
 export function ReadBase64(path: string): $CancellablePromise<string> {
     return $Call.ByID(2741657183, path);
+}
+
+/**
+ * ReloadPlugins tells every window to read the plugin folder again.
+ */
+export function ReloadPlugins(): $CancellablePromise<void> {
+    return $Call.ByID(2459463735);
 }
 
 /**
@@ -193,6 +222,13 @@ export function RemoveLanguagePack(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * RemovePlugin deletes one plugin; open windows drop its command.
+ */
+export function RemovePlugin(name: string): $CancellablePromise<void> {
+    return $Call.ByID(423531031, name);
+}
+
+/**
  * RemoveThemeBackground drops the picture of one theme; the generated horizon takes over again.
  */
 export function RemoveThemeBackground(id: string): $CancellablePromise<void> {
@@ -205,6 +241,15 @@ export function RemoveThemeBackground(id: string): $CancellablePromise<void> {
  */
 export function RemoveThemePack(id: string): $CancellablePromise<void> {
     return $Call.ByID(1672746620, id);
+}
+
+/**
+ * RunPlugin hands text to one plugin and returns its answer.
+ */
+export function RunPlugin(name: string, text: string): $CancellablePromise<plugins$0.Result> {
+    return $Call.ByID(2832331014, name, text).then(($result: any) => {
+        return $$createType8($result);
+    });
 }
 
 /**
@@ -243,7 +288,7 @@ export function ThemeBackground(id: string): $CancellablePromise<string> {
  */
 export function ThemePacks(): $CancellablePromise<$models.ThemePack[]> {
     return $Call.ByID(1466551277).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType10($result);
     });
 }
 
@@ -253,6 +298,9 @@ const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $models.InstalledLanguage.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $models.PackCatalog.createFrom;
-const $$createType5 = $models.LanguagePreview.createFrom;
-const $$createType6 = $models.ThemePack.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = $models.LanguagePreview.createFrom;
+const $$createType8 = plugins$0.Result.createFrom;
+const $$createType9 = $models.ThemePack.createFrom;
+const $$createType10 = $Create.Array($$createType9);

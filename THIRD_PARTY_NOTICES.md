@@ -297,6 +297,7 @@ separate `NOTICE` file was found at the cited revision.
 | github.com/creack/pty | MIT, Copyright (c) 2011 Keith Rarick |
 | github.com/UserExistsError/conpty | MIT, Copyright (c) 2020 UserExistsError |
 | github.com/sgtdi/fswatcher/v2 | MIT, Copyright (c) 2025 sgtdi |
+| github.com/tetratelabs/wazero | Apache 2.0 (text above), Copyright 2020-2023 wazero authors |
 
 ## Frontend packages
 
