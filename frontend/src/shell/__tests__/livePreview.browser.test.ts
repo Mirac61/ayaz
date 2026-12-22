@@ -6,6 +6,7 @@ import { loadSettings } from "../../core/settings";
 import { mountComponent } from "../../viewers/component";
 import { previewCommands, type PreviewOps } from "../commands/preview";
 import type { Ctx } from "../commands/context";
+import { Editors } from "../editors";
 import { Workbench } from "../Workbench";
 import "../../theme/tokens.css";
 import "../../ui/ui.css";
@@ -22,7 +23,11 @@ const { backend, files } = vi.hoisted(() => {
   };
   const files = {
     list: vi.fn(async (dir: string) => listed[dir] ?? []),
-    readText: vi.fn(async (path: string) => ({ path, content: "export const save = 1;", mtime: 1 })),
+    readText: vi.fn(async (path: string) => ({
+      path,
+      content: path === "main.go" ? "package main" : "export const save = 1;\nexport function Card() {}",
+      mtime: 1,
+    })),
     find: vi.fn(async () => []),
     swaps: vi.fn(async () => []),
     swapRemove: vi.fn(async () => {}),
@@ -79,6 +84,7 @@ afterEach(() => {
     c();
   }
   vi.clearAllMocks();
+  files.previewTrusted.mockResolvedValue(false);
   localStorage.clear();
 });
 
@@ -142,8 +148,14 @@ test("the tree menu asks for trust once, then opens the preview beside the code,
   expect(files.previewTrust).toHaveBeenCalledWith("Button.tsx");
   expect(files.previewStart).toHaveBeenCalledWith("Button.tsx");
   const code = el.querySelector<HTMLElement>(".cm-editor")!;
+  // one row of tabs above the code, not a second name line under the title bar
+  await vi.waitFor(() => expect(code.parentElement!.querySelector<HTMLElement>(":scope > .pane-name")!.offsetParent).toBeNull());
   const preview = el.querySelector<HTMLElement>(".component-preview")!;
-  expect(preview.getBoundingClientRect().left).toBeGreaterThan(code.getBoundingClientRect().left);
+  const above = code.getBoundingClientRect(),
+    below = preview.getBoundingClientRect();
+  expect(below.top).toBeGreaterThan(above.bottom - 1);
+  expect(below.width).toBeCloseTo(above.width, -1);
+  expect(below.height).toBeLessThan(above.height / 2);
   await vi.waitFor(() => expect(document.activeElement?.closest(".cm-editor")).not.toBeNull());
   // the code stays where it was
   expect(code.textContent).toContain("save = 1");
@@ -157,11 +169,53 @@ test("the tree menu asks for trust once, then opens the preview beside the code,
   await vi.waitFor(() => expect(files.previewStart).toHaveBeenCalledTimes(2));
   expect(el.querySelectorAll(".component-preview")).toHaveLength(1);
 
+  // the tab bar of the preview holds the props button
+  const toggle = el.querySelector<HTMLButtonElement>(".tabbar.pane-bar .tab-props")!;
+  expect(el.querySelector(".tabbar.pane-bar .tab-plus, .tabbar.pane-bar .pane-close")).toBeNull();
+  const field = () => el.querySelector<HTMLInputElement>(".component-preview input")!;
+  expect(el.querySelectorAll(".tabbar.pane-bar .tab")).toHaveLength(1);
+  expect(field().offsetParent).toBeNull();
+  toggle.click();
+  expect(el.querySelector(".tabbar.pane-bar .tab-props")!.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(field());
+
+  // the preview follows the component being edited, in the same tab, without taking the focus
+  const open = async (name: string) => {
+    row(name)!.click();
+    await vi.waitFor(() => expect(document.activeElement?.closest(".cm-editor")).not.toBeNull());
+  };
+  const liveTabs = () => [...el.querySelectorAll<HTMLElement>(".tabbar.pane-bar .tab")].map((t) => t.title);
+  files.previewTrusted.mockResolvedValue(true);
+  // the focus is still in the preview: the file goes to the code pane
+  await open("Card.jsx");
+  await vi.waitFor(() => expect(liveTabs()).toEqual(["component://Card.jsx"]));
+  expect(document.activeElement?.closest(".cm-editor")).not.toBeNull();
+  // a file without a component, and a project that isn't trusted, leave it as it is
+  await open("main.go");
+  await vi.waitFor(() => expect(el.querySelector(".cm-content")?.textContent).toContain("package main"));
+  files.previewTrusted.mockReset().mockResolvedValue(false);
+  await open("Button.tsx");
+  await vi.waitFor(() => expect(files.previewTrusted).toHaveBeenCalledWith("Button.tsx"));
+  expect(document.querySelector(".picker")).toBeNull();
+  expect(liveTabs()).toEqual(["component://Card.jsx"]);
+  // no second name line above the code, also after the focus moved between the panes
+  expect(
+    el.querySelector<HTMLElement>(".cm-editor")!.parentElement!.querySelector<HTMLElement>(":scope > .pane-name")!.offsetParent,
+  ).toBeNull();
+  // the eye opens the preview of the file in front, in the same pane
+  files.previewTrusted.mockResolvedValue(true);
+  el.querySelector(".render-toggle.live-toggle")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(liveTabs()).toEqual(["component://Button.tsx"]));
+  expect(el.querySelectorAll(".component-preview")).toHaveLength(1);
+
   // a restart must not run the project's config by itself: the session keeps the file, not the preview
   root.unmount();
   const saved = Object.values(localStorage).join();
   expect(saved).toContain("Button.tsx");
   expect(saved).not.toContain("component://");
+  // the preview's pane is left out of the session, not restored as a second copy of the code
+  const session = Object.values(localStorage).find((v) => v.includes('"layout"'))!;
+  expect(JSON.parse(session).layout).toHaveProperty("pane");
 });
 
 function command(overrides: Partial<Record<keyof Files, unknown>> = {}) {
@@ -237,7 +291,7 @@ test("a pane closed while the server starts stays quiet, whatever the start ends
   }
 });
 
-test("props are applied with Cmd+Enter, invalid text reloads nothing, and the value survives closing the tab", async () => {
+test("props are applied with Enter, invalid text reloads nothing, and the value survives closing the tab", async () => {
   const el = host();
   const startPreview = async () => "http://127.0.0.1:9/__ayaz_preview?file=UserCard.tsx";
   const ctx = { url: "/fs/w/component%3A//UserCard.tsx", onStatus: () => {}, startPreview };
@@ -249,10 +303,10 @@ test("props are applied with Cmd+Enter, invalid text reloads nothing, and the va
   };
   const view = await mount();
   const frame = () => el.querySelector<HTMLIFrameElement>("iframe")!;
-  const field = () => el.querySelector<HTMLTextAreaElement>("textarea")!;
+  const field = () => el.querySelector<HTMLInputElement>("input")!;
   const submit = (text: string) => {
     field().value = text;
-    field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+    field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   };
   const props = () => new URL(frame().src).searchParams.get("props");
 
@@ -265,7 +319,7 @@ test("props are applied with Cmd+Enter, invalid text reloads nothing, and the va
   view.dispose();
   await mount();
   expect(field().value).toBe('{"name": "Ada"}');
-  expect(el.querySelector("details")!.open).toBe(true);
+  expect(field().offsetParent).not.toBeNull();
   expect(props()).toBe('{"name":"Ada"}');
 });
 
@@ -278,10 +332,47 @@ test("props applied while the server still starts are in the first page it shows
     startPreview: () => new Promise<string>((resolve) => (ready = resolve)),
   });
   cleanup.push(() => view.dispose());
-  const field = el.querySelector<HTMLTextAreaElement>("textarea")!;
+  const field = el.querySelector<HTMLInputElement>("input")!;
   field.value = '{"n": 1}';
   field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
   ready("http://127.0.0.1:9/__ayaz_preview?file=Early.tsx");
   await vi.waitFor(() => expect(view.status()).toBe("live preview: ready"));
   expect(new URL(el.querySelector<HTMLIFrameElement>("iframe")!.src).searchParams.get("props")).toBe('{"n":1}');
+});
+
+test("the panes around a preview: files go to the code, other tabs survive, a closed code pane is not used", async () => {
+  const el = host();
+  const ed = new Editors(files as unknown as Files, "/ws", "", () => {});
+  const tabHost = el.appendChild(document.createElement("div"));
+  ed.setTabHost(tabHost);
+  const pane = (id: number, from?: number) => ed.attach(id, el.appendChild(document.createElement("div")), from);
+  pane(1);
+  cleanup.push(() => [1, 2, 3].forEach((id) => ed.detach(id, true)));
+  await ed.open("a.tsx", 1);
+  pane(2, 1);
+  ed.swapLive(2, "a.tsx", true);
+  expect(ed.tabPaths(2)).toEqual(["component://a.tsx"]);
+
+  // a pane the caller names gets the file, one that is only focused (the preview) does not
+  ed.focus(2);
+  await ed.open("b.tsx");
+  expect(ed.currentTab(1)).toBe("b.tsx");
+  expect(ed.currentTab(2)).toBe("component://a.tsx");
+  pane(3, 2);
+  await ed.open("c.tsx", 3);
+  expect(ed.currentTab(3)).toBe("c.tsx");
+
+  // the pane used last is closed: the next file still goes to code, not over the preview
+  ed.focus(3);
+  ed.detach(3, true);
+  ed.focus(2);
+  await ed.open("d.tsx");
+  expect(ed.currentTab(1)).toBe("d.tsx");
+  expect(ed.currentTab(2)).toBe("component://a.tsx");
+
+  // only the preview's tab is replaced
+  await ed.open("e.tsx", 2);
+  await ed.open("component://a.tsx", 2);
+  ed.swapLive(2, "f.tsx");
+  expect(ed.tabPaths(2)).toEqual(["e.tsx", "component://f.tsx"]);
 });

@@ -20,21 +20,16 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
   // As in the browser viewer: another origin, so the page can't reach the app.
   frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-same-origin");
 
-  const props = el<HTMLDetailsElement>("details", "component-preview-props");
-  const field = el<HTMLTextAreaElement>("textarea", "", { rows: 4, spellcheck: false, placeholder: '{"label": "Save"}' });
+  const props = el("div", "component-preview-props");
+  const field = el<HTMLInputElement>("input", "", { spellcheck: false, placeholder: '{"label": "Save"}  ↵' });
   field.setAttribute("aria-label", "Props as JSON");
   // macOS would turn the quotes of the JSON into typographic ones
   field.setAttribute("autocorrect", "off");
   field.value = typed.get(ctx.url) ?? "";
-  props.open = !!field.value;
+  props.hidden = !field.value;
   const invalid = el("div", "component-preview-invalid");
   invalid.setAttribute("role", "alert");
-  props.append(
-    el("summary", "", { textContent: "Props" }),
-    field,
-    invalid,
-    el("div", "component-preview-hint", { textContent: "⌘↵ or Ctrl+↵ applies" }),
-  );
+  props.append(field, invalid);
   // the page without props, once the server answers
   let page = "";
 
@@ -86,7 +81,7 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
     }
   };
   field.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
       apply();
     } else if (e.key === "Escape") {
@@ -110,6 +105,13 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
       box.remove();
     },
     status: () => `live preview: ${state}`,
+    props: (toggle) => {
+      if (toggle) {
+        props.hidden = !props.hidden;
+        (props.hidden ? box : field).focus();
+      }
+      return !props.hidden;
+    },
   };
 }
 

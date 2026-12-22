@@ -41,16 +41,10 @@
   color: var(--fg-2);
 }
 
-.component-preview-props summary {
-  cursor: pointer;
-}
-
-.component-preview-props textarea {
+.component-preview-props input {
   box-sizing: border-box;
   width: 100%;
-  margin-top: 4px;
-  padding: 6px 8px;
-  resize: vertical;
+  padding: 3px 8px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--bg-1);

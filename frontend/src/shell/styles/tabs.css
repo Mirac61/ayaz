@@ -203,3 +203,22 @@
   font-size: var(--text-xs);
   font-weight: 600;
 }
+
+/* the props field of a Live Preview, in its pane's tab bar */
+.tabbar .tab-props {
+  align-self: center;
+  flex: none;
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-3);
+  font: var(--text-sm) var(--font-mono);
+  cursor: pointer;
+}
+.tabbar .tab-props:hover,
+.tabbar .tab-props[aria-expanded="true"] {
+  color: var(--fg-1);
+  background: var(--hover);
+}

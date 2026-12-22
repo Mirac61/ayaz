@@ -95,21 +95,14 @@ test("restoreSwap marks a swap for a file that is not on disk as a creation", as
   expect(b.pendingCreate).toBe(true);
 });
 
-test("Space on a native button or summary is left to the browser", () => {
+test("Space on a native button is left to the browser", () => {
   const button = { closest: () => ({}) } as unknown as Element;
   const div = { closest: () => null } as unknown as Element;
   expect(nativeActivation(button, "<Space>")).toBe(true);
   expect(nativeActivation(button, "Enter")).toBe(false);
   expect(nativeActivation(div, "<Space>")).toBe(false);
   expect(nativeActivation(null, "<Space>")).toBe(false);
-  const summary = elementOf("summary");
-  expect(nativeActivation(summary, "<Space>")).toBe(true);
 });
-
-// matches closest() the way an element of that tag would
-function elementOf(tag: string): Element {
-  return { closest: (selector: string) => (selector.split(", ").includes(tag) ? {} : null) } as unknown as Element;
-}
 
 test("previewKindForPath treats .svg and .html extensions case-insensitively", () => {
   expect(previewKindForPath("drawing.svg")).toBe("svg");

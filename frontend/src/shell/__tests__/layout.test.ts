@@ -88,3 +88,10 @@ test("topStrips lists the panes on the top edge from left to right", () => {
   ]);
   expect(topStrips({ pane: 7 })).toEqual([{ id: 7, w: 1 }]);
 });
+
+test("a split can give the new pane its own share", () => {
+  const alone = split({ pane: 1 }, 1, "col", 2, false, 0.25);
+  expect(alone).toEqual({ dir: "col", children: [{ pane: 1 }, { pane: 2 }], sizes: [0.75, 0.25] });
+  const column = split({ pane: 1 }, 1, "col", 2);
+  expect(split(column, 2, "col", 3, false, 0.25)).toHaveProperty("sizes", [0.5, 0.375, 0.125]);
+});

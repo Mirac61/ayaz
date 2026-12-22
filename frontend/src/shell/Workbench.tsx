@@ -43,7 +43,7 @@ import {
 } from "../core/keymap";
 import { lf, diffSide, parseRev, revSides, type Buffer } from "../core/buffers";
 import { AgentLive, AgentPanel } from "./AgentPanel";
-import { COMPONENT, PREVIEW, previewPath } from "../core/viewers";
+import { COMPONENT, PREVIEW, hasComponent, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
 import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
@@ -231,6 +231,24 @@ export function Workbench({
   useEffect(() => {
     void backend.setTitle(titleFile ? `${titleFile} — ${ws.name}` : ws.name).catch(() => {});
   }, [titleFile, ws.name]);
+  // An open Live Preview follows the component being edited. Only in a trusted project, and never with a prompt.
+  useEffect(() => {
+    const live = panes(lay.current).find((id) => ed.currentTab(id)?.startsWith(COMPONENT));
+    if (live === undefined || !path || !hasComponent(path, ed.current()?.state.doc.toString() ?? "")) {
+      return;
+    }
+    if (ed.currentTab(live) === COMPONENT + path) {
+      return;
+    }
+    void files.previewTrusted(path).then(
+      (trusted) => {
+        if (trusted && ed.current()?.path === path && ed.currentTab(live)?.startsWith(COMPONENT)) {
+          ed.swapLive(live, path);
+        }
+      },
+      () => {},
+    );
+  }, [ed, files, path]);
   useEffect(() => forget, [ed]); // the last picker holds this folder's files
   useEffect(() => installMarkJump((path, line, col) => void ed.openAt(path, line + 1, col)), [ed]);
   // null: no panel terminal; "hidden": it runs but isn't shown (Cmd+J toggles, like VS Code).
@@ -451,10 +469,24 @@ export function Workbench({
       return;
     }
     const snap = ed.snapshot();
+    // A pane that only held a preview is left out: restored, it would be a low second copy of the code.
+    let layout = lay.current;
+    for (const id of panes(layout)) {
+      const tabs = ed.tabPaths(id);
+      if (ed.currentTab(id)?.startsWith(COMPONENT) && tabs.every((t) => t.startsWith(COMPONENT))) {
+        const rest = close(layout, id);
+        // the only pane stays, with its source file
+        if (rest) {
+          layout = rest;
+          delete snap.panes[id];
+          delete snap.tabs[id];
+        }
+      }
+    }
     ed.cursors = mergeCursors(ed.cursors, snap.cursors);
     ed.bps = mergeBreakpoints(ed.bps, snap.breakpoints);
     const kept = { cursors: ed.cursors, breakpoints: ed.bps };
-    saveSession(ws.root, { ...snap, ...kept, layout: lay.current, previews: [...previews.current] });
+    saveSession(ws.root, { ...snap, ...kept, layout, previews: [...previews.current] });
   };
   // Split, file, tab or cursor changed: save at most every 500 ms. Not a debounce: steady status updates
   // (a build writing files) would push it back forever. Leaving the folder saves at once.
@@ -683,6 +715,7 @@ export function Workbench({
       dbg.breakpointsChanged(path, bps);
     };
     ed.onTestClick = () => void run("test.nearest");
+    ed.onLivePreview = (file) => void run("view.livePreview", file);
     // StrictMode runs setup, cleanup, setup on the same instance
     dbg.attach();
     return () => {
@@ -751,7 +784,7 @@ export function Workbench({
     };
 
     // Split panes only; from the panel, the split pane used last is split.
-    const splitPane = (dir: "row" | "col", term?: TermOptions, at?: number, before = false) => {
+    const splitPane = (dir: "row" | "col", term?: TermOptions, at?: number, before = false, share?: number) => {
       const from = at ?? (ed.active === PANEL ? lastSplit.current : ed.active);
       const nid = (topPane.current = Math.max(topPane.current, ...panes(lay.current)) + 1);
       if (term) {
@@ -760,7 +793,7 @@ export function Workbench({
         splitFrom.current.set(nid, from);
       }
       // lay.current is only updated by the next render; a second split in the same tick must build on this one
-      lay.current = split(lay.current, from, dir, nid, before);
+      lay.current = split(lay.current, from, dir, nid, before, share);
       setLayout(lay.current);
       return nid;
     };
@@ -768,13 +801,15 @@ export function Workbench({
     const openLive = (file: string) => {
       const path = COMPONENT + file;
       const from = ed.active === PANEL ? lastSplit.current : ed.active;
-      const shown = panes(lay.current).find((id) => ed.currentTab(id) === path);
+      // one preview pane: it is reused, whatever it showed before
+      const shown = panes(lay.current).find((id) => ed.currentTab(id)?.startsWith(COMPONENT));
       if (shown !== undefined) {
         // mounted again, which asks for the server again: a crashed one comes back, a running one is reused
-        ed.showViewer(shown, path, false);
+        ed.swapLive(shown, file);
         return ed.focus(from);
       }
-      liveNext.current.set(splitPane("row", undefined, from), { path, from });
+      // low under the code: a component is small, the code keeps the full width
+      liveNext.current.set(splitPane("col", undefined, from, false, 0.25), { path, from });
     };
 
     // A shell that exits closes its pane (Editors finds the pane, it may have moved); the last pane turns back into an editor.
@@ -2273,7 +2308,7 @@ export function Workbench({
                 const live = liveNext.current.get(id);
                 if (live) {
                   liveNext.current.delete(id);
-                  ed.showViewer(id, live.path, false);
+                  ed.swapLive(id, live.path.slice(COMPONENT.length), true);
                   ed.focus(live.from);
                 }
                 const side = openNext.current.get(id);

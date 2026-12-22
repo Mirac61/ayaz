@@ -8,6 +8,7 @@ export interface ViewHandle {
   dispose(): void;
   status(): string; // shown in the status line, e.g. "125% 640×480"
   reload?(): void; // the file changed on disk
+  props?(toggle?: boolean): boolean; // shows or hides the props field, says whether it is open
 }
 
 export interface ViewContext {
@@ -40,6 +41,11 @@ export const PREVIEW = "preview://"; // an HTML or live preview tab's path: prev
 export const COMPONENT = "component://";
 // a file of this workspace
 export const isComponentFile = (path: string) => /\.(tsx|jsx|vue)$/.test(path) && !path.includes("://") && !path.startsWith("/");
+// Whether there is something to preview: a default export, or an export named like a component (not SAVE_LIMIT).
+const COMPONENT_EXPORT =
+  /^export\s+(default\b|(async\s+)?(function|class)\s+[A-Z]|const\s+[A-Z]\w*[a-z]|\{[^}]*\b[A-Z]\w*[a-z]\w*\b)/m;
+export const hasComponent = (path: string, text: string) =>
+  isComponentFile(path) && (path.endsWith(".vue") || COMPONENT_EXPORT.test(text));
 // The address the next `:browse` opens: the last page a browser tab showed, port changes included.
 export let lastBrowse = "localhost:3000";
 export const rememberBrowse = (address: string) => (lastBrowse = address);
