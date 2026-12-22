@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { userEvent } from "vitest/browser";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Info } from "../../core/backend";
 import { loadSettings } from "../../core/settings";
@@ -49,6 +50,7 @@ const { backend } = vi.hoisted(() => {
       waitDone: vi.fn(async () => {}),
       takeOpen: vi.fn(async () => null),
       // slower than keymap(), so a keymap read that does not wait for the plugins rejects the binding
+      openSettings: vi.fn(async () => {}),
       plugins: vi.fn(() => new Promise<string[]>((done) => setTimeout(() => done(["x"]), 50))),
       onLspStatus: vi.fn(off),
       onConfigChanged: vi.fn(off),
@@ -101,4 +103,38 @@ test("a plugin is a command and keymap.json may bind it", async () => {
   expect(registered.mock.calls.flat().map((c) => c.title)).toContain("Plugin: x");
   await new Promise((r) => setTimeout(r, 50));
   expect(fail).not.toHaveBeenCalled();
+});
+
+test("a reload of the plugins puts an added one into the commands and takes a removed one out", async () => {
+  const registered = vi.spyOn(Commands.prototype, "register");
+  const listed = vi.spyOn(Commands.prototype, "list");
+  mount();
+  await vi.waitFor(() => expect(backend.keymap).toHaveBeenCalled());
+  backend.plugins.mockResolvedValue(["added"]);
+  for (const [fn] of backend.onConfigChanged.mock.calls as unknown as [(file: string) => void][]) {
+    fn("plugins");
+  }
+  await vi.waitFor(() => expect(registered.mock.calls.flat().map((c) => c.title)).toContain("Plugin: added"));
+  const titles = () => (listed.mock.results[listed.mock.results.length - 1]!.value as { title: string }[]).map((c) => c.title);
+  await vi.waitFor(() => expect(titles()).toContain("Plugin: added"));
+  expect(titles()).not.toContain("Plugin: x");
+  expect(titles()).toContain("Open extensions");
+});
+
+test("a key of a removed plugin says so, and Open extensions asks for them and opens Settings", async () => {
+  const fail = vi.spyOn(notify, "fail");
+  fail.mockClear();
+  backend.plugins.mockResolvedValue([]);
+  const registered = vi.spyOn(Commands.prototype, "register");
+  registered.mockClear();
+  const host = mount();
+  await vi.waitFor(() => expect(host.querySelector('[role="treeitem"]')).not.toBeNull());
+  await new Promise((r) => setTimeout(r, 100));
+  (host.querySelector('[role="tree"]') as HTMLElement).focus();
+  await userEvent.keyboard(" zz");
+  await vi.waitFor(() => expect(fail.mock.calls.flat().join()).toContain("plugin.x"));
+  const open = registered.mock.calls.flat().find((c) => c.id === "extensions.open")!;
+  await open.run();
+  expect(localStorage.getItem("ayaz.extensions")).toBe("1");
+  expect(backend.openSettings).toHaveBeenCalled();
 });

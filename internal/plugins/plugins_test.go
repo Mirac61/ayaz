@@ -83,3 +83,25 @@ func TestPlugins(t *testing.T) {
 		t.Fatal("a path as name must be rejected")
 	}
 }
+
+func TestRemove(t *testing.T) {
+	dir := t.TempDir()
+	keep, gone := filepath.Join(dir, "keep.wasm"), filepath.Join(dir, "gone.wasm")
+	for _, f := range []string{keep, gone} {
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Remove(dir, "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove(dir, "gone"); err != nil {
+		t.Fatalf("a missing plugin is not an error: %v", err)
+	}
+	if err := Remove(filepath.Join(dir, "sub"), "../keep"); err == nil {
+		t.Fatal("a path as name must be rejected")
+	}
+	if names, err := List(dir); err != nil || !slices.Equal(names, []string{"keep"}) {
+		t.Fatalf("List = %v, %v", names, err)
+	}
+}

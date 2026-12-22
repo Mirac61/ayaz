@@ -133,7 +133,7 @@ They live in `~/Library/Application Support/ayaz` (macOS), `~/.config/ayaz` (Lin
 
 ## Plugins (test version)
 
-A WASI program in `<config folder>/plugins/` becomes the command `Plugin: <name>`: text in, text out, no files or network. Loading a plugin has no time or memory limit and WebAssembly tables are not limited, so only run plugins you trust. See [examples/plugins](examples/plugins/README.md).
+A WASI program in `<config folder>/plugins/` becomes the command `Plugin: <name>`: text in, text out, no files or network. Loading a plugin has no time or memory limit and WebAssembly tables are not limited, so only run plugins you trust. See [examples/plugins](examples/plugins/README.md). Installed plugins are listed under Settings → Extensions (command `Open extensions`), with Remove and Reload.
 
 ## Develop
 

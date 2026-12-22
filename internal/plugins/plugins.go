@@ -57,6 +57,18 @@ func List(dir string) ([]string, error) {
 	return names, nil
 }
 
+// Remove deletes <dir>/<name>.wasm; a missing one is not an error.
+func Remove(dir, name string) error {
+	if !validName.MatchString(name) {
+		return fmt.Errorf("invalid plugin name %q", name)
+	}
+	err := os.Remove(filepath.Join(dir, name+".wasm"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 // Run loads <dir>/<name>.wasm and runs it once.
 func Run(ctx context.Context, dir, name, input string) (Result, error) {
 	var res Result
