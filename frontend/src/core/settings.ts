@@ -187,7 +187,6 @@ export const DEFAULTS: Settings = {
     // run by :w only with formatOnSave on, and by the manual format command; the Go side holds the same table
     sh: { formatter: "shfmt" },
     bash: { formatter: "shfmt" },
-    lua: { formatter: "stylua -" },
     md: { wrap: true },
     typ: { wrap: true, formatOnSave: true },
     tex: { wrap: true },

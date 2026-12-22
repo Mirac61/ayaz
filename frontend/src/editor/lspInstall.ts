@@ -25,14 +25,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   copilot: { all: "npm i -g @github/copilot-language-server" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
 
-  tinymist: {
-    darwin: "brew install tinymist",
-    windows: "winget install tinymist",
-    "linux-arch": "sudo pacman -S tinymist",
-    "linux-fedora": "sudo dnf install tinymist",
-    "linux-debian": "cargo install --locked tinymist, or brew install tinymist",
-    linux: "cargo install --locked tinymist",
-  },
   typst: {
     darwin: "brew install typst",
     windows: "winget install typst",
@@ -40,14 +32,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-fedora": "sudo dnf install typst",
     "linux-debian": "sudo apt install typst",
     linux: "cargo install --locked typst-cli",
-  },
-  texlab: {
-    darwin: "brew install texlab",
-    windows: "winget install texlab",
-    "linux-arch": "sudo pacman -S texlab",
-    "linux-fedora": "sudo dnf install texlab",
-    "linux-debian": "sudo apt install texlab",
-    linux: "cargo install --locked --git https://github.com/latex-lsp/texlab.git",
   },
   tectonic: {
     darwin: "brew install tectonic",
@@ -63,12 +47,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-arch": "sudo pacman -S shfmt",
     linux: "install shfmt with your package manager",
   },
-  stylua: {
-    darwin: "brew install stylua",
-    windows: "scoop install stylua",
-    "linux-arch": "sudo pacman -S stylua",
-    linux: "cargo install stylua",
-  },
   prettier: { all: "npm i -g prettier" },
   taplo: {
     darwin: "brew install taplo",
@@ -83,14 +61,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     windows: "scoop install marksman",
     "linux-arch": "sudo pacman -S marksman",
     linux: "brew install marksman, or download it from github.com/artempyanykh/marksman/releases",
-  },
-  "lua-language-server": {
-    darwin: "brew install lua-language-server",
-    windows: "winget install sumneko.lua or scoop install lua-language-server",
-    "linux-arch": "sudo pacman -S lua-language-server",
-    "linux-fedora": "sudo dnf install lua-language-server",
-    "linux-debian": "sudo apt install lua-language-server, or brew install lua-language-server",
-    linux: "install lua-language-server with your package manager",
   },
   harper: {
     darwin: "brew install harper",

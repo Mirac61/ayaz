@@ -34,10 +34,10 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | C# (language pack, Settings → Languages) | `roslyn-language-server` (`dotnet tool install --global roslyn-language-server --prerelease`); debugging needs `netcoredbg` |
 | Python (language pack, Settings → Languages) | `pyright-langserver` (`bun add -g pyright`) |
 | Rust (language pack, Settings → Languages) | `rust-analyzer` |
-| Lua | `lua-language-server` |
+| Lua (language pack, Settings → Languages) | `lua-language-server`, formatter `stylua` |
 | TOML | `taplo` |
 | Dockerfile | `docker-langserver` (`bun add -g dockerfile-language-server-nodejs`) |
-| LaTeX, Typst | `texlab`, `tinymist` |
+| LaTeX, Typst (language packs, Settings → Languages) | `texlab`, `tinymist` |
 | Vue (language pack, Settings → Languages) | `vue-language-server` (`bun add -g @vue/language-server`) |
 | Svelte (language pack, Settings → Languages) | `svelteserver` (`bun add -g svelte-language-server`) |
 | Elixir (language pack, Settings → Languages) | `elixir-ls` |

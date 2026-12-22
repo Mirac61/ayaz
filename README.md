@@ -29,7 +29,7 @@ Ayaz opens any folder, keeps your hands on the keyboard, and keeps its own state
 - **Vim or VS Code, your call.** Modal editing with `Space` as the leader, VS Code's shortcuts, or both at once.
 - **Documents next to code.** Markdown renders as you type, PDFs and images open in the same panes as text.
 - **A real terminal.** A PTY, so `htop`, `lazygit` and `nvim` work, and `file:line:col` in the output opens the file.
-- **Language servers built in.** Go, TypeScript and a dozen more, with Python, Rust, C/C++, Java, C# and more as language packs, with diagnostics, completion, rename and code actions; a missing server comes with an install button.
+- **Language servers.** Go, TypeScript, HTML/CSS, YAML and more built in; Python, Rust, C/C++, Lua and others as language packs, with diagnostics, completion, rename and code actions; a missing server comes with an install button.
 - **A coding agent beside your code.** Claude or OpenCode over the Agent Client Protocol, one key away.
 
 Daily-driven on macOS and Arch Linux/Hyprland. Windows builds ship with every release but are barely tested. Free to use, also at work; the source is available, but not open source (see [License](#license)).
@@ -96,7 +96,7 @@ EDITOR="ayaz --wait" git commit   # git waits until you close the buffer
 | Area | What you get |
 |---|---|
 | Vim | An emulation, not Neovim: [`@replit/codemirror-vim`](https://github.com/replit/codemirror-vim) plus Ayaz's own extensions. Supported: motions, text objects (also structural ones such as functions and arguments), operators, `.`, registers, macros, visual and block mode, `:` commands, surround, and Vim patterns in `/`, `?`, `:s`, `:g` and `:v`. Not supported: Vimscript, Lua config, plugins, and 100 % compatibility with Vim |
-| Languages | Language servers for Go, TypeScript/JavaScript, HTML/CSS/JSON, Java, C#, C/C++, Rust, Python, Vue, Svelte, Elixir, Nim and Terraform (these ten as language packs), Lua, YAML, TOML, Dockerfile, LaTeX and Typst: diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server offers an install button instead of failing. Zig and Gleam are highlighted without a server |
+| Languages | Language servers. Built in: Go, TypeScript/JavaScript, HTML/CSS/JSON, YAML, TOML, Dockerfile and Markdown. As language packs (Settings → Languages): Java, C#, C/C++, Rust, Python, Vue, Svelte, Elixir, Nim, Terraform, Lua, Typst and LaTeX. With a server you get diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server offers an install button instead of failing. Zig and Gleam are highlighted without a server |
 | Debugging | Go (Delve); Python (debugpy), C, C++ and Rust (lldb-dap) and C# (netcoredbg) with their language packs: breakpoints, stepping, variables |
 | Git | Gutter marks, status in the tree, diff against HEAD, inline blame, stage and reset hunks, merge-conflict helpers |
 | Navigation | Project search and replace, fuzzy file finder, command palette, quickfix list, project tasks |

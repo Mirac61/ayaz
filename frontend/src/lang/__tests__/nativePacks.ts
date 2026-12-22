@@ -1,4 +1,4 @@
-// The Rust, C/C++, Java, C#, Vue, Svelte, Elixir, Nim and Terraform packs of the catalogue, for tests that need these languages switched on.
+// The Rust, C/C++, Java, C#, Vue, Svelte, Elixir, Nim, Terraform, Lua, Typst and LaTeX packs of the catalogue, for tests that need these languages switched on.
 import type { LanguagePack } from "../packs";
 
 const lldb = { darwin: "xcode-select --install or brew install llvm", "linux-debian": "sudo apt install lldb" };
@@ -167,6 +167,78 @@ export const TERRAFORM_PACK: LanguagePack = {
   },
 };
 
+export const LUA_PACK: LanguagePack = {
+  id: "lua",
+  problem: "",
+  extensions: ["lua"],
+  languageId: "lua",
+  server: "lua-language-server",
+  serverCommand: "lua-language-server",
+  formatter: "stylua -",
+  debugger: "",
+  tests: "",
+  install: {
+    "lua-language-server": {
+      darwin: "brew install lua-language-server",
+      windows: "winget install sumneko.lua or scoop install lua-language-server",
+      "linux-arch": "sudo pacman -S lua-language-server",
+      "linux-fedora": "sudo dnf install lua-language-server",
+      "linux-debian": "sudo apt install lua-language-server, or brew install lua-language-server",
+      linux: "install lua-language-server with your package manager",
+    },
+    stylua: {
+      darwin: "brew install stylua",
+      windows: "scoop install stylua",
+      "linux-arch": "sudo pacman -S stylua",
+      linux: "cargo install stylua",
+    },
+  },
+};
+
+export const TYPST_PACK: LanguagePack = {
+  id: "typst",
+  problem: "",
+  extensions: ["typ"],
+  languageId: "typst",
+  server: "tinymist",
+  serverCommand: "tinymist lsp",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: {
+    tinymist: {
+      darwin: "brew install tinymist",
+      windows: "winget install tinymist",
+      "linux-arch": "sudo pacman -S tinymist",
+      "linux-fedora": "sudo dnf install tinymist",
+      "linux-debian": "cargo install --locked tinymist, or brew install tinymist",
+      linux: "cargo install --locked tinymist",
+    },
+  },
+};
+
+export const LATEX_PACK: LanguagePack = {
+  id: "latex",
+  problem: "",
+  extensions: ["tex"],
+  languageId: "latex",
+  server: "texlab",
+  serverCommand: "texlab",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: {
+    texlab: {
+      darwin: "brew install texlab",
+      windows: "winget install texlab",
+      "linux-arch": "sudo pacman -S texlab",
+      "linux-fedora": "sudo dnf install texlab",
+      "linux-debian": "sudo apt install texlab",
+      linux: "cargo install --locked --git https://github.com/latex-lsp/texlab.git",
+    },
+  },
+};
+
 export const NATIVE_PACKS = [
   RUST_PACK,
   CPP_PACK,
@@ -177,4 +249,7 @@ export const NATIVE_PACKS = [
   ELIXIR_PACK,
   NIM_PACK,
   TERRAFORM_PACK,
+  LUA_PACK,
+  TYPST_PACK,
+  LATEX_PACK,
 ];

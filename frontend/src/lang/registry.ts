@@ -88,7 +88,7 @@ const langs: Record<string, { load: Loader; lsp?: [string, string]; id?: string 
   hcl: { load: hcl },
   lua: {
     load: legacy(() => import("@codemirror/legacy-modes/mode/lua").then((m) => m.lua)),
-    lsp: ["lua", "lua-language-server"],
+    id: "lua",
   },
   dockerfile: {
     load: legacy(() => import("@codemirror/legacy-modes/mode/dockerfile").then((m) => m.dockerFile)),
@@ -98,8 +98,8 @@ const langs: Record<string, { load: Loader; lsp?: [string, string]; id?: string 
     load: legacy(() => import("@codemirror/legacy-modes/mode/dockerfile").then((m) => m.dockerFile)),
     lsp: ["dockerfile", "dockerfile"],
   },
-  typ: { load: typ, lsp: ["typst", "tinymist"] },
-  tex: { load: latex, lsp: ["latex", "texlab"] },
+  typ: { load: typ, id: "typst" },
+  tex: { load: latex, id: "latex" },
   md: {
     // GFM (Q7)
     load: () => import("@codemirror/lang-markdown").then((m) => m.markdown({ base: m.markdownLanguage, codeLanguages })),

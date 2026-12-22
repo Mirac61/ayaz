@@ -18,19 +18,16 @@ import (
 
 // Server name (from the frontend's extension table in lang/registry.ts) → command. A missing binary just ends the stream.
 var lspServers = map[string]string{
-	"gopls":               "gopls",
-	"ts":                  "typescript-language-server --stdio",
-	"html":                "vscode-html-language-server --stdio",
-	"css":                 "vscode-css-language-server --stdio",
-	"json":                "vscode-json-language-server --stdio",
-	"yaml":                "yaml-language-server --stdio",
-	"taplo":               "taplo lsp stdio",
-	"tinymist":            "tinymist lsp",
-	"texlab":              "texlab",
-	"lua-language-server": "lua-language-server",
-	"dockerfile":          "docker-langserver --stdio",
-	"marksman":            "marksman server",
-	"harper":              "harper-ls --stdio",
+	"gopls":      "gopls",
+	"ts":         "typescript-language-server --stdio",
+	"html":       "vscode-html-language-server --stdio",
+	"css":        "vscode-css-language-server --stdio",
+	"json":       "vscode-json-language-server --stdio",
+	"yaml":       "yaml-language-server --stdio",
+	"taplo":      "taplo lsp stdio",
+	"dockerfile": "docker-langserver --stdio",
+	"marksman":   "marksman server",
+	"harper":     "harper-ls --stdio",
 	// no file type of its own: the frontend starts it once per workspace for ghost completion
 	"copilot": "copilot-language-server --stdio",
 }
