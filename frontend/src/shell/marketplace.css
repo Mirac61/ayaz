@@ -1,0 +1,172 @@
+/* The marketplace: one list over the whole width, in an editor tab or on the start page. */
+.mk {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 16px 24px 0;
+  box-sizing: border-box;
+  background: var(--bg-1);
+  color: var(--fg-1);
+  font: var(--text-sm) var(--font-ui);
+  text-align: left;
+}
+.mk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mk-head h1 {
+  margin: 0 0 12px;
+  font: 500 18px var(--font-ui);
+}
+.mk-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge-overlay);
+}
+.mk-search {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 5px 10px;
+  background: var(--bg-2);
+  color: var(--fg-1);
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+.mk-kinds {
+  display: flex;
+  gap: 2px;
+}
+.mk-kinds button,
+.mk-btn {
+  padding: 5px 10px;
+  background: var(--bg-2);
+  color: var(--fg-2);
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+.mk-kinds button[aria-pressed="true"],
+.mk-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg-0);
+}
+.mk-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.mk-installed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-2);
+}
+.mk-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  color: var(--error);
+}
+.mk-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mk-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--edge-overlay);
+}
+.mk-thumb {
+  flex: none;
+  width: 44px;
+  height: 30px;
+  object-fit: cover;
+  background: var(--bg-2);
+  border-radius: var(--radius-sm);
+}
+.mk-copy {
+  flex: 1;
+  min-width: 0;
+}
+.mk-name {
+  color: var(--fg-1);
+  font-weight: 500;
+}
+.mk-kind {
+  margin-left: 8px;
+  color: var(--fg-4);
+}
+.mk-note {
+  margin: 2px 0 0;
+  color: var(--fg-4);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.mk-failed {
+  color: var(--error);
+}
+.mk-dialog {
+  width: min(600px, calc(100vw - 48px));
+  max-height: min(85vh, 720px);
+  overflow-y: auto;
+  padding: 18px 20px;
+  background: var(--bg-1);
+  color: var(--fg-1);
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+}
+/* Title and buttons stay; only the command list scrolls, so the dialog never opens halfway down. */
+.mk-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.mk-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.mk-dialog h2 {
+  margin: 0;
+  font: 500 15px var(--font-ui);
+}
+.mk-commands {
+  /* Grows to what the dialog has left and scrolls only then; whatever stands above, the commands keep room. */
+  min-height: 160px;
+  overflow-y: auto;
+  margin: 14px 0;
+}
+.mk-commands dt {
+  margin-top: 10px;
+  color: var(--fg-3);
+}
+/* The whole command, verbatim: it wraps and is never cut off. */
+.mk-commands dd {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  background: var(--bg-2);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.mk-commands code {
+  font: var(--text-sm) / 1.5 var(--font-mono);
+  font-variant-ligatures: none;
+}
+.mk-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

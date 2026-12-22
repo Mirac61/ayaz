@@ -30,7 +30,7 @@ function requirePack(adapter: string, file?: string) {
   // only lldb has two packs; netcoredbg also starts from markup files, which the C# pack does not serve
   const ext = adapter === "lldb" && file !== undefined ? extOf(file) : undefined;
   if (name && !packDebugger(adapter, ext)) {
-    throw new Error(`Debugging ${name} needs the ${name} language pack (Settings → Languages)`);
+    throw new Error(`Debugging ${name} needs the ${name} language pack from the marketplace`);
   }
 }
 

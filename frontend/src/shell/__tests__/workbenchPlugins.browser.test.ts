@@ -7,6 +7,8 @@ import { loadSettings } from "../../core/settings";
 import { notify } from "../../core/notifications";
 import { Workbench } from "../Workbench";
 import { Commands } from "../../core/commands";
+import { isMac } from "../../core/keymap";
+import { MARKET_EVENT } from "../marketWish";
 
 const { backend } = vi.hoisted(() => {
   const listed: Record<string, { name: string; dir: boolean }[]> = {
@@ -52,6 +54,28 @@ const { backend } = vi.hoisted(() => {
       // slower than keymap(), so a keymap read that does not wait for the plugins rejects the binding
       openSettings: vi.fn(async () => {}),
       plugins: vi.fn(() => new Promise<string[]>((done) => setTimeout(() => done(["x"]), 50))),
+      pluginSums: vi.fn(async () => ({})),
+      reloadPlugins: vi.fn(async () => {}),
+      themePacks: vi.fn(async () => []),
+      iconPacks: vi.fn(async () => []),
+      installedLanguages: vi.fn(async () => []),
+      onPackProgress: vi.fn(off),
+      packCatalog: vi.fn(async () => ({
+        version: 1,
+        themes: [],
+        icons: [],
+        plugins: [],
+        languages: ["python", "rust"].map((id) => ({
+          id,
+          name: id,
+          version: "1.0.0",
+          author: "a",
+          description: "",
+          kind: "languages",
+          file: { url: "u", sha256: "s", size: 1 },
+          preview: null,
+        })),
+      })),
       onLspStatus: vi.fn(off),
       onConfigChanged: vi.fn(off),
       onFsChanged: vi.fn(off),
@@ -118,23 +142,59 @@ test("a reload of the plugins puts an added one into the commands and takes a re
   const titles = () => (listed.mock.results[listed.mock.results.length - 1]!.value as { title: string }[]).map((c) => c.title);
   await vi.waitFor(() => expect(titles()).toContain("Plugin: added"));
   expect(titles()).not.toContain("Plugin: x");
-  expect(titles()).toContain("Open extensions");
+  expect(titles()).toContain("Open marketplace");
 });
 
-test("a key of a removed plugin says so, and Open extensions asks for them and opens Settings", async () => {
+const marketTab = (host: HTMLElement) =>
+  vi.waitFor(() => {
+    const tab = [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent?.includes("Marketplace"));
+    expect(tab, "the marketplace tab").toBeTruthy();
+    expect(host.querySelector(".mk-search")).not.toBeNull();
+  });
+const marketRows = (host: HTMLElement) => [...host.querySelectorAll("[data-pack]")].map((r) => r.getAttribute("data-pack"));
+const tree = async (host: HTMLElement) => {
+  await vi.waitFor(() => expect(host.querySelector('[role="treeitem"]')).not.toBeNull());
+  await new Promise((r) => setTimeout(r, 100)); // the keymap follows the plugins
+  (host.querySelector('[role="tree"]') as HTMLElement).focus();
+};
+
+test("a key of a removed plugin says so, and Open marketplace opens the tab", async () => {
   const fail = vi.spyOn(notify, "fail");
   fail.mockClear();
   backend.plugins.mockResolvedValue([]);
   const registered = vi.spyOn(Commands.prototype, "register");
   registered.mockClear();
   const host = mount();
-  await vi.waitFor(() => expect(host.querySelector('[role="treeitem"]')).not.toBeNull());
-  await new Promise((r) => setTimeout(r, 100));
-  (host.querySelector('[role="tree"]') as HTMLElement).focus();
+  await tree(host);
   await userEvent.keyboard(" zz");
   await vi.waitFor(() => expect(fail.mock.calls.flat().join()).toContain("plugin.x"));
   const open = registered.mock.calls.flat().find((c) => c.id === "extensions.open")!;
   await open.run();
-  expect(localStorage.getItem("ayaz.extensions")).toBe("1");
-  expect(backend.openSettings).toHaveBeenCalled();
+  await marketTab(host);
+  expect(backend.openSettings).not.toHaveBeenCalled();
+});
+
+test("Cmd/Ctrl+Shift+X opens the marketplace tab", async () => {
+  const host = mount();
+  await tree(host);
+  await userEvent.keyboard(isMac ? "{Meta>}{Shift>}x{/Shift}{/Meta}" : "{Control>}{Shift>}x{/Shift}{/Control}");
+  await marketTab(host);
+  await vi.waitFor(() => expect(marketRows(host)).toHaveLength(2));
+});
+
+test("the Settings window's Get more opens the marketplace tab", async () => {
+  const host = mount();
+  await tree(host);
+  window.dispatchEvent(new Event(MARKET_EVENT));
+  await marketTab(host);
+});
+
+test("the pack hint's button opens the marketplace on the language of the file", async () => {
+  const warn = vi.spyOn(notify, "warn");
+  const hint = () => warn.mock.calls.find((c) => c[2]?.label === "Get the Python pack");
+  const host = mount("src/a.py");
+  await vi.waitFor(() => expect(hint()).toBeTruthy());
+  hint()![2]!.run();
+  await marketTab(host);
+  await vi.waitFor(() => expect(marketRows(host)).toEqual(["languages/python"]));
 });

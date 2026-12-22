@@ -521,12 +521,3 @@ ul.settings-group {
   height: 14px;
   color: var(--fg-3);
 }
-
-/* The "Extensions" group in the sidebar: a small heading above, a gap below. */
-.settings-nav-head {
-  flex: none;
-  min-height: 8px;
-  padding: 8px 10px 2px;
-  color: var(--fg-3);
-  font-size: 11px;
-}

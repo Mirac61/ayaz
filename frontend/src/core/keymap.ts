@@ -180,6 +180,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<D-,>", "settings.open"),
           g("<D-b>", "view.sidebar"),
           g("<D-S-g>", "git.branch"),
+          g("<D-S-x>", "extensions.open"),
           g("<D-.>", "lsp.codeAction"),
         ]
       : [
@@ -194,6 +195,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<C-b>", "view.sidebar"),
           g("<C-S-b>", "view.sidebar"),
           g("<C-S-g>", "git.branch"),
+          g("<C-S-x>", "extensions.open"),
           g("<C-.>", "lsp.codeAction"),
         ]),
     ...(mac

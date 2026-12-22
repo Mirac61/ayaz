@@ -26,7 +26,8 @@ import (
 type ConfigService struct{}
 
 // ConfigChange is the "config:changed" event payload: settings.json, keymap.json or snippets.json was saved,
-// "languages" for an installed or removed language pack, "plugins" to read the plugin folder again.
+// "languages" for an installed or removed language pack, "plugins" to read the plugin folder again, "themes" or "icons" for an
+// installed or removed pack.
 type ConfigChange struct {
 	File string `json:"file"`
 }

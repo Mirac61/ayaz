@@ -11,3 +11,13 @@
 @import url("./styles/chrome.css");
 @import url("./styles/dialogs.css");
 @import url("./styles/agent.css");
+
+/* The marketplace without a folder: under the window's band, like the start page it replaces. */
+.welcome-market {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.welcome-market > .mk {
+  flex: 1;
+}

@@ -1,4 +1,4 @@
-// The ayaz-packs catalogue as the Themes, Languages and Plugins pages need it: every kind, and for all but languages one install
+// The ayaz-packs catalogue as the marketplace needs it: every kind, and for all but languages one install
 // at a time with its progress and the state a row shows. Go checks every download against the catalogue's sha256 before a pack folder is touched; this
 // hook only keeps what a row renders.
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -19,7 +19,7 @@ export interface PackCatalogState {
   error: string; // why the catalogue could not be read; "" while it is there
   loading: boolean;
   reload: () => void;
-  install(kind: PackKind, id: string, done: () => void): void;
+  install(kind: PackKind, id: string, done: () => void): void; // done: also after a failure
   busy: Record<string, true>; // rowKey -> downloading
   progress: Record<string, { written: number; total: number }>;
   failed: Record<string, string>; // rowKey -> why that install failed
@@ -79,6 +79,7 @@ export function usePackCatalog(): PackCatalogState {
       (e: unknown) => {
         clear();
         setFailed((m) => ({ ...m, [k]: e instanceof Error ? e.message : String(e) }));
+        done();
       },
     );
   }, []);

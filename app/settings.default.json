@@ -73,7 +73,7 @@
   },
 
   // An icon pack from <config>/icons: its glyphs for files, folders and symbols go over the editor's own ones.
-  // "" keeps the editor's own glyphs. The Themes page of the settings lists the installed packs.
+  // "" keeps the editor's own glyphs. The Themes page of the settings lists the installed packs, the marketplace gets more.
   // "iconPack": "",
 
   // Colors of the mode name and the status line counts as hex. They go over the theme. Delete a key to get its default back.

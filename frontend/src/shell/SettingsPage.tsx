@@ -41,15 +41,11 @@ import { errText } from "./commands/context";
 import { MdPreview, PREVIEW } from "./MdPreview";
 import { Handle } from "./parts";
 import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
-import { LanguagePacks } from "./LanguagePacks";
 import { ThemeGallery } from "./ThemeGallery";
 import { CommandList, knownCommands } from "./commandList";
-import { PluginList } from "./PluginList";
-import { EXTENSIONS_KEY, clearExtensionsRequest, extensionsRequested } from "./extensions";
 import { CodeEditor, Num, Row, Select, Switch, Text } from "./settingsControls";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
-import { PANEL_KEY, clearPanelRequest, languagesPanelRequested } from "./packHint";
 
 // The settings window (Cmd+,): one page per category in the sidebar, plus the raw files for everything the form leaves
 // alone. The form pages save settings.json; writeSettings rewrites only the edited values, so the comments stay.
@@ -62,12 +58,6 @@ const SECTIONS = [
   { id: "server", title: "Language server", hint: "What the server shows while you type." },
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
   { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
-  { id: "languages", title: "Languages", hint: "Language packs from the ayaz-packs catalogue." },
-  {
-    id: "plugins",
-    title: "Plugins",
-    hint: "WebAssembly plugins from the ayaz-packs catalogue and the plugin folder (test version).",
-  },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
@@ -88,9 +78,6 @@ const SECTIONS = [
   },
 ] as const;
 type Panel = (typeof SECTIONS)[number]["id"];
-
-// The sections of the "Extensions" group, which "extensions.open" leads to.
-const EXTENSIONS: readonly string[] = ["themes", "languages", "plugins"];
 
 const shorten = (root: string) => root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
 
@@ -115,15 +102,11 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [keymap, setKeymap] = useState("");
   const [keymapMtime, setKeymapMtime] = useState(0);
   const [keymapLoaded, setKeymapLoaded] = useState(false);
-  const [panel, setPanel] = useState<Panel>(() =>
-    languagesPanelRequested() ? "languages" : extensionsRequested() ? "themes" : "editor",
-  );
+  const [panel, setPanel] = useState<Panel>("editor");
   const [systemDark, setSystemDark] = useState(systemIsDark);
   const [note, setNote] = useState(""); // "Saved", briefly
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const [removingPack, setRemovingPack] = useState(false);
-  const removingPackRef = useRef(false);
   const [loaded, setLoaded] = useState(false);
   // Follow system is decided outside React (settings.ts also watches it for the paint); subscribe here for the form's
   // own displays, so the Window selector and the gallery show the new slot after a desktop switch.
@@ -442,28 +425,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
   const setGlass = (on: boolean) => applyFields({ glass: on }, ["glass"]);
 
-  // Remove may not delete a pack while the raw page holds an unsaved draft: the fallback could not be written.
-  const removePack = async (id: string) => {
-    if (fileJson.current !== fileText.current) {
-      setProblem("The JSON file has unsaved edits. Save or revert them before removing a pack.");
-      return false;
-    }
-    if (removingPackRef.current) {
-      return false;
-    }
-    removingPackRef.current = true;
-    setRemovingPack(true);
-    try {
-      await backend.removeThemePack(id);
-      return true;
-    } catch (e) {
-      setProblem(errText(e));
-      removingPackRef.current = false;
-      setRemovingPack(false);
-      return false;
-    }
-  };
-
   // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
   // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
   // one more try before they go, like the workbench's second close.
@@ -525,22 +486,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
     }
   };
 
-  const selectRef = useRef<(next: Panel) => void>(() => {});
-  // Settings was already open when a window asked for the language packs.
-  useEffect(() => {
-    clearPanelRequest(); // read into the first panel above
-    const follow = (e: StorageEvent) => {
-      if (e.key === PANEL_KEY && languagesPanelRequested()) {
-        clearPanelRequest();
-        selectRef.current("languages");
-      }
-    };
-    window.addEventListener("storage", follow);
-    return () => window.removeEventListener("storage", follow);
-  }, []);
-
   const select = (next: Panel) => {
-    if (removingPackRef.current || next === panel) {
+    if (next === panel) {
       return;
     }
     if (next === "json") {
@@ -554,13 +501,12 @@ export function SettingsPage({ ws }: { ws: Info }) {
     }
     setPanel(next);
   };
-  selectRef.current = select;
 
   const onTabKey = (e: ReactKeyboardEvent<HTMLElement>) => {
     const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     const i = tabs.indexOf(e.target as HTMLButtonElement);
     const step = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-    if (i < 0 || step === undefined || removingPackRef.current) {
+    if (i < 0 || step === undefined) {
       return;
     }
     e.preventDefault();
@@ -569,26 +515,13 @@ export function SettingsPage({ ws }: { ws: Info }) {
     tabs[next].focus();
   };
 
-  // Settings was already open when a window asked for the extensions.
-  useEffect(() => {
-    clearExtensionsRequest(); // read into the first panel above
-    const follow = (e: StorageEvent) => {
-      if (e.key === EXTENSIONS_KEY && extensionsRequested()) {
-        clearExtensionsRequest();
-        selectRef.current("themes");
-      }
-    };
-    window.addEventListener("storage", follow);
-    return () => window.removeEventListener("storage", follow);
-  }, []);
-
-  // Esc closes the extension pages; a dialog or a text field keeps it for itself.
+  // Esc closes the Themes page; a dialog or a text field keeps it for itself.
   const panelRef = useRef(panel);
   panelRef.current = panel;
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing && EXTENSIONS.includes(panelRef.current)) {
+      if (e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing && panelRef.current === "themes") {
         if (!document.querySelector('dialog[open], [role="alertdialog"]')) {
           closeRef.current();
         }
@@ -650,11 +583,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
         >
           {SECTIONS.map((s) => (
             <Fragment key={s.id}>
-              {s.id === "themes" && (
-                <span className="settings-nav-head" role="presentation">
-                  Extensions
-                </span>
-              )}
               <button
                 type="button"
                 role="tab"
@@ -662,12 +590,10 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 aria-selected={panel === s.id}
                 aria-controls="settings-panel"
                 tabIndex={panel === s.id ? 0 : -1}
-                disabled={removingPack}
                 onClick={() => select(s.id)}
               >
                 {s.title}
               </button>
-              {s.id === "plugins" && <span className="settings-nav-head" role="presentation" />}
             </Fragment>
           ))}
         </nav>
@@ -827,9 +753,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
               </div>
             )}
 
-            {panel === "languages" && <LanguagePacks />}
-            {panel === "plugins" && <PluginList />}
-
             {panel === "themes" && (
               <ThemeGallery
                 value={form.themeFollowsSystem ? (systemDark ? form.themeDark : form.themeLight) : form.theme}
@@ -845,43 +768,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 iconPack={form.iconPack}
                 onPickIconPack={pickIconPack}
                 onPickThemeAndIcons={pickThemeAndIcons}
-                onRemove={removePack}
-                onRemoved={async (id) => {
-                  try {
-                    // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
-                    // of it (theme and both system slots) to that field's fallback and write it at once. A draft the
-                    // user picked elsewhere is written instead, so closing without Save never leaves a dead theme.
-                    const stillThere = availableThemes().includes(id);
-                    if (!stillThere) {
-                      const now = draftRef.current;
-                      const patch: Partial<FormValues> = {};
-                      if (now.theme === id) {
-                        patch.theme = DEFAULTS.theme;
-                      } else if (savedForm.theme === id) {
-                        patch.theme = now.theme;
-                      }
-                      if (now.themeLight === id) {
-                        patch.themeLight = DEFAULTS.themeLight;
-                      } else if (savedForm.themeLight === id) {
-                        patch.themeLight = now.themeLight;
-                      }
-                      if (now.themeDark === id) {
-                        patch.themeDark = DEFAULTS.themeDark;
-                      } else if (savedForm.themeDark === id) {
-                        patch.themeDark = now.themeDark;
-                      }
-                      const keys = Object.keys(patch);
-                      if (keys.length) {
-                        applyFields(patch, keys);
-                        await writeChain.current;
-                      }
-                    }
-                    setNote("Pack removed.");
-                  } finally {
-                    removingPackRef.current = false;
-                    setRemovingPack(false);
-                  }
-                }}
+                onGetMore={() => void backend.showMarketplace().catch((e) => setProblem(errText(e)))}
               />
             )}
 
