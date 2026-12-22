@@ -18,14 +18,6 @@ import (
 const formatTimeout = 3 * time.Second
 
 var defaultFormatters = map[string]string{
-	"c":   "clang-format --assume-filename=${file}",
-	"h":   "clang-format --assume-filename=${file}",
-	"cc":  "clang-format --assume-filename=${file}",
-	"cpp": "clang-format --assume-filename=${file}",
-	"cxx": "clang-format --assume-filename=${file}",
-	"hh":  "clang-format --assume-filename=${file}",
-	"hpp": "clang-format --assume-filename=${file}",
-	"hxx": "clang-format --assume-filename=${file}",
 	// zsh is left out on purpose: shfmt does not parse it
 	"sh":   "shfmt",
 	"bash": "shfmt",

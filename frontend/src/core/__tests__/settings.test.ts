@@ -20,9 +20,10 @@ import {
 } from "../settings";
 import template from "../../../../app/settings.default.json?raw";
 import { setLanguagePacks } from "../../lang/packs";
+import { NATIVE_PACKS } from "../../lang/__tests__/nativePacks";
 import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
 
-setLanguagePacks([PYTHON_PACK]);
+setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 
 test("defaults: Go indents with tabs and formats on save, Markdown wraps", () => {
   expect(fileSettings("a/main.go", DEFAULTS)).toEqual({ tabWidth: 4, tabs: true, wrap: false, formatOnSave: true });

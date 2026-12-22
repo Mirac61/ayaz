@@ -30,9 +30,10 @@ import { warnMissing } from "../../shell/lspMissing";
 import { loadSettings, parseSettings } from "../../core/settings";
 import { setUserServers } from "../../lang/registry";
 import { setLanguagePacks } from "../../lang/packs";
+import { NATIVE_PACKS } from "../../lang/__tests__/nativePacks";
 import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
 
-setLanguagePacks([PYTHON_PACK]);
+setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 
 beforeEach(() => {
   streams.length = 0;
@@ -123,7 +124,6 @@ test("installCommand: every server in the table is either a button or advice, no
     "json",
     "yaml",
     "roslyn",
-    "rust-analyzer",
     "dockerfile",
     "vue",
     "svelte",
@@ -132,7 +132,7 @@ test("installCommand: every server in the table is either a button or advice, no
     "copilot",
   ];
   const all = installableServers();
-  expect(all.length).toBeGreaterThan(30);
+  expect(all.length).toBeGreaterThan(28);
   // a new entry with a package-tool command has to be listed here on purpose
   expect(all.filter((s) => installCommand(s)).sort()).toEqual(button.sort());
   for (const s of all) {

@@ -71,3 +71,23 @@ test("the hint shows once per device, only for a Python file without the pack", 
   warn.mock.calls[0]![2].run();
   expect(open).toHaveBeenCalledTimes(1);
 });
+
+test("without their packs Rust and C/C++ have no formatter or install hint", () => {
+  for (const f of ["a.rs", "a.c", "a.h", "a.cpp"]) {
+    expect(fileSettings(f, DEFAULTS).formatter, f).toBeUndefined();
+  }
+  expect(installHint("clangd", "linux", "npm")).toBe("");
+  expect(installHint("rust-analyzer", "linux", "npm")).toBe("");
+});
+
+test("the hint comes once per pack and names what that pack brings", () => {
+  const warn = vi.fn();
+  for (const f of ["a.rs", "b.rs", "a.h", "b.cpp", "a.py"]) {
+    offerPack(f, { warn }, () => {});
+  }
+  expect(warn.mock.calls.map((c) => c[0])).toEqual([
+    "Rust is now a language pack. Without it there are colors only: no language server or debugger.",
+    "C/C++ is now a language pack. Without it there are colors only: no language server, formatter or debugger.",
+    "Python is now a language pack. Without it there are colors only: no language server, formatter, debugger or tests.",
+  ]);
+});

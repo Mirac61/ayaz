@@ -27,12 +27,12 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | Language | Server |
 |---|---|
 | Go | `go install golang.org/x/tools/gopls@latest` |
-| C/C++ | `clangd` (Xcode Command Line Tools, or `clang` on Arch); a `compile_commands.json` gives it the real flags |
+| C/C++ (language pack, Settings → Languages) | `clangd` (Xcode Command Line Tools, or `clang` on Arch); a `compile_commands.json` gives it the real flags |
 | TypeScript, JavaScript | `bun add -g typescript typescript-language-server` |
 | HTML, CSS, JSON, YAML | `bun add -g vscode-langservers-extracted yaml-language-server` |
 | Java | `jdtls` (Homebrew or AUR) |
 | Python (language pack, Settings → Languages) | `pyright-langserver` (`bun add -g pyright`) |
-| Rust | `rust-analyzer` |
+| Rust (language pack, Settings → Languages) | `rust-analyzer` |
 | Lua | `lua-language-server` |
 | TOML | `taplo` |
 | Dockerfile | `docker-langserver` (`bun add -g dockerfile-language-server-nodejs`) |
@@ -43,4 +43,4 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | Nim | `nimlangserver` (`nimble install nimlangserver`) |
 | Terraform | `terraform-ls` |
 
-Debugging needs the adapter for the language: `dlv` (Go), `debugpy` (Python, with the language pack), `lldb-dap` (C, C++, Rust).
+Debugging needs the adapter for the language: `dlv` (Go), `debugpy` (Python, with the language pack), `lldb-dap` (C, C++, Rust, with their language packs).

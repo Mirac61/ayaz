@@ -38,11 +38,13 @@ type InstalledLanguage struct {
 	// What the pack switches on in the app; all empty for a skipped one.
 	Extensions []string `json:"extensions"`
 	LanguageID string   `json:"languageId"`
-	Server     string   `json:"server"`
-	ServerCmd  string   `json:"serverCommand"`
-	Formatter  string   `json:"formatter"`
-	Debugger   string   `json:"debugger"`
-	Tests      string   `json:"tests"`
+	// LanguageIDs overrides LanguageID for single extensions.
+	LanguageIDs map[string]string `json:"languageIds"`
+	Server      string            `json:"server"`
+	ServerCmd   string            `json:"serverCommand"`
+	Formatter   string            `json:"formatter"`
+	Debugger    string            `json:"debugger"`
+	Tests       string            `json:"tests"`
 	// Install holds the install hints by program name, each by platform.
 	Install map[string]map[string]string `json:"install"`
 }
@@ -141,7 +143,7 @@ func (ConfigService) InstalledLanguages() ([]InstalledLanguage, error) {
 func installedLanguage(p languagePack) InstalledLanguage {
 	out := InstalledLanguage{
 		ID: p.ID, Name: p.Name, Version: p.Version, Problem: p.Problem,
-		Extensions: p.Extensions, LanguageID: p.LanguageID, Debugger: p.Debugger, Tests: p.Tests,
+		Extensions: p.Extensions, LanguageID: p.LanguageID, LanguageIDs: p.LanguageIDs, Debugger: p.Debugger, Tests: p.Tests,
 		Install: map[string]map[string]string{},
 	}
 	install := func(program string, c *platformCommands) {
