@@ -537,12 +537,9 @@ export function Workbench({
   useEffect(() => {
     ed.onReveal = (id) => {
       const n = spaceOf(desk(), id);
-      // a session's terminal takes the focus as it attaches: that must not switch
-      if (restoring.current || unrestored.current.has(id) || n === undefined) {
-        return false;
+      if (n !== undefined) {
+        goSpace(n);
       }
-      goSpace(n);
-      return true;
     };
   });
 

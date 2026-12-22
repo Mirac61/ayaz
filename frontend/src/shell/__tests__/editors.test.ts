@@ -696,3 +696,13 @@ test("dropImages does nothing outside a Markdown file", async () => {
   await ed.dropImages(["/x/p.png"]);
   expect(written).toEqual([]);
 });
+
+test("focus leaves a hidden workspace alone, reveal goes there first", () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const shown: number[] = [];
+  Object.assign(ed, { away: new Set([2]), panes: new Map(), onReveal: (id: number) => shown.push(id) });
+  ed.focus(2);
+  expect(shown).toEqual([]);
+  ed.reveal(2);
+  expect(shown).toEqual([2]);
+});

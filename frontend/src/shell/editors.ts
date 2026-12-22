@@ -131,8 +131,14 @@ export class Editors {
   private steps = new UndoSteps(); // see there: u runs in the pane that made the latest step
   active = 0;
   private away = new Set<number>(); // panes of hidden workspaces
-  // Focus asked for a hidden pane: the Workbench shows its workspace, false leaves things as they are.
-  onReveal: (id: number) => boolean = () => false;
+  // Shows the workspace of a hidden pane: only for somebody who asked to go there, see reveal().
+  onReveal: (id: number) => void = () => {};
+  reveal(id: number) {
+    if (this.away.has(id)) {
+      this.onReveal(id);
+    }
+    this.focus(id);
+  }
   setAway(ids: number[], current: number) {
     this.away = new Set(ids);
     if (this.away.has(this.lastEditor)) {
@@ -904,7 +910,8 @@ export class Editors {
   }
 
   focus(id: number) {
-    if (this.away.has(id) && !this.onReveal(id)) {
+    // a file that finished loading after its workspace was left must not pull the view back
+    if (this.away.has(id)) {
       return;
     }
     const p = this.panes.get(id);
