@@ -205,7 +205,11 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
     return [...new Set([...offers.keys(), ...(installed[k]?.keys() ?? [])])].sort().map((id) => {
       const offer = offers.get(id);
       const have = installed[k]?.get(id);
-      const differs = k === "plugins" ? have?.sha !== offer?.file.sha256 : have?.version !== offer?.version;
+      // only a newer catalogue version is an update: a pack installed by hand may be ahead of it
+      const differs =
+        k === "plugins"
+          ? have?.sha !== offer?.file.sha256
+          : (offer?.version ?? "").localeCompare(have?.version ?? "", undefined, { numeric: true }) > 0;
       return {
         kind: k,
         id,

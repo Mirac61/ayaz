@@ -598,3 +598,17 @@ test("a plugin card runs the plugin on sample text", async () => {
   await vi.waitFor(() => expect(output.value).toBe("ABC"));
   expect(run).toHaveBeenLastCalledWith("wordcount", "abc");
 });
+
+test("a pack that is ahead of the catalogue offers no update, 1.10 is newer than 1.9", async () => {
+  have.themes = [themeFile("dusk", "1.2.0")];
+  mount();
+  await button("Remove Dusk");
+  expect(row("themes/dusk")).not.toContain("available");
+
+  roots.splice(0).forEach((r) => r.unmount());
+  document.body.replaceChildren();
+  have.themes = [themeFile("dusk", "1.9.0")];
+  offered.themes = [offer("themes", "dusk", "Dusk", "1.10.0")];
+  mount();
+  await button("Update Dusk");
+});
