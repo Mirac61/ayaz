@@ -1,10 +1,13 @@
 // The marketplace: themes, icon packs, language packs and plugins of the catalogue and of the config folder in one list.
 // It installs, updates and removes; which theme or icon pack is in use stays with Settings. A language pack's commands
 // run in a shell, so installing and updating one shows every command first; Go installs exactly the shown file.
+import { Braces, Check, Moon, Sun } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { backend, type CatalogPack, type LanguagePreview } from "../core/backend";
-import { setIconPacks, setThemePacks } from "../core/settings";
+import { setIconPacks, setThemePacks, themeSpecs } from "../core/settings";
+import { isLight, resolveTheme } from "../theme/themes";
 import { errText } from "./commands/context";
+import { LookDialog, LookThumb, type Look } from "./MarketPreview";
 import { onMarketWish, takeMarketWish, type MarketKind, type MarketWish } from "./marketWish";
 import { removeLook } from "./packRemove";
 import { rowKey, usePackCatalog } from "./usePackCatalog";
@@ -19,6 +22,11 @@ const KINDS: [MarketKind, string][] = [
   ["languages", "Languages"],
   ["plugins", "Plugins"],
 ];
+const TONES = [
+  ["", "All"],
+  ["light", "Light"],
+  ["dark", "Dark"],
+] as const;
 const KIND_NAME: Record<Kind, string> = { themes: "Theme", icons: "Icons", languages: "Language", plugins: "Plugin" };
 
 interface Have {
@@ -85,12 +93,27 @@ function walk(e: React.KeyboardEvent<HTMLElement>) {
     return;
   }
   e.preventDefault();
-  const items = [...(dialog ?? e.currentTarget).querySelectorAll<HTMLElement>('input, button:not(:disabled), [tabindex="0"]')];
+  const items = [
+    ...(dialog ?? e.currentTarget).querySelectorAll<HTMLElement>('input, textarea, button:not(:disabled), [tabindex="0"]'),
+  ];
   const inside = dialog ? items : items.filter((el) => !el.closest("dialog"));
   const back = e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey);
   const at = inside.indexOf(e.target as HTMLElement);
   const next = at < 0 ? (back ? inside.length - 1 : 0) : (at + (back ? -1 : 1) + inside.length) % inside.length;
   inside[next]?.focus();
+}
+
+// An installed theme is judged by its editor background; the catalogue names no tone, so for the rest the name has to do.
+// shortcut: guessed from the name, give index.json a "tone" once a theme is named otherwise.
+function isLightTheme(r: Row): boolean {
+  if (r.have && !r.have.problem) {
+    try {
+      return isLight(resolveTheme(r.id, themeSpecs()).ui.bg1);
+    } catch {
+      // not paintable: the name below
+    }
+  }
+  return /light|latte|lotus|dawn|day/i.test(`${r.id} ${r.name}`);
 }
 
 const byId = <T extends Have & { id: string }>(list: T[]) => new Map<string, Have>(list.map((p) => [p.id, p]));
@@ -100,6 +123,7 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
   const [kind, setKind] = useState<MarketKind>(first?.kind ?? "all");
   const [query, setQuery] = useState(first?.query ?? "");
   const [onlyInstalled, setOnlyInstalled] = useState(false);
+  const [tone, setTone] = useState<"" | "light" | "dark">(""); // of the Themes list
   const cat = usePackCatalog();
   const [installed, setInstalled] = useState<Installed>(NONE);
   const [loaded, setLoaded] = useState(false);
@@ -108,6 +132,7 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
   const [language, setLanguage] = useState<(LanguagePreview & { update: boolean }) | null>(null);
   const [asking, setAsking] = useState<Row | null>(null); // a plugin to install or update, a theme or icons to update
   const [removing, setRemoving] = useState<Row | null>(null);
+  const [looking, setLooking] = useState<Look | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
   const newest = useRef(0);
@@ -196,8 +221,28 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
     (r) =>
       (kind === "all" || r.kind === kind) &&
       (!onlyInstalled || r.have) &&
+      (kind !== "themes" || !tone || isLightTheme(r) === (tone === "light")) &&
       `${r.name} ${r.id} ${r.offer?.description ?? ""}`.toLowerCase().includes(q),
   );
+
+  const lookOf = (r: Row): Look | null =>
+    r.kind !== "languages"
+      ? {
+          kind: r.kind,
+          id: r.id,
+          name: r.name,
+          installed: !!r.have && !r.have.problem,
+          picture: r.offer?.preview?.url,
+          description: r.offer?.description,
+        }
+      : null;
+  // the preview walks the cards as they are listed, around the ends
+  const step = (delta: 1 | -1) =>
+    setLooking((now) => {
+      const looks = shown.flatMap((r) => lookOf(r) ?? []);
+      const at = looks.findIndex((l) => l.kind === now?.kind && l.id === now.id);
+      return at < 0 ? now : looks[(at + delta + looks.length) % looks.length];
+    });
 
   // the button that was pressed may go away or be disabled with its step, and a removed dialog takes the focus with it
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -304,6 +349,17 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
             </button>
           ))}
         </div>
+        {kind === "themes" && (
+          <div className="mk-tones" role="group" aria-label="Tone">
+            {TONES.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={tone === id} onClick={() => setTone(id)}>
+                {id === "light" && <Sun aria-hidden />}
+                {id === "dark" && <Moon aria-hidden />}
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <label className="mk-installed">
           <input type="checkbox" checked={onlyInstalled} onChange={(e) => setOnlyInstalled(e.target.checked)} />
           Installed
@@ -339,21 +395,49 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
               ? "Differs from the catalogue"
               : `v${r.offer!.version} available`
             : "";
+          const look = lookOf(r);
           return (
             <li key={key} data-pack={key}>
-              {r.offer?.preview?.url ? (
-                <img className="mk-thumb" src={r.offer.preview.url} alt="" loading="lazy" />
-              ) : (
-                <span className="mk-thumb" aria-hidden />
+              {!look && (
+                <span className="mk-thumb mk-tile" aria-hidden>
+                  <Braces />
+                </span>
+              )}
+              {look && (
+                <button
+                  type="button"
+                  className="mk-look-btn"
+                  aria-label={`Preview ${r.name}`}
+                  onClick={(e) => {
+                    opener.current = e.currentTarget;
+                    setLooking(look);
+                  }}
+                >
+                  <LookThumb look={look} />
+                </button>
               )}
               <div className="mk-copy">
-                <div>
-                  <span className="mk-name">{r.name}</span>
-                  <span className="mk-kind">{KIND_NAME[r.kind]}</span>
+                <div className="mk-name">{r.name}</div>
+                <div className="mk-meta">
+                  {r.kind === "themes" ? (
+                    <span className="mk-chip">
+                      {isLightTheme(r) ? <Sun aria-hidden /> : <Moon aria-hidden />}
+                      {isLightTheme(r) ? "Light" : "Dark"}
+                    </span>
+                  ) : (
+                    kind === "all" && <span className="mk-chip">{KIND_NAME[r.kind]}</span>
+                  )}
+                  {state && (
+                    <span className="mk-state">
+                      <Check aria-hidden />
+                      {state}
+                    </span>
+                  )}
                 </div>
-                <div className="mk-note">
-                  {[state, r.have?.problem, update, r.offer?.description].filter(Boolean).join(" · ")}
-                </div>
+                {(r.have?.problem || update) && (
+                  <div className="mk-note mk-failed">{[r.have?.problem, update].filter(Boolean).join(" · ")}</div>
+                )}
+                {r.offer?.description && <div className="mk-desc">{r.offer.description}</div>}
                 {r.kind === "plugins" && r.have && <div className="mk-note">Command “Plugin: {r.id}”</div>}
                 {cat.failed[key] && (
                   <div className="mk-note mk-failed" role="alert">
@@ -400,6 +484,7 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
         <p className="mk-note">{cat.loading || !loaded ? "Loading the catalogue…" : "Nothing matches this search."}</p>
       )}
 
+      {looking && <LookDialog look={looking} onStep={step} onClose={() => cancel(setLooking)()} />}
       {language && (
         <Confirm
           title={`${language.update ? "Update" : "Install"} ${language.name} ${language.version}?`}

@@ -2,11 +2,16 @@ package app
 
 import "github.com/wailsapp/wails/v3/pkg/application"
 
-// ShowMarketplace brings an editor window to the front with the marketplace open: the Settings window's "Get more".
+// ShowMarketplace brings an editor window to the front with the marketplace open: the menu item and the Settings
+// window's "Get more".
 // Without one, a new window starts on it.
 func (ConfigService) ShowMarketplace() {
 	a := application.Get()
-	if w := editorWindow(a.Window.GetAll()); w != nil {
+	w := a.Window.Current()
+	if w == nil || w.Name() == "settings" {
+		w = editorWindow(a.Window.GetAll())
+	}
+	if w != nil {
 		w.UnMinimise()
 		w.Show()
 		w.Focus()

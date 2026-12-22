@@ -133,7 +133,7 @@ They live in `~/Library/Application Support/ayaz` (macOS), `~/.config/ayaz` (Lin
 
 ## Marketplace
 
-`Cmd/Ctrl+Shift+X` lists the themes, icon packs, language packs and plugins of [ayaz-packs](https://github.com/Mirac61/ayaz-packs): search, filter, install, update, remove. Settings only switches between what is installed.
+`Cmd/Ctrl+Shift+X`, `Space x` or, on macOS, *Ayaz → Marketplace…* lists the themes, icon packs, language packs and plugins of [ayaz-packs](https://github.com/Mirac61/ayaz-packs): search, filter, install, update, remove. Settings only switches between what is installed.
 
 ## Plugins (test version)
 

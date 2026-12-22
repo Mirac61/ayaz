@@ -4,7 +4,8 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: 16px 24px 0;
+  /* wide and centred: the cards fill it, so no single entry gets long */
+  padding: 22px max(24px, calc((100% - 1200px) / 2)) 0;
   box-sizing: border-box;
   background: var(--bg-1);
   color: var(--fg-1);
@@ -18,55 +19,93 @@
 }
 .mk-head h1 {
   margin: 0 0 12px;
-  font: 500 18px var(--font-ui);
+  font: 600 var(--text-md) var(--font-ui);
 }
 .mk-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--edge-overlay);
+  border-bottom: 1px solid var(--edge);
 }
 .mk-search {
-  flex: 1 1 200px;
+  flex: 1 0 100%;
   min-width: 0;
-  padding: 5px 10px;
-  background: var(--bg-2);
+  height: var(--row);
+  padding: 0 10px;
+  box-sizing: border-box;
+  background: none;
   color: var(--fg-1);
-  border: 1px solid var(--edge-overlay);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   font: inherit;
 }
-.mk-kinds {
+.mk-search:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+.mk-kinds,
+.mk-tones {
   display: flex;
-  gap: 2px;
+  gap: 1px;
 }
 .mk-kinds button,
+.mk-tones button,
 .mk-btn {
-  padding: 5px 10px;
-  background: var(--bg-2);
-  color: var(--fg-2);
-  border: 1px solid var(--edge-overlay);
+  height: var(--row-sm);
+  padding: 0 10px;
+  background: none;
+  color: var(--fg-3);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font: inherit;
   cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
-.mk-kinds button[aria-pressed="true"],
+.mk-btn {
+  color: var(--fg-2);
+  border-color: var(--edge);
+}
+.mk-kinds button:hover,
+.mk-tones button:hover {
+  color: var(--fg-1);
+}
+.mk-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg-1);
+}
+.mk-kinds button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--fg-1);
+  font-weight: 500;
+}
 .mk-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--fg-1);
+  border-color: var(--fg-1);
+  color: var(--bg-0);
+  font-weight: 600;
+}
+.mk-btn.primary:hover:not(:disabled) {
+  background: var(--fg-2);
   color: var(--bg-0);
 }
 .mk-btn:disabled {
   cursor: default;
-  opacity: 0.5;
+  opacity: 0.4;
 }
 .mk-installed {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--fg-2);
+  color: var(--fg-3);
+}
+.mk-installed input {
+  accent-color: var(--accent);
 }
 .mk-banner {
   display: flex;
@@ -79,36 +118,96 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.mk-list li {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  align-content: start;
   gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--edge-overlay);
+  margin: 0;
+  padding: 12px 0;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+/* A card: the preview, then the text, then the buttons at the bottom however long the text is. */
+.mk-list > li {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+}
+.mk-list > li:hover,
+.mk-list > li:focus-within {
+  background: var(--hover);
+}
+/* Remove repeats on every installed card: it shows with the pointer or the keyboard on it, or next to Update. */
+@media (hover: hover) {
+  .mk-list > li:not(:hover, :focus-within, :has(.mk-btn[aria-label^="Update "])) .mk-btn[aria-label^="Remove "] {
+    opacity: 0;
+  }
+}
+.mk-look-btn {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.mk-look-btn:focus-visible {
+  outline: 1px solid var(--accent);
 }
 .mk-thumb {
-  flex: none;
-  width: 44px;
-  height: 30px;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
   object-fit: cover;
+  object-position: top left;
   background: var(--bg-2);
   border-radius: var(--radius-sm);
 }
 .mk-copy {
-  flex: 1;
+  grid-column: 1 / -1;
   min-width: 0;
 }
 .mk-name {
   color: var(--fg-1);
-  font-weight: 500;
+  font: 600 var(--text-lg) / 1.3 var(--font-ui);
 }
-.mk-kind {
-  margin-left: 8px;
-  color: var(--fg-4);
+.mk-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--fg-3);
+}
+.mk-chip,
+.mk-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mk-chip {
+  padding: 1px 7px;
+  color: var(--fg-1);
+  border: 1px solid var(--edge-overlay);
+  border-radius: 999px;
+}
+.mk-meta svg,
+.mk-tones svg {
+  width: 12px;
+  height: 12px;
+}
+.mk-desc {
+  margin-top: 8px;
+  color: var(--fg-3);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .mk-note {
   margin: 2px 0 0;
@@ -169,4 +268,167 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+/* Icon packs show their glyphs, a theme without a picture its colours. */
+.mk-glyphs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  padding: 12px;
+  font-size: 22px;
+}
+/* .glyph is 16px for tree rows; at this size the filter would cut the glyph at that box. */
+.mk-glyphs .glyph {
+  width: 1.6em;
+}
+.mk-strip {
+  display: flex;
+  overflow: hidden;
+}
+.mk-strip span {
+  flex: 1;
+}
+/* Trying a look: a wide dialog, so the small app has room. */
+.mk-look {
+  width: min(1000px, calc(100vw - 48px));
+  height: min(640px, 85vh);
+  gap: 12px;
+}
+.mk-look:focus {
+  outline: none;
+}
+.mk-look-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mk-look-head {
+  user-select: none;
+}
+.mk-look-title {
+  flex: 1;
+  min-width: 0;
+  margin-left: 4px;
+}
+.mk-look-title p {
+  margin: 4px 0 0;
+}
+.mk-step {
+  width: var(--row-sm);
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.mk-step svg {
+  width: 14px;
+  height: 14px;
+}
+.mk-look-head .mk-kinds {
+  margin-right: 8px;
+}
+.mk-picture {
+  min-height: 0;
+  object-fit: contain;
+}
+.mk-palette {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.mk-palette h3 {
+  margin: 0 0 8px;
+  font: 500 var(--text-sm) var(--font-ui);
+  color: var(--fg-3);
+}
+.mk-palette ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mk-palette li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.mk-palette code {
+  margin-left: auto;
+  color: var(--fg-4);
+  font: var(--text-sm) var(--font-mono);
+  user-select: text;
+}
+.mk-swatch {
+  width: 22px;
+  height: 16px;
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+}
+/* All, Light, Dark: a switch of its own beside the kind filter, the chosen one filled. */
+.mk-tones {
+  padding: 1px;
+  border: 1px solid var(--edge-overlay);
+  border-radius: var(--radius-sm);
+}
+.mk-tones button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mk-tones button[aria-pressed="true"] {
+  background: var(--fg-1);
+  color: var(--bg-0);
+  font-weight: 600;
+}
+/* Plugins and language packs have no picture: a tile says what they are. */
+.mk-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  color: var(--fg-3);
+}
+.mk-tile svg {
+  width: 32px;
+  height: 32px;
+}
+.mk-tile code {
+  font: var(--text-sm) var(--font-mono);
+}
+.mk-try {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr auto auto;
+  justify-items: start;
+  gap: 12px;
+}
+.mk-try label {
+  justify-self: stretch;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--fg-3);
+}
+.mk-try textarea {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  resize: none;
+  background: var(--bg-2);
+  color: var(--fg-1);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  font: var(--text-sm) / 1.6 var(--font-mono);
+}
+.mk-try .mk-banner,
+.mk-try .mk-btn {
+  grid-column: 1 / -1;
 }

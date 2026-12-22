@@ -545,3 +545,56 @@ test("the tab takes the focus only when it was asked to", async () => {
   asked.handle.dispose();
   await vi.waitFor(() => expect(asked.el.querySelector(".mk")).toBeNull());
 });
+
+test("a theme card opens a preview with code and colours, and Use writes it to the settings", async () => {
+  have.themes = [themeFile("dusk", "1.1.0")];
+  mount();
+  await press("Preview Dusk");
+  const d = await dialog();
+  await vi.waitFor(() => expect(d.querySelector(".tg-app")).not.toBeNull());
+  await press("Colors", d);
+  await vi.waitFor(() => expect(d.querySelectorAll(".mk-swatch").length).toBeGreaterThan(0));
+  await press("Use", d);
+  await closed();
+  expect(settingsText).toContain('"theme": "dusk"');
+});
+
+test("the Themes list filters by light and dark", async () => {
+  have.themes = [themeFile("dusk", "1.1.0")];
+  mount();
+  await press("Themes");
+  await press("Light");
+  await vi.waitFor(() => expect(rows()).toEqual([]));
+  await press("Dark");
+  await vi.waitFor(() => expect(rows()).toEqual(["themes/dusk"]));
+});
+
+test("the preview steps through the cards and closes on a click outside it", async () => {
+  have.themes = [themeFile("dusk", "1.1.0"), themeFile("noon", "1.0.0")];
+  mount();
+  await press("Preview Dusk");
+  const d = await dialog();
+  await vi.waitFor(() => expect(document.activeElement).toBe(d)); // no button looks selected
+  await userEvent.keyboard("{ArrowRight}");
+  await vi.waitFor(() => expect(d.querySelector("h2")!.textContent).toBe("noon"));
+  await press("Previous", d);
+  await vi.waitFor(() => expect(d.querySelector("h2")!.textContent).toBe("Dusk"));
+  await userEvent.click(d.querySelector("h2")!); // inside: stays
+  expect(document.querySelector("dialog[open]")).not.toBeNull();
+  await userEvent.click(d, { position: { x: -10, y: -10 }, force: true });
+  await closed();
+});
+
+test("a plugin card runs the plugin on sample text", async () => {
+  have.plugins = { wordcount: "new" };
+  const run = vi.spyOn(backend, "runPlugin").mockImplementation(async (_, text) => ({ text: text.toUpperCase(), replace: true }));
+  mount();
+  await press("Preview Word count");
+  const d = await dialog();
+  const [input, output] = d.querySelectorAll("textarea");
+  await vi.waitFor(() => expect(output.value).toContain("PEAR"));
+  await userEvent.fill(input, "abc");
+  await press("Run", d);
+  await vi.waitFor(() => expect(output.value).toBe("ABC"));
+  expect(run).toHaveBeenLastCalledWith("wordcount", "abc");
+});

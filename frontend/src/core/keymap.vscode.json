@@ -9,6 +9,7 @@
   { "keys": "<D-S-f>", "command": "find.grep", "context": "global" },
   { "keys": "<D-b>", "command": "view.sidebar", "context": "global" },
   { "keys": "<D-w>", "command": "tab.close", "context": "global" },
+  { "keys": "<D-S-x>", "command": "extensions.open", "context": "global" },
   { "keys": "<D-S-e>", "command": "tree.focus", "context": "global" },
   { "keys": "<C-`>", "command": "term.panel", "context": "global" }
 ]

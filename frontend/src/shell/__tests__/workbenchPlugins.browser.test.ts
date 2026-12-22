@@ -182,6 +182,13 @@ test("Cmd/Ctrl+Shift+X opens the marketplace tab", async () => {
   await vi.waitFor(() => expect(marketRows(host)).toHaveLength(2));
 });
 
+test("Space x opens the marketplace tab", async () => {
+  const host = mount();
+  await tree(host);
+  await userEvent.keyboard(" x");
+  await marketTab(host);
+});
+
 test("the Settings window's Get more opens the marketplace tab", async () => {
   const host = mount();
   await tree(host);
