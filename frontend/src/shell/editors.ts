@@ -130,6 +130,15 @@ export class Editors {
   private strips: { id: number; w: number }[] = []; // top-edge panes, see setStrips
   private steps = new UndoSteps(); // see there: u runs in the pane that made the latest step
   active = 0;
+  private away = new Set<number>(); // panes of hidden workspaces
+  // Focus asked for a hidden pane: the Workbench shows its workspace, false leaves things as they are.
+  onReveal: (id: number) => boolean = () => false;
+  setAway(ids: number[], current: number) {
+    this.away = new Set(ids);
+    if (this.away.has(this.lastEditor)) {
+      this.lastEditor = current;
+    }
+  }
 
   // The root .editorconfig, read before the first buffer is made. Missing or unreadable: none.
   private editorConfig: Promise<void>;
@@ -890,6 +899,9 @@ export class Editors {
   }
 
   focus(id: number) {
+    if (this.away.has(id) && !this.onReveal(id)) {
+      return;
+    }
     const p = this.panes.get(id);
     if (p?.view) {
       p.view.focus();
@@ -928,6 +940,9 @@ export class Editors {
   // Returns the pane showing path, or having it as a tab, or null if not open.
   findPaneWithPath(path: string): number | null {
     for (const [id, p] of this.panes) {
+      if (this.away.has(id)) {
+        continue;
+      }
       const pPath = this.pathOf(id);
       if (
         pPath === path ||
@@ -1111,7 +1126,8 @@ export class Editors {
     const keepsFiles = (this.tabs.get(id) ?? []).some((t) => !isTermTab(t));
     // With no editor pane at all, the file opens beside the terminal, as a tab of its pane.
     if (this.isTerm(id) && !keepsFiles) {
-      id = usable(this.panes.get(this.lastEditor)) ? this.lastEditor : ([...this.panes].find(([, p]) => usable(p))?.[0] ?? id);
+      const here = (n: number) => !this.away.has(n) && usable(this.panes.get(n));
+      id = here(this.lastEditor) ? this.lastEditor : ([...this.panes.keys()].find(here) ?? id);
     }
     if (!usable(this.panes.get(id)) && !this.isTerm(id)) {
       throw new Error("No editor pane, split one off with :vsplit");

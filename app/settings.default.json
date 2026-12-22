@@ -33,6 +33,12 @@
   // The file tree's side of the window: "left" or "right". Cmd+B hides and shows it.
   "sidebar": "left",
 
+  // Panes and workspaces (Cmd+1…5): where a pane goes that no command gave a direction ("right", "down", "auto"),
+  // the space between panes in px, and how each workspace starts ("editor", "terminal-below", "terminal-right").
+  // "newPane": "right",
+  // "paneGap": 0,
+  // "workspaceLayouts": ["editor", "terminal-below"],
+
   // The History page of the Git tab, with the commit graph.
   // "gitHistory": true,
 

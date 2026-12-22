@@ -2,6 +2,7 @@
 import type { Command } from "../../core/commands";
 import type { TermOptions } from "../../terminal/terminal";
 import { close, equalize, panes, type Dir, type Layout } from "../layout";
+import { MAX_SPACES } from "../workspaces";
 import { bang, type Ctx } from "./context";
 
 export const STEP = 0.05; // <C-w>+/-/</>: share of the parent split (or of the window for the panel)
@@ -17,10 +18,14 @@ export interface PaneOps {
   grow(dir: "row" | "col", d: number): void;
   // A pane that was just split and still shows nothing takes the file it was opened for.
   openNext: { current: Map<number, string> };
+  newDir(from?: number): "row" | "col"; // where a pane goes when nobody said
+  goSpace(n: number): void;
+  moveToSpace(n: number): void;
 }
 
 export function paneCommands({ closePane, ed, fail }: Ctx, ops: PaneOps): Command[] {
-  const { lay, lastSplit, openNext, setLayout, splitPane, move, grow } = ops;
+  const { lay, lastSplit, openNext, setLayout, splitPane, move, grow, newDir, goSpace, moveToSpace } = ops;
+  const spaces = Array.from({ length: MAX_SPACES }, (_, i) => i + 1);
   return [
     { id: "pane.close", title: "Close pane (:q)", run: (a) => closePane(bang(a).force) },
     { id: "pane.splitDown", title: "Split pane down (:split)", run: () => splitPane("col") },
@@ -61,13 +66,15 @@ export function paneCommands({ closePane, ed, fail }: Ctx, ops: PaneOps): Comman
     { id: "pane.equal", title: "Equal pane sizes (<C-w>=)", run: () => setLayout(equalize(lay.current)) },
     {
       id: "file.openSide",
-      title: "Open file in a split on the right (Cmd/Ctrl+Enter in the file pickers)",
+      title: "Open file in a split (Cmd/Ctrl+Enter in the file pickers)",
       run(a) {
         if (!a) {
           return fail("Pick a file with Cmd+Enter (Ctrl+Enter) in Find files, Recent files or Buffers");
         }
-        openNext.current.set(splitPane("row"), a.replace(/^\.\//, ""));
+        openNext.current.set(splitPane(newDir()), a.replace(/^\.\//, ""));
       },
     },
+    ...spaces.map((n) => ({ id: `workspace.goto${n}`, title: `Workspace ${n}`, run: () => goSpace(n) })),
+    ...spaces.map((n) => ({ id: `workspace.move${n}`, title: `Move pane to workspace ${n}`, run: () => moveToSpace(n) })),
   ];
 }

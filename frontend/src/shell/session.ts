@@ -1,11 +1,14 @@
 import type { Breakpoint } from "../editor/breakpoints";
 import { panes, type Layout } from "./layout";
+import { MAX_SPACES, type Space } from "./workspaces";
 
 // What a folder looked like when it was last open: splits, the file and tabs per pane, the active pane,
 // and where the cursor was in recently used files (like Vim's '" mark). Previews and terminals come back as such;
 // a terminal is a new shell (or its command again) in the folder, its old output is gone.
 export interface Session {
-  layout: Layout;
+  layout: Layout; // the visible workspace's
+  space?: number; // its number, missing means 1
+  rest?: Record<number, Space>; // the other workspaces
   panes: Record<number, string>;
   tabs: Record<number, string[]>;
   active: number;
@@ -51,8 +54,17 @@ export function parseSession(text: string | null): Session | null {
   if (!isObj(v) || !isLayout(v.layout) || !isObj(v.panes) || !isObj(v.tabs) || !isObj(v.cursors)) {
     return null;
   }
-  const ids = new Set(panes(v.layout).map(String));
-  if (ids.size !== panes(v.layout).length) {
+  const space = isSpace(v.space) ? v.space : 1;
+  const rest: Record<number, Space> = {};
+  for (const [n, s] of Object.entries(isObj(v.rest) ? v.rest : {})) {
+    if (isSpace(Number(n)) && Number(n) !== space && isObj(s) && isLayout(s.layout)) {
+      const own = panes(s.layout);
+      rest[Number(n)] = { layout: s.layout, active: own.includes(s.active as number) ? (s.active as number) : own[0] };
+    }
+  }
+  const all = [v.layout, ...Object.values(rest).map((s) => s.layout)].flatMap(panes);
+  const ids = new Set(all.map(String));
+  if (ids.size !== all.length) {
     return null;
   } // a pane twice
   const strings = (x: unknown) => (Array.isArray(x) ? x.filter((p): p is string => typeof p === "string") : []);
@@ -60,13 +72,15 @@ export function parseSession(text: string | null): Session | null {
   const offset = (e: [string, unknown]): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 0;
   return {
     layout: v.layout,
+    ...(space !== 1 && { space }),
+    ...(Object.keys(rest).length && { rest }),
     panes: Object.fromEntries(Object.entries(v.panes).filter(paneFile)),
     tabs: Object.fromEntries(
       Object.entries(v.tabs)
         .filter(([id]) => ids.has(id))
         .map(([id, l]) => [id, strings(l)]),
     ),
-    active: typeof v.active === "number" && ids.has(String(v.active)) ? v.active : panes(v.layout)[0],
+    active: panes(v.layout).includes(v.active as number) ? (v.active as number) : panes(v.layout)[0],
     cursors: Object.fromEntries(Object.entries(v.cursors).filter(offset)),
     // missing before M48, M70 adds conditions/logpoints/hit counts
     breakpoints: isObj(v.breakpoints) ? Object.fromEntries(Object.entries(v.breakpoints).flatMap(bpList)) : {},
@@ -128,6 +142,8 @@ export function mergeCursors(old: Record<string, number>, now: Record<string, nu
   }
   return Object.fromEntries([...m].slice(-CURSORS));
 }
+
+const isSpace = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MAX_SPACES;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 

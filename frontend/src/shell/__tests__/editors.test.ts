@@ -394,6 +394,7 @@ test("bufferList includes loaded hidden/restored buffers absent from mru without
 
 function panelExitSetup(initialActive: number) {
   const ed = Object.create(Editors.prototype) as Editors;
+  Object.assign(ed, { away: new Set() });
   let focusEditor = 0;
   let focusA = 0;
   let focusB = 0;

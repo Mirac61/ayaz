@@ -25,6 +25,9 @@ const isSkin = (v: unknown): v is (typeof MD_SKINS)[number] => (MD_SKINS as read
 
 // Where the which-key hints show after <Space>: one line over the status line, a bar above it, or a column at the side. First is the default.
 export const WHICH_KEY = ["line", "bar", "column"] as const;
+export const NEW_PANE = ["right", "down", "auto"] as const;
+export const WORKSPACE_LAYOUTS = ["editor", "terminal-below", "terminal-right"] as const;
+export const MAX_PANE_GAP = 24;
 
 // Where ghost completion gets its text: Copilot through its own LSP client, or any OpenAI-compatible endpoint
 // (Ollama, Codestral) with a key in the keychain.
@@ -83,6 +86,9 @@ export interface Settings extends FileSettings {
   // the file path and the functions around the cursor, on top of the editor
   breadcrumb: boolean;
   sidebar: "left" | "right"; // the file tree's side of the window
+  newPane: (typeof NEW_PANE)[number]; // where a pane goes that no command gave a direction ("auto": along the longer side)
+  paneGap: number; // px between panes
+  workspaceLayouts: (typeof WORKSPACE_LAYOUTS)[number][]; // how workspace 1, 2, … starts
   gitHistory: boolean; // the Git tab's History page
   restoreFolder: boolean; // the first window reopens the last folder instead of the start page
   // who last changed the cursor line, above it (<Space>ub)
@@ -145,6 +151,9 @@ export const DEFAULTS: Settings = {
   prose: false,
   breadcrumb: true,
   sidebar: "left",
+  newPane: "right",
+  paneGap: 0,
+  workspaceLayouts: [],
   gitHistory: true,
   restoreFolder: true,
   inlineBlame: false,
@@ -280,6 +289,9 @@ export function parseSettings(json: string): Settings {
     prose,
     breadcrumb,
     sidebar,
+    newPane,
+    paneGap,
+    workspaceLayouts,
     gitHistory,
     restoreFolder,
     inlineBlame,
@@ -346,6 +358,19 @@ export function parseSettings(json: string): Settings {
   }
   if (sidebar !== undefined && sidebar !== "left" && sidebar !== "right") {
     throw new Error('settings.json: "sidebar" must be "left" or "right"');
+  }
+  if (newPane !== undefined && !(NEW_PANE as readonly unknown[]).includes(newPane)) {
+    throw new Error(`settings.json: "newPane" must be one of ${NEW_PANE.join(", ")}`);
+  }
+  if (paneGap !== undefined && !(typeof paneGap === "number" && paneGap >= 0 && paneGap <= MAX_PANE_GAP)) {
+    throw new Error(`settings.json: "paneGap" must be a number from 0 to ${MAX_PANE_GAP}`);
+  }
+  const layouts: readonly unknown[] = WORKSPACE_LAYOUTS;
+  if (
+    workspaceLayouts !== undefined &&
+    !(Array.isArray(workspaceLayouts) && workspaceLayouts.every((l) => layouts.includes(l)))
+  ) {
+    throw new Error(`settings.json: "workspaceLayouts" must be a list of ${WORKSPACE_LAYOUTS.join(", ")}`);
   }
   if (whichKey !== undefined && !(WHICH_KEY as readonly unknown[]).includes(whichKey)) {
     throw new Error(`settings.json: "whichKey" must be one of ${WHICH_KEY.join(", ")}`);
@@ -559,6 +584,9 @@ export function parseSettings(json: string): Settings {
     ...(prose !== undefined && { prose: prose as boolean }),
     ...(breadcrumb !== undefined && { breadcrumb: breadcrumb as boolean }),
     ...(sidebar !== undefined && { sidebar }),
+    ...(newPane !== undefined && { newPane: newPane as Settings["newPane"] }), // checked above
+    ...(paneGap !== undefined && { paneGap: paneGap as number }),
+    ...(workspaceLayouts !== undefined && { workspaceLayouts: workspaceLayouts as Settings["workspaceLayouts"] }),
     ...(whichKey !== undefined && { whichKey: whichKey as Settings["whichKey"] }), // checked above
     ...(markdownSkin !== undefined && { markdownSkin }),
     ...(markdownHybrid !== undefined && { markdownHybrid: [...new Set(markdownHybrid as MdElement[])] }), // checked above

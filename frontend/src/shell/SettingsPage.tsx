@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { backend, type Info } from "../core/backend";
 import { isMac, parseUserKeymap } from "../core/keymap";
 import {
+  MAX_PANE_GAP,
+  NEW_PANE,
+  WORKSPACE_LAYOUTS,
   PACKAGE_MANAGERS,
   availableThemes,
   DEFAULTS,
@@ -710,6 +713,30 @@ export function SettingsPage({ ws }: { ws: Info }) {
                     onChange={(v) => set("whichKey", v)}
                   />
                 </Row>
+                <Row
+                  label="New pane"
+                  hint="Where a pane goes that no command gave a direction; auto splits along the longer side."
+                >
+                  <Select label="New pane" value={form.newPane} options={NEW_PANE} onChange={(v) => set("newPane", v)} />
+                </Row>
+                <Row label="Pane gap" hint={`Space between panes in px, 0 to ${MAX_PANE_GAP}.`}>
+                  <Num label="Pane gap" value={form.paneGap} min={0} max={MAX_PANE_GAP} onChange={(v) => set("paneGap", v)} />
+                </Row>
+                {form.workspaceLayouts.map((layout, i) => (
+                  <Row key={i} label={`Workspace ${i + 1} starts as`}>
+                    <Select
+                      label={`Workspace ${i + 1} starts as`}
+                      value={layout}
+                      options={WORKSPACE_LAYOUTS}
+                      onChange={(v) =>
+                        set(
+                          "workspaceLayouts",
+                          form.workspaceLayouts.map((old, k) => (k === i ? v : old)),
+                        )
+                      }
+                    />
+                  </Row>
+                ))}
                 <Row label="Git history" hint="The History page of the Git tab, with the commit graph.">
                   <Switch label="Git history" on={form.gitHistory} onChange={(v) => set("gitHistory", v)} />
                 </Row>

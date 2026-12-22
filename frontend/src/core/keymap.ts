@@ -223,6 +223,11 @@ export function defaultKeymap(mac = isMac): Binding[] {
       ["0", "view.zoomReset"],
     ].map(([k, cmd]) => g(`<${mac ? "D" : "C"}-${k}>`, cmd)),
     g("<F1>", "app.docs"),
+    // Moving is not Ctrl+Alt elsewhere: that is AltGr on Windows.
+    ...[1, 2, 3, 4, 5].flatMap((n) => [
+      g(mac ? `<D-${n}>` : `<C-${n}>`, `workspace.goto${n}`),
+      g(mac ? `<A-D-${n}>` : `<C-S-${n}>`, `workspace.move${n}`),
+    ]),
   ];
 }
 
