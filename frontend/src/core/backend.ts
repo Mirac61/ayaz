@@ -98,6 +98,7 @@ export interface PackCatalogView {
   themes: CatalogPack[];
   icons: CatalogPack[];
   languages: CatalogPack[];
+  plugins: CatalogPack[];
 }
 
 // What the confirmation of a language pack shows; sha256 names the file that would be installed.
@@ -165,8 +166,8 @@ export interface Backend {
   removeIconPack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   // The ayaz-packs catalogue, every kind. Offline it throws: the caller shows the error and its retry.
   packCatalog(): Promise<PackCatalogView>;
-  // Downloads one catalogue pack, checks its sha256 and writes it into <config>/<kind>/<id>.
-  installPack(kind: "themes" | "icons", id: string): Promise<void>;
+  // Downloads one catalogue pack, checks its sha256 and writes it into <config>/<kind>/<id>, a plugin to plugins/<id>.wasm.
+  installPack(kind: "themes" | "icons" | "plugins", id: string): Promise<void>;
   // Language packs carry shell commands: preview returns them all, install writes exactly the previewed file.
   installedLanguages(): Promise<InstalledLanguage[]>;
   previewLanguagePack(id: string): Promise<LanguagePreview>;
@@ -181,6 +182,7 @@ export interface Backend {
   plugins(): Promise<string[]>; // the WebAssembly plugins under <config>/plugins
   // Hands text to one plugin; replace says whether its answer takes the text's place or is a message.
   runPlugin(name: string, text: string): Promise<{ text: string; replace: boolean }>;
+  pluginSums(): Promise<Record<string, string | undefined>>; // sha256 of every installed plugin
   removePlugin(name: string): Promise<void>;
   reloadPlugins(): Promise<void>; // every window reads the plugin folder again
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
@@ -398,6 +400,7 @@ export const backend: Backend = {
   themePacks: async () => (await ConfigService.ThemePacks()) ?? [],
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
   plugins: async () => (await ConfigService.Plugins()) ?? [],
+  pluginSums: async () => (await ConfigService.PluginSums()) ?? {},
   runPlugin: (name, text) => ConfigService.RunPlugin(name, text),
   removePlugin: (name) => ConfigService.RemovePlugin(name),
   reloadPlugins: () => ConfigService.ReloadPlugins(),
@@ -410,6 +413,7 @@ export const backend: Backend = {
       themes: catalog.themes ?? [],
       icons: catalog.icons ?? [],
       languages: catalog.languages ?? [],
+      plugins: catalog.plugins ?? [],
     };
   },
   installPack: (kind, id) => ConfigService.InstallPack(kind, id),

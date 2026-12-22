@@ -33,7 +33,7 @@ ayaz/
     git/                  # runs `git`: status, blame, hunks, stage, branch
     proc/                 # login-shell PATH lookup, platform process flags
     remote/               # SSH tunnel + remote server bootstrap (`ayaz remote`)
-    plugins/              # WebAssembly plugins (test version): text in, text out, no files or network
+    plugins/              # WebAssembly plugins (test version): text in, text out, no files or network; also installed from the pack catalogue
   app/                    # Wails services, streams, event bridge, windows, settings/keymap/snippets (config.go + *.default.json)
   frontend/               # Bun + Vite + React + TS
     src/

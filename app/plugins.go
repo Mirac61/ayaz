@@ -21,6 +21,15 @@ func (ConfigService) Plugins() ([]string, error) {
 	return plugins.List(dir)
 }
 
+// PluginSums maps every installed plugin to the sha256 of its file.
+func (ConfigService) PluginSums() (map[string]string, error) {
+	dir, err := pluginDir()
+	if err != nil {
+		return nil, err
+	}
+	return plugins.Sums(dir)
+}
+
 // RunPlugin hands text to one plugin and returns its answer.
 func (ConfigService) RunPlugin(ctx context.Context, name, text string) (plugins.Result, error) {
 	dir, err := pluginDir()

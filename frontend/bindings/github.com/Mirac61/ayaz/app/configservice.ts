@@ -159,11 +159,20 @@ export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
 }
 
 /**
+ * PluginSums maps every installed plugin to the sha256 of its file.
+ */
+export function PluginSums(): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(2646440339).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * Plugins names the WebAssembly plugins under <config>/plugins.
  */
 export function Plugins(): $CancellablePromise<string[]> {
     return $Call.ByID(1715578396).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -172,7 +181,7 @@ export function Plugins(): $CancellablePromise<string[]> {
  */
 export function PreviewLanguagePack(id: string): $CancellablePromise<$models.LanguagePreview> {
     return $Call.ByID(2628053283, id).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -239,7 +248,7 @@ export function RemoveThemePack(id: string): $CancellablePromise<void> {
  */
 export function RunPlugin(name: string, text: string): $CancellablePromise<plugins$0.Result> {
     return $Call.ByID(2832331014, name, text).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -279,7 +288,7 @@ export function ThemeBackground(id: string): $CancellablePromise<string> {
  */
 export function ThemePacks(): $CancellablePromise<$models.ThemePack[]> {
     return $Call.ByID(1466551277).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -289,8 +298,9 @@ const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $models.InstalledLanguage.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $models.PackCatalog.createFrom;
-const $$createType5 = $Create.Array($Create.Any);
-const $$createType6 = $models.LanguagePreview.createFrom;
-const $$createType7 = plugins$0.Result.createFrom;
-const $$createType8 = $models.ThemePack.createFrom;
-const $$createType9 = $Create.Array($$createType8);
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = $models.LanguagePreview.createFrom;
+const $$createType8 = plugins$0.Result.createFrom;
+const $$createType9 = $models.ThemePack.createFrom;
+const $$createType10 = $Create.Array($$createType9);

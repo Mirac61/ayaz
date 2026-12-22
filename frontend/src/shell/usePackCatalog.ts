@@ -1,10 +1,10 @@
-// The ayaz-packs catalogue as the Themes and Languages pages need it: every kind, and for themes and icons one install
+// The ayaz-packs catalogue as the Themes, Languages and Plugins pages need it: every kind, and for all but languages one install
 // at a time with its progress and the state a row shows. Go checks every download against the catalogue's sha256 before a pack folder is touched; this
 // hook only keeps what a row renders.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { backend, type CatalogPack } from "../core/backend";
 
-export type PackKind = "themes" | "icons";
+export type PackKind = "themes" | "icons" | "plugins";
 
 export const rowKey = (kind: string, id: string) => `${kind}/${id}`;
 
@@ -15,6 +15,7 @@ export interface PackCatalogState {
   themes: CatalogPack[];
   icons: CatalogPack[];
   languages: CatalogPack[];
+  plugins: CatalogPack[];
   error: string; // why the catalogue could not be read; "" while it is there
   loading: boolean;
   reload: () => void;
@@ -26,7 +27,7 @@ export interface PackCatalogState {
 }
 
 export function usePackCatalog(): PackCatalogState {
-  const [catalog, setCatalog] = useState<Pick<PackCatalogState, "themes" | "icons" | "languages"> | null>(null);
+  const [catalog, setCatalog] = useState<Pick<PackCatalogState, "themes" | "icons" | "languages" | "plugins"> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Record<string, true>>({});
   const [progress, setProgress] = useState<Record<string, { written: number; total: number }>>({});
@@ -38,9 +39,9 @@ export function usePackCatalog(): PackCatalogState {
     setError("");
     setCatalog(null); // loading again, not "nothing to offer"
     void backend.packCatalog().then(
-      (c) => setCatalog({ themes: c.themes, icons: c.icons, languages: c.languages }),
+      (c) => setCatalog({ themes: c.themes, icons: c.icons, languages: c.languages, plugins: c.plugins }),
       (e: unknown) => {
-        setCatalog({ themes: [], icons: [], languages: [] });
+        setCatalog({ themes: [], icons: [], languages: [], plugins: [] });
         setError(e instanceof Error ? e.message : String(e));
       },
     );
@@ -102,6 +103,7 @@ export function usePackCatalog(): PackCatalogState {
       themes: catalog?.themes ?? [],
       icons: catalog?.icons ?? [],
       languages: catalog?.languages ?? [],
+      plugins: catalog?.plugins ?? [],
       error,
       loading: catalog === null && !error,
       reload,

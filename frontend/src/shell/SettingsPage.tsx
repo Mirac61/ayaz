@@ -62,7 +62,11 @@ const SECTIONS = [
   { id: "window", title: "Window", hint: "Theme, layout and translucency." },
   { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
   { id: "languages", title: "Languages", hint: "Language packs from the ayaz-packs catalogue." },
-  { id: "plugins", title: "Plugins", hint: "WebAssembly plugins in the plugin folder (test version)." },
+  {
+    id: "plugins",
+    title: "Plugins",
+    hint: "WebAssembly plugins from the ayaz-packs catalogue and the plugin folder (test version).",
+  },
   { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
   { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
   { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
