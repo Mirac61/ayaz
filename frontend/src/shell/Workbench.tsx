@@ -97,6 +97,7 @@ import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
+import { isPluginCommand, pluginCommands } from "./commands/plugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -724,9 +725,8 @@ export function Workbench({
     [ws.id],
   );
   const run = (id: string, arg?: string): Promise<void> =>
-    Promise.resolve(commands.run(id, arg))
-      .then(() => {})
-      .catch((e) => fail(errText(e)));
+    // inside the executor: an unknown id throws at once, and a key may still be bound to a removed plugin
+    new Promise((done) => done(commands.run(id, arg))).then(() => {}).catch((e) => fail(errText(e)));
 
   useEffect(() => {
     // Closes the window (ADR-0014: one workspace per window); the app quits after the last one.
@@ -1411,6 +1411,25 @@ export function Workbench({
     );
     publishCommands(commands.list());
 
+    // Plugins arrive after the built-in commands; keymap.json is read once they are there.
+    let offPlugins = () => {};
+    let gone = false;
+    let asked = 0;
+    const loadPlugins = () => {
+      const mine = ++asked;
+      return backend.plugins().then(
+        (names) => {
+          if (!gone && mine === asked) {
+            offPlugins();
+            offPlugins = commands.register(...pluginCommands(c, names));
+            publishCommands(commands.list());
+          }
+        },
+        (e) => fail(errText(e)),
+      );
+    };
+    const pluginsReady = loadPlugins();
+
     if (settingsError()) {
       fail(settingsError(), true, "settings.json");
     }
@@ -1423,7 +1442,8 @@ export function Workbench({
           let user: Binding[] = [];
           try {
             if (text.trim()) {
-              user = parseUserKeymap(text, (id) => commands.has(id));
+              // a binding to a removed plugin must not throw the whole keymap away
+              user = parseUserKeymap(text, (id) => commands.has(id) || isPluginCommand(id));
             }
             notify.dismissKey("keymap.json");
           } catch (e) {
@@ -1444,7 +1464,11 @@ export function Workbench({
           setBindings(withLeader(base));
         },
       );
-    void loadKeymap();
+    void pluginsReady.then(() => {
+      if (!gone) {
+        void loadKeymap();
+      }
+    });
     const syncCopilot = () => {
       const { ghost } = settings();
       if (ghost.enabled && ghost.provider === "copilot") {
@@ -1459,6 +1483,9 @@ export function Workbench({
     const offConfig = backend.onConfigChanged(async (file) => {
       if (file === "languages") {
         return; // App keeps the pack list, onPacksChanged above follows it
+      }
+      if (file === "plugins") {
+        return void loadPlugins();
       }
       if (file === "keymap.json") {
         return void loadKeymap();
@@ -1490,6 +1517,8 @@ export function Workbench({
     });
     return () => {
       off();
+      gone = true;
+      offPlugins();
       offConfig();
       window.removeEventListener("focus", syncCopilot);
     };
