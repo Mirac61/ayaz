@@ -61,6 +61,7 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `debug.toggleBreakpoint`: Toggle breakpoint on this line (<Space>db)
 - `debug.variables`: Debug: variables of the stopped program (<Space>dv)
 - `editor.toggleVim`: Toggle Vim mode (modal / standard)
+- `extensions.open`: Open marketplace (<Space>x)
 - `file.copyAbsPath`: Copy absolute path
 - `file.copyPath`: Copy relative path
 - `file.copyPathLine`: Copy relative path:line of the cursor
@@ -201,6 +202,7 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `view.cmdline`: Open command line (:)
 - `view.diagnosticText`: Toggle diagnostic text after the line
 - `view.glass`: Toggle transparency
+- `view.livePreview`: Live Preview (React or Vue component)
 - `view.number`: Toggle line numbers (:set nu)
 - `view.relativeNumber`: Toggle relative line numbers (:set rnu)
 - `view.sidebar`: Toggle file tree (pinned beside the code)
@@ -212,3 +214,13 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `view.zoomOut`: Zoom out
 - `view.zoomReset`: Reset zoom
 - `window.new`: New window
+- `workspace.goto1`: Go to workspace 1 (Cmd/Ctrl+1)
+- `workspace.goto2`: Go to workspace 2 (Cmd/Ctrl+2)
+- `workspace.goto3`: Go to workspace 3 (Cmd/Ctrl+3)
+- `workspace.goto4`: Go to workspace 4 (Cmd/Ctrl+4)
+- `workspace.goto5`: Go to workspace 5 (Cmd/Ctrl+5)
+- `workspace.move1`: Move pane to workspace 1 (Alt+Cmd+1 / Ctrl+Shift+1)
+- `workspace.move2`: Move pane to workspace 2 (Alt+Cmd+2 / Ctrl+Shift+2)
+- `workspace.move3`: Move pane to workspace 3 (Alt+Cmd+3 / Ctrl+Shift+3)
+- `workspace.move4`: Move pane to workspace 4 (Alt+Cmd+4 / Ctrl+Shift+4)
+- `workspace.move5`: Move pane to workspace 5 (Alt+Cmd+5 / Ctrl+Shift+5)

@@ -23,6 +23,13 @@ test("AGENTS.md lists every bound command", () => {
   expect(ids.filter((id) => !doc.includes(`\`${id}\``))).toEqual([]);
 });
 
+// catches IDs built from a template literal (workspace.goto${n}): the scans above cannot see them,
+// so the first numbered variant must stand in the doc for the whole range
+test("AGENTS.md lists every template-built command", () => {
+  const prefixes = [...`${keymap}${vscodeKeymap}`.matchAll(/`([a-z]+\.[a-zA-Z0-9]+)\$\{/g)].map((m) => m[1]);
+  expect(prefixes.filter((p) => !doc.includes(`\`${p}1\``))).toEqual([]);
+});
+
 test("AGENTS.md explains every setting", () => {
   const keys = [...Object.keys(DEFAULTS), "terminalFontSize", "debugProgram", "glass"];
   expect(keys.filter((k) => !doc.includes(`"${k}"`) && !template.includes(`"${k}"`))).toEqual([]);
