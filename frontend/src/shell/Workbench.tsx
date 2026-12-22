@@ -897,19 +897,25 @@ export function Workbench({
           },
         });
       } else {
+        const closeOthers = async () => {
+          await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
+          for (const p of ed.tabPaths(id)) {
+            if (p !== path && !p.startsWith("term://")) {
+              await ed.tabClose(p, id);
+            }
+          }
+        };
+        // the Marketplace tab is not a file: copying its market:// path or revealing it goes nowhere
         items.push(
-          ...fileTabMenuItems({
-            closeOthers: async () => {
-              await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
-              for (const p of ed.tabPaths(id)) {
-                if (p !== path && !p.startsWith("term://")) {
-                  await ed.tabClose(p, id);
-                }
-              }
-            },
-            copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
-            reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
-          }),
+          ...fileTabMenuItems(
+            path === MARKET
+              ? { closeOthers }
+              : {
+                  closeOthers,
+                  copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
+                  reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
+                },
+          ),
         );
       }
       setTabMenu({ ...at, items });

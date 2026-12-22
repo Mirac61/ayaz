@@ -302,8 +302,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.mk-look-head {
   user-select: none;
 }
 .mk-look-title {
