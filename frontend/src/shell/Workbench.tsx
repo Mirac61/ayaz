@@ -95,6 +95,7 @@ import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
+import { pluginCommands } from "./commands/plugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -1388,6 +1389,19 @@ export function Workbench({
     );
     publishCommands(commands.list());
 
+    // Plugins arrive after the built-in commands; keymap.json is read once they are there, so it may bind them.
+    let offPlugins = () => {};
+    let gone = false;
+    const pluginsReady = backend.plugins().then(
+      (names) => {
+        if (!gone) {
+          offPlugins = commands.register(...pluginCommands(c, names));
+          publishCommands(commands.list());
+        }
+      },
+      (e) => fail(errText(e)),
+    );
+
     if (settingsError()) {
       fail(settingsError(), true, "settings.json");
     }
@@ -1421,7 +1435,11 @@ export function Workbench({
           setBindings(withLeader(base));
         },
       );
-    void loadKeymap();
+    void pluginsReady.then(() => {
+      if (!gone) {
+        void loadKeymap();
+      }
+    });
     const syncCopilot = () => {
       const { ghost } = settings();
       if (ghost.enabled && ghost.provider === "copilot") {
@@ -1464,6 +1482,8 @@ export function Workbench({
     });
     return () => {
       off();
+      gone = true;
+      offPlugins();
       offConfig();
       window.removeEventListener("focus", syncCopilot);
     };

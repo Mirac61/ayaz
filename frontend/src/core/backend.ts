@@ -178,6 +178,9 @@ export interface Backend {
   chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
   removeThemeBackground(id: string): Promise<void>;
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
+  plugins(): Promise<string[]>; // the WebAssembly plugins under <config>/plugins
+  // Hands text to one plugin; replace says whether its answer takes the text's place or is a message.
+  runPlugin(name: string, text: string): Promise<{ text: string; replace: boolean }>;
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
@@ -392,6 +395,8 @@ export const backend: Backend = {
   snippets: () => ConfigService.Snippets(),
   themePacks: async () => (await ConfigService.ThemePacks()) ?? [],
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
+  plugins: async () => (await ConfigService.Plugins()) ?? [],
+  runPlugin: (name, text) => ConfigService.RunPlugin(name, text),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),
   packCatalog: async () => {
