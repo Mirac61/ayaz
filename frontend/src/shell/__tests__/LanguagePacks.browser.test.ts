@@ -46,7 +46,7 @@ const remove = vi.fn(async () => {});
 const hosts: ReturnType<typeof createRoot>[] = [];
 
 beforeEach(() => {
-  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [], icons: [], languages: [offer] });
+  vi.spyOn(backend, "packCatalog").mockResolvedValue({ version: 1, themes: [], icons: [], languages: [offer], plugins: [] });
   vi.spyOn(backend, "onPackProgress").mockReturnValue(() => {});
   installed.mockReset().mockResolvedValue([]);
   install.mockClear();
