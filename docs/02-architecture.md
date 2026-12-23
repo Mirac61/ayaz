@@ -33,6 +33,7 @@ ayaz/
     git/                  # runs `git`: status, blame, hunks, stage, branch
     proc/                 # login-shell PATH lookup, platform process flags
     remote/               # SSH tunnel + remote server bootstrap (`ayaz remote`)
+    plugins/              # WebAssembly plugins (test version): text in, text out, no files or network
   app/                    # Wails services, streams, event bridge, windows, settings/keymap/snippets (config.go + *.default.json)
   frontend/               # Bun + Vite + React + TS
     src/
@@ -48,6 +49,7 @@ ayaz/
       docs/               # in-app docs, opened as `docs://` tabs
       spikes/             # M0 measurements (latency, fps, PDF RAM)
       **/__tests__/       # each folder's Vitest tests (*.test.ts, *.browser.test.ts)
+  examples/plugins/       # example plugins, also built by the tests of internal/plugins
   build/                  # per-platform packaging
   docs/
 ```

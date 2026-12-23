@@ -13,6 +13,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as plugins$0 from "../internal/plugins/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -155,11 +159,20 @@ export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
 }
 
 /**
+ * Plugins names the WebAssembly plugins under <config>/plugins.
+ */
+export function Plugins(): $CancellablePromise<string[]> {
+    return $Call.ByID(1715578396).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * PreviewLanguagePack downloads one language pack of the catalogue and returns every command it names.
  */
 export function PreviewLanguagePack(id: string): $CancellablePromise<$models.LanguagePreview> {
     return $Call.ByID(2628053283, id).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -208,6 +221,15 @@ export function RemoveThemePack(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * RunPlugin hands text to one plugin and returns its answer.
+ */
+export function RunPlugin(name: string, text: string): $CancellablePromise<plugins$0.Result> {
+    return $Call.ByID(2832331014, name, text).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+/**
  * SaveSettings replaces settings.json (the Git panel's "Hide history"). The frontend edits and checks the text;
  * was is what it read, so a save made meanwhile is not overwritten.
  */
@@ -243,7 +265,7 @@ export function ThemeBackground(id: string): $CancellablePromise<string> {
  */
 export function ThemePacks(): $CancellablePromise<$models.ThemePack[]> {
     return $Call.ByID(1466551277).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
@@ -253,6 +275,8 @@ const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $models.InstalledLanguage.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $models.PackCatalog.createFrom;
-const $$createType5 = $models.LanguagePreview.createFrom;
-const $$createType6 = $models.ThemePack.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType5 = $Create.Array($Create.Any);
+const $$createType6 = $models.LanguagePreview.createFrom;
+const $$createType7 = plugins$0.Result.createFrom;
+const $$createType8 = $models.ThemePack.createFrom;
+const $$createType9 = $Create.Array($$createType8);
