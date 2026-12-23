@@ -1,14 +1,17 @@
 import { afterEach, expect, test } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { acceptCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
+import { userEvent } from "vitest/browser";
+import { acceptCompletion, completionStatus, hasNextSnippetField, startCompletion } from "@codemirror/autocomplete";
 import { LSPClient, type Transport } from "@codemirror/lsp-client";
 import { editorExtensions } from "../editor";
+import { setVim } from "../../core/settings";
 import { loadSnippets, snippetsError } from "../../core/snippets";
 import { snippetCompletion } from "../snippets";
 import { CAPABILITIES, clientExtensions } from "../lsp";
 
 let view: EditorView | null = null;
+let held: (() => void)[] = [];
 afterEach(() => {
   const box = view?.dom.parentElement;
   view?.destroy();
@@ -21,8 +24,11 @@ const range = (l1: number, c1: number, l2: number, c2: number) => ({
   end: { line: l2, character: c2 },
 });
 
-// A server with one completion item (what the test passes), optionally with a resolve step.
-async function mount(doc: string, item: object, resolved?: object) {
+// A server with the completion items the test passes, optionally with a resolve step. `hold` keeps the resolve reply
+// back until release() is called, like a slow server.
+async function mount(doc: string, item: object | object[], resolved?: object, at = doc.length, hold = false) {
+  setVim(false);
+  held = [];
   const handlers = new Set<(m: string) => void>();
   const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
   const transport: Transport = {
@@ -32,9 +38,14 @@ async function mount(doc: string, item: object, resolved?: object) {
         const completionProvider = { resolveProvider: !!resolved };
         reply({ id: m.id, result: { capabilities: { textDocumentSync: 1, completionProvider } } });
       } else if (m.method === "textDocument/completion") {
-        reply({ id: m.id, result: [item] });
+        reply({ id: m.id, result: [item].flat() });
       } else if (m.method === "completionItem/resolve") {
-        reply({ id: m.id, result: resolved });
+        const answer = () => reply({ id: m.id, result: resolved });
+        if (hold) {
+          held.push(answer);
+        } else {
+          answer();
+        }
       }
     },
     subscribe: (h) => void handlers.add(h),
@@ -51,7 +62,7 @@ async function mount(doc: string, item: object, resolved?: object) {
     parent: el,
     state: EditorState.create({
       doc,
-      selection: { anchor: doc.length },
+      selection: { anchor: at },
       extensions: [editorExtensions(), client.plugin("file:///r/a.go", "go")],
     }),
   });
@@ -134,4 +145,101 @@ test("snippets.json: a snippet shows up in the list and inserts with its tab sto
   await new Promise((r) => setTimeout(r, 200));
   expect(completionStatus(view.state)).toBe(null);
   loadSnippets("");
+});
+
+// The item is not complete yet: the import only comes with completionItem/resolve, and that reply is slow.
+const PRINTLN = { label: "Println", textEdit: { range: range(3, 5, 3, 8), newText: "Println" } };
+const BODY = "package main\n\nfunc f() {\n\tfmt.Pri";
+const DONE = 'package main\nimport "fmt"\n\nfunc f() {\n\tfmt.Println';
+const cursorAfter = (v: EditorView, text: string) =>
+  v.state.selection.main.head === v.state.doc.toString().indexOf(text) + text.length;
+// the reply travels through a queued microtask and a promise chain
+const replied = async () => {
+  // the request leaves a microtask after the accept
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  held.splice(0).forEach((f) => f());
+  await new Promise((r) => setTimeout(r, 30));
+};
+const slow = (item: object = PRINTLN, doc = BODY, at = doc.length) =>
+  mount(doc, item, { label: "Println", additionalTextEdits: [IMPORT] }, at, true);
+
+test("the pick is in the text at once, a slow resolve only adds the import", async () => {
+  const v = await slow();
+  acceptCompletion(v);
+  expect(v.state.doc.toString()).toBe(BODY + "ntln");
+  await replied();
+  expect(v.state.doc.toString()).toBe(DONE);
+  expect(v.state.selection.main.head).toBe(v.state.doc.length);
+});
+
+test("typing before the resolve reply arrives keeps the text and the cursor", async () => {
+  const v = await slow();
+  acceptCompletion(v);
+  await userEvent.keyboard("(1");
+  await replied();
+  expect(v.state.doc.toString()).toBe(DONE + "(1)");
+  expect(cursorAfter(v, "(1")).toBe(true);
+});
+
+test("a late reply does not eat the bracket and the lines below", async () => {
+  const doc = "package main\n\nfunc f() {\n\tfoo(fmt.Pri)\n}\n";
+  const at = doc.indexOf("Pri") + 3;
+  const v = await slow({ label: "Println", textEdit: { range: range(3, 9, 3, 12), newText: "Println" } }, doc, at);
+  acceptCompletion(v);
+  await userEvent.keyboard("{Backspace}");
+  await replied();
+  expect(v.state.doc.toString()).toBe('package main\nimport "fmt"\n\nfunc f() {\n\tfoo(fmt.Printl)\n}\n');
+  expect(cursorAfter(v, "Printl")).toBe(true);
+});
+
+test("a second Enter before the reply does not insert twice", async () => {
+  const v = await slow();
+  acceptCompletion(v);
+  expect(acceptCompletion(v)).toBe(false);
+  await replied();
+  expect(v.state.doc.toString()).toBe(DONE);
+});
+
+test("a ghost taken before the reply arrives keeps the cursor at its end", async () => {
+  const v = await slow();
+  acceptCompletion(v);
+  // what the ghost extension does on Tab: insert at the cursor and go behind it
+  const at = v.state.selection.main.head;
+  v.dispatch({ changes: { from: at, insert: '("hi")\n\treturn' }, selection: { anchor: at + 14 }, userEvent: "input.ghost" });
+  await replied();
+  expect(v.state.doc.toString()).toBe(DONE + '("hi")\n\treturn');
+  expect(v.state.selection.main.head).toBe(v.state.doc.length);
+});
+
+test("a late import leaves the snippet's placeholders and tab stops alone", async () => {
+  const snip = {
+    label: "Printf",
+    insertTextFormat: 2,
+    textEdit: { range: range(3, 5, 3, 8), newText: "Printf(${1:format}, $2)$0" },
+  };
+  const v = await slow(snip);
+  acceptCompletion(v);
+  await replied();
+  const sel = () => v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to);
+  expect(sel()).toBe("format");
+  expect(hasNextSnippetField(v.state)).toBe(true);
+  await userEvent.keyboard('"x"{Tab}y');
+  expect(v.state.doc.toString()).toBe('package main\nimport "fmt"\n\nfunc f() {\n\tfmt.Printf("x", y)');
+});
+
+test("an item with its own range replaces that range, not the first item's", async () => {
+  const doc = "x := a.fo)";
+  const v = await mount(
+    doc,
+    [
+      { label: "foa", sortText: "a", textEdit: { range: range(0, 7, 0, 9), newText: "foa" } },
+      // replaces the dot too (`a.fob` -> `a?.fob`)
+      { label: "fob", sortText: "b", textEdit: { range: range(0, 6, 0, 9), newText: "?.fob" } },
+    ],
+    undefined,
+    9,
+  );
+  await userEvent.keyboard("{ArrowDown}");
+  acceptCompletion(v);
+  expect(v.state.doc.toString()).toBe("x := a?.fob)");
 });

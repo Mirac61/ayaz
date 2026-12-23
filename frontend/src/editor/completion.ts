@@ -76,38 +76,66 @@ const KIND: Record<number, string> = {
 const textOf = (i: Item) =>
   (i.textEdit && "newText" in i.textEdit ? i.textEdit.newText : "") || i.textEditText || i.insertText || i.label;
 
-// The range every item replaces (the word being typed), from the defaults or the first item's edit.
-function replaced(cx: CompletionContext, r: Result): { from: number; to: number } {
-  const def = r.itemDefaults?.editRange,
-    first = r.items[0]?.textEdit;
-  const edit = def ?? first;
-  const range = !edit ? null : "insert" in edit ? edit.insert : "range" in edit ? edit.range : edit;
-  if (!range) {
-    return cx.state.wordAt(cx.pos) ?? { from: cx.pos, to: cx.pos };
-  }
+type Range = TextEdit["range"];
+const rangeOf = (edit: Range | TextEdit | { insert: Range } | undefined): Range | undefined =>
+  !edit ? undefined : "insert" in edit ? edit.insert : "range" in edit ? edit.range : edit;
+
+// A range of the request's line as document offsets.
+function offsets(cx: CompletionContext, range: Range): { from: number; to: number } {
   const line = cx.state.doc.lineAt(cx.pos);
   return { from: line.from + range.start.character, to: line.from + range.end.character };
 }
 
-// Applies the item: its extra edits first (they lie elsewhere, usually the import block), then the text at the
-// replaced range, mapped through them. One user event, so the pick undoes together with what it added.
-async function apply(plugin: LSPPlugin, item: Item, view: EditorView, from: number, to: number) {
-  const { client } = plugin;
-  const doc = view.state.doc; // the edits' positions are against this text
-  let extra = item.additionalTextEdits;
-  if (extra === undefined && client.serverCapabilities?.completionProvider?.resolveProvider) {
-    extra = await client.request<Item, Item>("completionItem/resolve", item).then(
-      (r) => r.additionalTextEdits,
-      () => undefined,
-    );
+// The range the list replaces (the word being typed), from the defaults or the first item's edit.
+function replaced(cx: CompletionContext, r: Result): { from: number; to: number } {
+  const range = rangeOf(r.itemDefaults?.editRange ?? r.items[0]?.textEdit);
+  return range ? offsets(cx, range) : (cx.state.wordAt(cx.pos) ?? { from: cx.pos, to: cx.pos });
+}
+
+// The extra edits of a resolved item, which arrive after the pick is already in the text: the user may have typed,
+// taken a ghost or switched files since. Only the edits go in, without a selection, so the cursor just maps along.
+function resolveExtra(plugin: LSPPlugin, item: Item, view: EditorView) {
+  const { client, uri } = plugin;
+  client.sync(); // the server answers against this text, and the mapping starts from it
+  const doc = view.state.doc;
+  void client
+    .withMapping(async (mapping) => {
+      const { additionalTextEdits: extra } = await client.request<Item, Item>("completionItem/resolve", item);
+      // closed, another file, or a server restart
+      if (!extra?.length || LSPPlugin.get(view) !== plugin) {
+        return;
+      }
+      const changes = [];
+      for (const e of extra) {
+        const start = plugin.fromPosition(e.range.start, doc),
+          end = plugin.fromPosition(e.range.end, doc);
+        const from = mapping.mapPosition(uri, e.range.start, start === end ? -1 : 1);
+        const to = start === end ? from : mapping.mapPosition(uri, e.range.end, -1);
+        // the text the edit would replace has changed meanwhile: leave it alone
+        if (to < from || view.state.sliceDoc(from, to) !== doc.sliceString(start, end)) {
+          return;
+        }
+        changes.push({ from, to, insert: e.newText });
+      }
+      view.dispatch({ changes, userEvent: "input.complete" });
+    })
+    // no resolve, no import: the pick itself is in the text already
+    .catch(() => {});
+}
+
+// Applies the item: extra edits it came with first (they lie elsewhere, usually the import block), then the text at
+// the replaced range, mapped through them. It never waits: `from` and `to` are only right for the text as it is now.
+function apply(plugin: LSPPlugin, item: Item, view: EditorView, from: number, to: number) {
+  const extra = item.additionalTextEdits;
+  if (extra === undefined && plugin.client.serverCapabilities?.completionProvider?.resolveProvider) {
+    resolveExtra(plugin, item, view);
   }
   const text = textOf(item);
-  if (extra?.length && view.state.doc === doc) {
-    // typed meanwhile (a slow resolve): the extra edits are dropped
+  if (extra?.length) {
     const changes = view.state.changes(
       extra.map((e) => ({
-        from: plugin.fromPosition(e.range.start, doc),
-        to: plugin.fromPosition(e.range.end, doc),
+        from: plugin.fromPosition(e.range.start),
+        to: plugin.fromPosition(e.range.end),
         insert: e.newText,
       })),
     );
@@ -118,7 +146,8 @@ async function apply(plugin: LSPPlugin, item: Item, view: EditorView, from: numb
   if (item.insertTextFormat === 2) {
     snippet(text.replace(/\$(\d+)/g, "${$1}"))(view, null as never, from, to);
   } else {
-    const selection = { anchor: from + text.length };
+    // state.toText: a CRLF in the item counts as one character in the document
+    const selection = { anchor: from + view.state.toText(text).length };
     view.dispatch({ changes: { from, to, insert: text }, selection, userEvent: "input.complete" });
   }
 }
@@ -189,7 +218,10 @@ async function source(cx: CompletionContext): Promise<CompletionResult | null> {
         };
       }
       const wanted = { ...item, insertTextFormat: snippetItem ? 2 : item.insertTextFormat };
-      option.apply = (view, _c, f, t) => void apply(plugin, wanted, view, f, t);
+      // an item may replace more or less than the list's shared range
+      const range = rangeOf(item.textEdit);
+      const own = range ? offsets(cx, range) : { from, to };
+      option.apply = (view, _c, f, t) => apply(plugin, wanted, view, f + own.from - from, t + own.to - to);
       return option;
     }),
     commitCharacters: defaults,
