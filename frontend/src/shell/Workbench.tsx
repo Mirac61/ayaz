@@ -444,7 +444,7 @@ export function Workbench({
   const setPickerRef = useRef(setPicker);
   const [bindings, setBindings] = useState<Binding[] | null>(null);
   const tree = useRef<TreeHandle>(null);
-  const quitRef = useRef<(force: boolean) => Promise<unknown>>(() => Promise.resolve());
+  const quitRef = useRef<(force: boolean, keepSwaps?: boolean) => Promise<unknown>>(() => Promise.resolve());
   const lastCloseAttempt = useRef<number>(0);
   const splitFrom = useRef(new Map<number, number>()); // new pane → the pane it was split from
   // highest pane id handed out: an id is never used twice
@@ -732,6 +732,13 @@ export function Workbench({
     return ed.anyUnnamedText() ? [...d, { path: "[No Name]" }] : d;
   };
 
+  // "Discard & Close" for text no swap holds. [No Name] alone must not take the other files' swaps with it.
+  const discard = (d: { path: string }[]) =>
+    void quitRef.current(
+      true,
+      d.every((b) => b.path === "[No Name]"),
+    );
+
   // Another folder in this window (null: the folder dialog).
   const switchProject = async (root: string | null) => {
     // No typing between the backup and the new folder. Not a second look afterwards: the window already belongs to the
@@ -826,7 +833,9 @@ export function Workbench({
               if (c.status === "D") {
                 return void (await ed.open(`rev://${c.snap}/${c.path}`));
               }
-              await ed.open(c.path);
+              if ((await ed.open(c.path)) === null) {
+                return;
+              }
               const old = c.status === "M" ? await files.gitFileAt(c.path, c.snap).catch(() => null) : null;
               if (old?.tracked) {
                 ed.diffWith(Text.of(old.text.replace(/\r\n/g, "\n").split("\n")));
@@ -928,7 +937,7 @@ export function Workbench({
 
   useEffect(() => {
     // Closes the window (ADR-0014: one workspace per window); the app quits after the last one.
-    const quit = async (force: boolean) => {
+    const quit = async (force: boolean, keepSwaps = false) => {
       const d = force ? [] : await unbacked();
       if (!aliveRef.current) {
         return;
@@ -936,10 +945,10 @@ export function Workbench({
       if (d.length) {
         return notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
           label: "Discard & Close",
-          run: () => void quit(true),
+          run: () => discard(d),
         });
       }
-      if (force) {
+      if (force && !keepSwaps) {
         await ed.buffers.discardSwaps().catch(() => {});
       } // thrown away on purpose: nothing to restore
       saveNow();
@@ -951,7 +960,8 @@ export function Workbench({
       if (id === PANEL) {
         return ed.tabClose(undefined, PANEL);
       }
-      if (!force && ed.hasUnnamedText(id)) {
+      // not for the window's last pane: quit() below asks, and its button keeps the other files' swaps
+      if (!force && ed.hasUnnamedText(id) && allPanes(desk()).length > 1) {
         return fail("Unsaved text in [No Name] (add ! to discard)");
       }
       topPane.current = Math.max(topPane.current, ...allPanes(desk()));
@@ -2003,13 +2013,13 @@ export function Workbench({
           }
           // Double close attempt within 4 seconds forces close!
           if (now - lastCloseAttempt.current < 4000) {
-            return void quitRef.current(true);
+            return discard(d);
           }
           lastCloseAttempt.current = now;
 
           notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
             label: "Discard & Close",
-            run: () => void quitRef.current(true),
+            run: () => discard(d),
           });
         });
       }),

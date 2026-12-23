@@ -52,6 +52,15 @@ test("a click in the file tree keeps the text", async ({ page }) => {
   await kept(page);
 });
 
+test("Enter in the file picker keeps the text", async ({ page }) => {
+  await scratch(page);
+  await page.keyboard.type(" ff");
+  await expect(page.locator(".picker [role=option]").first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await error(page);
+  await kept(page);
+});
+
 test("an empty [No Name] pane still takes a file", async ({ page }) => {
   await scratch(page);
   await page.keyboard.type("ggdG");

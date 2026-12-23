@@ -1138,10 +1138,13 @@ export class Editors {
     return [...this.panes.keys()].some((id) => this.hasUnnamedText(id));
   }
 
+  // Says so itself instead of throwing: many callers of open() don't catch, and they all take null for "nothing opened".
   private keepUnnamed(id: number) {
-    if (this.hasUnnamedText(id)) {
-      throw new Error("Unsaved text in [No Name]: open the file in another pane, or :e! <file> discards it");
+    const keep = this.hasUnnamedText(id);
+    if (keep) {
+      notify.fail("Unsaved text in [No Name]: open the file in another pane, or :e! <file> discards it");
     }
+    return keep;
   }
 
   // Swaps what pane id shows: a terminal, or an empty editor without term.
@@ -1284,7 +1287,9 @@ export class Editors {
   async open(path: string, into?: number, source = false, focus = true): Promise<number | null> {
     let id = into ?? this.active;
     if (path.startsWith("term://")) {
-      this.keepUnnamed(id);
+      if (this.keepUnnamed(id)) {
+        return null;
+      }
       const before = this.currentTab(id);
       const at = this.unhide(path.slice("term://".length), id, focus);
       if (before && before !== path) {
@@ -1307,7 +1312,9 @@ export class Editors {
     if (!usable(this.panes.get(id)) && !this.isTerm(id)) {
       throw new Error("No editor pane, split one off with :vsplit");
     }
-    this.keepUnnamed(id);
+    if (this.keepUnnamed(id)) {
+      return null;
+    }
     const shown = this.currentTab(id);
     const rememberAlternate = () => {
       if (shown && shown !== path) {
@@ -1366,6 +1373,9 @@ export class Editors {
     if (!this.panes.has(id) || !current()) {
       return null; // the newer open for this pane does the first-display work (HEAD, breakpoints, cursor)
     }
+    if (this.keepUnnamed(id)) {
+      return null; // typed while the file was loading
+    }
     // Only now: a superseded open must not have consumed "first display", which would rob the winner of its state.
     const firstDisplay = !this.sourceOpened.has(path);
     this.sourceOpened.add(path);
@@ -1379,7 +1389,6 @@ export class Editors {
         b.state = b.state.update({ effects: setBreakpointLines.of(lines) }).state;
       }
     }
-    this.keepUnnamed(id);
     if (this.panes.get(id)!.viewer || this.isTerm(id)) {
       this.replace(id, undefined, true);
     } // back to an editor
