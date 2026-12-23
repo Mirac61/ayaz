@@ -131,6 +131,38 @@ test.describe("hot exit", () => {
       writeFileSync(settings, '{"onboarded": true}');
     }
   });
+
+  test("hot exit: Discard & Close for [No Name] keeps the other files' swaps", async ({ page }) => {
+    writeFileSync(join(e2eWorkspace, "swap-n.txt"), "disk\n");
+    await page.goto("/");
+    const tree = page.getByRole("tree", { name: "Files" });
+    await expect(tree).toBeFocused();
+    await page.keyboard.press("Control+l");
+    await page.keyboard.type("iscratch");
+    await page.keyboard.press("Escape");
+    await page.keyboard.type(":vsplit");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".panes .pane")).toHaveCount(2);
+    await page.keyboard.press("Control+l");
+    await page.keyboard.type(":e swap-n.txt");
+    await page.keyboard.press("Enter");
+    const file = page.locator(".cm-content").filter({ hasText: "disk" });
+    await expect(file).toBeVisible();
+    await page.keyboard.type("Ounsaved ");
+    await page.keyboard.press("Escape");
+    await page.keyboard.type(":qa");
+    await page.keyboard.press("Enter");
+    // the server build has no window to close: the text goes away with the reload
+    await page.getByRole("button", { name: "Discard & Close" }).click();
+    await page.waitForTimeout(500);
+
+    await page.reload();
+    const picker = page.locator(".picker");
+    await expect(picker).toContainText('"swap-n.txt" has unsaved changes from last time');
+    await page.keyboard.press("ArrowDown"); // discard, so the specs after this one see no question
+    await page.keyboard.press("Enter");
+    await expect(picker).toHaveCount(0);
+  });
 });
 
 test("default fixture ignores a swap written by a parallel worker after test start", async ({ page }) => {

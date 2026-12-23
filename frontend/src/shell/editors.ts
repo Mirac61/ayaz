@@ -1125,8 +1125,26 @@ export class Editors {
   // An editor pane with no file and no text: a new terminal takes it over instead of splitting.
   isEmpty(id = this.active) {
     const p = this.panes.get(id);
-    // text typed into a [No Name] pane is nowhere else: it counts as content
-    return !!p?.view && !p.buf && !p.view.state.doc.length;
+    return !!p?.view && !p.buf && !this.hasUnnamedText(id);
+  }
+
+  // Text typed into a [No Name] pane is nowhere else (no buffer, swap or name for :w): nothing may drop it unasked.
+  hasUnnamedText(id = this.active) {
+    const p = this.panes.get(id);
+    return !!p?.view && !p.buf && p.view.state.doc.length > 0;
+  }
+
+  anyUnnamedText() {
+    return [...this.panes.keys()].some((id) => this.hasUnnamedText(id));
+  }
+
+  // Says so itself instead of throwing: many callers of open() don't catch, and they all take null for "nothing opened".
+  private keepUnnamed(id: number) {
+    const keep = this.hasUnnamedText(id);
+    if (keep) {
+      notify.fail("Unsaved text in [No Name]: open the file in another pane, or :e! <file> discards it");
+    }
+    return keep;
   }
 
   // Swaps what pane id shows: a terminal, or an empty editor without term.
@@ -1269,6 +1287,9 @@ export class Editors {
   async open(path: string, into?: number, source = false, focus = true): Promise<number | null> {
     let id = into ?? this.active;
     if (path.startsWith("term://")) {
+      if (this.keepUnnamed(id)) {
+        return null;
+      }
       const before = this.currentTab(id);
       const at = this.unhide(path.slice("term://".length), id, focus);
       if (before && before !== path) {
@@ -1290,6 +1311,9 @@ export class Editors {
     }
     if (!usable(this.panes.get(id)) && !this.isTerm(id)) {
       throw new Error("No editor pane, split one off with :vsplit");
+    }
+    if (this.keepUnnamed(id)) {
+      return null;
     }
     const shown = this.currentTab(id);
     const rememberAlternate = () => {
@@ -1348,6 +1372,9 @@ export class Editors {
     // the pane may have been closed, or opened another file, while the file (or the docs chunk) was loading
     if (!this.panes.has(id) || !current()) {
       return null; // the newer open for this pane does the first-display work (HEAD, breakpoints, cursor)
+    }
+    if (this.keepUnnamed(id)) {
+      return null; // typed while the file was loading
     }
     // Only now: a superseded open must not have consumed "first display", which would rob the winner of its state.
     const firstDisplay = !this.sourceOpened.has(path);
@@ -2449,6 +2476,9 @@ export class Editors {
 
   // Moves an existing running terminal from fromId to toId without restarting its shell process.
   moveTerminal(fromId: number, toId: number, title?: string): boolean {
+    if (this.hasUnnamedText(toId)) {
+      return false; // before the shell leaves its old pane
+    }
     const to = this.panes.get(toId);
     if (!to) {
       return false;
