@@ -28,6 +28,13 @@ import * as application$0 from "../../../wailsapp/wails/v3/pkg/application/model
 import * as $models from "./models.js";
 
 /**
+ * ActiveSessions returns the number of running shells, language servers, debug adapters, agents, and commands.
+ */
+export function ActiveSessions(): $CancellablePromise<number> {
+    return $Call.ByID(2266266042);
+}
+
+/**
  * Clone prompts for a parent destination folder, clones the git repository from repoURL into a subfolder, and opens it.
  */
 export function Clone(repoURL: string): $CancellablePromise<$models.Info | null> {
@@ -56,14 +63,14 @@ export function Copy(ws: string, $from: string, to: string): $CancellablePromise
     return $Call.ByID(327107288, ws, $from, to);
 }
 
-/**
- * Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;
- * ignored=true searches files Git ignores too (Q26). File changes drop it, see changed.
- */
 export function Create(ws: string, path: string, dir: boolean): $CancellablePromise<void> {
     return $Call.ByID(3601190305, ws, path, dir);
 }
 
+/**
+ * Find fuzzy-matches workspace paths. The index is built on the first call (K10) and kept;
+ * ignored=true searches files Git ignores too (Q26). File changes drop it, see changed.
+ */
 export function Find(ws: string, query: string, limit: number, ignored: boolean): $CancellablePromise<index$0.Match[]> {
     return $Call.ByID(2721793854, ws, query, limit, ignored).then(($result: any) => {
         return $$createType3($result);
@@ -482,15 +489,6 @@ export function Open(root: string): $CancellablePromise<$models.Info | null> {
 }
 
 /**
- * Scratch opens the notes folder next to settings.json, created on first use: the editor without a project.
- */
-export function Scratch(): $CancellablePromise<$models.Info | null> {
-    return $Call.ByID(1654306913).then(($result: any) => {
-        return $$createType1($result);
-    });
-}
-
-/**
  * OpenDialog asks for a folder with the native dialog, nil if cancelled.
  */
 export function OpenDialog(): $CancellablePromise<$models.Info | null> {
@@ -514,6 +512,27 @@ export function Preview(ws: string, path: string, max: number): $CancellableProm
     return $Call.ByID(938760747, ws, path, max).then(($result: any) => {
         return $$createType26($result);
     });
+}
+
+/**
+ * PreviewStart starts the preview server of the file's project, or reuses it, and returns the URL that shows the file.
+ */
+export function PreviewStart(ws: string, path: string): $CancellablePromise<string> {
+    return $Call.ByID(3241730665, ws, path);
+}
+
+/**
+ * PreviewTrust remembers that the Vite config of the file's project may run.
+ */
+export function PreviewTrust(ws: string, path: string): $CancellablePromise<void> {
+    return $Call.ByID(388598639, ws, path);
+}
+
+/**
+ * PreviewTrusted reports whether the user allowed the Vite config of the file's project to run.
+ */
+export function PreviewTrusted(ws: string, path: string): $CancellablePromise<boolean> {
+    return $Call.ByID(4200658734, ws, path);
 }
 
 /**
@@ -574,6 +593,15 @@ export function RunCommand(ws: string, command: string): $CancellablePromise<$mo
 }
 
 /**
+ * Scratch opens the notes folder next to settings.json, created on first use: the editor without a project.
+ */
+export function Scratch(): $CancellablePromise<$models.Info | null> {
+    return $Call.ByID(1654306913).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * SetAppearance makes the calling window's native backdrop light or dark, to match the theme; nil follows the system,
  * so a "follow system" theme keeps receiving prefers-color-scheme changes. Without a window (server build) it does nothing.
  */
@@ -606,14 +634,15 @@ export function SwapDiscard(ws: string, path: string, text: string): $Cancellabl
 }
 
 /**
- * SwapRemove drops path's swap after :w, a discard, or undo back to the saved text. No swap is fine.
+ * SwapRemove drops the swap this workspace wrote for path, after :w or undo back to the saved text. No swap is fine.
  */
 export function SwapRemove(ws: string, path: string): $CancellablePromise<void> {
     return $Call.ByID(2485927398, ws, path);
 }
 
 /**
- * SwapWrite keeps path's unsaved text; path is workspace-relative.
+ * SwapWrite keeps path's unsaved text; path is workspace-relative. Two windows may show one folder, so a workspace
+ * writes its own file and never replaces text it has not seen: it takes over a file only when that holds the same text.
  */
 export function SwapWrite(ws: string, path: string, text: string): $CancellablePromise<void> {
     return $Call.ByID(789840429, ws, path, text);
