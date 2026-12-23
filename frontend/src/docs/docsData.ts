@@ -42,6 +42,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`Cmd+B\` | \`view.sidebar\` | Pin the file tree beside the code, or put it away |
 | \`<C-g>\` | \`file.info\` | File info: position, language, indentation, line endings, server, words |
 | \`<Space>t\` / \`Cmd+J\` | \`term.panel\` | Toggle integrated terminal bottom panel |
+| \`Cmd+Shift+X\`, \`Space x\`, \`Cmd+K x\` | \`extensions.open\` | Marketplace: themes, icon packs, language packs, plugins |
 | \`<Space>tf\` | \`term.float\` | Toggle floating scratchpad terminal |
 | \`<Space>tt\` | \`term.tab\` | Open terminal in current pane tab |
 | \`<Space>uz\` / \`:zen\` | \`view.zen\` | Toggle distraction-free Zen mode |

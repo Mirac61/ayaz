@@ -8,12 +8,15 @@ import { setZoom, zoomLevel } from "./zoom";
 import { Deferred } from "./Deferred";
 import { ago, sky } from "./startPage";
 import { resetStatus } from "./status";
+import { MARKET_EVENT } from "./marketWish";
 import { availableThemes, setThemeOverride, settings, themeName } from "../core/settings";
 // The start page (.welcome, .start) is styled here, so it must not wait for the lazy Workbench chunk.
 import "./shell.css";
 
 // The start page does not need the editor: its chunk (CodeMirror, LSP, languages) loads when a folder opens.
 const Workbench = lazy(() => import("./Workbench").then((m) => ({ default: m.Workbench })));
+
+const Marketplace = lazy(() => import("./Marketplace").then((m) => ({ default: m.Marketplace })));
 
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
 // Only the settings window shows it, so the editor windows do not load it.
@@ -43,6 +46,13 @@ export function Shell() {
 
   const [showClone, setShowClone] = useState(false);
   const [showDocs, setShowDocs] = useState(false);
+  // Without a folder there are no tabs: the marketplace takes the start page's place.
+  const [showMarket, setShowMarket] = useState(() => new URLSearchParams(location.search).has("market"));
+  useEffect(() => {
+    const show = () => setShowMarket(true);
+    window.addEventListener(MARKET_EVENT, show);
+    return () => window.removeEventListener(MARKET_EVENT, show);
+  }, []);
   const [cloneUrl, setCloneUrl] = useState("");
   const [cloning, setCloning] = useState(false);
   const [initial, setInitial] = useState<string | undefined>(); // a file the next workbench opens first
@@ -59,6 +69,7 @@ export function Shell() {
       void backend.setTitle("Ayaz").catch(() => {});
     }
     setInitial(undefined);
+    setShowMarket(false);
     resetStatus();
     setWs(w);
   };
@@ -224,6 +235,7 @@ export function Shell() {
   ];
   const extras: { key: string; label: string; title?: string; run: () => void }[] = [
     { key: "t", label: "Theme", title: theme, run: openThemePicker },
+    { key: "x", label: "Marketplace", run: () => setShowMarket(true) },
     { key: "b", label: "Background", title: picture ? "own picture" : "night sky", run: openBackgroundPicker },
     { key: ",", label: "Settings", run: () => void backend.openSettings() },
     { key: "?", label: "Docs", run: () => setShowDocs(true) },
@@ -247,6 +259,10 @@ export function Shell() {
     const cmd = isMac ? e.metaKey : e.ctrlKey;
     if (cmd && e.key === ",") {
       return void backend.openSettings();
+    }
+    if (cmd && e.shiftKey && e.key.toLowerCase() === "x") {
+      e.preventDefault();
+      return setShowMarket(true);
     }
     if (cmd && e.key === "o") {
       e.preventDefault();
@@ -276,6 +292,34 @@ export function Shell() {
       run();
     }
   };
+
+  const closeMarket = () => {
+    setShowMarket(false);
+    requestAnimationFrame(focusPage);
+  };
+  if (showMarket) {
+    return (
+      <div
+        className="welcome-market"
+        onKeyDown={(e) => {
+          // the window's own chords (settings, open folder, new window) work here too
+          if (e.metaKey || e.ctrlKey) {
+            return onKey(e);
+          }
+          // a dialog closes itself on Escape
+          if (e.key === "Escape" && !(e.target as Element).closest("dialog")) {
+            e.preventDefault();
+            closeMarket();
+          }
+        }}
+      >
+        <div className="titlebar" />
+        <Deferred onFail={closeMarket}>
+          <Marketplace autoFocus onClose={closeMarket} />
+        </Deferred>
+      </div>
+    );
+  }
 
   return (
     <div className="welcome" onKeyDown={onKey} tabIndex={-1} ref={focusOnMount}>

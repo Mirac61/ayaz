@@ -70,23 +70,23 @@ func TestParseUserServers(t *testing.T) {
 }
 
 func TestLookupServer(t *testing.T) {
-	if cmd, ok := lookupServer("copilot", nil); !ok || cmd != "copilot-language-server --stdio" {
+	if cmd, ok := lookupServer("copilot", nil, nil); !ok || cmd != "copilot-language-server --stdio" {
 		t.Fatalf("copilot = %q, %v", cmd, ok)
 	}
-	if cmd, ok := lookupServer("gopls", nil); !ok || cmd != "gopls" {
+	if cmd, ok := lookupServer("gopls", nil, nil); !ok || cmd != "gopls" {
 		t.Fatalf("built-in: got %q %v", cmd, ok)
 	}
 	user := map[string]string{
 		"gopls": "gopls -remote=auto",
 		"zls":   "zls",
 	}
-	if cmd, ok := lookupServer("gopls", user); !ok || cmd != "gopls -remote=auto" {
+	if cmd, ok := lookupServer("gopls", user, nil); !ok || cmd != "gopls -remote=auto" {
 		t.Fatalf("override: got %q %v", cmd, ok)
 	}
-	if cmd, ok := lookupServer("zls", user); !ok || cmd != "zls" {
+	if cmd, ok := lookupServer("zls", user, nil); !ok || cmd != "zls" {
 		t.Fatalf("custom: got %q %v", cmd, ok)
 	}
-	if cmd, ok := lookupServer("unknown-cmd", user); ok || cmd != "" {
+	if cmd, ok := lookupServer("unknown-cmd", user, nil); ok || cmd != "" {
 		t.Fatalf("unknown: got %q %v", cmd, ok)
 	}
 }

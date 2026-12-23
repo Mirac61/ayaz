@@ -1,8 +1,8 @@
 import { expect, test } from "./test";
 import { execSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { e2eWorkspace } from "../playwright.config";
+import { e2eConfig, e2eWorkspace } from "../playwright.config";
 
 const hasDlv = (() => {
   try {
@@ -198,6 +198,9 @@ test("debug a Python program with debugpy: breakpoint, stop, variables, continue
   test.skip(!hasDebugpy, "debugpy not installed");
   test.skip(process.env.AYAZ_DEBUG_E2E !== "1", "set AYAZ_DEBUG_E2E=1 to run it");
   test.setTimeout(120_000);
+  // Python is debugged only with its language pack
+  mkdirSync(join(e2eConfig, "languages", "python"), { recursive: true });
+  cpSync("../app/testdata/languages/python/language.json", join(e2eConfig, "languages", "python", "language.json"));
   mkdirSync(join(e2eWorkspace, "zpydebug"), { recursive: true });
   writeFileSync(
     join(e2eWorkspace, "zpydebug", "app.py"),
@@ -230,10 +233,16 @@ print("total", total)
   await expect(status).not.toContainText("DEBUG", { timeout: 30_000 });
 });
 
+// later specs must see Python without its pack again
+test.afterAll(() => rmSync(join(e2eConfig, "languages"), { recursive: true, force: true }));
+
 test("debug a C program with lldb-dap: breakpoint, stop, variables, continue", async ({ page }) => {
   test.skip(!hasLldbDap, "lldb-dap not installed");
   test.skip(process.env.AYAZ_DEBUG_E2E !== "1", "set AYAZ_DEBUG_E2E=1 to run it");
   test.setTimeout(120_000);
+  // C is debugged only with its language pack
+  mkdirSync(join(e2eConfig, "languages", "cpp"), { recursive: true });
+  cpSync("../app/testdata/languages/cpp/language.json", join(e2eConfig, "languages", "cpp", "language.json"));
   mkdirSync(join(e2eWorkspace, "zcdebug"), { recursive: true });
   writeFileSync(
     join(e2eWorkspace, "zcdebug", "main.c"),
