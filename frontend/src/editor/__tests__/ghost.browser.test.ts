@@ -437,3 +437,22 @@ test("a source that has nothing to say (null) leaves it to the app-wide provider
   await type("c");
   await expect.poll(() => app.calls.length).toBe(1);
 });
+
+// Models often answer with closers that already stand behind the cursor (closeBrackets or a picked call put them).
+for (const [doc, at, answer, want] of [
+  ["helper()", 7, "1, 2)", "helper(1, 2)"],
+  ["a(helper())", 9, "len(x)))", "a(helper(len(x)))"],
+  ["foo(bar()", 8, "1)", "foo(bar(1))"], // one `(` is still open: its closer is wanted
+  ["items.map()", 10, "x => {\n  return x;\n}", "items.map(x => {\n  return x;\n})"],
+] as const) {
+  test(`suggestion ${JSON.stringify(answer)} in ${doc} leaves the brackets balanced`, async () => {
+    const { p, calls } = provider();
+    open(doc, p);
+    view!.dispatch({ selection: { anchor: at }, userEvent: "select" });
+    await expect.poll(() => calls.length).toBe(1);
+    calls[0].answer(answer);
+    await expect.poll(() => ghostText().length).toBeGreaterThan(0);
+    await type("{Tab}");
+    expect(text()).toBe(want);
+  });
+}

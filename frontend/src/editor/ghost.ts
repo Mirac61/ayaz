@@ -79,6 +79,42 @@ class HintWidget extends WidgetType {
   }
 }
 
+const PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+
+// How many openers and closers of one kind find no partner in s.
+function unpaired(s: string, close: string) {
+  let open = 0,
+    closed = 0;
+  for (const c of s) {
+    if (c === PAIRS[close]) {
+      open++;
+    } else if (c === close) {
+      if (open) {
+        open--;
+      } else {
+        closed++;
+      }
+    }
+  }
+  return { open, closed };
+}
+
+// What of a suggestion fits between the text before the cursor and the rest of its line. Models often answer with
+// closers that stand behind the cursor already (closeBrackets or a picked call put them there).
+// shortcut: brackets inside strings and comments count too; take them from the syntax tree if that ever misfires.
+function fitLine(text: string, before: string, rest: string): string {
+  // behind more than closers, further lines would land after the rest of the line
+  let shown = /^[)\]};,\s]*$/.test(rest) ? text : text.split("\n")[0];
+  const behind = /^[)\]}]*/.exec(rest)![0];
+  for (const close of new Set(behind)) {
+    let surplus = unpaired(shown, close).closed + behind.split(close).length - 1 - unpaired(before, close).open;
+    while (surplus-- > 0 && shown.endsWith(close) && unpaired(shown, close).closed) {
+      shown = shown.slice(0, -1);
+    }
+  }
+  return shown;
+}
+
 // The first line sits at the cursor; the key hint and then the further lines are blocks under the cursor's line.
 function build(doc: Text, at: number, text: string): DecorationSet {
   const nl = text.indexOf("\n");
@@ -107,6 +143,12 @@ export const ghostField = StateField.define<Ghost | null>({
     }
     if (!g) {
       return null;
+    }
+    // An edit elsewhere (a completion's late import) leaves the suggestion where the cursor is.
+    if (tr.docChanged && !tr.changes.touchesRange(g.at)) {
+      const at = tr.changes.mapPos(g.at);
+      const sel = tr.newSelection;
+      return sel.main.head === at && sel.main.empty && sel.ranges.length === 1 ? make(tr.newDoc, at, g.text, g.cut) : null;
     }
     if (tr.docChanged) {
       // Typing the start of the suggestion eats it; anything else drops it.
@@ -271,8 +313,8 @@ class Asker {
           if (view.composing || completionStatus(view.state) === "active" || !modeOk(view) || inSnippet(view.state)) {
             return;
           }
-          // With text behind the cursor only the first line shows: the rest of the line would land after the last one.
-          const shown = sel.head < state.doc.lineAt(sel.head).to ? text.split("\n")[0] : text;
+          const before = state.doc.sliceString(Math.max(0, sel.head - 4000), sel.head);
+          const shown = fitLine(text, before, state.sliceDoc(sel.head, state.doc.lineAt(sel.head).to));
           if (shown) {
             view.dispatch({ effects: setGhost.of({ at: sel.head, text: shown, cut: shown !== text }) });
           }
