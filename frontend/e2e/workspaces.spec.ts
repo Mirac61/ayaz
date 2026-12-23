@@ -90,3 +90,38 @@ test("workspaces: switch, move, close and reload", async ({ page }) => {
   await page.keyboard.press("Meta+4");
   await expect(tab).toContainText("notes.md");
 });
+
+// Both commands look for something that is already open: it may sit in another workspace.
+test("workspaces: marketplace and preview reach past a hidden workspace", async ({ page }) => {
+  await page.goto("/?renderer=dom");
+  const tree = page.getByRole("tree", { name: "Files" });
+  const spaces = page.getByRole("group", { name: "Workspaces" });
+  const market = page.locator(".mk:visible");
+  const preview = page.locator(".cm-content:visible");
+  await expect(tree).toBeFocused();
+
+  await tree.getByRole("treeitem", { name: "notes.md" }).click();
+  await expect(preview).toContainText("#");
+  await page.keyboard.type(" mp");
+  await expect(preview).toHaveCount(2);
+
+  // the same file in workspace 2: its preview is a new one there, the hidden one stays
+  await page.keyboard.press("Meta+2");
+  await page.keyboard.type(":e notes.md");
+  await page.keyboard.press("Enter");
+  await expect(preview).toHaveCount(1);
+  await page.keyboard.type(" mp");
+  await expect(preview).toHaveCount(2);
+  await page.keyboard.press("Meta+1");
+  await expect(preview).toHaveCount(2);
+
+  await page.keyboard.press("Meta+Shift+X");
+  await expect(market).toBeVisible();
+  await page.keyboard.press("Escape"); // out of the search field, where the app's chords don't reach
+  await page.keyboard.press("Meta+2");
+  await expect(market).toHaveCount(0);
+  // asked for from here, the one marketplace tab is shown in its workspace
+  await page.keyboard.press("Meta+Shift+X");
+  await expect(market).toBeVisible();
+  await expect(spaces.locator("[aria-current]")).toHaveText("1");
+});

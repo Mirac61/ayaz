@@ -65,7 +65,7 @@ export function previewCommands({ ed, fail, closePane, files, setPicker }: Ctx, 
 
         // Only a pane that still shows the preview may be closed, and never by force: the same pane id can hold an
         // editor again after <Space>mr, and force-closing the last pane would quit (discarding unsaved buffers).
-        const open = [...previews.current].find((id) => ed.pathOf(id) === b.path && ed.isPreview(id));
+        const open = [...previews.current].find((id) => !ed.isAway(id) && ed.pathOf(id) === b.path && ed.isPreview(id));
         if (open !== undefined) {
           return closePane(false, open);
         }

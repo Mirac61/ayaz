@@ -166,6 +166,9 @@ export class Editors {
     }
     this.focus(id);
   }
+  isAway(id: number) {
+    return this.away.has(id);
+  }
   setAway(ids: number[], current: number) {
     this.away = new Set(ids);
     if (this.away.has(this.lastEditor)) {
@@ -1617,6 +1620,9 @@ export class Editors {
   // The marketplace tab: the pane that shows it already, so a wish to filter it lands where the focus goes.
   showMarket() {
     const at = [...this.panes.keys()].find((id) => this.tabPaths(id).includes(MARKET));
+    if (at !== undefined) {
+      this.reveal(at); // or the wish would land in a workspace that isn't shown
+    }
     return this.open(MARKET, at);
   }
 
