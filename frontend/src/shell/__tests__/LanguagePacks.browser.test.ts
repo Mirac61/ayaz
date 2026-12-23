@@ -23,7 +23,21 @@ const commands = [
   { label: "Install formatter (windows)", command: "winget install astral-sh.ruff " + "x".repeat(300) },
   { label: "Install debugger (all)", command: "pip install debugpy" },
 ];
-const have = (version: string): InstalledLanguage[] => [{ id: "python", name: "Python", version, problem: "" }];
+const pack = (name: string, version: string, problem = ""): InstalledLanguage => ({
+  id: "python",
+  name,
+  version,
+  problem,
+  extensions: ["py"],
+  languageId: "python",
+  server: "pyright",
+  serverCommand: "pyright-langserver --stdio",
+  formatter: "",
+  debugger: "",
+  tests: "",
+  install: {},
+});
+const have = (version: string): InstalledLanguage[] => [pack("Python", version)];
 
 const installed = vi.fn(async (): Promise<InstalledLanguage[]> => []);
 const install = vi.fn(async () => {});
@@ -129,7 +143,7 @@ test("offline, an installed pack stays removable and Retry reads the catalogue a
 });
 
 test("a broken installed pack shows its problem and offers Update and Remove", async () => {
-  installed.mockResolvedValue([{ id: "python", name: "", version: "", problem: "unknown field" }]);
+  installed.mockResolvedValue([pack("", "", "unknown field")]);
   mount();
   await button("Update");
   await button("Remove");

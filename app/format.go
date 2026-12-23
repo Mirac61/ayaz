@@ -29,8 +29,6 @@ var defaultFormatters = map[string]string{
 	// zsh is left out on purpose: shfmt does not parse it
 	"sh":   "shfmt",
 	"bash": "shfmt",
-	"py":   "ruff format --stdin-filename ${file} -",
-	"pyi":  "ruff format --stdin-filename ${file} -",
 	"lua":  "stylua -",
 }
 

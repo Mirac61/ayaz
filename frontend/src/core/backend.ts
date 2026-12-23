@@ -64,7 +64,7 @@ export type {
 
 // A batch of changes on disk. Paths are workspace-relative, files or folders; rescan: events were lost, check everything.
 // A file in the config folder the app watches.
-export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json" | "plugins";
+export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json" | "languages" | "plugins";
 
 export interface BranchInfo {
   name: string;

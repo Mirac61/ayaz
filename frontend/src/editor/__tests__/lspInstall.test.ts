@@ -29,6 +29,10 @@ import { installableServers, installCommand, installHint, lspExtension, retrySer
 import { warnMissing } from "../../shell/lspMissing";
 import { loadSettings, parseSettings } from "../../core/settings";
 import { setUserServers } from "../../lang/registry";
+import { setLanguagePacks } from "../../lang/packs";
+import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
+
+setLanguagePacks([PYTHON_PACK]);
 
 beforeEach(() => {
   streams.length = 0;
@@ -118,7 +122,6 @@ test("installCommand: every server in the table is either a button or advice, no
     "css",
     "json",
     "yaml",
-    "pyright",
     "roslyn",
     "rust-analyzer",
     "dockerfile",

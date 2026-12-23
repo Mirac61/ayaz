@@ -2,6 +2,7 @@ import { LanguageDescription, LanguageSupport } from "@codemirror/language";
 import { extOf } from "./ext";
 import { legacy, legacyLanguages, type Loader } from "./legacy";
 import { typst } from "./typst";
+import { packServerFor } from "./packs";
 import { userServerFor } from "./userServers";
 
 export { setUserServers, userServerCommand, type UserServer } from "./userServers";
@@ -30,7 +31,8 @@ const nim: Loader = () => import("./nim").then((m) => new LanguageSupport(m.nim)
 const shell = legacy(() => import("@codemirror/legacy-modes/mode/shell").then((m) => m.shell));
 const latex = legacy(() => import("@codemirror/legacy-modes/mode/stex").then((m) => m.stex));
 const typ: Loader = async () => new LanguageSupport(typst);
-const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
+// id: the LSP languageId of a language whose server comes from a language pack.
+const langs: Record<string, { load: Loader; lsp?: [string, string]; id?: string }> = {
   go: { load: () => import("@codemirror/lang-go").then((m) => m.go()), lsp: ["go", "gopls"] },
   c: { load: cpp, lsp: ["c", "clangd"] },
   h: { load: cpp, lsp: ["c", "clangd"] },
@@ -52,9 +54,9 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
   css: { load: () => import("@codemirror/lang-css").then((m) => m.css()), lsp: ["css", "css"] },
   json: { load: () => import("@codemirror/lang-json").then((m) => m.json()), lsp: ["json", "json"] },
   java: { load: () => import("@codemirror/lang-java").then((m) => m.java()), lsp: ["java", "jdtls"] },
-  py: { load: python, lsp: ["python", "pyright"] },
-  pyi: { load: python, lsp: ["python", "pyright"] },
-  pyw: { load: python, lsp: ["python", "pyright"] },
+  py: { load: python, id: "python" },
+  pyi: { load: python, id: "python" },
+  pyw: { load: python, id: "python" },
   rs: { load: () => import("@codemirror/lang-rust").then((m) => m.rust()), lsp: ["rust", "rust-analyzer"] },
   yaml: { load: yaml, lsp: ["yaml", "yaml"] },
   yml: { load: yaml, lsp: ["yaml", "yaml"] },
@@ -138,8 +140,10 @@ export const loadLanguage = (path: string): Promise<LanguageSupport | null> => e
 
 export const serverFor = (path: string): [lang: string, server: string] | undefined => {
   const ext = extOf(path);
-  return (ext ? userServerFor(ext) : undefined) ?? entryOf(path)?.lsp;
+  return (ext ? (userServerFor(ext) ?? packServerFor(ext)) : undefined) ?? entryOf(path)?.lsp;
 };
+
+export const languageIdFor = (path: string): string | undefined => serverFor(path)?.[0] ?? entryOf(path)?.id;
 
 const names: Record<string, string[]> = {
   go: ["golang"],

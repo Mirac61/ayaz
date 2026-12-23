@@ -9,6 +9,7 @@ import "../shell.css";
 import { parseUserKeymap } from "../../core/keymap";
 import { knownCommands } from "../commandList";
 import { SettingsPage } from "../SettingsPage";
+import { PANEL_KEY, requestLanguagesPanel } from "../packHint";
 
 // A settings.json file with a comment in it, so a save can be checked for keeping it.
 const FILE = `// keep me\n{\n  "fontSize": 13,\n  "wrap": false,\n  "vim": false\n}\n`;
@@ -1210,6 +1211,26 @@ test("the Languages category lists the packs", async () => {
   const host = mount();
   await userEvent.click(await category(host, "Languages"));
   await find(host, '[aria-label="Language packs"]', "language list");
+});
+
+const selected = (host: HTMLElement) =>
+  vi.waitFor(async () => expect((await category(host, "Languages")).getAttribute("aria-selected")).toBe("true"));
+
+test("the pack hint's request opens a new Settings window on Languages", async () => {
+  requestLanguagesPanel();
+  await selected(mount());
+  expect(localStorage.getItem(PANEL_KEY)).toBeNull();
+});
+
+test("the pack hint's request switches an open Settings window to Languages", async () => {
+  const open = mount();
+  await find(open, 'input[aria-label="Font size"]', "font size");
+  await new Promise((r) => setTimeout(r, 0));
+  // another window writes the key: the browser tells this one with a storage event
+  requestLanguagesPanel();
+  window.dispatchEvent(new StorageEvent("storage", { key: PANEL_KEY }));
+  await selected(open);
+  expect(localStorage.getItem(PANEL_KEY)).toBeNull();
 });
 
 const button = (host: HTMLElement, label: string) =>

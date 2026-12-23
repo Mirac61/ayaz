@@ -1,5 +1,6 @@
 import { backend } from "./backend";
 import { extOf } from "../lang/ext";
+import { packFormatter } from "../lang/packs";
 import { setUserServers, type UserServer } from "../lang/userServers";
 import { applyIconPack, installIconPacks, type PackIconFile } from "../theme/iconPacks";
 import { adapters } from "./tests";
@@ -186,8 +187,6 @@ export const DEFAULTS: Settings = {
     // run by :w only with formatOnSave on, and by the manual format command; the Go side holds the same table
     sh: { formatter: "shfmt" },
     bash: { formatter: "shfmt" },
-    py: { formatter: "ruff format --stdin-filename ${file} -" },
-    pyi: { formatter: "ruff format --stdin-filename ${file} -" },
     lua: { formatter: "stylua -" },
     md: { wrap: true },
     typ: { wrap: true, formatOnSave: true },
@@ -843,12 +842,15 @@ export function applyFont(font = current.font, size = current.fontSize): void {
 // The settings for one file: its language's values over the global ones.
 export function fileSettings(path: string | null, s = current): FileSettings {
   const l = path ? s.languages[extOf(path)] : undefined;
+  // same order as resolveFormatter in Go: the language's own, then the language pack's, then the global one
+  const pack = path ? packFormatter(extOf(path)) : undefined;
   return {
     tabWidth: s.tabWidth,
     tabs: s.tabs,
     wrap: s.wrap,
     formatOnSave: s.formatOnSave,
     ...(s.formatter !== undefined && { formatter: s.formatter }),
+    ...(pack !== undefined && { formatter: pack }),
     ...l,
   };
 }

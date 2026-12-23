@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/Mirac61/ayaz/internal/proc"
 )
 
 // A language pack's commands run in a shell, so installing one takes two steps: PreviewLanguagePack downloads and
@@ -33,6 +35,16 @@ type InstalledLanguage struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Problem string `json:"problem"`
+	// What the pack switches on in the app; all empty for a skipped one.
+	Extensions []string `json:"extensions"`
+	LanguageID string   `json:"languageId"`
+	Server     string   `json:"server"`
+	ServerCmd  string   `json:"serverCommand"`
+	Formatter  string   `json:"formatter"`
+	Debugger   string   `json:"debugger"`
+	Tests      string   `json:"tests"`
+	// Install holds the install hints by program name, each by platform.
+	Install map[string]map[string]string `json:"install"`
 }
 
 // previewed holds the checked files that were shown and not yet installed, by id and sha256.
@@ -109,6 +121,7 @@ func (ConfigService) InstallLanguagePack(id, sha256 string) error {
 		return err
 	}
 	delete(previewed.files, key)
+	configChanged("languages")
 	return nil
 }
 
@@ -120,12 +133,43 @@ func (ConfigService) InstalledLanguages() ([]InstalledLanguage, error) {
 	}
 	out := make([]InstalledLanguage, 0, len(packs))
 	for _, p := range packs {
-		out = append(out, InstalledLanguage{ID: p.ID, Name: p.Name, Version: p.Version, Problem: p.Problem})
+		out = append(out, installedLanguage(p))
 	}
 	return out, nil
 }
 
+func installedLanguage(p languagePack) InstalledLanguage {
+	out := InstalledLanguage{
+		ID: p.ID, Name: p.Name, Version: p.Version, Problem: p.Problem,
+		Extensions: p.Extensions, LanguageID: p.LanguageID, Debugger: p.Debugger, Tests: p.Tests,
+		Install: map[string]map[string]string{},
+	}
+	install := func(program string, c *platformCommands) {
+		if program == "" || c == nil {
+			return
+		}
+		var byPlatform map[string]string
+		raw, _ := json.Marshal(c)
+		_ = json.Unmarshal(raw, &byPlatform)
+		out.Install[program] = byPlatform
+	}
+	if s := p.Server; s != nil {
+		out.Server, out.ServerCmd = s.Name, s.Command
+		install(s.Name, s.Install)
+	}
+	if f := p.Formatter; f != nil {
+		out.Formatter = f.Command
+		install(proc.ProgramOf(stripLeadingEnv(f.Command)), f.Install)
+	}
+	install(dapAdapters[p.Debugger].binary, p.DebuggerInstall)
+	return out
+}
+
 // RemoveLanguagePack deletes one pack folder; a missing one is not an error.
 func (ConfigService) RemoveLanguagePack(id string) error {
-	return removePack("languages", "language", id)
+	if err := removePack("languages", "language", id); err != nil {
+		return err
+	}
+	configChanged("languages")
+	return nil
 }

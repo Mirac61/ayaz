@@ -1,0 +1,74 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { DEFAULTS, fileSettings, parseSettings } from "../../core/settings";
+import { adapterFor } from "../../core/tests";
+import { installHint } from "../../editor/lspInstall";
+import { offerPack } from "../../shell/packHint";
+import { changedPacks, setLanguagePacks } from "../packs";
+import { languageIdFor, serverFor, setUserServers } from "../registry";
+import { PYTHON_PACK } from "./pythonPack";
+
+const store = new Map<string, string>();
+beforeEach(() => {
+  store.clear();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+  });
+});
+afterEach(() => {
+  setLanguagePacks([]);
+  setUserServers({});
+  vi.unstubAllGlobals();
+});
+
+test("without the pack Python has no server, formatter, tests or install hint", () => {
+  expect(serverFor("a.py")).toBeUndefined();
+  expect(languageIdFor("a.py")).toBe("python");
+  expect(fileSettings("a.py", DEFAULTS).formatter).toBeUndefined();
+  expect(adapterFor("test_a.py")).toBeNull();
+  expect(installHint("pyright", "linux", "npm")).toBe("");
+});
+
+test("a server from settings.json works without the pack", () => {
+  setUserServers({ mine: { command: "mine --stdio", extensions: ["py"], languageId: "python" } });
+  expect(serverFor("a.py")).toEqual(["python", "mine"]);
+});
+
+test("a broken pack switches nothing on", () => {
+  setLanguagePacks([{ ...PYTHON_PACK, problem: "unknown field" }]);
+  expect(serverFor("a.py")).toBeUndefined();
+  expect(adapterFor("test_a.py")).toBeNull();
+});
+
+test("formatter order: the language's own, then the pack's, then the global one", () => {
+  setLanguagePacks([PYTHON_PACK]);
+  expect(fileSettings("a.py", DEFAULTS).formatter).toBe(PYTHON_PACK.formatter);
+  const global = parseSettings('{"formatter": "global"}');
+  expect(fileSettings("a.py", global).formatter).toBe(PYTHON_PACK.formatter);
+  expect(fileSettings("a.ts", global).formatter).toBe("global");
+  const own = parseSettings('{"formatter": "global", "languages": {"py": {"formatter": "mine"}}}');
+  expect(fileSettings("a.py", own).formatter).toBe("mine");
+});
+
+test("changedPacks lists what was installed, removed or updated", () => {
+  const next = { ...PYTHON_PACK, serverCommand: "other" };
+  expect(changedPacks([], [PYTHON_PACK])).toEqual([PYTHON_PACK]);
+  expect(changedPacks([PYTHON_PACK], [])).toEqual([PYTHON_PACK]);
+  expect(changedPacks([PYTHON_PACK], [next])).toEqual([PYTHON_PACK, next]);
+  expect(changedPacks([PYTHON_PACK], [PYTHON_PACK])).toEqual([]);
+});
+
+test("the hint shows once per device, only for a Python file without the pack", () => {
+  const warn = vi.fn();
+  const open = vi.fn();
+  offerPack("main.go", { warn }, open);
+  setLanguagePacks([PYTHON_PACK]);
+  offerPack("a.py", { warn }, open);
+  expect(warn).not.toHaveBeenCalled();
+  setLanguagePacks([]);
+  offerPack("a.py", { warn }, open);
+  offerPack("b.py", { warn }, open);
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mock.calls[0]![2].run();
+  expect(open).toHaveBeenCalledTimes(1);
+});
