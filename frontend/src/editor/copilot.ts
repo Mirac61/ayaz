@@ -5,7 +5,7 @@ import type { Extension, Text } from "@codemirror/state";
 import type { LSPClient } from "@codemirror/lsp-client";
 import { backend } from "../core/backend";
 import { settings } from "../core/settings";
-import { serverFor } from "../lang/registry";
+import { languageIdFor } from "../lang/registry";
 import { extOf } from "../lang/ext";
 import { ghostSource, type GhostProvider } from "./ghost";
 import { clientFor, fileUri, onCloseLsp, onRetryServer } from "./lsp";
@@ -434,7 +434,7 @@ export class Copilot {
   // The provider for one file. Signed out or not installed: no request at all.
   provider(ws: string, root: string, path: string): GhostProvider {
     const uri = path.startsWith("/") ? fileUri(path) : fileUri(root, path);
-    const languageId = serverFor(path)?.[0] ?? (extOf(path) || "plaintext");
+    const languageId = languageIdFor(path) ?? (extOf(path) || "plaintext");
     let shown: Shown | null = null;
     const hidden = isPrivate(root, path);
     return {

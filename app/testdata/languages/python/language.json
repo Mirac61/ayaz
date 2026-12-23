@@ -1,0 +1,15 @@
+{
+  "id": "python",
+  "name": "Python",
+  "version": "1.0.0",
+  "extensions": ["py", "pyi", "pyw"],
+  "languageId": "python",
+  "server": { "name": "pyright", "command": "pack-pyright --stdio", "install": { "all": "npm i -g pyright" } },
+  "debuggerInstall": { "all": "pip install debugpy" },
+  "formatter": {
+    "command": "pack-ruff format --stdin-filename ${file} -",
+    "install": { "darwin": "brew install ruff", "linux-arch": "sudo pacman -S ruff", "linux": "pipx install ruff", "windows": "winget install astral-sh.ruff" }
+  },
+  "debugger": "python",
+  "tests": "py"
+}

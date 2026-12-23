@@ -941,6 +941,10 @@ export function clientFor(
   let failures = 0;
   const c = client;
   const connect = () => {
+    // stopped, or replaced by a newer client: a backoff timer must not start a second server
+    if (clients.get(key) !== c) {
+      return;
+    }
     const sock = backend.stream("lsp");
     sockets.set(key, sock);
     const raw = streamTransport(
@@ -948,7 +952,7 @@ export function clientFor(
       { ws, lang: server },
       () => {
         c.disconnect();
-        if (missing.has(key) || ++failures > MAX_RETRIES) {
+        if (clients.get(key) !== c || missing.has(key) || ++failures > MAX_RETRIES) {
           return;
         }
         setTimeout(connect, Math.min(30_000, 500 * 2 ** failures)); // backoff: 1 s, 2 s, 4 s ...
@@ -974,6 +978,22 @@ export function clientFor(
   return client;
 }
 
+function stopClient(key: string) {
+  missing.add(key);
+  reconnects.delete(key);
+  clients.get(key)?.disconnect();
+  sockets.get(key)?.close();
+  sockets.delete(key);
+  clients.delete(key);
+}
+
+// Stops one server, whose language pack changed: the next file that asks for it starts it afresh.
+export function closeServer(ws: string, server: string) {
+  stopClient(`${ws}:${server}`);
+  missing.delete(`${ws}:${server}`);
+  diagnosticsFor(ws).dropServer(server);
+}
+
 // Told when a workspace's clients stop, by whoever keeps state of its own about a client.
 const closeHooks = new Set<(ws: string) => void>();
 export const onCloseLsp = (f: (ws: string) => void) => void closeHooks.add(f);
@@ -981,16 +1001,10 @@ export const onCloseLsp = (f: (ws: string) => void) => void closeHooks.add(f);
 // Stops the workspace's clients for good: switching folders or closing it (Go stops the servers too).
 export function closeLsp(ws: string) {
   closeHooks.forEach((f) => f(ws));
-  for (const [key, client] of clients) {
-    if (!key.startsWith(`${ws}:`)) {
-      continue;
+  for (const key of [...clients.keys()]) {
+    if (key.startsWith(`${ws}:`)) {
+      stopClient(key);
     }
-    missing.add(key);
-    reconnects.delete(key);
-    client.disconnect();
-    sockets.get(key)?.close();
-    sockets.delete(key);
-    clients.delete(key);
   }
   hosts.delete(ws);
   messages.delete(ws);

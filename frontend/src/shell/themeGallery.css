@@ -1,6 +1,5 @@
 /* Themes page styles are split by surface; keep the import order, it preserves the cascade. */
 @import url("./styles/themeGallery/layout.css");
-@import url("./styles/themeGallery/catalogue.css");
 @import url("./styles/themeGallery/list.css");
 @import url("./styles/themeGallery/selected.css");
 @import url("./styles/themeGallery/preview.css");
