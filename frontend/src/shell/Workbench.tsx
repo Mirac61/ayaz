@@ -1897,8 +1897,6 @@ export function Workbench({
 
   const rs = rects(layout);
   const peekPane = pane > 0 ? pane : lastSplit.current;
-  // The statusline spans the pane in use.
-  const corner = rs.get(pane) ?? rs.get(lastSplit.current) ?? { x: 0, w: 1 };
   const paneStyle = (r: { x: number; y: number; w: number; h: number }) => ({
     left: `${r.x * 100}%`,
     top: `${r.y * 100}%`,
@@ -2554,7 +2552,6 @@ export function Workbench({
         updateProgress={updateProgress}
         diag={diag}
         lspMissing={lspMissing}
-        corner={corner}
         card={card}
         onChanges={() => {
           setChangesRequest((n) => n + 1);

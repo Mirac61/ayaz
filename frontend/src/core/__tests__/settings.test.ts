@@ -34,6 +34,15 @@ test("defaults: shell, Python and Lua have a formatter but format on save only w
   expect(fileSettings("a.zsh", DEFAULTS).formatter).toBeUndefined();
 });
 
+test("a language formatter beats the global one, like resolveFormatter in Go", () => {
+  const s = { ...DEFAULTS, formatter: "prettier --stdin-filepath ${file}" };
+  expect(fileSettings("a.py", s).formatter).toBe("ruff format --stdin-filename ${file} -");
+  expect(fileSettings("a.lua", s).formatter).toBe("stylua -");
+  expect(fileSettings("a.ts", s).formatter).toBe("prettier --stdin-filepath ${file}");
+  const o = { ...s, languages: { ...s.languages, py: { formatter: "black -" } } };
+  expect(fileSettings("a.py", o).formatter).toBe("black -");
+});
+
 test("defaults: C and C++ enable formatOnSave with clang-format, overridable per language", () => {
   for (const f of ["main.c", "a.h", "b.cc", "c.cpp", "d.cxx", "e.hh", "f.hpp", "g.hxx"]) {
     expect(fileSettings(f, DEFAULTS)).toEqual({
