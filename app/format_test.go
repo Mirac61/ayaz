@@ -75,13 +75,32 @@ func TestResolveFormatter(t *testing.T) {
 	if got := resolveFormatter("a.c", cfg, cpp); got != "" {
 		t.Fatalf("disabled c = %q, want empty", got)
 	}
-	// The global formatter beats a language pack, as for every pack.
+	// The global formatter does not beat a language pack.
 	globalCfg := `{ "formatter": "prettier --stdin-filepath ${file}" }`
-	if got := resolveFormatter("a.cpp", globalCfg, cpp); got != "prettier --stdin-filepath ${file}" {
+	if got := resolveFormatter("a.cpp", globalCfg, cpp); got != "clang-format --assume-filename=${file}" {
 		t.Fatalf("global formatter over cpp = %q", got)
 	}
 	if got := resolveFormatter("a.ts", globalCfg, nil); got != "prettier --stdin-filepath ${file}" {
 		t.Fatalf("global formatter over ts = %q", got)
+	}
+	// A language pack beats the global formatter too: prettier cannot format Rust or Python.
+	packs := []languagePack{
+		{Extensions: []string{"rs"}, Formatter: &packFormatter{Command: "rustfmt"}},
+		{Extensions: []string{"py"}, Formatter: &packFormatter{Command: "ruff format -"}},
+	}
+	if got := resolveFormatter("a.rs", globalCfg, packs); got != "rustfmt" {
+		t.Fatalf("global formatter over the rust pack = %q", got)
+	}
+	if got := resolveFormatter("a.py", globalCfg, packs); got != "ruff format -" {
+		t.Fatalf("global formatter over the python pack = %q", got)
+	}
+	if got := resolveFormatter("a.ts", globalCfg, packs); got != "prettier --stdin-filepath ${file}" {
+		t.Fatalf("global formatter over ts with packs = %q", got)
+	}
+	// The per-language setting still beats the pack.
+	langCfg := `{ "formatter": "prettier", "languages": { "rs": { "formatter": "rustfmt --edition 2024" } } }`
+	if got := resolveFormatter("a.rs", langCfg, packs); got != "rustfmt --edition 2024" {
+		t.Fatalf("per-language formatter over the pack = %q", got)
 	}
 }
 
