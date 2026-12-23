@@ -256,6 +256,11 @@ export interface Files {
   // Runs a command in the folder's root through the login shell and resolves once it ended.
   runCommand(command: string): Promise<{ code: number; output: string; timedOut: boolean }>;
   preview(path: string, maxBytes: number): Promise<Preview>; // the start of a text file; rejects for binary ones
+  // Live Preview runs the project's Vite config, so it starts only after previewTrust (app/preview.go).
+  previewTrusted(path: string): Promise<boolean>;
+  previewTrust(path: string): Promise<void>;
+  // the URL of the page that renders the component
+  previewStart(path: string): Promise<string>;
   // Resolves to the new mtime. Rejects with "file changed on disk" if the file moved past expectedMtime.
   writeText(path: string, content: string, expectedMtime: number): Promise<number>;
   // Fuzzy file search, best first; positions index into the path's code points. ignored: include Git-ignored files.
@@ -541,6 +546,9 @@ export const backend: Backend = {
     readText: (path) => WorkspaceService.ReadText(ws, path),
     runCommand: (command) => WorkspaceService.RunCommand(ws, command),
     preview: (path, max) => WorkspaceService.Preview(ws, path, max),
+    previewTrusted: (path) => WorkspaceService.PreviewTrusted(ws, path),
+    previewTrust: (path) => WorkspaceService.PreviewTrust(ws, path),
+    previewStart: (path) => WorkspaceService.PreviewStart(ws, path),
     writeText: (path, content, mtime) => {
       assertWritable();
       return WorkspaceService.WriteText(ws, path, content, mtime);

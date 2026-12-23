@@ -15,6 +15,8 @@ export interface ViewContext {
   onStatus(): void; // status() changed
   onNavigate?(address: string): void; // the browser's page changed: the tab path follows it
   openURL?(url: string): void; // links inside the file, in the system browser
+  // starts the Live Preview server, resolves to the page showing this file
+  startPreview?(): Promise<string>;
   getContent?(): string | null; // live text from open buffer (e.g. for live SVG / HTML)
   // Writes bytes (a string is base64) as a new file next to this one, named name or name-2 and so on; resolves to its path.
   saveNew?(name: string, data: Bytes): Promise<string>;
@@ -34,6 +36,10 @@ const providers: ViewProvider[] = [];
 export const registerViewer = (p: ViewProvider) => void providers.push(p);
 export const BROWSER = "browser://"; // a browser tab's path: browser://localhost:3000
 export const PREVIEW = "preview://"; // an HTML or live preview tab's path: preview://index.html
+// a Live Preview tab's path: component://src/Button.tsx
+export const COMPONENT = "component://";
+// a file of this workspace
+export const isComponentFile = (path: string) => /\.(tsx|jsx|vue)$/.test(path) && !path.includes("://") && !path.startsWith("/");
 // The address the next `:browse` opens: the last page a browser tab showed, port changes included.
 export let lastBrowse = "localhost:3000";
 export const rememberBrowse = (address: string) => (lastBrowse = address);

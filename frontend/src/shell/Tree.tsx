@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import type { Entry, Files } from "../core/backend";
 import { revealLabel } from "../core/keymap";
 import { isRemoteMode } from "../core/nativeBridge";
-import { PREVIEW } from "../core/viewers";
+import { isComponentFile, PREVIEW } from "../core/viewers";
 import { useIconPack } from "../theme/iconPacks";
 import { fileIcon, folderIcon } from "../theme/icons";
 import {
@@ -19,6 +19,7 @@ import {
   Trash2,
   CopyPlus,
   Search,
+  Play,
 } from "lucide-react";
 import { ContextMenu, type MenuItem } from "../ui/ui";
 
@@ -489,6 +490,9 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
       items: [
         ...(r.dir ? [] : [{ label: "Open", hint: "↵", icon: <ExternalLink />, run: () => onOpen(r.path) }]),
         ...(isHtml ? [{ label: "Open in Browser", hint: "p", icon: <Globe />, run: () => onOpen(PREVIEW + r.path) }] : []),
+        ...(!r.dir && isComponentFile(r.path)
+          ? [cmd("Live Preview", "view.livePreview", undefined, r.path, { icon: <Play />, disabled: isRemoteMode() })]
+          : []),
         cmd("New file…", "file.new", "a", undefined, { icon: <FilePlus />, sep: !r.dir }),
         cmd("New folder…", "file.new", undefined, "dir", { icon: <FolderPlus /> }),
         cmd("Rename…", "file.rename", "r", undefined, { icon: <Pencil />, sep: true }),

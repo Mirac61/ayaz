@@ -43,7 +43,7 @@ import {
 } from "../core/keymap";
 import { lf, diffSide, parseRev, revSides, type Buffer } from "../core/buffers";
 import { AgentLive, AgentPanel } from "./AgentPanel";
-import { PREVIEW, previewPath } from "../core/viewers";
+import { COMPONENT, PREVIEW, previewPath } from "../core/viewers";
 import { expandTask, parseWatcherProblems, runInTerminalOptions, type ProblemBase } from "../core/tasks";
 import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
@@ -60,8 +60,16 @@ import type { TermLauncher } from "../agent/terminals";
 import { Statusline } from "./Statusline";
 import { setStatus, subscribeStatus, useStatusPane, useStatusPath } from "./status";
 import { Editors, PANEL, revPanePlan } from "./editors";
-import { AgentLooking, WhenBlank, fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
-export { fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap } from "./workbenchParts";
+import {
+  AgentLooking,
+  WhenBlank,
+  fileTabMenuItems,
+  nativeActivation,
+  previewKindForPath,
+  restoreSwap,
+  tabMenuFile,
+} from "./workbenchParts";
+export { fileTabMenuItems, nativeActivation, previewKindForPath, restoreSwap, tabMenuFile } from "./workbenchParts";
 import { borders, close, neighbor, panes, rects, resize, setBorder, split, topStrips, type Dir, type Layout } from "./layout";
 import { isVim, loadSettings, settings, settingsError } from "../core/settings";
 import { loadSnippets, snippetsError } from "../core/snippets";
@@ -396,6 +404,8 @@ export function Workbench({
   const openNext = useRef(new Map<number, string>()); // new panes → the file they show once mounted (open to the side)
   const moveTermNext = useRef(new Map<number, { fromId: number; title?: string }>());
   const previewNext = useRef(new Set<number>()); // new panes that turn into a Markdown preview once mounted
+  // new panes that show a Live Preview
+  const liveNext = useRef(new Map<number, { path: string; from: number }>());
   const previews = useRef(new Set<number>()); // panes showing a preview
   const sidebarKey = "ayaz.sidebar";
   // The tree is either pinned beside the code (kept per user) or a drawer: out for one trip, gone once a pane has
@@ -795,6 +805,18 @@ export function Workbench({
       return nid;
     };
 
+    const openLive = (file: string) => {
+      const path = COMPONENT + file;
+      const from = ed.active === PANEL ? lastSplit.current : ed.active;
+      const shown = panes(lay.current).find((id) => ed.currentTab(id) === path);
+      if (shown !== undefined) {
+        // mounted again, which asks for the server again: a crashed one comes back, a running one is reused
+        ed.showViewer(shown, path, false);
+        return ed.focus(from);
+      }
+      liveNext.current.set(splitPane("row", undefined, from), { path, from });
+    };
+
     // A shell that exits closes its pane (Editors finds the pane, it may have moved); the last pane turns back into an editor.
     mdLinks.open = (p) => run("file.open", p);
     setDropHandler((path, id, zone, fromPane) => {
@@ -897,6 +919,8 @@ export function Workbench({
           },
         });
       } else {
+        // a Live Preview tab is named component://…: copy and reveal act on the component file itself
+        const file = tabMenuFile(path);
         const closeOthers = async () => {
           await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
           for (const p of ed.tabPaths(id)) {
@@ -912,8 +936,8 @@ export function Workbench({
               ? { closeOthers }
               : {
                   closeOthers,
-                  copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
-                  reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
+                  copyPath: () => void backend.copy(file).then(() => say(`Copied "${file}"`)),
+                  reveal: () => void files.reveal(file).catch((e) => fail(errText(e))),
                 },
           ),
         );
@@ -1395,7 +1419,7 @@ export function Workbench({
       ...agentCommands(c),
       ...viewCommands(c),
       ...appCommands(c, { quit, saveNow, openDocs, setShowUpdateDialog, setShowWhatsNew, setZen }),
-      ...previewCommands(c, { buildDoc, splitPane, previews, previewNext }),
+      ...previewCommands(c, { buildDoc, splitPane, previews, previewNext, openLive }),
       ...folderCommands(c, { switchProject }),
       ...paneCommands(c, { lay, lastSplit, setLayout, splitPane, move, grow, openNext }),
       ...termCommands(c, {
@@ -2323,6 +2347,12 @@ export function Workbench({
                     ed.focus(from);
                     ed.syncScroll(from);
                   }
+                }
+                const live = liveNext.current.get(id);
+                if (live) {
+                  liveNext.current.delete(id);
+                  ed.showViewer(id, live.path, false);
+                  ed.focus(live.from);
                 }
                 const side = openNext.current.get(id);
                 openNext.current.delete(id);
