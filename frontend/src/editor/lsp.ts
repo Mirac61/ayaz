@@ -57,8 +57,15 @@ const GOPLS = {
     rangeVariableTypes: true,
   },
 };
+// both shapes: include* is typescript-language-server's, the rest TypeScript 7's
 const TS_HINTS = {
   inlayHints: {
+    parameterNames: { enabled: "all" },
+    parameterTypes: { enabled: true },
+    variableTypes: { enabled: true },
+    propertyDeclarationTypes: { enabled: true },
+    functionLikeReturnTypes: { enabled: true },
+    enumMemberValues: { enabled: true },
     includeInlayParameterNameHints: "all",
     includeInlayFunctionParameterTypeHints: true,
     includeInlayVariableTypeHints: true,
@@ -117,7 +124,8 @@ export function streamTransport(
       );
     }
     if (req?.method === "workspace/configuration" && req.id !== undefined) {
-      return void reply(req.params.items.map((i: { section?: string }) => (i.section === "gopls" ? GOPLS : null)));
+      const settings: Record<string, unknown> = { gopls: GOPLS, ...SERVER_SETTINGS };
+      return void reply(req.params.items.map((i: { section?: string }) => settings[i.section ?? ""] ?? null));
     }
     // Copilot sends window/showDocument during finishDeviceFlow and falls back to OS `open` when not implemented;
     // the sign-in dialog opens GitHub only when the user asks, after seeing the device code.
@@ -874,6 +882,10 @@ export const CAPABILITIES = {
 const PULL_SERVERS = new Set(["roslyn"]);
 
 export function capabilitiesFor(server?: string): Record<string, unknown> {
+  // TypeScript 7 pulls too, and asks for a new pull when another file's change affects the open ones
+  if (server === "ts") {
+    return { ...CAPABILITIES, workspace: { ...CAPABILITIES.workspace, diagnostics: { refreshSupport: true } } };
+  }
   if (!server || !PULL_SERVERS.has(server)) {
     return CAPABILITIES;
   }
@@ -959,7 +971,8 @@ export function clientFor(
       },
       async (e) => (await hosts.get(ws)?.apply(e)) ?? false,
     );
-    c.connect(PULL_SERVERS.has(server) ? withPullDiagnostics(raw) : raw);
+    const pulls = PULL_SERVERS.has(server) || server === "ts";
+    c.connect(pulls ? withPullDiagnostics(raw, undefined, server === "ts") : raw);
     c.initializing.then(
       () => {
         failures = 0;

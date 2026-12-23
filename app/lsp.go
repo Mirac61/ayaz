@@ -64,8 +64,12 @@ func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
 		return
 	}
 	shell := proc.Shell()
-	bin := strings.Fields(command)[0]
-	if !lsp.Available(shell, bin) {
+	// a command from settings.json or a language pack is used as it is
+	if cfg.Lang == "ts" && command == lspServers["ts"] {
+		command = tsCommand(w.Root, command, func() bool { return globalTS7(shell) })
+	}
+	bin := proc.ProgramOf(command)
+	if !proc.Available(w.Root, shell, command) {
 		emitLsp(LspStatus{WS: cfg.WS, Lang: cfg.Lang, State: "missing", Command: bin})
 		return
 	}

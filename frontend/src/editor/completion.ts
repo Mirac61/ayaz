@@ -123,6 +123,11 @@ async function apply(plugin: LSPPlugin, item: Item, view: EditorView, from: numb
   }
 }
 
+// A letter that isn't one of the server's trigger characters is "invoked" (1), not "trigger character" (2):
+// TypeScript 7 fails the request on an unknown trigger character.
+export const completionContext = (typed: string, triggers: string[] = []) =>
+  triggers.includes(typed) ? { triggerKind: 2, triggerCharacter: typed } : { triggerKind: 1 };
+
 async function source(cx: CompletionContext): Promise<CompletionResult | null> {
   const plugin = cx.view && LSPPlugin.get(cx.view);
   const caps = plugin?.client.serverCapabilities;
@@ -141,7 +146,7 @@ async function source(cx: CompletionContext): Promise<CompletionResult | null> {
   const params = {
     position: plugin.toPosition(cx.pos),
     textDocument: { uri: plugin.uri },
-    context: { triggerCharacter, triggerKind: cx.explicit ? 1 : 2 },
+    context: completionContext(triggerCharacter, plugin.client.serverCapabilities?.completionProvider?.triggerCharacters),
   };
   cx.addEventListener("abort", () => plugin.client.cancelRequest(params));
   let res: Result | Item[] | null;

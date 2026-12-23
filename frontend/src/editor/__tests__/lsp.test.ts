@@ -1,3 +1,4 @@
+import { completionContext } from "../completion";
 import { describe, expect, test } from "vitest";
 import { Text } from "@codemirror/state";
 import {
@@ -283,4 +284,10 @@ test("addWorkspaceFolder: initialize gets the root as workspace folder, other me
 
 test("installHint: roslyn installs as a dotnet tool", () => {
   expect(installHint("roslyn", "darwin")).toContain("roslyn-language-server");
+});
+
+test("completionContext: only the server's trigger characters count as trigger", () => {
+  expect(completionContext(".", ["."])).toEqual({ triggerKind: 2, triggerCharacter: "." });
+  expect(completionContext("p", ["."])).toEqual({ triggerKind: 1 });
+  expect(completionContext("", ["."])).toEqual({ triggerKind: 1 });
 });
