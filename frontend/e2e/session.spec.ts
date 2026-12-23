@@ -18,6 +18,9 @@ test("session: splits, files, active pane and cursor survive a reload", async ({
   await expect(status).toHaveAttribute("data-position", "2:6");
   await page.keyboard.type(":vsplit");
   await page.keyboard.press("Enter");
+  // Enter can beat the command list's answer; keys typed before the line closes would still land in it
+  await expect(page.locator("[data-pane]")).toHaveCount(2);
+  await expect(page.getByRole("dialog", { name: "Commands" })).toHaveCount(0);
   await page.keyboard.type(":e README.md");
   await page.keyboard.press("Enter");
   await expect(page.locator(".titlebar .tabbar.on .tab.active")).toContainText("README.md");

@@ -122,7 +122,9 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
 ) {
   const [children, setChildren] = useState(new Map<string, Entry[]>());
   const [expanded, setExpanded] = useState(new Set<string>());
-  const [cursor, setCursor] = useState(0);
+  // A new object each time: the row drawn comes from cursorPath, so setting the number it already had must redraw.
+  const [{ at: cursor }, setAt] = useState({ at: 0 });
+  const setCursor = (at: number) => setAt({ at });
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(0);
   // The rows draw the icon pack in use, so they follow a pack that is chosen while the tree is on screen.
@@ -328,9 +330,6 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
       setCursor(i);
     }
   }, [rows]);
-  useEffect(() => {
-    cursorPath.current = rows[cur]?.path;
-  }, [cur]); // the user moved the cursor
 
   // Keep the cursor row inside the viewport.
   useEffect(() => {
