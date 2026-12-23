@@ -42,7 +42,7 @@ import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
 import { resolveLink } from "../terminal/links";
 import { openTerminal, setTermZoom, termFontSize, termZoom, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { BROWSER, COMPONENT, PREVIEW, rememberBrowse, viewerFor } from "../core/viewers";
+import { BROWSER, COMPONENT, PREVIEW, hasComponent, isComponentFile, rememberBrowse, viewerFor } from "../core/viewers";
 import "../viewers/browser";
 import "../viewers/component";
 import "../viewers/html";
@@ -87,11 +87,21 @@ const RECENT_MAX = 100;
 const TERM = "term://"; // a terminal's tab, next to the files'
 const isTermTab = (t: string) => t.startsWith(TERM);
 
+function showPress(btn: HTMLElement) {
+  btn.addEventListener("pointerdown", () => {
+    btn.classList.add("pressed");
+    for (const end of ["pointerup", "pointercancel"]) {
+      addEventListener(end, () => setTimeout(() => btn.classList.remove("pressed"), 120), { once: true });
+    }
+  });
+}
+
 export class Editors {
   readonly buffers: Buffers;
   private panes = new Map<number, Pane>();
   private mru: string[] = []; // buffers, most recent first
   private recentKey: string;
+  private watched = new WeakSet<HTMLElement>(); // pane elements whose focus showViewer already follows
   private lastEditor = 0; // where files open while a terminal pane is active
   private tabs = new Map<number, string[]>(); // per pane: files shown in it, in the order first shown
   private alternates = new Map<number, string>();
@@ -139,6 +149,9 @@ export class Editors {
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
   // the x behind a split pane's name
   onPaneClose: (id: number) => void = () => {};
+  onLivePreview: (file: string) => void = () => {};
+  // a preview pane would like to be `px` tall, its tab bar included
+  onPreviewHeight: (id: number, px: number) => void = () => {};
   // where the top line shows the files
   private tabHost: HTMLElement | null = null;
   private strips: { id: number; w: number }[] = []; // top-edge panes, see setStrips
@@ -482,7 +495,7 @@ export class Editors {
       return;
     }
     const i = list.indexOf(cur ?? "");
-    await this.open(list[(i + d + list.length) % list.length]);
+    await this.open(list[(i + d + list.length) % list.length], this.active);
   }
 
   tabPaths(id = this.active): string[] {
@@ -552,12 +565,76 @@ export class Editors {
     this.renderTabs(id);
   }
 
+  // In a preview's bar: the color behind the component, and back to none.
+  private renderBackground(bar: HTMLElement, id: number, preview: boolean) {
+    const viewer = this.panes.get(id)?.viewer;
+    let pick = bar.querySelector<HTMLInputElement>(":scope > .tab-bg");
+    let none = bar.querySelector<HTMLButtonElement>(":scope > .tab-bg-none");
+    if (!preview || !viewer?.background) {
+      pick?.remove();
+      none?.remove();
+      return;
+    }
+    if (!pick || !none) {
+      pick = Object.assign(document.createElement("input"), { type: "color", className: "tab-bg", title: "Background color" });
+      pick.setAttribute("aria-label", "Background color");
+      none = Object.assign(document.createElement("button"), { type: "button", className: "tab-bg-none", textContent: "⌀" });
+      none.title = "Transparent background";
+      none.setAttribute("aria-label", "Transparent background");
+      bar.append(pick, none);
+    }
+    const [input, reset] = [pick, none];
+    const show = (color: string) => {
+      input.value = color || "#ffffff";
+      input.toggleAttribute("data-unset", !color);
+      reset.hidden = !color;
+    };
+    const set = (color: string) => show(this.panes.get(id)!.viewer!.background!(color));
+    input.oninput = () => set(input.value);
+    reset.onclick = () => set("");
+    show(viewer.background());
+  }
+
+  // Pane `id`, a Live Preview, shows another component: its tab is replaced, the focus stays.
+  swapLive(id: number, file: string, fresh = false) {
+    // a new split starts with a copy of the code: beside the preview it would be a second tab of the same name
+    this.tabs.set(id, fresh ? [] : (this.tabs.get(id) ?? []).filter((t) => !t.startsWith(COMPONENT)));
+    this.showViewer(id, COMPONENT + file, false);
+  }
+
+  private isLive(id: number) {
+    return !!this.currentTab(id)?.startsWith(COMPONENT);
+  }
+
+  // The code beside a preview: the editor used last, which can be the pane that has turned into the preview since.
+  private codePane(terminals = false) {
+    const code = (id: number) => id > 0 && this.panes.has(id) && !this.isLive(id) && (terminals || !this.panes.get(id)!.term);
+    return code(this.lastEditor) ? this.lastEditor : ([...this.panes.keys()].find(code) ?? 0);
+  }
+
   // The button at the top right of a Markdown or SVG pane: rendered view and source.
   private renderToggle(id: number, p: Pane) {
     const path = this.currentTab(id) ?? "";
     const isPrev = path.startsWith(PREVIEW);
     const clean = isPrev ? path.slice(PREVIEW.length) : path;
     let btn = p.el.querySelector<HTMLElement>(":scope > .render-toggle");
+    // a component gets the same button, which opens its Live Preview
+    const live = isComponentFile(path) && hasComponent(path, p.view?.state.doc.toString() ?? "");
+    if (btn && btn.classList.contains("live-toggle") !== live) {
+      btn.remove();
+      btn = null;
+    }
+    if (live) {
+      if (!btn) {
+        const open = this.toggleButton(p, "render-toggle live-toggle", "Live Preview");
+        open.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          this.setActive(id);
+          this.onLivePreview(this.currentTab(id)!);
+        });
+      }
+      return;
+    }
     if (
       (!isPrev && (path.includes("://") || path.startsWith("/"))) ||
       (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))
@@ -567,19 +644,21 @@ export class Editors {
     if (btn) {
       return;
     }
-    btn = Object.assign(document.createElement("button"), {
-      type: "button",
-      className: "render-toggle",
-      title: "Rendered view / source",
-    });
-    btn.setAttribute("aria-label", "Toggle rendered view and source");
-    btn.tabIndex = -1;
+    btn = this.toggleButton(p, "render-toggle", "Rendered view / source", "Toggle rendered view and source");
     btn.addEventListener("mousedown", (e) => {
       e.preventDefault();
       this.setActive(id);
       this.toggleRendered();
     });
+  }
+
+  private toggleButton(p: Pane, className: string, title: string, label = title) {
+    const btn = Object.assign(document.createElement("button"), { type: "button", className, title });
+    btn.setAttribute("aria-label", label);
+    btn.tabIndex = -1;
+    showPress(btn);
     p.el.append(btn);
+    return btn;
   }
 
   // The top line names the files of the pane in use; every pane keeps its own name for splits (CSS hides a single one).
@@ -647,14 +726,14 @@ export class Editors {
     }
     this.renderToggle(id, p);
     this.renderPaneName(id, p);
-    if (this.stripIds().includes(id) || id === this.lowerPane()) {
+    if (this.stripIds().includes(id) || id === this.lowerPane() || this.isLive(id)) {
       this.renderStrip();
     }
   }
 
   // The panel has no files of its own: the top line stays with the editor used last.
   private stripPane() {
-    return this.active > 0 ? this.active : this.lastEditor;
+    return this.active > 0 && !this.isLive(this.active) ? this.active : this.codePane(true);
   }
 
   private tabLabel(path: string): string {
@@ -723,7 +802,13 @@ export class Editors {
     }
     const ids = this.stripIds().filter((id) => this.panes.has(id));
     const multi = this.strips.length > 1;
-    const lower = this.lowerPane();
+    // the focused lower pane, and a preview that has no group up there, focused or not
+    // With only previews beside it, the code pane's files are in the title bar anyway: no second name line for it.
+    const real = [...this.panes.keys()].filter((id) => id > 0);
+    const alone = real.some((id) => this.isLive(id)) && real.every((id) => ids.includes(id) || this.isLive(id));
+    const inTitle = multi || alone ? ids : [];
+    const lower = new Set([this.lowerPane(), ...[...this.panes.keys()].filter((id) => this.isLive(id) && !inTitle.includes(id))]);
+    lower.delete(0);
     const old = [...host.querySelectorAll<HTMLElement>(":scope > .tabbar")];
     const kept = ids.map((id) => this.renderBar(host, id, old, multi));
     old.filter((b) => !kept.includes(b)).forEach((b) => b.remove());
@@ -731,14 +816,15 @@ export class Editors {
     kept.forEach((b, i) => host.children[i] !== b && host.insertBefore(b, host.children[i] ?? null));
     // the pane's own name line is the group's job now
     for (const [id, p] of this.panes) {
-      p.el.classList.toggle("strip", (multi && ids.includes(id)) || id === lower);
-      if (id !== lower) {
+      // an attribute, not a class: React rewrites the class when the focus moves
+      p.el.toggleAttribute?.("data-strip", inTitle.includes(id) || lower.has(id));
+      if (!lower.has(id)) {
         p.el.querySelector(":scope > .tabbar.pane-bar")?.remove();
       }
     }
-    const own = this.panes.get(lower)?.el;
-    if (own) {
-      const bar = this.renderBar(own, lower, [...own.querySelectorAll<HTMLElement>(":scope > .tabbar.pane-bar")], false, true);
+    for (const id of lower) {
+      const own = this.panes.get(id)!.el;
+      const bar = this.renderBar(own, id, [...own.querySelectorAll<HTMLElement>(":scope > .tabbar.pane-bar")], false, true);
       if (bar.parentElement !== own) {
         own.prepend(bar);
       }
@@ -833,12 +919,12 @@ export class Editors {
         } else if (isPreview) {
           const badge = document.createElement("span");
           badge.className = "tab-preview-badge";
-          badge.textContent = isLive ? "LIVE" : "BROWSER";
+          badge.textContent = "BROWSER";
           const base = Object.assign(document.createElement("span"), {
             className: "base",
             textContent: real.slice(headSlash + 1),
           });
-          name.append(badge, base);
+          name.append(...(isLive ? [base] : [badge, base]));
         } else if (active && compared.has(path)) {
           const badge = Object.assign(document.createElement("span"), {
             className: "tab-head-badge",
@@ -897,10 +983,12 @@ export class Editors {
     }
     bar.querySelectorAll(":scope > .tab-plus, :scope > .pane-close").forEach((el) => el.remove());
     // no + on either side of a comparison: it is one view, not a place for new files
-    if (!diffSide(cur ?? "") && !parseRev(cur ?? "") && !compared.has(cur ?? "")) {
+    // nor in a preview's bar, which only ever holds the preview
+    const preview = !!cur?.startsWith(COMPONENT);
+    if (!preview && !diffSide(cur ?? "") && !parseRev(cur ?? "") && !compared.has(cur ?? "")) {
       bar.append(plus);
     }
-    if (multi || own) {
+    if ((multi || own) && !preview) {
       // the pane's own name line is hidden, so closing the pane lives here
       const x = Object.assign(document.createElement("button"), { type: "button", className: "pane-close", title: "Close pane" });
       x.tabIndex = -1;
@@ -909,6 +997,25 @@ export class Editors {
         this.onPaneClose(id);
       });
       bar.append(x);
+    }
+    const viewer = this.panes.get(id)?.viewer;
+    this.renderBackground(bar, id, preview);
+    const had = bar.querySelector<HTMLButtonElement>(":scope > .tab-props");
+    if (!preview || !viewer?.props) {
+      had?.remove();
+    } else {
+      const props =
+        had ?? Object.assign(document.createElement("button"), { type: "button", className: "tab-props", textContent: "{ }" });
+      props.title = "Props";
+      props.setAttribute("aria-label", "Props");
+      props.setAttribute("aria-expanded", String(viewer.props()));
+      props.onmousedown = (e) => e.preventDefault();
+      props.onclick = () => props.setAttribute("aria-expanded", String(this.panes.get(id)!.viewer!.props!(true)));
+      // moving it would drop the keyboard focus
+      if (!had) {
+        showPress(props);
+        bar.append(props);
+      }
     }
     // two panes can show the same file, each with its own row
     const at = `${id}\0${cur}`;
@@ -1127,7 +1234,8 @@ export class Editors {
   }
 
   // From a terminal pane, the file opens in the editor pane used last. Images and the like open in a viewer.
-  async open(path: string, id = this.active, source = false, focus = true): Promise<number | null> {
+  async open(path: string, into?: number, source = false, focus = true): Promise<number | null> {
+    let id = into ?? this.active;
     if (path.startsWith("term://")) {
       const before = this.currentTab(id);
       const at = this.unhide(path.slice("term://".length), id, focus);
@@ -1135,6 +1243,10 @@ export class Editors {
         this.alternates.set(at, before);
       }
       return at;
+    }
+    // a file picked while the preview has the focus belongs to the code, not into the low pane
+    if (into === undefined && this.isLive(id) && !path.startsWith(COMPONENT) && this.codePane()) {
+      id = this.codePane();
     }
     const usable = (p?: Pane) => !!(p?.view || p?.viewer);
     // A terminal in a pane with file tabs gives way to the file; one in a pane of its own sends it to the editor used last.
@@ -1278,11 +1390,15 @@ export class Editors {
       buffers: this.buffers,
       states: this.viewStates,
       onStatus: () => id === this.active && this.emit(),
+      onHeight: (px) => this.onPreviewHeight(id, px + el.offsetHeight - body.offsetHeight),
       onNavigate: (address) => this.browserNavigated(id, address),
       startPreview: (file) => this.files.previewStart(file),
       saveNew: (dir, name, data) => this.saveNew(dir, name, data),
     });
-    el.addEventListener("focusin", () => this.setActive(id));
+    if (!this.watched.has(el)) {
+      this.watched.add(el);
+      el.addEventListener("focusin", () => this.setActive(id));
+    }
     if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW) && !path.startsWith(COMPONENT) && path !== MARKET) {
       this.touch(path);
     } // an address isn't a recent file
@@ -1794,7 +1910,7 @@ export class Editors {
       // a new file needs its folder, or neither :w nor the crash backup can write it
       await this.files.readText(path).catch(() => this.files.create(path.slice(0, slash), true).catch(() => {}));
     }
-    const id = await this.open(path, this.active, false, false);
+    const id = await this.open(path, undefined, false, false);
     const view = id === null ? undefined : this.panes.get(id)?.view;
     if (!view) {
       throw new Error(`${path} could not be opened`);
@@ -2478,7 +2594,7 @@ export class Editors {
       return;
     }
     this.active = id;
-    if (this.panes.get(id)!.view || this.panes.get(id)!.viewer) {
+    if ((this.panes.get(id)!.view || this.panes.get(id)!.viewer) && !this.isLive(id)) {
       this.lastEditor = id;
     }
     this.renderStrip();

@@ -145,7 +145,7 @@
   white-space: nowrap;
   user-select: none;
 }
-.pane.strip > .pane-name,
+.pane[data-strip] > .pane-name,
 .single-pane .pane-name,
 .panel .pane-name {
   display: none;
@@ -211,6 +211,16 @@
 .workbench:not(.single-pane) .pane:has(.html-preview) > .render-toggle {
   top: 34px;
 }
+/* A pane whose tabs are in the title bar has no name line above its content. */
+.workbench:not(.single-pane) .pane[data-strip]:not(:has(> .pane-bar), :has(.html-preview)) > .render-toggle {
+  top: 12px;
+}
+.workbench:not(.single-pane)
+  .pane[data-strip]:not(:has(> .pane-bar))
+  > .cm-editor:has(.cm-breadcrumb:not([hidden]))
+  ~ .render-toggle {
+  top: 39px;
+}
 /* It would sit on the search bar's close button. */
 .pane:has(.cm-search) > .render-toggle {
   display: none;
@@ -223,6 +233,12 @@
   background: currentcolor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")
     center / contain no-repeat;
+}
+.render-toggle.pressed,
+.tabbar .tab-props.pressed {
+  color: var(--accent);
+  border-color: var(--accent);
+  transform: scale(0.9);
 }
 .render-toggle:hover {
   color: var(--fg-1);

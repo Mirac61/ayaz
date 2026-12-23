@@ -10,6 +10,8 @@ const el = <T extends HTMLElement = HTMLElement>(tag: string, className: string,
 
 // The props last applied for a file (the key is its URL), so closing and opening its tab keeps them. Not written to disk.
 const typed = new Map<string, string>();
+// the color behind every preview; empty lets the theme show through
+const BACKGROUND = "ayaz.preview.background";
 
 export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandle {
   const box = el<HTMLDivElement>("div", "component-preview", { tabIndex: 0 });
@@ -20,21 +22,20 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
   // As in the browser viewer: another origin, so the page can't reach the app.
   frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-same-origin");
 
-  const props = el<HTMLDetailsElement>("details", "component-preview-props");
-  const field = el<HTMLTextAreaElement>("textarea", "", { rows: 4, spellcheck: false, placeholder: '{"label": "Save"}' });
+  frame.style.background = localStorage.getItem(BACKGROUND) ?? "";
+
+  const props = el("div", "component-preview-props");
+  const field = el<HTMLInputElement>("input", "", { spellcheck: false, placeholder: '{"label": "Save"}  ↵' });
   field.setAttribute("aria-label", "Props as JSON");
   // macOS would turn the quotes of the JSON into typographic ones
   field.setAttribute("autocorrect", "off");
   field.value = typed.get(ctx.url) ?? "";
-  props.open = !!field.value;
+  props.hidden = !field.value;
   const invalid = el("div", "component-preview-invalid");
   invalid.setAttribute("role", "alert");
-  props.append(
-    el("summary", "", { textContent: "Props" }),
-    field,
-    invalid,
-    el("div", "component-preview-hint", { textContent: "⌘↵ or Ctrl+↵ applies" }),
-  );
+  const needs = el("div", "component-preview-needs", { hidden: true });
+  needs.setAttribute("role", "status");
+  props.append(needs, field, invalid);
   // the page without props, once the server answers
   let page = "";
 
@@ -80,13 +81,14 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
       return;
     }
     invalid.textContent = "";
+    needs.hidden = true;
     typed.set(ctx.url, field.value);
     if (page) {
       frame.src = next;
     }
   };
   field.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
       apply();
     } else if (e.key === "Escape") {
@@ -99,6 +101,34 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
     e.stopPropagation();
   });
 
+  // the page tells how tall the component is; only our own frame is listened to
+  const measured = (e: MessageEvent) => {
+    if (e.source !== frame.contentWindow) {
+      return;
+    }
+    const data = e.data as { ayazPreviewHeight?: unknown; ayazPreviewNeeds?: unknown } | null;
+    const height = data?.ayazPreviewHeight;
+    if (typeof height === "number" && Number.isFinite(height)) {
+      ctx.onHeight?.(height + props.offsetHeight);
+    }
+    const missing = data?.ayazPreviewNeeds;
+    if (missing === null) {
+      needs.hidden = true;
+    } else if (typeof missing === "object") {
+      // the field opens with a skeleton to fill in; the focus stays where it is
+      const names = Object.keys(missing);
+      needs.textContent = names.length ? `Needs props: ${names.join(", ")}` : "Does this component need props?";
+      // opened once: a field the user closed stays closed while errors repeat
+      if (needs.hidden) {
+        needs.hidden = false;
+        props.hidden = false;
+      }
+      if (!field.value && names.length) {
+        field.value = JSON.stringify(missing);
+      }
+    }
+  };
+  addEventListener("message", measured);
   box.append(props, message, retry, frame);
   parent.append(box);
   void start();
@@ -107,9 +137,24 @@ export function mountComponent(parent: HTMLElement, ctx: ViewContext): ViewHandl
     focus: () => (state === "failed" ? retry.focus() : box.focus()),
     dispose: () => {
       disposed = true;
+      removeEventListener("message", measured);
       box.remove();
     },
-    status: () => `live preview: ${state}`,
+    status: () => (state === "ready" ? "" : `live preview: ${state}`),
+    background: (color) => {
+      if (color !== undefined) {
+        localStorage.setItem(BACKGROUND, color);
+        frame.style.background = color;
+      }
+      return localStorage.getItem(BACKGROUND) ?? "";
+    },
+    props: (toggle) => {
+      if (toggle) {
+        props.hidden = !props.hidden;
+        (props.hidden ? box : field).focus();
+      }
+      return !props.hidden;
+    },
   };
 }
 

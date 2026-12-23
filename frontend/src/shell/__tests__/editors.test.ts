@@ -405,7 +405,7 @@ function panelExitSetup(initialActive: number) {
   let disposedA = 0;
   const makeEl = () => ({
     append: () => {},
-    querySelector: () => ({ remove: () => {} }),
+    querySelector: () => ({ remove: () => {}, classList: { contains: () => false } }),
     addEventListener: () => {},
   });
   const termA = {

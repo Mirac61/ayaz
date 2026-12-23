@@ -16,8 +16,9 @@
 .component-preview-frame {
   flex: 1;
   border: 0;
-  /* like any web page, so a component without its own background stays readable on a dark theme */
-  background: white;
+  /* the theme shows through; a color scheme that differs from the page's would paint an opaque canvas */
+  background: transparent;
+  color-scheme: normal;
 }
 
 .component-preview-message {
@@ -41,16 +42,10 @@
   color: var(--fg-2);
 }
 
-.component-preview-props summary {
-  cursor: pointer;
-}
-
-.component-preview-props textarea {
+.component-preview-props input {
   box-sizing: border-box;
   width: 100%;
-  margin-top: 4px;
-  padding: 6px 8px;
-  resize: vertical;
+  padding: 3px 8px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--bg-1);
@@ -60,4 +55,8 @@
 
 .component-preview-invalid {
   color: var(--error);
+}
+
+.component-preview-needs {
+  padding: 2px 0 4px;
 }
