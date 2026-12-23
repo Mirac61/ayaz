@@ -240,6 +240,9 @@ test("debug a C program with lldb-dap: breakpoint, stop, variables, continue", a
   test.skip(!hasLldbDap, "lldb-dap not installed");
   test.skip(process.env.AYAZ_DEBUG_E2E !== "1", "set AYAZ_DEBUG_E2E=1 to run it");
   test.setTimeout(120_000);
+  // C is debugged only with its language pack
+  mkdirSync(join(e2eConfig, "languages", "cpp"), { recursive: true });
+  cpSync("../app/testdata/languages/cpp/language.json", join(e2eConfig, "languages", "cpp", "language.json"));
   mkdirSync(join(e2eWorkspace, "zcdebug"), { recursive: true });
   writeFileSync(
     join(e2eWorkspace, "zcdebug", "main.c"),

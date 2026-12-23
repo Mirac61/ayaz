@@ -28,6 +28,7 @@ const pack = (name: string, version: string, problem = ""): InstalledLanguage =>
   name,
   version,
   problem,
+  languageIds: {},
   extensions: ["py"],
   languageId: "python",
   server: "pyright",

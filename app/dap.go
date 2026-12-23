@@ -43,9 +43,16 @@ var dapAdapters = map[string]dapAdapter{
 	"coreclr": {binary: "netcoredbg", command: "netcoredbg --interpreter=vscode", stdio: true},
 }
 
-// adapterEnabled reports whether the adapter may run: Python's only with a language pack that switches it on.
+// adapterEnabled reports whether the adapter may run: all but Delve and netcoredbg need a language pack that switches
+// them on. GDB debugs what lldb does, so lldb's packs switch it on too.
 func adapterEnabled(name string, packs []languagePack) bool {
-	return name != "python" || slices.ContainsFunc(packs, func(p languagePack) bool { return p.Debugger == name })
+	if name == "go" || name == "coreclr" {
+		return true
+	}
+	if name == "gdb" {
+		name = "lldb"
+	}
+	return slices.ContainsFunc(packs, func(p languagePack) bool { return p.Debugger == name })
 }
 
 // The debug server in front of GDB: OpenOCD, J-Link, pyOCD or QEMU. bin and args go to exec.Command, never a shell.
@@ -161,7 +168,7 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 		ok = true
 	}
 	if !adapterEnabled(cfg.Adapter, languagePacks()) {
-		log.Println("dap: debugging Python needs its language pack")
+		log.Println("dap: debugging with", cfg.Adapter, "needs its language pack")
 		return
 	}
 	if !ok {

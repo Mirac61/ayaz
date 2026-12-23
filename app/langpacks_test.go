@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -24,6 +25,8 @@ func TestListLanguagePacks(t *testing.T) {
 	}
 	want := map[string]string{
 		"python":           "",
+		"cpp":              "",
+		"rust":             "",
 		"broken":           "not valid JSON",
 		"wrong-id":         "must match the folder name",
 		"unknown-field":    "unknown or empty field",
@@ -47,7 +50,7 @@ func TestListLanguagePacks(t *testing.T) {
 			t.Errorf("%s: problem %q, want %q", p.ID, p.Problem, w)
 		}
 	}
-	if usable := languagePacks(); len(usable) != 1 || usable[0].ID != "python" {
+	if usable := languagePacks(); len(usable) != 3 {
 		t.Errorf("usable: %+v", usable)
 	}
 }
@@ -122,4 +125,38 @@ func TestPackSwitchesPythonOn(t *testing.T) {
 	if !reflect.DeepEqual(got.Install, want) || got.Server != "pyright" || got.ServerCmd != "p --stdio" || got.Tests != "py" {
 		t.Fatalf("installed = %+v", got)
 	}
+}
+
+func TestLanguageIDs(t *testing.T) {
+	pack := `{"name":"C","version":"1","extensions":["c"],"languageId":"cpp","languageIds":%s,"server":{"name":"clangd","command":"clangd"}}`
+	for ids, ok := range map[string]bool{`{"c":"c"}`: true, `{"h":"c"}`: false, `{"c":""}`: false, `{}`: false} {
+		if _, err := parseLanguagePack(fmt.Sprintf(pack, ids)); (err == nil) != ok {
+			t.Errorf("languageIds %s: %v", ids, err)
+		}
+	}
+}
+
+func TestAdapterNeedsItsPack(t *testing.T) {
+	lldb := []languagePack{{Debugger: "lldb"}}
+	for _, name := range []string{"lldb", "gdb", "python"} {
+		if adapterEnabled(name, nil) {
+			t.Errorf("%s runs without a pack", name)
+		}
+	}
+	if !adapterEnabled("lldb", lldb) || !adapterEnabled("gdb", lldb) || adapterEnabled("python", lldb) || !adapterEnabled("go", nil) {
+		t.Error("wrong adapters for an lldb pack")
+	}
+}
+
+func TestInstalledLanguageCarriesLanguageIDs(t *testing.T) {
+	testPacks(t)
+	for _, p := range languagePacks() {
+		if p.ID == "cpp" {
+			if ids := installedLanguage(p).LanguageIDs; ids["c"] != "c" || ids["h"] != "c" {
+				t.Errorf("languageIds: %v", ids)
+			}
+			return
+		}
+	}
+	t.Fatal("no cpp pack")
 }

@@ -5,9 +5,10 @@ import { expect, test } from "vitest";
 import { legacyLanguages } from "../legacy";
 import { codeLanguages, curatedKeys, loadLanguage, serverFor, setUserServers, userServerCommand } from "../registry";
 import { setLanguagePacks } from "../packs";
+import { NATIVE_PACKS } from "./nativePacks";
 import { PYTHON_PACK } from "../__tests__/pythonPack";
 
-setLanguagePacks([PYTHON_PACK]);
+setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 
 test("every listed extension loads a parser that parses a line", async () => {
   const files = [
@@ -229,4 +230,12 @@ test("names of Object.prototype members are no languages", async () => {
     await expect(loadLanguage(p)).resolves.toBeNull();
     expect(serverFor(p)).toBeUndefined();
   }
+});
+
+test("without their packs Rust and C/C++ have no server", () => {
+  setLanguagePacks([]);
+  for (const f of ["a.rs", "a.c", "a.h", "a.cpp"]) {
+    expect(serverFor(f), f).toBeUndefined();
+  }
+  setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 });

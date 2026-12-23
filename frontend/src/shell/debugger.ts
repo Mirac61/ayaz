@@ -1,6 +1,7 @@
 import type { Breakpoint } from "../editor/breakpoints";
 import { pickAdapter, type DebugIO } from "../debug/adapters";
 import { DapClient, type RunInTerminalArgs, type Transport } from "../debug/dap";
+import { extOf } from "../lang/ext";
 import { packDebugger } from "../lang/packs";
 import { adapterForType, launchArgs, substitute, type LaunchConfig } from "../debug/launchConfig";
 import { DebugSession, type DebugState, type Step } from "../debug/session";
@@ -20,10 +21,15 @@ export interface DebugEditor {
 
 export type DebugStatus = "idle" | DebugState;
 
-// Python is only debugged with its language pack.
-function requirePack(adapter: string) {
-  if (adapter === "python" && !packDebugger(adapter)) {
-    throw new Error("Debugging Python needs the Python language pack (Settings → Languages)");
+// These are only debugged with their language pack.
+const PACKED: Record<string, string> = { python: "Python", lldb: "Rust or C/C++" };
+
+function requirePack(adapter: string, file?: string) {
+  // one adapter for both: the file says which of them it is
+  const name = adapter === "lldb" && file !== undefined ? (extOf(file) === "rs" ? "Rust" : "C/C++") : PACKED[adapter];
+  const ext = file === undefined ? undefined : extOf(file);
+  if (name && !packDebugger(adapter, ext)) {
+    throw new Error(`Debugging ${name} needs the ${name} language pack (Settings → Languages)`);
   }
 }
 
@@ -165,8 +171,9 @@ export class Debugger {
   }
 
   private activeFile() {
-    const { adapter, target } = pickAdapter(this.ed.activePath());
-    requirePack(adapter.id);
+    const active = this.ed.activePath();
+    const { adapter, target } = pickAdapter(active);
+    requirePack(adapter.id, active ?? undefined);
     return { adapter, program: target ? `${this.root}/${target}` : undefined, args: undefined };
   }
 

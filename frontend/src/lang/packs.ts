@@ -1,4 +1,4 @@
-// The installed language packs. Without one, Python only has its colors: no server, formatter, debugger or tests.
+// The installed language packs. Without one, their languages only have colors: no server, formatter, debugger or tests.
 // Kept free of CodeMirror, like userServers.ts. Lookups take the first match, like the Go side.
 import type { PlatformMap } from "../editor/lspInstall";
 
@@ -7,6 +7,8 @@ export interface LanguagePack {
   problem: string;
   extensions: string[] | null;
   languageId: string;
+  // per extension, where languageId is not the one
+  languageIds?: Record<string, string | undefined> | null;
   server: string;
   serverCommand: string;
   formatter: string;
@@ -49,7 +51,7 @@ export const hasPackFor = (ext: string) => covering(ext).length > 0;
 
 export const packServerFor = (ext: string): [lang: string, server: string] | undefined => {
   const p = covering(ext).find((p) => p.server);
-  return p && [p.languageId, p.server];
+  return p && [p.languageIds?.[ext] ?? p.languageId, p.server];
 };
 
 export const packFormatter = (ext: string): string | undefined => covering(ext).find((p) => p.formatter)?.formatter;
@@ -61,5 +63,7 @@ export const packInstall = (program: string): PlatformMap | undefined => {
   return install?.[program] ?? undefined;
 };
 
-export const packDebugger = (adapter: string) => packs.some((p) => p.debugger === adapter);
+// ext narrows it to a pack for that file; without one (a launch configuration) any pack with the adapter counts.
+export const packDebugger = (adapter: string, ext?: string) =>
+  (ext === undefined ? packs : covering(ext)).some((p) => p.debugger === adapter);
 export const packTests = (adapter: string) => packs.some((p) => p.tests === adapter);

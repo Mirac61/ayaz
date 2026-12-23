@@ -267,6 +267,11 @@ export class InstalledLanguage {
      */
     "extensions": string[];
     "languageId": string;
+
+    /**
+     * LanguageIDs overrides LanguageID for single extensions.
+     */
+    "languageIds": { [_ in string]?: string };
     "server": string;
     "serverCommand": string;
     "formatter": string;
@@ -298,6 +303,9 @@ export class InstalledLanguage {
         if (!("languageId" in $$source)) {
             this["languageId"] = "";
         }
+        if (!("languageIds" in $$source)) {
+            this["languageIds"] = {};
+        }
         if (!("server" in $$source)) {
             this["server"] = "";
         }
@@ -325,13 +333,17 @@ export class InstalledLanguage {
      */
     static createFrom($$source: any = {}): InstalledLanguage {
         const $$createField4_0 = $$createType2;
-        const $$createField11_0 = $$createType4;
+        const $$createField6_0 = $$createType3;
+        const $$createField12_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("extensions" in $$parsedSource) {
             $$parsedSource["extensions"] = $$createField4_0($$parsedSource["extensions"]);
         }
+        if ("languageIds" in $$parsedSource) {
+            $$parsedSource["languageIds"] = $$createField6_0($$parsedSource["languageIds"]);
+        }
         if ("install" in $$parsedSource) {
-            $$parsedSource["install"] = $$createField11_0($$parsedSource["install"]);
+            $$parsedSource["install"] = $$createField12_0($$parsedSource["install"]);
         }
         return new InstalledLanguage($$parsedSource as Partial<InstalledLanguage>);
     }

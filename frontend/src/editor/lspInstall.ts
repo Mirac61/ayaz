@@ -28,7 +28,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     windows: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
     linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
   },
-  "rust-analyzer": { all: "rustup component add rust-analyzer" },
   copilot: { all: "npm i -g @github/copilot-language-server" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
   vue: { all: "npm i -g @vue/language-server" },
@@ -82,14 +81,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-debian": "sudo apt install tectonic",
     linux: "cargo install --locked tectonic",
   },
-  clangd: {
-    darwin: "xcode-select --install, or brew install llvm",
-    windows: "winget install LLVM.LLVM",
-    "linux-arch": "sudo pacman -S clang",
-    "linux-fedora": "sudo dnf install clang-tools-extra",
-    "linux-debian": "sudo apt install clangd",
-    linux: "install clangd with your package manager",
-  },
   shfmt: {
     darwin: "brew install shfmt",
     windows: "winget install mvdan.shfmt",
@@ -103,12 +94,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     linux: "cargo install stylua",
   },
   prettier: { all: "npm i -g prettier" },
-  "clang-format": {
-    darwin: "brew install clang-format",
-    windows: "winget install LLVM.LLVM",
-    "linux-arch": "sudo pacman -S clang",
-    linux: "install clang-format with your package manager",
-  },
   jdtls: {
     darwin: "brew install jdtls",
     windows: "winget install EclipseAdoptium.Temurin.21.JDK or scoop install jdtls",
@@ -124,14 +109,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-fedora": "sudo dnf install taplo",
     "linux-debian": "cargo install taplo-cli --locked --features lsp",
     linux: "cargo install taplo-cli --locked --features lsp",
-  },
-  "lldb-dap": {
-    darwin: "xcode-select --install or brew install llvm",
-    windows: "winget install LLVM.LLVM",
-    "linux-arch": "sudo pacman -S lldb",
-    "linux-fedora": "sudo dnf install lldb",
-    "linux-debian": "sudo apt install lldb",
-    linux: "install lldb with your package manager",
   },
   marksman: {
     darwin: "brew install marksman",

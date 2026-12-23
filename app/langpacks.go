@@ -35,11 +35,13 @@ type packFormatter struct {
 
 // languagePack is <config>/languages/<id>/language.json. It holds commands, never code.
 type languagePack struct {
-	ID              string            `json:"id,omitempty"`
-	Name            string            `json:"name,omitempty"`
-	Version         string            `json:"version,omitempty"`
-	Extensions      []string          `json:"extensions,omitempty"`
-	LanguageID      string            `json:"languageId,omitempty"`
+	ID         string   `json:"id,omitempty"`
+	Name       string   `json:"name,omitempty"`
+	Version    string   `json:"version,omitempty"`
+	Extensions []string `json:"extensions,omitempty"`
+	LanguageID string   `json:"languageId,omitempty"`
+	// LanguageIDs overrides LanguageID for single extensions (.c is "c", .cpp is "cpp").
+	LanguageIDs     map[string]string `json:"languageIds,omitempty"`
 	Server          *packServer       `json:"server,omitempty"`
 	DebuggerInstall *platformCommands `json:"debuggerInstall,omitempty"`
 	Formatter       *packFormatter    `json:"formatter,omitempty"`
@@ -127,6 +129,11 @@ func parseLanguagePack(text string) (languagePack, error) {
 	for _, ext := range p.Extensions {
 		if !packExtension.MatchString(ext) {
 			return p, errors.New("extensions are lower case and without the dot")
+		}
+	}
+	for ext, id := range p.LanguageIDs {
+		if !slices.Contains(p.Extensions, ext) || strings.TrimSpace(id) == "" {
+			return p, errors.New("languageIds names one id per extension of the pack")
 		}
 	}
 	if s := p.Server; s != nil && (strings.TrimSpace(s.Name) == "" || strings.TrimSpace(s.Command) == "" || p.LanguageID == "") {
