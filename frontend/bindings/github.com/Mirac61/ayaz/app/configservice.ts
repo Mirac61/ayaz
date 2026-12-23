@@ -107,12 +107,28 @@ export function IconPacks(): $CancellablePromise<$models.IconPack[]> {
 }
 
 /**
+ * InstallLanguagePack writes the previewed file with this sha256; it never downloads.
+ */
+export function InstallLanguagePack(id: string, sha256: string): $CancellablePromise<void> {
+    return $Call.ByID(797072572, id, sha256);
+}
+
+/**
  * InstallPack downloads one pack of the catalogue and writes it into <config>/<kind>/<id>, preview included. The
  * sha256 from the catalogue is checked before anything touches the pack folder, so a truncated or swapped download
  * never replaces a pack that worked before.
  */
 export function InstallPack(kind: string, id: string): $CancellablePromise<void> {
     return $Call.ByID(1597879706, kind, id);
+}
+
+/**
+ * InstalledLanguages lists <config>/languages, the broken packs too, so they can be removed.
+ */
+export function InstalledLanguages(): $CancellablePromise<$models.InstalledLanguage[]> {
+    return $Call.ByID(3747912157).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
@@ -134,7 +150,16 @@ export function OpenSettings(): $CancellablePromise<void> {
  */
 export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
     return $Call.ByID(2783870232).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
+    });
+}
+
+/**
+ * PreviewLanguagePack downloads one language pack of the catalogue and returns every command it names.
+ */
+export function PreviewLanguagePack(id: string): $CancellablePromise<$models.LanguagePreview> {
+    return $Call.ByID(2628053283, id).then(($result: any) => {
+        return $$createType5($result);
     });
 }
 
@@ -158,6 +183,13 @@ export function RemoveBackground(): $CancellablePromise<void> {
  */
 export function RemoveIconPack(id: string): $CancellablePromise<void> {
     return $Call.ByID(806776816, id);
+}
+
+/**
+ * RemoveLanguagePack deletes one pack folder; a missing one is not an error.
+ */
+export function RemoveLanguagePack(id: string): $CancellablePromise<void> {
+    return $Call.ByID(941600487, id);
 }
 
 /**
@@ -211,13 +243,16 @@ export function ThemeBackground(id: string): $CancellablePromise<string> {
  */
 export function ThemePacks(): $CancellablePromise<$models.ThemePack[]> {
     return $Call.ByID(1466551277).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType7($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = $models.IconPack.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = $models.PackCatalog.createFrom;
-const $$createType3 = $models.ThemePack.createFrom;
-const $$createType4 = $Create.Array($$createType3);
+const $$createType2 = $models.InstalledLanguage.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $models.PackCatalog.createFrom;
+const $$createType5 = $models.LanguagePreview.createFrom;
+const $$createType6 = $models.ThemePack.createFrom;
+const $$createType7 = $Create.Array($$createType6);

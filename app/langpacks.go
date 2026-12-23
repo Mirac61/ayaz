@@ -120,6 +120,10 @@ func parseLanguagePack(text string) (languagePack, error) {
 	if p.Name == "" || p.Version == "" || len(p.Extensions) == 0 {
 		return p, errors.New("name, version and extensions are required")
 	}
+	// These head or label the confirmation dialog; unbounded they could push the commands out of sight.
+	if len(p.Name) > 64 || len(p.Version) > 32 || len(p.Extensions) > 16 || (p.Server != nil && len(p.Server.Name) > 64) {
+		return p, errors.New("name, version, server name or extension list is too long")
+	}
 	for _, ext := range p.Extensions {
 		if !packExtension.MatchString(ext) {
 			return p, errors.New("extensions are lower case and without the dot")

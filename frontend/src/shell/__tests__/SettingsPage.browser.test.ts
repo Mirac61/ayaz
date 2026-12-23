@@ -20,7 +20,7 @@ const themePacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 const removeThemePack = vi.hoisted(() => vi.fn(async () => {}));
 const iconPacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 const removeIconPack = vi.hoisted(() => vi.fn(async () => {}));
-const packCatalog = vi.hoisted(() => vi.fn(async () => ({ version: 1, themes: [], icons: [] })));
+const packCatalog = vi.hoisted(() => vi.fn(async () => ({ version: 1, themes: [], icons: [], languages: [] })));
 const onPackProgress = vi.hoisted(() => vi.fn(() => () => {}));
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
@@ -49,6 +49,7 @@ vi.mock("../../core/backend", () => ({
     removeIconPack,
     packCatalog,
     onPackProgress,
+    installedLanguages: async () => [],
     themeBackground: async () => "",
     chooseThemeBackground: async () => false,
     removeThemeBackground: async () => {},
@@ -104,7 +105,7 @@ beforeEach(() => {
   removeThemePack.mockReset().mockResolvedValue(undefined);
   iconPacks.mockReset().mockResolvedValue([]);
   removeIconPack.mockReset().mockResolvedValue(undefined);
-  packCatalog.mockReset().mockResolvedValue({ version: 1, themes: [], icons: [] });
+  packCatalog.mockReset().mockResolvedValue({ version: 1, themes: [], icons: [], languages: [] });
   onPackProgress.mockReset().mockReturnValue(() => {});
   closeWindow.mockClear();
   ghostKeySet.mockClear();
@@ -1184,4 +1185,10 @@ test("the Window theme dropdown is disabled while Follow system owns the theme",
   expect(select.closest(".set-row")!.textContent).toContain("Themes page");
   select.click(); // a disabled button ignores the click
   expect(host.querySelector('ul[aria-label="Theme"]')).toBeNull(); // it does not open
+});
+
+test("the Languages category lists the packs", async () => {
+  const host = mount();
+  await userEvent.click(await category(host, "Languages"));
+  await find(host, '[aria-label="Language packs"]', "language list");
 });
