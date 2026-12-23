@@ -276,6 +276,14 @@ export function Settings(): $CancellablePromise<string> {
 }
 
 /**
+ * ShowMarketplace brings an editor window to the front with the marketplace open: the Settings window's "Get more".
+ * Without one, a new window starts on it.
+ */
+export function ShowMarketplace(): $CancellablePromise<void> {
+    return $Call.ByID(1707718616);
+}
+
+/**
  * Snippets returns snippets.json as text, "" if there is none. The frontend parses and checks it.
  */
 export function Snippets(): $CancellablePromise<string> {

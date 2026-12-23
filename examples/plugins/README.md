@@ -18,5 +18,5 @@ mkdir -p "$HOME/Library/Application Support/ayaz/plugins"   # Linux: ~/.config/a
 GOOS=wasip1 GOARCH=wasm go build -o "$HOME/Library/Application Support/ayaz/plugins/sortlines.wasm" .
 ```
 
-Rust: build with `--target wasm32-wasip1` (not tried yet). New plugins show up after Settings → Plugins → Reload.
+Rust: build with `--target wasm32-wasip1` (not tried yet). New plugins show up after *Reload plugins* in the marketplace.
 The catalogue of [ayaz-packs](https://github.com/Mirac61/ayaz-packs) carries `sortlines` and `wordcount` built from here.

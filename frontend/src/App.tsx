@@ -51,6 +51,10 @@ export default function App() {
       backend.onConfigChanged((file) => {
         if (file === "languages") {
           void backend.installedLanguages().then(setLanguagePacks, () => {});
+        } else if (file === "themes") {
+          void backend.themePacks().then(setThemePacks, () => {});
+        } else if (file === "icons") {
+          void backend.iconPacks().then(setIconPacks, () => {});
         }
       }),
     [],

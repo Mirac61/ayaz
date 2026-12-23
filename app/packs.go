@@ -150,12 +150,20 @@ func (ConfigService) RemoveThemePack(id string) error {
 	if err := (ConfigService{}).RemoveThemeBackground(id); err != nil {
 		return err
 	}
-	return removePack("themes", "theme", id)
+	if err := removePack("themes", "theme", id); err != nil {
+		return err
+	}
+	packsChanged("themes")
+	return nil
 }
 
 // RemoveIconPack deletes one pack folder. The id must be a folder name; a missing folder is not an error.
 func (ConfigService) RemoveIconPack(id string) error {
-	return removePack("icons", "icon", id)
+	if err := removePack("icons", "icon", id); err != nil {
+		return err
+	}
+	packsChanged("icons")
+	return nil
 }
 
 // removePack deletes <config>/<kind>/<id>. The id must be a folder name; a missing folder is not an error.

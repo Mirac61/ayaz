@@ -96,7 +96,7 @@ EDITOR="ayaz --wait" git commit   # git waits until you close the buffer
 | Area | What you get |
 |---|---|
 | Vim | An emulation, not Neovim: [`@replit/codemirror-vim`](https://github.com/replit/codemirror-vim) plus Ayaz's own extensions. Supported: motions, text objects (also structural ones such as functions and arguments), operators, `.`, registers, macros, visual and block mode, `:` commands, surround, and Vim patterns in `/`, `?`, `:s`, `:g` and `:v`. Not supported: Vimscript, Lua config, plugins, and 100 % compatibility with Vim |
-| Languages | Language servers. Built in: Go, TypeScript/JavaScript, HTML/CSS/JSON, YAML, TOML, Dockerfile and Markdown. As language packs (Settings → Languages): Java, C#, C/C++, Rust, Python, Vue, Svelte, Elixir, Nim, Terraform, Lua, Typst and LaTeX. With a server you get diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server offers an install button instead of failing. Zig and Gleam are highlighted without a server |
+| Languages | Language servers. Built in: Go, TypeScript/JavaScript, HTML/CSS/JSON, YAML, TOML, Dockerfile and Markdown. As language packs (marketplace, `Cmd/Ctrl+Shift+X`): Java, C#, C/C++, Rust, Python, Vue, Svelte, Elixir, Nim, Terraform, Lua, Typst and LaTeX. With a server you get diagnostics, completion, hover, go to definition, rename, code actions, semantic colours, call hierarchy. A missing server offers an install button instead of failing. Zig and Gleam are highlighted without a server |
 | Debugging | Go (Delve); Python (debugpy), C, C++ and Rust (lldb-dap) and C# (netcoredbg) with their language packs: breakpoints, stepping, variables |
 | Git | Gutter marks, status in the tree, diff against HEAD, inline blame, stage and reset hunks, merge-conflict helpers |
 | Navigation | Project search and replace, fuzzy file finder, command palette, quickfix list, project tasks |
@@ -131,9 +131,13 @@ Three JSON files, created on first start with comments that explain the format. 
 
 They live in `~/Library/Application Support/ayaz` (macOS), `~/.config/ayaz` (Linux) or `%AppData%\ayaz` (Windows).
 
+## Marketplace
+
+`Cmd/Ctrl+Shift+X`, `Space x` or, on macOS, *Ayaz → Marketplace…* lists the themes, icon packs, language packs and plugins of [ayaz-packs](https://github.com/Mirac61/ayaz-packs): search, filter, install, update, remove. Settings only switches between what is installed.
+
 ## Plugins (test version)
 
-A WASI program in `<config folder>/plugins/` becomes the command `Plugin: <name>`: text in, text out, no files or network. Loading a plugin has no time or memory limit and WebAssembly tables are not limited, so only run plugins you trust. See [examples/plugins](examples/plugins/README.md). Installed plugins are listed under Settings → Extensions (command `Open extensions`), with Remove and Reload; the same page installs and updates the plugins of the [ayaz-packs](https://github.com/Mirac61/ayaz-packs) catalogue, checked against its sha256.
+A WASI program in `<config folder>/plugins/` becomes the command `Plugin: <name>`: text in, text out, no files or network. Loading a plugin has no time or memory limit and WebAssembly tables are not limited, so only run plugins you trust. See [examples/plugins](examples/plugins/README.md). Installed plugins are listed in the marketplace (`Cmd/Ctrl+Shift+X`, command `Open marketplace`), with Remove and *Reload plugins*; the same list installs and updates the plugins of the [ayaz-packs](https://github.com/Mirac61/ayaz-packs) catalogue, checked against its sha256.
 
 ## Develop
 

@@ -71,6 +71,7 @@ test("the hint shows once per device, only for a Python file without the pack", 
   expect(warn).toHaveBeenCalledTimes(1);
   warn.mock.calls[0]![2].run();
   expect(open).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledWith("python"); // the marketplace filters on it
 });
 
 test("without their packs Rust and C/C++ have no formatter or install hint", () => {

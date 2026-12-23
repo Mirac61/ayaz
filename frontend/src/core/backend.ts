@@ -64,7 +64,7 @@ export type {
 
 // A batch of changes on disk. Paths are workspace-relative, files or folders; rescan: events were lost, check everything.
 // A file in the config folder the app watches.
-export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json" | "languages" | "plugins";
+export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json" | "languages" | "plugins" | "themes" | "icons";
 
 export interface BranchInfo {
   name: string;
@@ -195,6 +195,7 @@ export interface Backend {
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
   readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
+  showMarketplace(): Promise<void>; // an editor window comes to the front with the marketplace open
   background(): Promise<string>; // the start page's own picture as a URL (a data URL without /media/), "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
   removeBackground(): Promise<void>;
@@ -451,6 +452,7 @@ export const backend: Backend = {
   // a dropped image, read as base64 so the panel can show it and send it as an image block
   readBase64: (path) => ConfigService.ReadBase64(path),
   openSettings: () => ConfigService.OpenSettings(),
+  showMarketplace: () => ConfigService.ShowMarketplace(),
   background: () => mediaPicture("/media/background", () => ConfigService.Background()),
   chooseBackground: () => ConfigService.ChooseBackground(),
   removeBackground: () => ConfigService.RemoveBackground(),

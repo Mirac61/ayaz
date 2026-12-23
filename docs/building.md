@@ -27,21 +27,21 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | Language | Server |
 |---|---|
 | Go | `go install golang.org/x/tools/gopls@latest` |
-| C/C++ (language pack, Settings → Languages) | `clangd` (Xcode Command Line Tools, or `clang` on Arch); a `compile_commands.json` gives it the real flags |
+| C/C++ (language pack, from the marketplace) | `clangd` (Xcode Command Line Tools, or `clang` on Arch); a `compile_commands.json` gives it the real flags |
 | TypeScript, JavaScript | `bun add -g typescript typescript-language-server` |
 | HTML, CSS, JSON, YAML | `bun add -g vscode-langservers-extracted yaml-language-server` |
-| Java (language pack, Settings → Languages) | `jdtls` (Homebrew or AUR) |
-| C# (language pack, Settings → Languages) | `roslyn-language-server` (`dotnet tool install --global roslyn-language-server --prerelease`); debugging needs `netcoredbg` |
-| Python (language pack, Settings → Languages) | `pyright-langserver` (`bun add -g pyright`) |
-| Rust (language pack, Settings → Languages) | `rust-analyzer` |
-| Lua (language pack, Settings → Languages) | `lua-language-server`, formatter `stylua` |
+| Java (language pack, from the marketplace) | `jdtls` (Homebrew or AUR) |
+| C# (language pack, from the marketplace) | `roslyn-language-server` (`dotnet tool install --global roslyn-language-server --prerelease`); debugging needs `netcoredbg` |
+| Python (language pack, from the marketplace) | `pyright-langserver` (`bun add -g pyright`) |
+| Rust (language pack, from the marketplace) | `rust-analyzer` |
+| Lua (language pack, from the marketplace) | `lua-language-server`, formatter `stylua` |
 | TOML | `taplo` |
 | Dockerfile | `docker-langserver` (`bun add -g dockerfile-language-server-nodejs`) |
-| LaTeX, Typst (language packs, Settings → Languages) | `texlab`, `tinymist` |
-| Vue (language pack, Settings → Languages) | `vue-language-server` (`bun add -g @vue/language-server`) |
-| Svelte (language pack, Settings → Languages) | `svelteserver` (`bun add -g svelte-language-server`) |
-| Elixir (language pack, Settings → Languages) | `elixir-ls` |
-| Nim (language pack, Settings → Languages) | `nimlangserver` (`nimble install nimlangserver`) |
-| Terraform (language pack, Settings → Languages) | `terraform-ls` |
+| LaTeX, Typst (language packs, from the marketplace) | `texlab`, `tinymist` |
+| Vue (language pack, from the marketplace) | `vue-language-server` (`bun add -g @vue/language-server`) |
+| Svelte (language pack, from the marketplace) | `svelteserver` (`bun add -g svelte-language-server`) |
+| Elixir (language pack, from the marketplace) | `elixir-ls` |
+| Nim (language pack, from the marketplace) | `nimlangserver` (`nimble install nimlangserver`) |
+| Terraform (language pack, from the marketplace) | `terraform-ls` |
 
 Debugging needs the adapter for the language: `dlv` (Go), `debugpy` (Python, with the language pack), `lldb-dap` (C, C++, Rust, with their language packs), `netcoredbg` (C#, with the language pack).

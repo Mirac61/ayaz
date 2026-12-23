@@ -50,7 +50,8 @@ import { Quickfix } from "../core/quickfix";
 import { hasLsp, installCommand, installHint, retryServer, setLspMessages } from "../editor/lsp";
 import { firstMissing, warnMissing } from "./lspMissing";
 import { onPacksChanged } from "../lang/packs";
-import { offerPack, requestLanguagesPanel } from "./packHint";
+import { offerPack } from "./packHint";
+import { MARKET, MARKET_EVENT, wishMarket } from "./marketWish";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
@@ -250,12 +251,19 @@ export function Workbench({
   useEffect(() => {
     // a file of this folder, not a diff, a revision or the docs
     if (path && !path.startsWith("/") && !path.includes("://")) {
-      offerPack(path, notify, () => {
-        requestLanguagesPanel();
-        void backend.openSettings();
+      offerPack(path, notify, (id) => {
+        wishMarket({ kind: "languages", query: id });
+        showMarket();
       });
     }
   }, [path]);
+  const showMarket = () => void ed.showMarket().catch((e) => notify.fail(errText(e)));
+  // the Settings window's "Get more"
+  useEffect(() => {
+    const show = () => showMarket();
+    window.addEventListener(MARKET_EVENT, show);
+    return () => window.removeEventListener(MARKET_EVENT, show);
+  }, [ed]);
   useEffect(() => installMarkJump((path, line, col) => void ed.openAt(path, line + 1, col)), [ed]);
   // null: no panel terminal; "hidden": it runs but isn't shown (Cmd+J toggles, like VS Code).
   const [panel, setPanel] = useState<"shown" | "hidden" | null>(null);
@@ -517,7 +525,8 @@ export function Workbench({
     restoring.current++;
     try {
       if (path) {
-        await ed.open(path, id).catch(() => {});
+        // a marketplace tab restored beside the code must not take the focus when its page arrives
+        await ed.open(path, id, false, path !== MARKET).catch(() => {});
         const b = ed.buffers.get(path);
         if (b && !b.mtime && !b.state.doc.length) {
           await ed.moved(path, null);
@@ -888,19 +897,25 @@ export function Workbench({
           },
         });
       } else {
+        const closeOthers = async () => {
+          await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
+          for (const p of ed.tabPaths(id)) {
+            if (p !== path && !p.startsWith("term://")) {
+              await ed.tabClose(p, id);
+            }
+          }
+        };
+        // the Marketplace tab is not a file: copying its market:// path or revealing it goes nowhere
         items.push(
-          ...fileTabMenuItems({
-            closeOthers: async () => {
-              await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
-              for (const p of ed.tabPaths(id)) {
-                if (p !== path && !p.startsWith("term://")) {
-                  await ed.tabClose(p, id);
-                }
-              }
-            },
-            copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
-            reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
-          }),
+          ...fileTabMenuItems(
+            path === MARKET
+              ? { closeOthers }
+              : {
+                  closeOthers,
+                  copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
+                  reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
+                },
+          ),
         );
       }
       setTabMenu({ ...at, items });
@@ -1481,8 +1496,8 @@ export function Workbench({
     // the keymapPreset is part of the keymap: a saved settings.json that changes it builds the keymap again
     let preset = settings().keymapPreset;
     const offConfig = backend.onConfigChanged(async (file) => {
-      if (file === "languages") {
-        return; // App keeps the pack list, onPacksChanged above follows it
+      if (file === "languages" || file === "themes" || file === "icons") {
+        return; // App keeps the pack lists, onPacksChanged above follows the languages
       }
       if (file === "plugins") {
         return void loadPlugins();

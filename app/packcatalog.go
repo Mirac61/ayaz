@@ -201,8 +201,15 @@ func (c ConfigService) InstallPack(kind, id string) error {
 			files["preview.png"] = preview
 		}
 	}
-	return replacePack(kind, id, files)
+	if err := replacePack(kind, id, files); err != nil {
+		return err
+	}
+	packsChanged(kind)
+	return nil
 }
+
+// packsChanged tells every window that the theme or icon folders changed; a variable so a test can watch it.
+var packsChanged = configChanged
 
 // InstallPlugin writes one .wasm of the catalogue to <config>/plugins/<id>.wasm; open windows pick it up. The
 // sha256 is the one the confirmation showed: a catalogue that changed since then is rejected, not installed.
