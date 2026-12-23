@@ -311,3 +311,38 @@ test("the same with placeholders, and for a user's snippet", async () => {
   expect(view.state.selection.main.head).toBe(view.state.doc.length);
   loadSnippets("");
 });
+
+test("a closer that stood there before the pick is not typed over", async () => {
+  const v = await mount(
+    "x := [hel]",
+    { label: "helper", insertTextFormat: 2, textEdit: { range: range(0, 6, 0, 9), newText: "helper($0)" } },
+    undefined,
+    9,
+  );
+  acceptCompletion(v);
+  await userEvent.keyboard(")]");
+  expect(v.state.doc.toString()).toBe("x := [helper()]]");
+});
+
+test("picking a call is followed by a ghost, so Tab takes that instead of indenting", async () => {
+  const v = await mount(
+    "x := hel",
+    { label: "helper", insertTextFormat: 2, textEdit: { range: range(0, 5, 0, 8), newText: "helper($0)" } },
+    undefined,
+    8,
+    false,
+    ghosted(),
+  );
+  acceptCompletion(v);
+  await expect.poll(ghostShown(v)).toBe('("hi")');
+});
+
+test("an item that would add an import does not outrank a local one", async () => {
+  const at = (newText: string) => ({ range: range(3, 1, 3, 5), newText });
+  const v = await mount("package main\n\nfunc f() {\n\thelp", [
+    { label: "help", sortText: "1", textEdit: at("help"), additionalTextEdits: [IMPORT] },
+    { label: "helper", sortText: "0", textEdit: at("helper") },
+  ]);
+  acceptCompletion(v);
+  expect(v.state.doc.toString()).toBe("package main\n\nfunc f() {\n\thelper");
+});

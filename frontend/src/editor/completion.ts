@@ -120,7 +120,7 @@ function resolveExtra(plugin: LSPPlugin, item: Item, view: EditorView) {
 
 // Applies the item: extra edits it came with first (they lie elsewhere, usually the import block), then the text at
 // the replaced range, mapped through them. It never waits: `from` and `to` are only right for the text as it is now.
-function apply(plugin: LSPPlugin, item: Item, view: EditorView, from: number, to: number) {
+function apply(plugin: LSPPlugin, item: Item, view: EditorView, completion: Completion, from: number, to: number) {
   const extra = item.additionalTextEdits;
   if (extra === undefined && plugin.client.serverCapabilities?.completionProvider?.resolveProvider) {
     resolveExtra(plugin, item, view);
@@ -139,7 +139,7 @@ function apply(plugin: LSPPlugin, item: Item, view: EditorView, from: number, to
     to = changes.mapPos(to, 1);
   }
   if (item.insertTextFormat === 2) {
-    insertSnippet(view, text.replace(/\$(\d+)/g, "${$1}"), null, from, to);
+    insertSnippet(view, text.replace(/\$(\d+)/g, "${$1}"), completion, from, to);
   } else {
     // state.toText: a CRLF in the item counts as one character in the document
     const selection = { anchor: from + view.state.toText(text).length };
@@ -200,6 +200,11 @@ async function source(cx: CompletionContext): Promise<CompletionResult | null> {
       if (item.detail) {
         option.detail = item.detail;
       }
+      // An unimported package spelled like the typed word beat the local name the server put first, and Enter added
+      // the import. Below any prefix match (-100 in CodeMirror), above everything fuzzier.
+      if (item.additionalTextEdits?.length) {
+        option.boost = -101;
+      }
       if (item.sortText) {
         option.sortText = item.sortText;
       }
@@ -216,7 +221,7 @@ async function source(cx: CompletionContext): Promise<CompletionResult | null> {
       // an item may replace more or less than the list's shared range
       const range = rangeOf(item.textEdit);
       const own = range ? offsets(cx, range) : { from, to };
-      option.apply = (view, _c, f, t) => apply(plugin, wanted, view, f + own.from - from, t + own.to - to);
+      option.apply = (view, c, f, t) => apply(plugin, wanted, view, c, f + own.from - from, t + own.to - to);
       return option;
     }),
     commitCharacters: defaults,
