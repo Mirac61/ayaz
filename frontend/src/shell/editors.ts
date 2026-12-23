@@ -12,7 +12,15 @@ import { indentUnit } from "@codemirror/language";
 import type { Files } from "../core/backend";
 import type { Bytes } from "../core/upload";
 import { Buffers, DOCS, diff, diffSide, isDirty, isVirtual, parseRev, type Buffer } from "../core/buffers";
-import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
+import {
+  closeServer,
+  setLspHost,
+  formatDocument,
+  fileOps,
+  toChanges,
+  type FormatResult,
+  type WorkspaceEdit,
+} from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
   createState,
@@ -22,11 +30,14 @@ import {
   setNumbers,
   setWrap,
   settingsEffects,
+  reloadLanguageTools,
   spellchecking,
   spellcheckAttr,
   noSpellcheckAttr,
   swapState,
 } from "../editor/editor";
+import type { LanguagePack } from "../lang/packs";
+import { setDiagnostics } from "@codemirror/lint";
 import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
 import { resolveLink } from "../terminal/links";
@@ -38,6 +49,8 @@ import "../viewers/image";
 import "../viewers/diagram";
 import { diagramKind } from "../core/diagram";
 import "../viewers/pdf";
+import "../viewers/market";
+import { MARKET } from "./marketWish";
 import { backend } from "../core/backend";
 import { notify } from "../core/notifications";
 import { Jumps, type Spot } from "./jumps";
@@ -650,6 +663,9 @@ export class Editors {
     if (path.startsWith(BROWSER)) {
       return path.slice(BROWSER.length);
     }
+    if (path === MARKET) {
+      return "Marketplace";
+    }
     return path.slice(path.lastIndexOf("/") + 1);
   }
 
@@ -766,7 +782,7 @@ export class Editors {
         compared.set(d.real, d.stage ? "RESULT" : "WORKING");
       }
     }
-    const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER)));
+    const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER) && t !== MARKET));
     // many tabs scroll in their own row, the + stays
     let strip = bar.querySelector<HTMLElement>(":scope > .tab-strip");
     if (!strip) {
@@ -783,7 +799,7 @@ export class Editors {
         const web = path.startsWith(BROWSER);
         const isPreview = path.startsWith(PREVIEW);
         const active = path === cur,
-          slash = term || web || isPreview || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
+          slash = term || web || isPreview || path === MARKET || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
         const t = document.createElement("button");
         t.type = "button";
         t.className = active ? "tab active" : "tab";
@@ -822,6 +838,8 @@ export class Editors {
             Object.assign(document.createElement("span"), { className: "dir", textContent: dirs.get(path) }),
             path.slice(slash + 1),
           );
+        } else if (path === MARKET) {
+          name.textContent = "Marketplace";
         } else {
           name.textContent = term
             ? path.slice(TERM.length)
@@ -1138,7 +1156,7 @@ export class Editors {
       // A viewer that holds edits in memory must stay mounted on a tab click (image, PDF); a browser keeps its page.
       // An HTML preview refreshes by remounting on purpose, so it stays out.
       const here = this.panes.get(id);
-      const keepsMount = path.startsWith(BROWSER) || ["image", "pdf"].includes(viewerFor(path)!.id);
+      const keepsMount = path.startsWith(BROWSER) || path === MARKET || ["image", "pdf"].includes(viewerFor(path)!.id);
       if (here?.viewer && here.title === path && keepsMount) {
         if (focus) {
           this.focus(id);
@@ -1248,7 +1266,7 @@ export class Editors {
       saveNew: (dir, name, data) => this.saveNew(dir, name, data),
     });
     el.addEventListener("focusin", () => this.setActive(id));
-    if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW)) {
+    if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW) && path !== MARKET) {
       this.touch(path);
     } // an address isn't a recent file
     this.addTab(id, path);
@@ -1427,6 +1445,12 @@ export class Editors {
       cursors,
       breakpoints,
     };
+  }
+
+  // The marketplace tab: the pane that shows it already, so a wish to filter it lands where the focus goes.
+  showMarket() {
+    const at = [...this.panes.keys()].find((id) => this.tabPaths(id).includes(MARKET));
+    return this.open(MARKET, at);
   }
 
   // Session restore: the pane's tabs before its file opens (which adds to them).
@@ -1660,6 +1684,37 @@ export class Editors {
     }
     this.hidden.setFont();
     this.syncBlame();
+  }
+
+  // A language pack was installed, updated or removed: restart its server and rebuild what it switches on.
+  languagesChanged(changed: LanguagePack[]) {
+    for (const server of new Set(changed.map((p) => p.server).filter(Boolean))) {
+      closeServer(this.wsId, server);
+    }
+    const exts = new Set(changed.flatMap((p) => p.extensions ?? []));
+    // the old server's underlines go first, then the extensions are built anew
+    const reload = (state: EditorState) => [setDiagnostics(state, []), { effects: reloadLanguageTools.of(exts) }];
+    const shown = new Set<Buffer>();
+    for (const p of this.panes.values()) {
+      if (p.view && p.buf && exts.has(extOf(p.buf.path))) {
+        for (const spec of reload(p.view.state)) {
+          p.view.dispatch(spec);
+        }
+        shown.add(p.buf);
+      }
+    }
+    for (const b of this.buffers.list()) {
+      if (!exts.has(extOf(b.path))) {
+        continue;
+      }
+      if (!shown.has(b)) {
+        for (const spec of reload(b.state)) {
+          b.state = b.state.update(spec).state;
+        }
+      }
+      this.shownResults.delete(b.path);
+      this.pushResults(b.path);
+    }
   }
 
   // Re-reads the active buffer from disk (`:e!`).
@@ -1923,7 +1978,11 @@ export class Editors {
     }
     // A browser tab is a page, not a workspace file: neither a watcher batch nor a rescan may reload it.
     const viewerPath = (title?: string) =>
-      title?.startsWith(PREVIEW) ? title.slice(PREVIEW.length) : title?.startsWith(BROWSER) ? null : (title ?? "");
+      title?.startsWith(PREVIEW)
+        ? title.slice(PREVIEW.length)
+        : title?.startsWith(BROWSER) || title === MARKET
+          ? null
+          : (title ?? "");
     for (const p of this.panes.values()) {
       const file = p.viewer ? viewerPath(p.title) : null;
       if (file !== null && hit(file)) {

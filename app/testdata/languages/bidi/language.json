@@ -1,0 +1,1 @@
+{ "id": "bidi", "name": "X", "version": "1.0.0", "extensions": ["x"], "formatter": { "command": "fmt \u202e" } }

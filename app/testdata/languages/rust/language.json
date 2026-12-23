@@ -1,0 +1,25 @@
+{
+  "id": "rust",
+  "name": "Rust",
+  "version": "1.0.0",
+  "extensions": [
+    "rs"
+  ],
+  "languageId": "rust",
+  "server": {
+    "name": "rust-analyzer",
+    "command": "rust-analyzer",
+    "install": {
+      "all": "rustup component add rust-analyzer"
+    }
+  },
+  "debuggerInstall": {
+    "darwin": "xcode-select --install or brew install llvm",
+    "windows": "winget install LLVM.LLVM",
+    "linux-arch": "sudo pacman -S lldb",
+    "linux-fedora": "sudo dnf install lldb",
+    "linux-debian": "sudo apt install lldb",
+    "linux": "install lldb with your package manager"
+  },
+  "debugger": "lldb"
+}

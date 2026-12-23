@@ -13,6 +13,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as plugins$0 from "../internal/plugins/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -107,12 +111,36 @@ export function IconPacks(): $CancellablePromise<$models.IconPack[]> {
 }
 
 /**
+ * InstallLanguagePack writes the previewed file with this sha256; it never downloads.
+ */
+export function InstallLanguagePack(id: string, sha256: string): $CancellablePromise<void> {
+    return $Call.ByID(797072572, id, sha256);
+}
+
+/**
  * InstallPack downloads one pack of the catalogue and writes it into <config>/<kind>/<id>, preview included. The
  * sha256 from the catalogue is checked before anything touches the pack folder, so a truncated or swapped download
  * never replaces a pack that worked before.
  */
 export function InstallPack(kind: string, id: string): $CancellablePromise<void> {
     return $Call.ByID(1597879706, kind, id);
+}
+
+/**
+ * InstallPlugin writes one .wasm of the catalogue to <config>/plugins/<id>.wasm; open windows pick it up. The
+ * sha256 is the one the confirmation showed: a catalogue that changed since then is rejected, not installed.
+ */
+export function InstallPlugin(id: string, sha256: string): $CancellablePromise<void> {
+    return $Call.ByID(812692004, id, sha256);
+}
+
+/**
+ * InstalledLanguages lists <config>/languages, the broken packs too, so they can be removed.
+ */
+export function InstalledLanguages(): $CancellablePromise<$models.InstalledLanguage[]> {
+    return $Call.ByID(3747912157).then(($result: any) => {
+        return $$createType3($result);
+    });
 }
 
 /**
@@ -134,7 +162,34 @@ export function OpenSettings(): $CancellablePromise<void> {
  */
 export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
     return $Call.ByID(2783870232).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
+    });
+}
+
+/**
+ * PluginSums maps every installed plugin to the sha256 of its file.
+ */
+export function PluginSums(): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(2646440339).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
+ * Plugins names the WebAssembly plugins under <config>/plugins.
+ */
+export function Plugins(): $CancellablePromise<string[]> {
+    return $Call.ByID(1715578396).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
+ * PreviewLanguagePack downloads one language pack of the catalogue and returns every command it names.
+ */
+export function PreviewLanguagePack(id: string): $CancellablePromise<$models.LanguagePreview> {
+    return $Call.ByID(2628053283, id).then(($result: any) => {
+        return $$createType7($result);
     });
 }
 
@@ -144,6 +199,13 @@ export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
  */
 export function ReadBase64(path: string): $CancellablePromise<string> {
     return $Call.ByID(2741657183, path);
+}
+
+/**
+ * ReloadPlugins tells every window to read the plugin folder again.
+ */
+export function ReloadPlugins(): $CancellablePromise<void> {
+    return $Call.ByID(2459463735);
 }
 
 /**
@@ -158,6 +220,20 @@ export function RemoveBackground(): $CancellablePromise<void> {
  */
 export function RemoveIconPack(id: string): $CancellablePromise<void> {
     return $Call.ByID(806776816, id);
+}
+
+/**
+ * RemoveLanguagePack deletes one pack folder; a missing one is not an error.
+ */
+export function RemoveLanguagePack(id: string): $CancellablePromise<void> {
+    return $Call.ByID(941600487, id);
+}
+
+/**
+ * RemovePlugin deletes one plugin; open windows drop its command.
+ */
+export function RemovePlugin(name: string): $CancellablePromise<void> {
+    return $Call.ByID(423531031, name);
 }
 
 /**
@@ -176,6 +252,15 @@ export function RemoveThemePack(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * RunPlugin hands text to one plugin and returns its answer.
+ */
+export function RunPlugin(name: string, text: string): $CancellablePromise<plugins$0.Result> {
+    return $Call.ByID(2832331014, name, text).then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+/**
  * SaveSettings replaces settings.json (the Git panel's "Hide history"). The frontend edits and checks the text;
  * was is what it read, so a save made meanwhile is not overwritten.
  */
@@ -188,6 +273,14 @@ export function SaveSettings(was: string, text: string): $CancellablePromise<voi
  */
 export function Settings(): $CancellablePromise<string> {
     return $Call.ByID(1218625897);
+}
+
+/**
+ * ShowMarketplace brings an editor window to the front with the marketplace open: the Settings window's "Get more".
+ * Without one, a new window starts on it.
+ */
+export function ShowMarketplace(): $CancellablePromise<void> {
+    return $Call.ByID(1707718616);
 }
 
 /**
@@ -211,13 +304,19 @@ export function ThemeBackground(id: string): $CancellablePromise<string> {
  */
 export function ThemePacks(): $CancellablePromise<$models.ThemePack[]> {
     return $Call.ByID(1466551277).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType10($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = $models.IconPack.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = $models.PackCatalog.createFrom;
-const $$createType3 = $models.ThemePack.createFrom;
-const $$createType4 = $Create.Array($$createType3);
+const $$createType2 = $models.InstalledLanguage.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $models.PackCatalog.createFrom;
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = $models.LanguagePreview.createFrom;
+const $$createType8 = plugins$0.Result.createFrom;
+const $$createType9 = $models.ThemePack.createFrom;
+const $$createType10 = $Create.Array($$createType9);

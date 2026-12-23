@@ -49,6 +49,9 @@ import type { DocBuild } from "../core/docBuild";
 import { Quickfix } from "../core/quickfix";
 import { hasLsp, installCommand, installHint, retryServer, setLspMessages } from "../editor/lsp";
 import { firstMissing, warnMissing } from "./lspMissing";
+import { onPacksChanged } from "../lang/packs";
+import { offerPack } from "./packHint";
+import { MARKET, MARKET_EVENT, wishMarket } from "./marketWish";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
@@ -95,6 +98,7 @@ import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
+import { isPluginCommand, pluginCommands } from "./commands/plugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -232,6 +236,34 @@ export function Workbench({
     void backend.setTitle(titleFile ? `${titleFile} — ${ws.name}` : ws.name).catch(() => {});
   }, [titleFile, ws.name]);
   useEffect(() => forget, [ed]); // the last picker holds this folder's files
+  useEffect(
+    () =>
+      onPacksChanged((changed) => {
+        ed.languagesChanged(changed);
+        // a server that was missing is asked for again, with the new pack's install hint
+        for (const server of changed.map((p) => p.server)) {
+          lspToldRef.current.delete(server);
+          setLspMissing((m) => new Set([...m].filter((s) => s !== server)));
+        }
+      }),
+    [ed],
+  );
+  useEffect(() => {
+    // a file of this folder, not a diff, a revision or the docs
+    if (path && !path.startsWith("/") && !path.includes("://")) {
+      offerPack(path, notify, (id) => {
+        wishMarket({ kind: "languages", query: id });
+        showMarket();
+      });
+    }
+  }, [path]);
+  const showMarket = () => void ed.showMarket().catch((e) => notify.fail(errText(e)));
+  // the Settings window's "Get more"
+  useEffect(() => {
+    const show = () => showMarket();
+    window.addEventListener(MARKET_EVENT, show);
+    return () => window.removeEventListener(MARKET_EVENT, show);
+  }, [ed]);
   useEffect(() => installMarkJump((path, line, col) => void ed.openAt(path, line + 1, col)), [ed]);
   // null: no panel terminal; "hidden": it runs but isn't shown (Cmd+J toggles, like VS Code).
   const [panel, setPanel] = useState<"shown" | "hidden" | null>(null);
@@ -493,7 +525,8 @@ export function Workbench({
     restoring.current++;
     try {
       if (path) {
-        await ed.open(path, id).catch(() => {});
+        // a marketplace tab restored beside the code must not take the focus when its page arrives
+        await ed.open(path, id, false, path !== MARKET).catch(() => {});
         const b = ed.buffers.get(path);
         if (b && !b.mtime && !b.state.doc.length) {
           await ed.moved(path, null);
@@ -701,9 +734,8 @@ export function Workbench({
     [ws.id],
   );
   const run = (id: string, arg?: string): Promise<void> =>
-    Promise.resolve(commands.run(id, arg))
-      .then(() => {})
-      .catch((e) => fail(errText(e)));
+    // inside the executor: an unknown id throws at once, and a key may still be bound to a removed plugin
+    new Promise((done) => done(commands.run(id, arg))).then(() => {}).catch((e) => fail(errText(e)));
 
   useEffect(() => {
     // Closes the window (ADR-0014: one workspace per window); the app quits after the last one.
@@ -865,19 +897,25 @@ export function Workbench({
           },
         });
       } else {
+        const closeOthers = async () => {
+          await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
+          for (const p of ed.tabPaths(id)) {
+            if (p !== path && !p.startsWith("term://")) {
+              await ed.tabClose(p, id);
+            }
+          }
+        };
+        // the Marketplace tab is not a file: copying its market:// path or revealing it goes nowhere
         items.push(
-          ...fileTabMenuItems({
-            closeOthers: async () => {
-              await ed.open(path, id); // the kept tab is the shown one, so closing the others never moves the view
-              for (const p of ed.tabPaths(id)) {
-                if (p !== path && !p.startsWith("term://")) {
-                  await ed.tabClose(p, id);
-                }
-              }
-            },
-            copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
-            reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
-          }),
+          ...fileTabMenuItems(
+            path === MARKET
+              ? { closeOthers }
+              : {
+                  closeOthers,
+                  copyPath: () => void backend.copy(path).then(() => say(`Copied "${path}"`)),
+                  reveal: () => void files.reveal(path).catch((e) => fail(errText(e))),
+                },
+          ),
         );
       }
       setTabMenu({ ...at, items });
@@ -1388,6 +1426,25 @@ export function Workbench({
     );
     publishCommands(commands.list());
 
+    // Plugins arrive after the built-in commands; keymap.json is read once they are there.
+    let offPlugins = () => {};
+    let gone = false;
+    let asked = 0;
+    const loadPlugins = () => {
+      const mine = ++asked;
+      return backend.plugins().then(
+        (names) => {
+          if (!gone && mine === asked) {
+            offPlugins();
+            offPlugins = commands.register(...pluginCommands(c, names));
+            publishCommands(commands.list());
+          }
+        },
+        (e) => fail(errText(e)),
+      );
+    };
+    const pluginsReady = loadPlugins();
+
     if (settingsError()) {
       fail(settingsError(), true, "settings.json");
     }
@@ -1400,7 +1457,8 @@ export function Workbench({
           let user: Binding[] = [];
           try {
             if (text.trim()) {
-              user = parseUserKeymap(text, (id) => commands.has(id));
+              // a binding to a removed plugin must not throw the whole keymap away
+              user = parseUserKeymap(text, (id) => commands.has(id) || isPluginCommand(id));
             }
             notify.dismissKey("keymap.json");
           } catch (e) {
@@ -1421,7 +1479,11 @@ export function Workbench({
           setBindings(withLeader(base));
         },
       );
-    void loadKeymap();
+    void pluginsReady.then(() => {
+      if (!gone) {
+        void loadKeymap();
+      }
+    });
     const syncCopilot = () => {
       const { ghost } = settings();
       if (ghost.enabled && ghost.provider === "copilot") {
@@ -1434,6 +1496,12 @@ export function Workbench({
     // the keymapPreset is part of the keymap: a saved settings.json that changes it builds the keymap again
     let preset = settings().keymapPreset;
     const offConfig = backend.onConfigChanged(async (file) => {
+      if (file === "languages" || file === "themes" || file === "icons") {
+        return; // App keeps the pack lists, onPacksChanged above follows the languages
+      }
+      if (file === "plugins") {
+        return void loadPlugins();
+      }
       if (file === "keymap.json") {
         return void loadKeymap();
       }
@@ -1464,6 +1532,8 @@ export function Workbench({
     });
     return () => {
       off();
+      gone = true;
+      offPlugins();
       offConfig();
       window.removeEventListener("focus", syncCopilot);
     };
@@ -1868,8 +1938,6 @@ export function Workbench({
 
   const rs = rects(layout);
   const peekPane = pane > 0 ? pane : lastSplit.current;
-  // The statusline spans the pane in use.
-  const corner = rs.get(pane) ?? rs.get(lastSplit.current) ?? { x: 0, w: 1 };
   const paneStyle = (r: { x: number; y: number; w: number; h: number }) => ({
     left: `${r.x * 100}%`,
     top: `${r.y * 100}%`,
@@ -2525,7 +2593,6 @@ export function Workbench({
         updateProgress={updateProgress}
         diag={diag}
         lspMissing={lspMissing}
-        corner={corner}
         card={card}
         onChanges={() => {
           setChangesRequest((n) => n + 1);

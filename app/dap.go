@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,18 @@ var dapAdapters = map[string]dapAdapter{
 	"python":  {binary: "debugpy", command: "python3 -m debugpy.adapter", check: "python3 -m debugpy --version", stdio: true},
 	"lldb":    lldbAdapterSpec(),
 	"coreclr": {binary: "netcoredbg", command: "netcoredbg --interpreter=vscode", stdio: true},
+}
+
+// adapterEnabled reports whether the adapter may run: all but Delve need a language pack that switches
+// them on. GDB debugs what lldb does, so lldb's packs switch it on too.
+func adapterEnabled(name string, packs []languagePack) bool {
+	if name == "go" {
+		return true
+	}
+	if name == "gdb" {
+		name = "lldb"
+	}
+	return slices.ContainsFunc(packs, func(p languagePack) bool { return p.Debugger == name })
 }
 
 // The debug server in front of GDB: OpenOCD, J-Link, pyOCD or QEMU. bin and args go to exec.Command, never a shell.
@@ -153,6 +166,10 @@ func (s *WorkspaceService) HandleDAP(c *application.StreamConn) {
 		}
 		spec = dapAdapter{stdio: true} // binary and command follow, once the workspace is known
 		ok = true
+	}
+	if !adapterEnabled(cfg.Adapter, languagePacks()) {
+		log.Println("dap: debugging with", cfg.Adapter, "needs its language pack")
+		return
 	}
 	if !ok {
 		log.Println("dap: unknown adapter", cfg.Adapter)

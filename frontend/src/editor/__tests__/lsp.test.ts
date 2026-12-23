@@ -13,6 +13,11 @@ import {
 } from "../lsp";
 import { serverFor, setUserServers } from "../../lang/registry";
 import { setPlatform } from "../platform";
+import { setLanguagePacks } from "../../lang/packs";
+import { NATIVE_PACKS } from "../../lang/__tests__/nativePacks";
+import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
+
+setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 
 const dec = new TextDecoder();
 
@@ -125,6 +130,7 @@ test("uriPath: relative inside the workspace, absolute outside", () => {
 test("serverFor: one server per language group", () => {
   expect(serverFor("a/main.go")).toEqual(["go", "gopls"]);
   expect(serverFor("x.c")).toEqual(["c", "clangd"]);
+  expect(serverFor("x.h")).toEqual(["c", "clangd"]);
   expect(serverFor("x.HPP")).toEqual(["cpp", "clangd"]);
   expect(serverFor("x.tsx")).toEqual(["typescriptreact", "ts"]);
   expect(serverFor("x.mjs")).toEqual(["javascript", "ts"]);

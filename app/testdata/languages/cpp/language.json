@@ -1,0 +1,50 @@
+{
+  "id": "cpp",
+  "name": "C/C++",
+  "version": "1.0.0",
+  "extensions": [
+    "c",
+    "h",
+    "cc",
+    "cpp",
+    "cxx",
+    "hh",
+    "hpp",
+    "hxx"
+  ],
+  "languageId": "cpp",
+  "languageIds": {
+    "c": "c",
+    "h": "c"
+  },
+  "server": {
+    "name": "clangd",
+    "command": "clangd",
+    "install": {
+      "darwin": "xcode-select --install, or brew install llvm",
+      "windows": "winget install LLVM.LLVM",
+      "linux-arch": "sudo pacman -S clang",
+      "linux-fedora": "sudo dnf install clang-tools-extra",
+      "linux-debian": "sudo apt install clangd",
+      "linux": "install clangd with your package manager"
+    }
+  },
+  "debuggerInstall": {
+    "darwin": "xcode-select --install or brew install llvm",
+    "windows": "winget install LLVM.LLVM",
+    "linux-arch": "sudo pacman -S lldb",
+    "linux-fedora": "sudo dnf install lldb",
+    "linux-debian": "sudo apt install lldb",
+    "linux": "install lldb with your package manager"
+  },
+  "formatter": {
+    "command": "clang-format --assume-filename=${file}",
+    "install": {
+      "darwin": "brew install clang-format",
+      "windows": "winget install LLVM.LLVM",
+      "linux-arch": "sudo pacman -S clang",
+      "linux": "install clang-format with your package manager"
+    }
+  },
+  "debugger": "lldb"
+}

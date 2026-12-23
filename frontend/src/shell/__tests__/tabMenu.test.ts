@@ -18,6 +18,15 @@ test("fileTabMenuItems disables the reveal item in remote mode", () => {
   expect(localReveal?.disabled).toBe(false);
 });
 
+test("fileTabMenuItems drops the path actions for a tab that is not a file", () => {
+  const market = fileTabMenuItems({ closeOthers: () => {} });
+  expect(market.map((it) => it.label)).toEqual(["Close others"]);
+
+  vi.stubGlobal("window", { location: { search: "" } });
+  const file = fileTabMenuItems({ closeOthers: () => {}, copyPath: () => {}, reveal: () => {} });
+  expect(file.map((it) => it.label)).toEqual(["Close others", "Copy relative path", revealLabel()]);
+});
+
 test("editorMenuItems provides icons and platform shortcuts for every item", () => {
   const noop = () => {};
   const ops = {
