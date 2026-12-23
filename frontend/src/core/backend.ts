@@ -64,7 +64,7 @@ export type {
 
 // A batch of changes on disk. Paths are workspace-relative, files or folders; rescan: events were lost, check everything.
 // A file in the config folder the app watches.
-export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json";
+export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json" | "plugins";
 
 export interface BranchInfo {
   name: string;
@@ -181,6 +181,8 @@ export interface Backend {
   plugins(): Promise<string[]>; // the WebAssembly plugins under <config>/plugins
   // Hands text to one plugin; replace says whether its answer takes the text's place or is a message.
   runPlugin(name: string, text: string): Promise<{ text: string; replace: boolean }>;
+  removePlugin(name: string): Promise<void>;
+  reloadPlugins(): Promise<void>; // every window reads the plugin folder again
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
@@ -397,6 +399,8 @@ export const backend: Backend = {
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
   plugins: async () => (await ConfigService.Plugins()) ?? [],
   runPlugin: (name, text) => ConfigService.RunPlugin(name, text),
+  removePlugin: (name) => ConfigService.RemovePlugin(name),
+  reloadPlugins: () => ConfigService.ReloadPlugins(),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),
   packCatalog: async () => {

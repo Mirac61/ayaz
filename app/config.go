@@ -26,6 +26,7 @@ import (
 type ConfigService struct{}
 
 // ConfigChange is the "config:changed" event payload: settings.json, keymap.json or snippets.json was saved.
+// "plugins" asks the windows to read the plugin folder again.
 type ConfigChange struct {
 	File string `json:"file"`
 }

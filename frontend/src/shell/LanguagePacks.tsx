@@ -7,7 +7,7 @@ import { usePackCatalog } from "./usePackCatalog";
 import "./languagePacks.css";
 
 // Cancel comes first, so it is what Enter hits; the native dialog keeps the focus inside and closes on Esc.
-function Confirm(props: { title: string; action: string; onConfirm(): void; onCancel(): void; children: ReactNode }) {
+export function Confirm(props: { title: string; action: string; onConfirm(): void; onCancel(): void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {

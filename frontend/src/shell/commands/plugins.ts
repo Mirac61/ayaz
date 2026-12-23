@@ -30,3 +30,6 @@ export function pluginCommands({ ed, say, fail }: Ctx, names: string[]): Command
     },
   }));
 }
+
+// keymap.json may keep a key of a plugin that was removed; it must not make the whole file invalid.
+export const isPluginCommand = (id: string) => id.startsWith("plugin.");

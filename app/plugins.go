@@ -29,3 +29,19 @@ func (ConfigService) RunPlugin(ctx context.Context, name, text string) (plugins.
 	}
 	return plugins.Run(ctx, dir, name, text)
 }
+
+// RemovePlugin deletes one plugin; open windows drop its command.
+func (c ConfigService) RemovePlugin(name string) error {
+	dir, err := pluginDir()
+	if err != nil {
+		return err
+	}
+	if err := plugins.Remove(dir, name); err != nil {
+		return err
+	}
+	c.ReloadPlugins()
+	return nil
+}
+
+// ReloadPlugins tells every window to read the plugin folder again.
+func (ConfigService) ReloadPlugins() { configChanged("plugins") }

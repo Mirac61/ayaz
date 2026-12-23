@@ -1,11 +1,13 @@
 import { createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { userEvent } from "vitest/browser";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Info } from "../../core/backend";
 import { loadSettings, settings, setThemePacks } from "../../core/settings";
 import "../../theme/tokens.css";
 import "../shell.css";
+import { parseUserKeymap } from "../../core/keymap";
+import { knownCommands } from "../commandList";
 import { SettingsPage } from "../SettingsPage";
 
 // A settings.json file with a comment in it, so a save can be checked for keeping it.
@@ -23,6 +25,9 @@ const removeIconPack = vi.hoisted(() => vi.fn(async () => {}));
 const packCatalog = vi.hoisted(() => vi.fn(async () => ({ version: 1, themes: [], icons: [], languages: [] })));
 const onPackProgress = vi.hoisted(() => vi.fn(() => () => {}));
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
+const plugins = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
+const removePlugin = vi.hoisted(() => vi.fn(async (_name: string) => {}));
+const reloadPlugins = vi.hoisted(() => vi.fn(async () => {}));
 const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
 const configHook = vi.hoisted(() => ({ fire: (_file: string) => {} })); // the listener for a save in another window
 const ghostKeySet = vi.hoisted(() => vi.fn(async () => {}));
@@ -60,16 +65,22 @@ vi.mock("../../core/backend", () => ({
     ghostKeySet,
     ghostKeyHas,
     ghostKeyClear,
+    plugins,
+    removePlugin,
+    reloadPlugins,
   },
 }));
 
 const ws: Info = { id: "settings", name: "ayaz", root: "/tmp/ayaz" };
 const hosts: HTMLElement[] = [];
+const roots: Root[] = [];
 
 const mount = () => {
   const host = document.body.appendChild(document.createElement("div"));
   hosts.push(host);
-  createRoot(host).render(createElement(SettingsPage, { ws }));
+  const root = createRoot(host);
+  roots.push(root);
+  root.render(createElement(SettingsPage, { ws }));
   return host;
 };
 
@@ -111,6 +122,9 @@ beforeEach(() => {
   ghostKeySet.mockClear();
   ghostKeyHas.mockClear();
   ghostKeyClear.mockClear();
+  plugins.mockReset().mockResolvedValue([]);
+  removePlugin.mockReset().mockResolvedValue(undefined);
+  reloadPlugins.mockClear();
   closeHook.ask = () => {};
   configHook.fire = () => {};
 });
@@ -118,6 +132,10 @@ beforeEach(() => {
 afterEach(() => {
   setThemePacks([]);
   localStorage.removeItem("ayaz.commands");
+  // the page listens on the window: an unmounted one must not answer the next test's keys
+  for (const root of roots.splice(0)) {
+    root.unmount();
+  }
   for (const host of hosts.splice(0)) {
     host.remove();
   }
@@ -1191,4 +1209,92 @@ test("the Languages category lists the packs", async () => {
   const host = mount();
   await userEvent.click(await category(host, "Languages"));
   await find(host, '[aria-label="Language packs"]', "language list");
+});
+
+const button = (host: HTMLElement, label: string) =>
+  vi.waitFor(() => {
+    const el = [...host.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
+    expect(el, label).toBeTruthy();
+    return el!;
+  });
+
+test("Plugins lists the folder, removes after the dialog and reloads", async () => {
+  plugins.mockResolvedValue(["sortlines", "wordcount"]);
+  const host = mount();
+  await userEvent.click(await category(host, "Plugins"));
+  await userEvent.click(await button(host, "Remove sortlines"));
+  expect(removePlugin).not.toHaveBeenCalled();
+  plugins.mockResolvedValue(["wordcount"]);
+  await userEvent.click(await button(host, "Remove"));
+  expect(removePlugin).toHaveBeenCalledWith("sortlines");
+  await vi.waitFor(() => expect(host.textContent).not.toContain("Plugin: sortlines"));
+  plugins.mockResolvedValue(["wordcount", "added"]);
+  await userEvent.click(await button(host, "Reload"));
+  expect(reloadPlugins).toHaveBeenCalled();
+  await button(host, "Remove added");
+});
+
+test("a request for the extensions opens them, on a fresh window and on an open one; Esc closes", async () => {
+  localStorage.setItem("ayaz.extensions", "1");
+  const host = mount();
+  const themes = await category(host, "Themes");
+  await vi.waitFor(() => expect(themes.getAttribute("aria-selected")).toBe("true"));
+  expect(localStorage.getItem("ayaz.extensions")).toBeNull();
+
+  await userEvent.click(await category(host, "Editor"));
+  await userEvent.keyboard("{Escape}");
+  expect(closeWindow).not.toHaveBeenCalled(); // Esc only closes the extension pages
+  localStorage.setItem("ayaz.extensions", "1");
+  window.dispatchEvent(new StorageEvent("storage", { key: "ayaz.extensions" }));
+  await vi.waitFor(() => expect(themes.getAttribute("aria-selected")).toBe("true"));
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(closeWindow).toHaveBeenCalled());
+});
+
+test("the categories work with the arrow keys alone", async () => {
+  plugins.mockResolvedValue(["sortlines"]);
+  const host = mount();
+  (await category(host, "Editor")).focus();
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+  const tab = await category(host, "Plugins");
+  await vi.waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
+  expect(document.activeElement).toBe(tab);
+  await button(host, "Remove sortlines");
+  await userEvent.keyboard("{Home}{ArrowUp}");
+  const last = await category(host, "JSON file");
+  await find(host, ".settings-editor .cm-content", "the raw page");
+  expect(document.activeElement).toBe(last); // the editor does not take the focus from the categories
+  await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+  expect(document.activeElement).toBe(await category(host, "Commands"));
+});
+
+test("Esc leaves the window open in a dialog, a text field, when handled and when held", async () => {
+  plugins.mockResolvedValue(["sortlines"]);
+  const host = mount();
+  await userEvent.click(await category(host, "Plugins"));
+  await userEvent.click(await button(host, "Remove sortlines"));
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(host.querySelector("dialog")).toBeNull());
+
+  const esc = (target: EventTarget, init: KeyboardEventInit = {}) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init }));
+  esc(document.body, { repeat: true });
+  const field = host.appendChild(document.createElement("input"));
+  esc(field);
+  const ask = host.appendChild(document.createElement("div"));
+  ask.setAttribute("role", "alertdialog");
+  esc(document.body);
+  ask.remove();
+  const handled = (e: Event) => e.preventDefault();
+  // not a text field: only the page's own "handled" check can hold the window open here
+  const row = host.appendChild(document.createElement("div"));
+  row.addEventListener("keydown", handled);
+  esc(row);
+  expect(closeWindow).not.toHaveBeenCalled();
+  esc(document.body);
+  expect(closeWindow).toHaveBeenCalledTimes(1);
+});
+
+test("a binding to a removed plugin does not invalidate keymap.json", () => {
+  expect(parseUserKeymap('[{ "keys": "<Space>zz", "command": "plugin.gone" }]', knownCommands())).toHaveLength(1);
 });

@@ -185,6 +185,13 @@ export function ReadBase64(path: string): $CancellablePromise<string> {
 }
 
 /**
+ * ReloadPlugins tells every window to read the plugin folder again.
+ */
+export function ReloadPlugins(): $CancellablePromise<void> {
+    return $Call.ByID(2459463735);
+}
+
+/**
  * RemoveBackground goes back to the plain night sky.
  */
 export function RemoveBackground(): $CancellablePromise<void> {
@@ -203,6 +210,13 @@ export function RemoveIconPack(id: string): $CancellablePromise<void> {
  */
 export function RemoveLanguagePack(id: string): $CancellablePromise<void> {
     return $Call.ByID(941600487, id);
+}
+
+/**
+ * RemovePlugin deletes one plugin; open windows drop its command.
+ */
+export function RemovePlugin(name: string): $CancellablePromise<void> {
+    return $Call.ByID(423531031, name);
 }
 
 /**
