@@ -49,6 +49,8 @@ const { backend, files } = vi.hoisted(() => {
   for (const name of ["keymap", "snippets"]) {
     backend[name] = async () => "";
   }
+  backend.plugins = async () => [];
+  backend.installedLanguages = async () => [];
   backend.settings = async () => '{"onboarded": true, "vim": false}';
   backend.folderSummary = async () => ({ repo: false });
   backend.hasTool = async () => false;
@@ -274,11 +276,9 @@ test("the preview tab's context menu copies the component file, not its componen
   menuItem("Live Preview")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
   await vi.waitFor(() => expect(el.querySelector(".component-preview-frame")).not.toBeNull());
 
-  // the preview tab carries the LIVE badge; its path is component://Button.tsx
-  const previewTab = [...el.querySelectorAll<HTMLElement>(".tab")].find(
-    (t) => t.querySelector(".tab-preview-badge")?.textContent === "LIVE",
-  );
-  expect(previewTab).toBeDefined();
+  // the preview has its own tab bar under the code; its tab's path is component://Button.tsx
+  const previewTab = el.querySelector<HTMLElement>(".tabbar.pane-bar .tab");
+  expect(previewTab).not.toBeNull();
   previewTab!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   await vi.waitFor(() => expect(menuItem("Copy relative path")).toBeDefined());
   menuItem("Copy relative path")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
