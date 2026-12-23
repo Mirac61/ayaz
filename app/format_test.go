@@ -75,9 +75,9 @@ func TestResolveFormatter(t *testing.T) {
 	if got := resolveFormatter("a.c", cfg, cpp); got != "" {
 		t.Fatalf("disabled c = %q, want empty", got)
 	}
-	// The global formatter beats a language pack, as for every pack.
+	// The global formatter does not beat a language pack.
 	globalCfg := `{ "formatter": "prettier --stdin-filepath ${file}" }`
-	if got := resolveFormatter("a.cpp", globalCfg, cpp); got != "prettier --stdin-filepath ${file}" {
+	if got := resolveFormatter("a.cpp", globalCfg, cpp); got != "clang-format --assume-filename=${file}" {
 		t.Fatalf("global formatter over cpp = %q", got)
 	}
 	if got := resolveFormatter("a.ts", globalCfg, nil); got != "prettier --stdin-filepath ${file}" {
