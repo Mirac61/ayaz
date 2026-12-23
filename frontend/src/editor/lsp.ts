@@ -926,6 +926,17 @@ export function newLspClient(
   });
 }
 
+// The status line text for a server that answered initialize with an error; null for a lost stream or a timeout,
+// which have no JSON-RPC code.
+export function initializeError(server: string, e: unknown): string | null {
+  const { code, message } = (e ?? {}) as { code?: unknown; message?: string };
+  if (typeof code !== "number") {
+    return null;
+  }
+  const hint = server === "ts" && message?.includes("TypeScript") ? " Install TypeScript 7: npm i -g typescript" : "";
+  return `${server}: ${message}${hint}`;
+}
+
 // One client per (workspace, server), shared by every file it serves. more: notifications of that one server.
 export function clientFor(
   ws: string,
@@ -951,6 +962,7 @@ export function clientFor(
   backend.onLspStatus(ws, (s) => s.lang === server && s.state === "missing" && missing.add(key));
   clients.set(key, client);
   let failures = 0;
+  let told = false;
   const c = client;
   const connect = () => {
     // stopped, or replaced by a newer client: a backoff timer must not start a second server
@@ -978,7 +990,14 @@ export function clientFor(
         failures = 0;
         c.notification("workspace/didChangeConfiguration", { settings: SERVER_SETTINGS });
       },
-      () => sock.close(),
+      (e) => {
+        const why = initializeError(server, e);
+        if (why && !told) {
+          told = true;
+          messages.get(ws)?.(why, "error");
+        }
+        sock.close();
+      },
     ); // a failed initialize leaves the client dead: closing reconnects with the backoff above
   };
   reconnects.set(key, () => {

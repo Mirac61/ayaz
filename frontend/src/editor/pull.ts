@@ -7,6 +7,7 @@ import type { Transport } from "@codemirror/lsp-client";
 // shortcut: always a full pull, no previousResultId; upgrade if big files make it slow
 export function withPullDiagnostics(t: Transport, delay = 300, auto = false): Transport {
   let pulls = !auto;
+  let initialized = false;
   const handlers = new Set<(m: string) => void>();
   const open = new Set<string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -34,8 +35,12 @@ export function withPullDiagnostics(t: Transport, delay = 300, auto = false): Tr
   const emit = (m: string) => handlers.forEach((h) => h(m));
 
   const onMessage = (text: string) => {
-    // the initialize reply comes before the first didOpen
-    pulls ||= text.includes('"diagnosticProvider"');
+    // the initialize reply comes first, before any didOpen
+    if (auto && !initialized) {
+      const caps = JSON.parse(text).result?.capabilities;
+      initialized = !!caps;
+      pulls = !!caps?.diagnosticProvider;
+    }
     const likely =
       text.includes('"pull-') ||
       text.includes("workspace/diagnostic/refresh") ||

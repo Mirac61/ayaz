@@ -2,6 +2,7 @@ import { completionContext } from "../completion";
 import { describe, expect, test } from "vitest";
 import { Text } from "@codemirror/state";
 import {
+  initializeError,
   addWorkspaceFolder,
   CAPABILITIES,
   capabilitiesFor,
@@ -290,4 +291,11 @@ test("completionContext: only the server's trigger characters count as trigger",
   expect(completionContext(".", ["."])).toEqual({ triggerKind: 2, triggerCharacter: "." });
   expect(completionContext("p", ["."])).toEqual({ triggerKind: 1 });
   expect(completionContext("", ["."])).toEqual({ triggerKind: 1 });
+});
+
+test("initializeError: only a server's error reply is told, with what to do for TypeScript", () => {
+  const e = { code: -32603, message: "No other valid TypeScript installation was found." };
+  expect(initializeError("ts", e)).toBe(`ts: ${e.message} Install TypeScript 7: npm i -g typescript`);
+  expect(initializeError("gopls", { code: 1, message: "boom" })).toBe("gopls: boom");
+  expect(initializeError("ts", new Error("Request timed out"))).toBeNull();
 });

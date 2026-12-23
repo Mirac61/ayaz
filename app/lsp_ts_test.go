@@ -36,7 +36,8 @@ func TestTSCommand(t *testing.T) {
 		"TypeScript 7 in a parent folder": {files: ts7, root: "app", want: parent},
 		"TypeScript 6":                    {files: ts6, global: true, want: def},
 		"nearest install wins":            {files: append(under("app", ts6), ts7...), root: "app", want: def},
-		"TypeScript 7 without its bin":    {files: ts7[:1], want: tsNative},
+		"TypeScript 7 without its bin":    {files: ts7[:1], global: true, want: tsNative},
+		"no bin and an old global tsc":    {files: ts7[:1], want: def},
 		"no TypeScript, global 7":         {global: true, want: tsNative},
 		"no TypeScript at all":            {want: def},
 	} {

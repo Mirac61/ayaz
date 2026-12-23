@@ -25,7 +25,7 @@ func tsCommand(root, def string, globalTS7 func() bool) string {
 			bin := filepath.Join(modules, ".bin", "tsc")
 			rel, err := filepath.Rel(root, bin)
 			if _, serr := os.Stat(bin); err != nil || serr != nil {
-				return tsNative
+				break // no tsc of its own: the one in PATH, if it is new enough
 			}
 			// relative to the root the server runs in: only ".." and fixed names, so no quoting is needed
 			return "." + string(filepath.Separator) + rel + " --lsp --stdio"
