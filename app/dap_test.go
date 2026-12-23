@@ -99,7 +99,8 @@ func TestGdbDapOKKillsAProbeThatIgnoresSIGTERM(t *testing.T) {
 		t.Skip("the fake GDB is a POSIX sh script")
 	}
 	old := gdbProbeTimeout
-	gdbProbeTimeout = 200 * time.Millisecond
+	// The first run of a new script takes about 150 ms on macOS, more under load; it must write its PID in time.
+	gdbProbeTimeout = 2 * time.Second
 	defer func() { gdbProbeTimeout = old }()
 	gdb := filepath.Join(t.TempDir(), "gdb")
 	pidFile := gdb + ".pid"
@@ -116,6 +117,9 @@ func TestGdbDapOKKillsAProbeThatIgnoresSIGTERM(t *testing.T) {
 	pid, err := os.ReadFile(pidFile)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(pid)) == "" {
+		t.Fatal("the fake GDB wrote no PID")
 	}
 	for deadline := time.Now().Add(3 * time.Second); exec.Command("kill", "-0", strings.TrimSpace(string(pid))).Run() == nil; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {

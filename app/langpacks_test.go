@@ -83,8 +83,10 @@ func TestLanguagePackPrecedence(t *testing.T) {
 		{"a.py", "", pack},
 		{"a.PYW", "", pack},
 		{"a.py", "{ broken", pack},
-		{"a.py", `{"formatter": "global"}`, "global"},
-		{"a.pyw", `{"formatter": "global"}`, "global"},
+		// the pack beats the global formatter: prettier cannot format Python
+		{"a.py", `{"formatter": "global"}`, pack},
+		{"a.pyw", `{"formatter": "global"}`, pack},
+		{"a.ts", `{"formatter": "global"}`, "global"},
 		{"a.py", `{"formatter": "global", "languages": {"py": {"formatter": "mine"}}}`, "mine"},
 		{"a.lua", `{"formatter": "global"}`, "stylua -"},
 		{"a.py", `{"languages": {"py": {"formatter": "mine"}}}`, "mine"},
