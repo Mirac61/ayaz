@@ -157,6 +157,21 @@ export class Editors {
   private strips: { id: number; w: number }[] = []; // top-edge panes, see setStrips
   private steps = new UndoSteps(); // see there: u runs in the pane that made the latest step
   active = 0;
+  private away = new Set<number>(); // panes of hidden workspaces
+  // Shows the workspace of a hidden pane: only for somebody who asked to go there, see reveal().
+  onReveal: (id: number) => void = () => {};
+  reveal(id: number) {
+    if (this.away.has(id)) {
+      this.onReveal(id);
+    }
+    this.focus(id);
+  }
+  setAway(ids: number[], current: number) {
+    this.away = new Set(ids);
+    if (this.away.has(this.lastEditor)) {
+      this.lastEditor = current;
+    }
+  }
 
   // The root .editorconfig, read before the first buffer is made. Missing or unreadable: none.
   private editorConfig: Promise<void>;
@@ -301,7 +316,7 @@ export class Editors {
 
   // Creates the view for pane `id`. A split passes `from`, and the new pane shows the same buffer.
   // With term, the pane runs a terminal instead.
-  attach(id: number, parent: HTMLElement, from?: number, term?: TermOptions) {
+  attach(id: number, parent: HTMLElement, from?: number, term?: TermOptions, focus = true) {
     if (term) {
       // Its own box, so a hidden terminal can move to another pane.
       const box = document.createElement("div");
@@ -315,12 +330,17 @@ export class Editors {
         onOpenFile: (...a) => this.termLink(...a),
         onExit: () => this.termExited(handle!, term.onExit),
       });
-      this.showTerm(id, parent, {
-        term: handle,
-        box,
-        title: this.freshTermTitle(term.title ?? term.cmd ?? "shell"),
-        cmd: term.cmd ?? "",
-      });
+      this.showTerm(
+        id,
+        parent,
+        {
+          term: handle,
+          box,
+          title: this.freshTermTitle(term.title ?? term.cmd ?? "shell"),
+          cmd: term.cmd ?? "",
+        },
+        focus,
+      );
       term.onOpen?.(handle);
       return;
     }
@@ -608,7 +628,8 @@ export class Editors {
 
   // The code beside a preview: the editor used last, which can be the pane that has turned into the preview since.
   private codePane(terminals = false) {
-    const code = (id: number) => id > 0 && this.panes.has(id) && !this.isLive(id) && (terminals || !this.panes.get(id)!.term);
+    const code = (id: number) =>
+      id > 0 && this.panes.has(id) && !this.away.has(id) && !this.isLive(id) && (terminals || !this.panes.get(id)!.term);
     return code(this.lastEditor) ? this.lastEditor : ([...this.panes.keys()].find(code) ?? 0);
   }
 
@@ -1027,6 +1048,10 @@ export class Editors {
   }
 
   focus(id: number) {
+    // a file that finished loading after its workspace was left must not pull the view back
+    if (this.away.has(id)) {
+      return;
+    }
     const p = this.panes.get(id);
     if (p?.view) {
       p.view.focus();
@@ -1065,6 +1090,9 @@ export class Editors {
   // Returns the pane showing path, or having it as a tab, or null if not open.
   findPaneWithPath(path: string): number | null {
     for (const [id, p] of this.panes) {
+      if (this.away.has(id)) {
+        continue;
+      }
       const pPath = this.pathOf(id);
       if (
         pPath === path ||
@@ -1253,7 +1281,8 @@ export class Editors {
     const keepsFiles = (this.tabs.get(id) ?? []).some((t) => !isTermTab(t));
     // With no editor pane at all, the file opens beside the terminal, as a tab of its pane.
     if (this.isTerm(id) && !keepsFiles) {
-      id = usable(this.panes.get(this.lastEditor)) ? this.lastEditor : ([...this.panes].find(([, p]) => usable(p))?.[0] ?? id);
+      const here = (n: number) => !this.away.has(n) && usable(this.panes.get(n));
+      id = here(this.lastEditor) ? this.lastEditor : ([...this.panes.keys()].find(here) ?? id);
     }
     if (!usable(this.panes.get(id)) && !this.isTerm(id)) {
       throw new Error("No editor pane, split one off with :vsplit");

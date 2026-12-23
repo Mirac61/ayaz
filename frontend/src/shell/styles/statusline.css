@@ -201,3 +201,21 @@
 .statusline .diag .zero {
   display: none;
 }
+
+.corners .spaces {
+  display: flex;
+  gap: 2px;
+}
+.corners .spaces button {
+  border: 0;
+  border-radius: 4px;
+  padding: 0 6px;
+  background: none;
+  color: var(--fg-3);
+  font: inherit;
+  cursor: pointer;
+}
+.corners .spaces button[aria-current] {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}

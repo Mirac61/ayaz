@@ -399,6 +399,7 @@ test("bufferList includes loaded hidden/restored buffers absent from mru without
 
 function panelExitSetup(initialActive: number) {
   const ed = Object.create(Editors.prototype) as Editors;
+  Object.assign(ed, { away: new Set() });
   let focusEditor = 0;
   let focusA = 0;
   let focusB = 0;
@@ -699,4 +700,14 @@ test("dropImages does nothing outside a Markdown file", async () => {
   vi.spyOn(ed, "activeView").mockReturnValue({ state: { readOnly: false } } as never);
   await ed.dropImages(["/x/p.png"]);
   expect(written).toEqual([]);
+});
+
+test("focus leaves a hidden workspace alone, reveal goes there first", () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const shown: number[] = [];
+  Object.assign(ed, { away: new Set([2]), panes: new Map(), onReveal: (id: number) => shown.push(id) });
+  ed.focus(2);
+  expect(shown).toEqual([]);
+  ed.reveal(2);
+  expect(shown).toEqual([2]);
 });

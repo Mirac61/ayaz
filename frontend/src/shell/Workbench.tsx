@@ -92,6 +92,7 @@ import { Tree, type TreeHandle } from "./Tree";
 import { GitChanges } from "./GitChanges";
 import { gitMarks, single } from "./gitstatus";
 import { copyDone, copyProgress, type DropCopies } from "./dropCopies";
+import { allPanes, closeAway, MAX_SPACES, movePane, numbers, spaceOf, switchTo, type Desk } from "./workspaces";
 import { loadSession, mergeBreakpoints, mergeCursors, saveSession, withoutCommands, type Session } from "./session";
 import { EditorState, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -247,6 +248,10 @@ export function Workbench({
       }
       setStatus(s);
     });
+    e.setAway(
+      Object.values(session?.rest ?? {}).flatMap((s) => panes(s.layout)),
+      session?.active ?? 1,
+    );
     e.cursors = session?.cursors ?? {};
     e.bps = session?.breakpoints ?? {};
     return e;
@@ -377,7 +382,19 @@ export function Workbench({
       hintTimer.current = setTimeout(() => set({ keys, next }), 200);
     }
   };
-  const [layout, setLayout] = useState<Layout>(session?.layout ?? { pane: 1 });
+  // the terminal pane of workspace 1's start layout, in a folder opened for the first time
+  const startTerm = useRef(0);
+  const [layout, setLayout] = useState<Layout>(() => {
+    const start = settings().workspaceLayouts[0];
+    if (session || (start !== "terminal-below" && start !== "terminal-right")) {
+      return session?.layout ?? { pane: 1 };
+    }
+    startTerm.current = 2;
+    return split({ pane: 1 }, 1, start === "terminal-below" ? "col" : "row", 2);
+  });
+  // which workspace that layout is, and the hidden ones
+  const [spaces, setSpaces] = useState<Omit<Desk, "layout">>(() => ({ n: session?.space ?? 1, rest: session?.rest ?? {} }));
+  const [gap, setGap] = useState(() => settings().paneGap);
   const [branch, setBranch] = useState("");
   const [upstream, setUpstream] = useState({ ahead: 0, behind: 0 }); // commits to push and to pull
   const [changesRequest, setChangesRequest] = useState(0); // the statusline's changed count asks the panel for its Changes page
@@ -449,6 +466,7 @@ export function Workbench({
       return true;
     }
   });
+  const [first] = useState(() => session?.active ?? 1); // the pane a file to open at start goes to
   const [peek, setPeek] = useState(() => !pinned && !initial && !Object.keys(session?.panes ?? {}).length);
   const sidebar = pinned || peek;
   const pinnedRef = useRef(pinned);
@@ -516,6 +534,88 @@ export function Workbench({
   useEffect(applyDiagText, []);
   const lay = useRef(layout);
   lay.current = layout;
+  const spc = useRef(spaces);
+  spc.current = spaces;
+  const desk = (): Desk => ({ ...spc.current, layout: lay.current });
+  const commit = (d: Desk, active: number) => {
+    lay.current = d.layout;
+    spc.current = { n: d.n, rest: d.rest };
+    ed.setAway(
+      Object.values(d.rest).flatMap((s) => panes(s.layout)),
+      active,
+    );
+    // flushed: a pane cannot take the focus while it is still hidden
+    flushSync(() => {
+      setLayout(d.layout);
+      setSpaces(spc.current);
+    });
+  };
+  const nextPane = () => (topPane.current = Math.max(topPane.current, ...allPanes(desk())) + 1);
+  // Where a pane goes when nobody said: settings.json "newPane".
+  const newDir = (from = ed.active, of = lay.current): "row" | "col" => {
+    const way = settings().newPane;
+    const r = way === "auto" ? rects(of).get(from) : undefined;
+    const box = panesEl.current;
+    return way === "down" || (r && box && r.h * box.clientHeight > r.w * box.clientWidth) ? "col" : "row";
+  };
+  // The pane the split commands act on; from the panel the one used last.
+  const splitTarget = () => (ed.active === PANEL ? lastSplit.current : ed.active);
+  // A workspace that does not exist yet starts as settings.json "workspaceLayouts" says.
+  const freshLayout = (n: number): Layout => {
+    const first = nextPane();
+    const start = settings().workspaceLayouts[n - 1];
+    if (start !== "terminal-below" && start !== "terminal-right") {
+      return { pane: first };
+    }
+    const second = (topPane.current = first + 1);
+    termFor.current.set(second, { ws: ws.id });
+    return split({ pane: first }, first, start === "terminal-below" ? "col" : "row", second);
+  };
+  const enter = (to: number, leaving: number, drop: boolean) => {
+    const d = desk();
+    const { desk: next, active } = switchTo(d, to, leaving, drop, d.rest[to] ? d.layout : freshLayout(to));
+    const fromPanel = ed.active === PANEL;
+    lastSplit.current = active;
+    commit(next, active); // mounts a new workspace's panes; a shell among them takes the focus, taken back below
+    if (!fromPanel) {
+      ed.focus(active);
+    }
+  };
+  // A workspace left with nothing in it goes away.
+  const blank = () => {
+    const ids = panes(lay.current);
+    return ids.length === 1 && ed.isEmpty(ids[0]) && !ed.tabPaths(ids[0]).length;
+  };
+  const goSpace = (to: number) => {
+    if (to !== spc.current.n && to >= 1 && to <= MAX_SPACES) {
+      enter(to, splitTarget(), blank());
+    }
+  };
+  const moveToSpace = (to: number) => {
+    const id = splitTarget();
+    const from = spc.current.n;
+    if (to === from || to < 1 || to > MAX_SPACES) {
+      return;
+    }
+    const target = spc.current.rest[to];
+    // a lone blank pane has nothing to move
+    if (blank()) {
+      return;
+    }
+    const { desk: next, active } = movePane(desk(), id, to, target ? newDir(target.active, target.layout) : "row");
+    lastSplit.current = active;
+    commit(next, active);
+    ed.focus(active);
+    notify.say(`Pane moved to workspace ${to}`);
+  };
+  useEffect(() => {
+    ed.onReveal = (id) => {
+      const n = spaceOf(desk(), id);
+      if (n !== undefined) {
+        goSpace(n);
+      }
+    };
+  });
 
   const restoring = useRef(0); // panes still opening their session file: saving now would forget it
   const saveNow = () => {
@@ -523,24 +623,34 @@ export function Workbench({
       return;
     }
     const snap = ed.snapshot();
-    // A pane that only held a preview is left out: restored, it would be a low second copy of the code.
-    let layout = lay.current;
-    for (const id of panes(layout)) {
-      const tabs = ed.tabPaths(id);
-      if (ed.currentTab(id)?.startsWith(COMPONENT) && tabs.every((t) => t.startsWith(COMPONENT))) {
-        const rest = close(layout, id);
-        // the only pane stays, with its source file
-        if (rest) {
-          layout = rest;
-          delete snap.panes[id];
-          delete snap.tabs[id];
+    // A pane that only held a preview is left out, in hidden workspaces too: restored, it would be a low second copy of the code.
+    const withoutPreviews = (tree: Layout) => {
+      let layout = tree;
+      for (const id of panes(tree)) {
+        const tabs = ed.tabPaths(id);
+        if (ed.currentTab(id)?.startsWith(COMPONENT) && tabs.every((t) => t.startsWith(COMPONENT))) {
+          const rest = close(layout, id);
+          // the only pane stays, with its source file
+          if (rest) {
+            layout = rest;
+            delete snap.panes[id];
+            delete snap.tabs[id];
+          }
         }
       }
-    }
+      return layout;
+    };
+    const layout = withoutPreviews(lay.current);
     ed.cursors = mergeCursors(ed.cursors, snap.cursors);
     ed.bps = mergeBreakpoints(ed.bps, snap.breakpoints);
     const kept = { cursors: ed.cursors, breakpoints: ed.bps };
-    saveSession(ws.root, { ...snap, ...kept, layout, previews: [...previews.current] });
+    const { n } = spc.current;
+    const rest = Object.fromEntries(
+      Object.entries(spc.current.rest).map(([k, v]) => [k, { ...v, layout: withoutPreviews(v.layout) }]),
+    );
+    const desks = { layout, ...(n !== 1 && { space: n }), ...(Object.keys(rest).length && { rest }) };
+    const active = panes(layout).includes(snap.active) ? snap.active : lastSplit.current;
+    saveSession(ws.root, { ...snap, ...kept, ...desks, active, previews: [...previews.current] });
   };
   // Split, file, tab or cursor changed: save at most every 500 ms. Not a debounce: steady status updates
   // (a build writing files) would push it back forever. Leaving the folder saves at once.
@@ -555,7 +665,7 @@ export function Workbench({
   useEffect(() => {
     scheduleSave();
     return subscribeStatus(scheduleSave);
-  }, [layout]);
+  }, [layout, spaces]);
   useEffect(
     () => () => {
       clearTimeout(saveTimer.current);
@@ -569,7 +679,7 @@ export function Workbench({
 
   // A pane from the session gets its tabs and file back, once. A file that is gone by now is skipped.
   // Panes split off later aren't the session's: restoring them would pull the focus back to session.active.
-  const unrestored = useRef(new Set(session ? panes(session.layout) : []));
+  const unrestored = useRef(new Set(session ? allPanes({ ...spaces, layout }) : []));
   const restore = async (id: number) => {
     if (!session || !unrestored.current.delete(id)) {
       return;
@@ -588,14 +698,14 @@ export function Workbench({
           await ed.moved(path, null);
         }
         if (session.previews.includes(id)) {
-          ed.focus(id);
+          ed.focus(id); // a hidden workspace's pane stays unfocused
           const clean = previewPath(path); // a saved HTML preview already carries preview://; do not add it twice
           if (clean.endsWith(".svg")) {
-            ed.showViewer(id, clean);
+            ed.showViewer(id, clean, false);
           } else if (/\.html?$/i.test(clean)) {
-            ed.showViewer(id, PREVIEW + clean);
+            ed.showViewer(id, PREVIEW + clean, false);
           } else if (b && !ed.isReading(id)) {
-            ed.toggleReading();
+            ed.toggleReading(id);
           }
           previews.current.add(id);
         }
@@ -836,10 +946,25 @@ export function Workbench({
       if (id === PANEL) {
         return ed.tabClose(undefined, PANEL);
       }
-      topPane.current = Math.max(topPane.current, ...panes(lay.current));
+      topPane.current = Math.max(topPane.current, ...allPanes(desk()));
+      const home = spaceOf(desk(), id);
+      if (home !== undefined && home !== spc.current.n) {
+        if (force) {
+          ed.killTerm(id);
+        }
+        return commit(closeAway(desk(), id), lastSplit.current);
+      }
       const next = close(lay.current, id);
       if (!next) {
-        return quit(force);
+        // the workspace's last pane: the workspace goes, the window stays as long as there is another
+        const other = numbers(desk()).find((n) => n !== spc.current.n);
+        if (other === undefined) {
+          return quit(force);
+        }
+        if (force) {
+          ed.killTerm(id);
+        }
+        return enter(other, id, true);
       }
       if (force) {
         ed.killTerm(id);
@@ -856,8 +981,10 @@ export function Workbench({
 
     // Split panes only; from the panel, the split pane used last is split.
     const splitPane = (dir: "row" | "col", term?: TermOptions, at?: number, before = false, share?: number) => {
-      const from = at ?? (ed.active === PANEL ? lastSplit.current : ed.active);
-      const nid = (topPane.current = Math.max(topPane.current, ...panes(lay.current)) + 1);
+      const asked = at ?? splitTarget();
+      // the asked pane may sit in a workspace that was left meanwhile
+      const from = panes(lay.current).includes(asked) ? asked : lastSplit.current;
+      const nid = nextPane();
       if (term) {
         termFor.current.set(nid, term);
       } else {
@@ -957,7 +1084,7 @@ export function Workbench({
         }
         return;
       }
-      return panes(lay.current).length > 1 ? void closePane(true, id) : ed.replace(id);
+      return allPanes(desk()).length > 1 ? void closePane(true, id) : ed.replace(id);
     };
     ed.onTabMenu = (at, path, id) => {
       const items: MenuItem[] = [{ label: "Close", icon: <X />, run: () => void ed.tabClose(path, id) }];
@@ -1085,7 +1212,7 @@ export function Workbench({
       if (ed.isEmpty(target)) {
         return ed.replace(target, { ws: ws.id, cmd, dir, ...more });
       }
-      splitPane("row", { ws: ws.id, cmd, dir, ...more });
+      splitPane(newDir(target), { ws: ws.id, cmd, dir, ...more });
     };
 
     installRef.current = (lang, cmd) => {
@@ -1490,7 +1617,7 @@ export function Workbench({
       ...appCommands(c, { quit, saveNow, openDocs, setShowUpdateDialog, setShowWhatsNew, setZen }),
       ...previewCommands(c, { buildDoc, splitPane, previews, previewNext, openLive }),
       ...folderCommands(c, { switchProject }),
-      ...paneCommands(c, { lay, lastSplit, setLayout, splitPane, move, grow, openNext }),
+      ...paneCommands(c, { lay, lastSplit, setLayout, splitPane, move, grow, openNext, newDir, goSpace, moveToSpace }),
       ...termCommands(c, {
         setDock,
         floatTerm,
@@ -1614,6 +1741,7 @@ export function Workbench({
         notify.dismissKey("settings.json");
       }
       setSide(settings().sidebar);
+      setGap(settings().paneGap);
       setGitHistory(settings().gitHistory);
       setKeysAsked((asked) => asked || !needsOnboarding(settings()));
       if (settings().keymapPreset !== preset) {
@@ -2030,12 +2158,20 @@ export function Workbench({
   }
 
   const rs = rects(layout);
+  // Every workspace's panes stay mounted, so terminals and scroll positions live on; only the current one's show.
+  // In the workspaces' order, so a switch never moves a pane in the DOM.
+  const mounted = numbers({ ...spaces, layout }).flatMap((n) => {
+    const hidden = n !== spaces.n;
+    const tree = hidden ? spaces.rest[n].layout : layout;
+    // a hidden pane keeps the header it had when shown (none when alone or on the top edge), so its shell is not resized
+    return [...rects(tree)].map(([id, r]) => ({ id, r, hidden, bare: "pane" in tree || r.y === 0 }));
+  });
   const peekPane = pane > 0 ? pane : lastSplit.current;
   const paneStyle = (r: { x: number; y: number; w: number; h: number }) => ({
-    left: `${r.x * 100}%`,
-    top: `${r.y * 100}%`,
-    width: `${r.w * 100}%`,
-    height: `${r.h * 100}%`,
+    left: `calc(${r.x * 100}% + ${r.x > 0 ? gap : 0}px)`,
+    top: `calc(${r.y * 100}% + ${r.y > 0 ? gap : 0}px)`,
+    width: `calc(${r.w * 100}% - ${r.x > 0 ? gap : 0}px)`,
+    height: `calc(${r.h * 100}% - ${r.y > 0 ? gap : 0}px)`,
   });
   const tip = (text: string, id: string) => {
     const keys = bindings.find((b) => b.command === id)?.keys;
@@ -2278,7 +2414,7 @@ export function Workbench({
         )}
       </aside>
       <div className="stage">
-        <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer}>
+        <div className="panes" ref={panesEl} onFocusCapture={leaveDrawer} style={gap ? { background: "var(--bg-3)" } : undefined}>
           {debug !== "idle" && (
             <div className="debug-toolbar" role="toolbar" aria-label="Debug step controls">
               <span className="debug-toolbar-status">{debug}</span>
@@ -2359,13 +2495,14 @@ export function Workbench({
               </button>
             </div>
           )}
-          {[...rs].map(([id, r]) => (
+          {mounted.map(({ id, r, hidden, bare }) => (
             <Pane
               key={id}
               id={id}
-              active={id === pane}
+              active={id === pane && !hidden}
+              away={hidden ? (bare ? "bare" : "named") : undefined}
               covered={peekShown !== null && id === peekPane}
-              style={paneStyle(r)}
+              style={hidden ? { ...paneStyle(r), visibility: "hidden" } : paneStyle(r)}
               edge={{ left: r.x > 0, top: r.y > 0 }}
               mount={(el) => {
                 const termMove = moveTermNext.current.get(id);
@@ -2391,6 +2528,9 @@ export function Workbench({
                   };
                 }
 
+                if (id === startTerm.current) {
+                  termFor.current.set(id, { ws: ws.id });
+                }
                 const from = splitFrom.current.get(id);
                 const cmd = unrestored.current.has(id) ? session?.terms[id] : undefined; // a terminal from the session
                 ed.attach(
@@ -2398,9 +2538,13 @@ export function Workbench({
                   el,
                   from,
                   termFor.current.get(id) ?? (cmd === undefined ? undefined : { ws: ws.id, cmd: cmd || undefined }),
+                  id !== startTerm.current, // the start layout's shell leaves the focus where a new window has it
                 );
                 splitFrom.current.delete(id);
                 termFor.current.delete(id);
+                if (id === startTerm.current) {
+                  startTerm.current = 0;
+                }
                 if (previewNext.current.delete(id)) {
                   const fromPath = from !== undefined ? ed.pathOf(from) : undefined;
                   const kind = previewKindForPath(fromPath);
@@ -2438,9 +2582,9 @@ export function Workbench({
                   );
                 }
                 let ready: Promise<unknown> = Promise.resolve();
-                if (id === 1 && initial) {
+                if (id === first && initial) {
                   ready = restore(id)
-                    .then(() => ed.open(initial, 1))
+                    .then(() => ed.open(initial, first))
                     .catch(() => {});
                 } else if (session) {
                   ready = restore(id);
@@ -2448,7 +2592,7 @@ export function Workbench({
                   tree.current?.focus();
                 } // no file open yet, so start in the tree
                 // `ayaz file` started this window: its file opens on top of the restored session.
-                if (id === 1) {
+                if (id === first) {
                   void ready
                     .catch(() => {})
                     .then(() => backend.takeOpen())
@@ -2678,6 +2822,8 @@ export function Workbench({
         </div>
       )}
       <Statusline
+        space={spaces.n}
+        spaces={numbers({ ...spaces, layout })}
         bindings={bindings}
         run={run}
         ed={ed}

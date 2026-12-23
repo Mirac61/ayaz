@@ -19,6 +19,8 @@ import { StatuslineGit } from "./StatuslineGit";
 import { useStatus } from "./status";
 
 interface Props {
+  space: number; // the workspace shown
+  spaces: number[]; // all there are, listed once there is more than one
   bindings: Binding[];
   run(id: string, arg?: string): Promise<void>;
   ed: Editors;
@@ -112,6 +114,22 @@ export function Statusline(props: Props) {
   const line = (
     <div className="corners">
       {mode}
+      {/* also alone when it is not the first: a blank one that was left is gone, and nothing else would show the switch */}
+      {(props.spaces.length > 1 || props.space !== 1) && (
+        <span className="spaces" role="group" aria-label="Workspaces">
+          {props.spaces.map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-current={n === props.space || undefined}
+              title={tip(`Workspace ${n}`, `workspace.goto${n}`)}
+              onClick={go(`workspace.goto${n}`)}
+            >
+              {n}
+            </button>
+          ))}
+        </span>
+      )}
       {remote && (
         <span className="remote-badge" title={`Connected via SSH to ${remote.host || "remote"}`}>
           SSH {remote.host || "remote"}

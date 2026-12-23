@@ -32,6 +32,9 @@ export interface FormValues {
   themeLight: string;
   themeDark: string;
   sidebar: "left" | "right";
+  newPane: Settings["newPane"];
+  paneGap: string;
+  workspaceLayouts: Settings["workspaceLayouts"]; // one per workspace
   gitHistory: boolean;
   restoreFolder: boolean;
   inlineBlame: boolean;
@@ -73,6 +76,9 @@ export function fromSettings(s: Settings): FormValues {
     themeLight: s.themeLight,
     themeDark: s.themeDark,
     sidebar: s.sidebar,
+    newPane: s.newPane,
+    paneGap: String(s.paneGap),
+    workspaceLayouts: Array.from({ length: 5 }, (_, i) => s.workspaceLayouts[i] ?? "editor"),
     gitHistory: s.gitHistory,
     restoreFolder: s.restoreFolder,
     inlineBlame: s.inlineBlame,
@@ -143,6 +149,9 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
     themeLight: f.themeLight === DEFAULTS.themeLight ? undefined : f.themeLight,
     themeDark: f.themeDark === DEFAULTS.themeDark ? undefined : f.themeDark,
     sidebar: f.sidebar === DEFAULTS.sidebar ? undefined : f.sidebar,
+    newPane: f.newPane === DEFAULTS.newPane ? undefined : f.newPane,
+    paneGap: Number(f.paneGap) === DEFAULTS.paneGap ? undefined : Number(f.paneGap),
+    workspaceLayouts: f.workspaceLayouts.every((l) => l === "editor") ? undefined : f.workspaceLayouts,
     gitHistory: f.gitHistory === DEFAULTS.gitHistory ? undefined : f.gitHistory,
     restoreFolder: f.restoreFolder === DEFAULTS.restoreFolder ? undefined : f.restoreFolder,
     // off is the default, and the default is no line
