@@ -1122,7 +1122,7 @@ export class Editors {
     return res;
   }
 
-  // An editor pane with no file: a new terminal takes it over instead of splitting.
+  // An editor pane with no file and no text: a new terminal takes it over instead of splitting.
   isEmpty(id = this.active) {
     const p = this.panes.get(id);
     // text typed into a [No Name] pane is nowhere else: it counts as content
@@ -1619,7 +1619,8 @@ export class Editors {
 
   // The marketplace tab: the pane that shows it already, so a wish to filter it lands where the focus goes.
   showMarket() {
-    const at = [...this.panes.keys()].find((id) => this.tabPaths(id).includes(MARKET));
+    // a visible one first
+    const at = this.findPaneWithPath(MARKET) ?? [...this.panes.keys()].find((id) => this.tabPaths(id).includes(MARKET));
     if (at !== undefined) {
       this.reveal(at); // or the wish would land in a workspace that isn't shown
     }
@@ -2421,8 +2422,9 @@ export class Editors {
       p.term.input(text.endsWith("\n") ? text : text + "\n");
       return true;
     }
-    for (const pane of this.panes.values()) {
-      if (pane.term) {
+    for (const [id, pane] of this.panes) {
+      // never a shell nobody sees
+      if (pane.term && !this.away.has(id)) {
         pane.term.input(text.endsWith("\n") ? text : text + "\n");
         return true;
       }

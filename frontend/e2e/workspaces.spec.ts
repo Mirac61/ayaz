@@ -125,3 +125,36 @@ test("workspaces: marketplace and preview reach past a hidden workspace", async 
   await expect(market).toBeVisible();
   await expect(spaces.locator("[aria-current]")).toHaveText("1");
 });
+
+// A line must never run in a shell that isn't on screen.
+test("workspaces: send to terminal skips a hidden workspace", async ({ page }) => {
+  await page.goto("/?renderer=dom");
+  const tree = page.getByRole("tree", { name: "Files" });
+  await expect(tree).toBeFocused();
+  await tree.getByRole("treeitem", { name: "notes.md" }).click();
+  await expect(page.locator(".cm-content")).toContainText("#");
+  await page.keyboard.type(":terminal");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".xterm-rows")).toBeVisible();
+  await page.keyboard.press("Meta+2");
+  await page.keyboard.type(":e notes.md");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".titlebar .tabbar.on .tab.active")).toContainText("notes.md");
+  await page.keyboard.type(" ts");
+  // the fallback opens a terminal that is seen
+  await expect(page.locator(".xterm-rows:visible")).toBeVisible();
+});
+
+// Opening a terminal takes an empty pane over, never one with text in it.
+test("workspaces: a terminal splits beside typed text", async ({ page }) => {
+  await page.goto("/?renderer=dom");
+  await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+  await page.keyboard.press("Meta+2"); // a switch leaves the focus in the pane
+  await page.keyboard.press("Meta+1");
+  await page.keyboard.type("iscratch");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type(":terminal");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".xterm-rows")).toBeVisible();
+  await expect(page.locator(".cm-content")).toContainText("scratch");
+});

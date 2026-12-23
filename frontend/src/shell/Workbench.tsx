@@ -1205,7 +1205,7 @@ export function Workbench({
       void run("pane.close");
     };
     ed.onPlus = (at, id) => setPlus((p) => (p?.id === id ? null : { x: at.right, y: at.bottom, id }));
-    // An empty editor pane (no file) is taken over, otherwise the terminal splits off to the right.
+    // An empty editor pane (no file, no text) is taken over, otherwise the terminal splits off to the right.
     const termSplit = (cmd?: string, more?: Partial<TermOptions>) => {
       const target = ed.active === PANEL ? lastSplit.current : ed.active;
       const dir = cmd ? undefined : ed.termCwd(ed.active) || undefined; // a shell opens where the one in focus is (OSC 7)
