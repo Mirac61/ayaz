@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.31.0](https://github.com/Mirac61/ayaz/compare/v0.30.0...v0.31.0) (2026-12-23)
+
+
+### Features
+
+* add Live Preview for React and Vue components ([#368](https://github.com/Mirac61/ayaz/issues/368)) ([97c74c4](https://github.com/Mirac61/ayaz/commit/97c74c4e0b99a95dd35628673298082e92ee5594))
+* add props as JSON to Live Preview ([#369](https://github.com/Mirac61/ayaz/issues/369)) ([fa74e55](https://github.com/Mirac61/ayaz/commit/fa74e55c9e96787817b2a23b2de627d0f67a144b))
+* add the component preview script ([#366](https://github.com/Mirac61/ayaz/issues/366)) ([4570ca7](https://github.com/Mirac61/ayaz/commit/4570ca7eed0adf8f1210d2f335c1d6f7791a2236))
+* add the Extensions group with a Plugins page to Settings ([#357](https://github.com/Mirac61/ayaz/issues/357)) ([94b6935](https://github.com/Mirac61/ayaz/commit/94b69352c2d5edcbabd11b9dc88d54f2cfeeb7b9))
+* add the preview server service ([#367](https://github.com/Mirac61/ayaz/issues/367)) ([9b17079](https://github.com/Mirac61/ayaz/commit/9b1707994c3cf72f3023933b8b4a1b91ab5299c6))
+* AGENTS.md im Config-Ordner für KI-Modelle ([#352](https://github.com/Mirac61/ayaz/issues/352)) ([271d8df](https://github.com/Mirac61/ayaz/commit/271d8df05e2ab2181df1d685027cc909aab8fa71))
+* Arbeitsbereiche mit eigenem Tiling ([8a6b492](https://github.com/Mirac61/ayaz/commit/8a6b4922390251b5f5667c821b19cd7fc32e8c12))
+* install plugins from the catalogue ([#359](https://github.com/Mirac61/ayaz/issues/359)) ([196e281](https://github.com/Mirac61/ayaz/commit/196e2812c5b81ed09ade39b83ac0c7971fc037ac))
+* **lang:** install and remove language packs from the catalogue ([#355](https://github.com/Mirac61/ayaz/issues/355)) ([3de1cb6](https://github.com/Mirac61/ayaz/commit/3de1cb63293f7345771cec6348eb375f0cad486e))
+* **lang:** Paketformat und Go-Loader für Sprachpakete ([#353](https://github.com/Mirac61/ayaz/issues/353)) ([b3bbc77](https://github.com/Mirac61/ayaz/commit/b3bbc7751455380395740725f58b20d9c7648003))
+* make Java and C# support language packs ([#361](https://github.com/Mirac61/ayaz/issues/361)) ([1c88a42](https://github.com/Mirac61/ayaz/commit/1c88a42d9b3ee1c3491e3b124aa477cd29c936ed))
+* make Lua, Typst and LaTeX support language packs ([#364](https://github.com/Mirac61/ayaz/issues/364)) ([f91a528](https://github.com/Mirac61/ayaz/commit/f91a528169fc7092d3198ea9cbd6c3ad01f4f3cf))
+* make Python support a language pack ([#358](https://github.com/Mirac61/ayaz/issues/358)) ([07a7b80](https://github.com/Mirac61/ayaz/commit/07a7b80ac1825aff8d358e275b3135bb1f5efb50))
+* make Rust and C/C++ support language packs ([#360](https://github.com/Mirac61/ayaz/issues/360)) ([86e3657](https://github.com/Mirac61/ayaz/commit/86e36574efbfcafa274da5a37315c67b45b9bd66))
+* make Vue, Svelte, Elixir, Nim and Terraform support language packs ([#362](https://github.com/Mirac61/ayaz/issues/362)) ([3f82075](https://github.com/Mirac61/ayaz/commit/3f82075d8d922a30c68c0cf784ef67d835284192))
+* marketplace tab for themes, icons, language packs and plugins ([#365](https://github.com/Mirac61/ayaz/issues/365)) ([939da5b](https://github.com/Mirac61/ayaz/commit/939da5b44103c25e6efeab938a3ccee8c22eb83a))
+* **plugins:** WebAssembly-Plugins als Palettenbefehle (Testversion) ([#356](https://github.com/Mirac61/ayaz/issues/356)) ([f7ee749](https://github.com/Mirac61/ayaz/commit/f7ee749fb272d6532e149f8cfc441994c4b2bbeb))
+* show Live Preview under the code and follow the edited component ([#370](https://github.com/Mirac61/ayaz/issues/370)) ([ec1dd4b](https://github.com/Mirac61/ayaz/commit/ec1dd4b07764e12d16e233d98f3bc936691611da))
+
+
+### Bug Fixes
+
+* **editor:** keep a shown ghost through a late import ([b4c082c](https://github.com/Mirac61/ayaz/commit/b4c082ca250d0071acdaced4049f8d9a5c9c9579))
+* **editor:** keep cursor and brackets when a completion resolves late ([61bbd6a](https://github.com/Mirac61/ayaz/commit/61bbd6a75643de700a129e70ba4fc408540f1d5f))
+* **editor:** stop completion and ghost from adding unwanted text ([92fb4d6](https://github.com/Mirac61/ayaz/commit/92fb4d60bb117621df1b73348938725a3ad2b383))
+* **editor:** type over the closing bracket of a completed snippet ([b87d119](https://github.com/Mirac61/ayaz/commit/b87d119387b274180406442d067553fd66954a73))
+* keep text typed into an unnamed pane ([#379](https://github.com/Mirac61/ayaz/issues/379)) ([d8976d5](https://github.com/Mirac61/ayaz/commit/d8976d50460b844bb496ee7130de35e2be1d0854))
+* **shell:** keep text typed into an unnamed pane when switching workspaces ([58a4038](https://github.com/Mirac61/ayaz/commit/58a4038dbd884d28dd7432babcf99b46faf02159))
+* **shell:** reach the marketplace and previews across workspaces ([698729a](https://github.com/Mirac61/ayaz/commit/698729acec5f43baac886c0ee4ffcd035ac65808))
+* **shell:** send lines only to a terminal that is on screen ([9043b76](https://github.com/Mirac61/ayaz/commit/9043b76c11286fae86f14e7fe9cf13a2e4125430))
+* SIGTERM-Probe-Test bricht nicht mehr vor dem Schreiben der PID ab ([#354](https://github.com/Mirac61/ayaz/issues/354)) ([e6bb564](https://github.com/Mirac61/ayaz/commit/e6bb56496bcab72352f9c3691ca9f2cc4a1d14ae))
+* Sprachserver in Arbeitsbereichen mit TypeScript 7 ([#375](https://github.com/Mirac61/ayaz/issues/375)) ([9f00c42](https://github.com/Mirac61/ayaz/commit/9f00c42cefd8911d4d046294fdddf53d46027fc9))
+* Statusleiste bleibt beim Wechsel des Panes an ihrem Platz ([#373](https://github.com/Mirac61/ayaz/issues/373)) ([4753e90](https://github.com/Mirac61/ayaz/commit/4753e903dafb0075c56dd80fa74fae446d0754e8))
+
 ## [0.30.0](https://github.com/Mirac61/ayaz/compare/v0.29.0...v0.30.0) (2026-12-21)
 
 
