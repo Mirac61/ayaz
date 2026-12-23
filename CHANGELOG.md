@@ -31,7 +31,6 @@
 * **editor:** keep cursor and brackets when a completion resolves late ([61bbd6a](https://github.com/Mirac61/ayaz/commit/61bbd6a75643de700a129e70ba4fc408540f1d5f))
 * **editor:** stop completion and ghost from adding unwanted text ([92fb4d6](https://github.com/Mirac61/ayaz/commit/92fb4d60bb117621df1b73348938725a3ad2b383))
 * **editor:** type over the closing bracket of a completed snippet ([b87d119](https://github.com/Mirac61/ayaz/commit/b87d119387b274180406442d067553fd66954a73))
-* keep cursor and brackets when accepting a completion ([a6d7a47](https://github.com/Mirac61/ayaz/commit/a6d7a471f69c781e976e837fe0a73aafd6c4c681))
 * keep text typed into an unnamed pane ([#379](https://github.com/Mirac61/ayaz/issues/379)) ([d8976d5](https://github.com/Mirac61/ayaz/commit/d8976d50460b844bb496ee7130de35e2be1d0854))
 * **shell:** keep text typed into an unnamed pane when switching workspaces ([58a4038](https://github.com/Mirac61/ayaz/commit/58a4038dbd884d28dd7432babcf99b46faf02159))
 * **shell:** reach the marketplace and previews across workspaces ([698729a](https://github.com/Mirac61/ayaz/commit/698729acec5f43baac886c0ee4ffcd035ac65808))
