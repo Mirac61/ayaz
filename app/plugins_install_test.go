@@ -41,7 +41,7 @@ func TestInstallPlugin(t *testing.T) {
 			t.Fatalf("folder %v holds %q, want only %q (%v, %v)", entries, got, want, err, readErr)
 		}
 	}
-	install := func() error { return ConfigService{}.InstallPack("plugins", id) }
+	install := func() error { return ConfigService{}.InstallPlugin(id, sum) }
 
 	serve("words", "one")
 	if err := install(); err != nil {
@@ -66,10 +66,23 @@ func TestInstallPlugin(t *testing.T) {
 		t.Fatalf("the update wrote into the old file (%v)", err)
 	}
 
+	// the catalogue changed after the confirmation: the confirmed sha256 no longer names the offered file
+	confirmed := sum
 	serve("words", "three")
-	sum = strings.Repeat("0", 64)
-	if err := install(); err == nil || !strings.Contains(err.Error(), "sha256") {
-		t.Fatalf("wrong sha256: %v", err)
+	if err := (ConfigService{}).InstallPlugin(id, confirmed); err == nil || !strings.Contains(err.Error(), "confirmation") {
+		t.Fatalf("changed catalogue: %v", err)
+	}
+	only("two")
+
+	// without a confirmed sha256 nothing is installed
+	if err := (ConfigService{}).InstallPlugin(id, ""); err == nil || !strings.Contains(err.Error(), "confirmation") {
+		t.Fatalf("missing sha256: %v", err)
+	}
+	only("two")
+
+	// the old door is closed: InstallPack no longer installs plugins behind the confirmation
+	if err := (ConfigService{}).InstallPack("plugins", id); err == nil || !strings.Contains(err.Error(), "InstallPlugin") {
+		t.Fatalf("InstallPack still installs plugins: %v", err)
 	}
 	only("two")
 

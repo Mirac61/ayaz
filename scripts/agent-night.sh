@@ -32,6 +32,8 @@ reset_protected() {
   rm -rf frontend/dist
   git checkout -- .waypoint.json go.mod go.sum frontend/package.json frontend/bun.lock 2>/dev/null || true
   git checkout -- .claude 2>/dev/null || true
+  git checkout -- CLAUDE.md 2>/dev/null || true
+  git checkout -- AGENTS.md 2>/dev/null || true
   git clean -fdqx -- .claude CLAUDE.md
 }
 

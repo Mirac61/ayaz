@@ -158,7 +158,12 @@
       "id": "31",
       "title": "Scroll-Ruckler: Sticky Scroll als Overlay statt Panel",
       "status": "DONE"
+    },
+    {
+      "id": "32",
+      "title": "AGENTS.md im Config-Ordner fuer KI-Modelle",
+      "status": "DONE"
     }
   ],
-  "updated_at": "2026-12-13T11:06:54.453653Z"
+  "updated_at": "2026-12-21T22:33:22.319303Z"
 }
