@@ -30,7 +30,8 @@ export async function restoreSwap(ed: Editors, path: string, text: string) {
 }
 
 // A native button turns Space into a click itself; the key sequencer must not swallow it.
-export const nativeActivation = (target: Element | null, key: string) => key === "<Space>" && !!target?.closest?.("button");
+export const nativeActivation = (target: Element | null, key: string) =>
+  key === "<Space>" && !!target?.closest?.("button, summary");
 
 // The agent panel follows the cursor; subscribing here keeps Workbench itself out of the per-keystroke updates.
 export function AgentLooking({ children }: { children(looking: string, selected: string): ReactNode }) {
