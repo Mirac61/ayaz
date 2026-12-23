@@ -197,7 +197,7 @@ jobs:
   frontend-browser:
     name: Frontend Browser Tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -217,12 +217,18 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/bun.lock') }}
 
+      - name: Cache apt packages
+        uses: actions/cache@v6
+        with:
+          path: .apt/archives
+          key: ${{ runner.os }}-apt-playwright-webkit-${{ hashFiles('frontend/bun.lock', 'scripts/ci-apt.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-apt-playwright-webkit-
+
       - name: Install WebKit
-        run: |
-          # Playwright's --with-deps runs apt-get update itself; the runner's
-          # Microsoft repo can answer 403 and abort it, so drop it first.
-          ../scripts/ci-apt.sh
-          bunx playwright install --with-deps webkit
+        env:
+          APT_ARCHIVES: ${{ github.workspace }}/.apt/archives
+        run: ../scripts/ci-playwright-webkit.sh
 
       - name: Browser Tests
         run: bun run test:browser
@@ -265,12 +271,18 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/bun.lock') }}
 
+      - name: Cache apt packages
+        uses: actions/cache@v6
+        with:
+          path: .apt/archives
+          key: ${{ runner.os }}-apt-playwright-webkit-${{ hashFiles('frontend/bun.lock', 'scripts/ci-apt.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-apt-playwright-webkit-
+
       - name: Install WebKit
-        run: |
-          # Playwright's --with-deps runs apt-get update itself; the runner's
-          # Microsoft repo can answer 403 and abort it, so drop it first.
-          ../scripts/ci-apt.sh
-          bunx playwright install --with-deps webkit
+        env:
+          APT_ARCHIVES: ${{ github.workspace }}/.apt/archives
+        run: ../scripts/ci-playwright-webkit.sh
 
       # A smoke set first: these four need no language server or debugger on PATH. The rest stays local until the job
       # has proven stable; see docs/04-testing.md.
