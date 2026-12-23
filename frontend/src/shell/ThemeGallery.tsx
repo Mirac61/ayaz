@@ -1,25 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Download, Image as ImageIcon, Search, Trash2 } from "lucide-react";
-import { backend, type CatalogPack } from "../core/backend";
-import {
-  availableThemes,
-  setThemePacks,
-  settings,
-  systemIsDark,
-  themeList,
-  themeName,
-  themeSpecs,
-  type ThemeEntry,
-} from "../core/settings";
-import {
-  DEFAULT_THEME,
-  installedThemes,
-  isBuiltinTheme,
-  isLight,
-  resolveTheme,
-  themeVars,
-  type ThemeSpec,
-} from "../theme/themes";
+import { useEffect, useRef, useState } from "react";
+import { Check, Image as ImageIcon, Search, Trash2 } from "lucide-react";
+import { backend } from "../core/backend";
+import { setThemePacks, systemIsDark, themeList, themeName, themeSpecs, type ThemeEntry } from "../core/settings";
+import { isBuiltinTheme, isLight, resolveTheme, themeVars } from "../theme/themes";
 import { highlightStyle } from "../theme/cm-theme";
 import {
   applyIconPack,
@@ -28,8 +11,6 @@ import {
   useIconPack,
   type PackIconFile,
 } from "../theme/iconPacks";
-import { CataloguePane } from "./CataloguePane";
-import { rowKey, usePackCatalog } from "./usePackCatalog";
 import { AppPreview, INITIAL_OPEN_FILES, sampleKind } from "./themePreview";
 import "./themeGallery.css";
 
@@ -51,8 +32,7 @@ export function ThemeGallery({
   onFollow,
   onLight,
   onDark,
-  onRemove,
-  onRemoved,
+  onGetMore,
   iconPack,
   onPickIconPack,
   onPickThemeAndIcons,
@@ -67,16 +47,12 @@ export function ThemeGallery({
   onFollow(on: boolean): void;
   onLight(id: string): void;
   onDark(id: string): void;
-  onRemove(id: string): Promise<boolean>; // false: the page refused (an unsaved raw file); nothing was deleted
-  onRemoved(id: string): void | Promise<void>; // the pack folder is gone; the caller fixes the draft if it named it
+  onGetMore(): void; // installing and removing happens in the marketplace
   iconPack: string; // the icon pack settings.json names; "" is the editor's own glyphs
   onPickIconPack(id: string): void;
   onPickThemeAndIcons(id: string, slot?: "light" | "dark"): void; // one atomic write; slot is the current System appearance
 }) {
   const [kind, setKind] = useState<"themes" | "icons">("themes");
-  const [scope, setScope] = useState<"all" | "installed" | "available">("all"); // installed packs, catalogue, or both
-  const [pick, setPick] = useState<CatalogPack | null>(null); // the catalogue row in the list that is selected
-  const cat = usePackCatalog();
   const [packs, setPacks] = useState<Awaited<ReturnType<typeof backend.themePacks>>>([]);
   const [sel, setSel] = useState(value);
   const [query, setQuery] = useState("");
@@ -85,14 +61,11 @@ export function ThemeGallery({
   const [openFiles, setOpenFiles] = useState<string[]>(INITIAL_OPEN_FILES);
   const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<string | null>(null); // the pack a Remove click is asking about
   // The icon packs: what the backend lists, what the list has selected, and what a Remove click is asking about.
   const [ipacks, setIpack] = useState<PackIconFile[]>([]);
   const [iproblems, setIproblems] = useState<Record<string, string>>({}); // the frontend's own verdicts, by pack id
   const [iloaded, setIloaded] = useState(false); // the listing is in, so a missing selection really is missing
   const [isel, setIsel] = useState(iconPack);
-  const [ipending, setIpending] = useState<string | null>(null);
-  const [ierror, setIerror] = useState("");
   const [bg, setBg] = useState(""); // the selected theme's own picture, a data URL
   const [hasStoredBg, setHasStoredBg] = useState(false);
   // With System on, one slot is being edited at a time: the list offers only themes of that tone.
@@ -150,10 +123,8 @@ export function ThemeGallery({
     return () => style.remove();
   }, []);
 
-  // The pack is installed but its list could not be read: the list says so and offers to read it again.
-  const [unread, setUnread] = useState<Partial<Record<"themes" | "icons", { row: CatalogPack; why: string }>>>({});
-  // Both lists are read here: once on mount and again after an install or a removal. Only the newest read of a list
-  // lands (packRead). installIconPacks hands the packs to the glyph tables.
+  // Both lists are read here: once on mount and again when the marketplace installed or removed a pack. Only the
+  // newest read of a list lands (packRead). installIconPacks hands the packs to the glyph tables.
   const readPacks = (which: "themes" | "icons"): Promise<void> => {
     const id = ++packRead[which];
     if (which === "themes") {
@@ -175,7 +146,12 @@ export function ThemeGallery({
   useEffect(() => {
     void readPacks("themes").catch(() => {});
     void readPacks("icons").catch(() => {});
-  }, [cat.resumed]);
+    return backend.onConfigChanged((file) => {
+      if (file === "themes" || file === "icons") {
+        void readPacks(file).catch(() => {});
+      }
+    });
+  }, []);
 
   // The preview follows the tab: Icon packs shows the pack the list has selected, Themes the one settings.json names,
   // so selecting a pack here never changes the themes preview. It runs again after anything else applied a pack.
@@ -213,21 +189,6 @@ export function ThemeGallery({
   // Derived on every render: a settings.json theme added while the page is open must reach the list without a remount.
   const entries = themeList();
 
-  // The packs the catalogue offers that are not installed: both lists append them, under their own divider, and the
-  // scope filter keeps them out. A name the folder list already has is installed and listed there instead.
-  const installedIDs = useMemo(
-    () => new Set(kind === "themes" ? entries.map((e) => e.id) : ["", ...ipacks.map((p) => p.id)]),
-    [kind, entries, ipacks],
-  );
-  const available = useMemo(() => {
-    const all = kind === "themes" ? cat.themes : cat.icons;
-    // The search box belongs to the Themes tab; an icon pack must not vanish behind a query it cannot show or clear.
-    const q = kind === "themes" ? query.trim().toLowerCase() : "";
-    return all
-      .filter((r) => !installedIDs.has(r.id))
-      .filter((r) => !q || `${r.name} ${r.id} ${r.description ?? ""}`.toLowerCase().includes(q));
-  }, [kind, cat.themes, cat.icons, installedIDs, query]);
-  const pickInstalled = !!pick && installedIDs.has(pick.id);
   // The picture is only shown behind a transparent preview or in the preview.png tab; reading it on every arrow
   // key while neither is visible would be a pile of needless reads.
   const showsPicture = glass || sampleKind(activeFile) === "img";
@@ -283,15 +244,8 @@ export function ThemeGallery({
       setSel(value);
     }
   }, [entries, sel, value]);
-  useEffect(() => {
-    if (pending && !entries.some((e) => e.id === pending)) {
-      setPending(null); // the pack is already gone; nothing left to ask about
-    }
-  }, [entries, pending]);
-
-  // Only the panel gets the preview's variables: the rest of the window keeps the current theme. Browse paints the
-  // installed pack its card points at, so a click there shows the theme itself before anything is applied.
-  const previewId = kind === "icons" ? themeName() : pickInstalled && pick ? pick.id : sel;
+  // Only the panel gets the preview's variables: the rest of the window keeps the current theme.
+  const previewId = kind === "icons" ? themeName() : sel;
   useEffect(() => {
     const el = panel.current;
     if (!el) {
@@ -339,55 +293,6 @@ export function ThemeGallery({
     }
   };
 
-  // A saved settings theme may extend the pack; deleting the folder would break that theme (and the settings file
-  // on the next start), so refuse before anything is removed. A theme that is already broken cannot get worse.
-  const canRemove = (id: string) => {
-    const before = { ...installedThemes(packs).specs, ...settings().themes };
-    const after = { ...installedThemes(packs.filter((p) => p.id !== id)).specs, ...settings().themes };
-    const resolves = (name: string, seen: Record<string, ThemeSpec>) => {
-      try {
-        resolveTheme(name, seen);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    for (const name of Object.keys(settings().themes)) {
-      if (!resolves(name, after) && resolves(name, before)) {
-        throw new Error(name);
-      }
-    }
-  };
-
-  const remove = async (id: string) => {
-    setPending(null);
-    setError("");
-    try {
-      canRemove(id);
-    } catch {
-      setError(`Can't remove "${id}": a theme in settings.json still extends it.`);
-      return;
-    }
-    try {
-      if (!(await onRemove(id))) {
-        return; // the page refused (an unsaved raw file); nothing was deleted
-      }
-      const remaining = packs.filter((p) => p.id !== id);
-      // The folder is gone: complete the local removal and tell Settings before any refresh can fail.
-      setThemePacks(remaining);
-      setPacks(remaining);
-      const still = availableThemes();
-      if (!still.includes(sel)) {
-        setSel(still.includes(value) ? value : DEFAULT_THEME);
-      }
-      await onRemoved(id);
-      await readPacks("themes").catch(() => {}); // the folder is gone; the next start lists it anew
-      listRef.current?.focus(); // the removed row is gone; the list keeps the keyboard in place
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
   const pickBackground = async () => {
     try {
       if (await backend.chooseThemeBackground(sel)) {
@@ -415,29 +320,6 @@ export function ThemeGallery({
       (slot === "light" ? onLight : onDark)(id);
     } else {
       onPick(id);
-    }
-  };
-
-  // An icon pack folder is always hand-built, so the same confirmation comes first.
-  const removeIconPack = async (id: string) => {
-    setIpending(null);
-    setIerror("");
-    // A removed pack that settings.json still names would leave a dead id: write the built-ins back, the same
-    // fallback a theme pack gets from the page.
-    const wasInUse = iconPack === id;
-    try {
-      await backend.removeIconPack(id);
-      const remaining = ipacks.filter((p) => p.id !== id);
-      // The folder is gone: complete the local removal and hand the rest to the glyph tables before any refresh fails.
-      setIproblems(installIconPacks(remaining).problems);
-      setIpack(remaining);
-      await readPacks("icons").catch(() => {}); // the folder is gone; the next start lists it anew
-      if (wasInUse) {
-        onPickIconPack("");
-      }
-      iconList.current?.focus();
-    } catch (e) {
-      setIerror(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -496,9 +378,6 @@ export function ThemeGallery({
     id === applied ? "In use" : followsSystem && id === light ? "In use when light" : "In use when dark";
 
   const onRowKey = (e: React.KeyboardEvent, t: ThemeEntry) => {
-    if (e.target !== e.currentTarget) {
-      return; // the Remove button keeps its own keys
-    }
     if (e.key === "Enter" && !t.problem) {
       use(t.id);
     }
@@ -522,9 +401,6 @@ export function ThemeGallery({
   };
 
   const onIconRowKey = (e: React.KeyboardEvent, r: IconRow) => {
-    if (e.target !== e.currentTarget) {
-      return; // the Remove button keeps its own keys
-    }
     if (e.key === "Enter" && !r.problem) {
       onPickIconPack(r.id);
     }
@@ -561,7 +437,6 @@ export function ThemeGallery({
     }
     e.preventDefault();
     setKind(kinds[next]);
-    setPick(null);
     tabs[next].focus();
   };
 
@@ -634,194 +509,6 @@ export function ThemeGallery({
     );
   };
 
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  // One install for the row's button and its double click: the folders are read again and the new pack is selected, so
-  // the preview turns from the catalogue picture into the real theme.
-  const installRow = (row: CatalogPack) => {
-    if (cat.busy[rowKey(kind, row.id)]) {
-      return;
-    }
-    cat.install(kind, row.id, () => {
-      // A gallery that was left meanwhile does nothing: the one mounted now reads the lists itself.
-      if (mounted.current) {
-        setPick(null);
-        showInstalled(kind, row);
-      }
-    });
-  };
-
-  // Selects the installed pack once its list is read; a failed read must not select an id the list lacks.
-  const showInstalled = (which: "themes" | "icons", row: CatalogPack) => {
-    setUnread((m) => ({ ...m, [which]: undefined }));
-    void readPacks(which).then(
-      () => (which === "themes" ? setSel(row.id) : setIsel(row.id)),
-      (e: unknown) => {
-        const why = `Installed ${row.name || row.id}, but the pack list could not be read: ${e instanceof Error ? e.message : String(e)}`;
-        setUnread((m) => ({ ...m, [which]: { row, why } }));
-      },
-    );
-  };
-
-  // One catalogue row, in both lists: a click shows it (its own pane until it is installed), the download button
-  // installs it and hands the folder list back, so the row turns into an installed one.
-  const catalogueRow = (row: CatalogPack) => {
-    const k = rowKey(kind, row.id);
-    const p = cat.progress[k];
-    const percent = p && p.total > 0 ? Math.min(100, Math.round((p.written / p.total) * 100)) : 0;
-    const problem = cat.failed[k];
-    return (
-      <div
-        key={row.id}
-        role="option"
-        aria-selected={pick?.id === row.id}
-        data-catalog={row.id}
-        className="tg-row tg-available"
-        tabIndex={0}
-        onClick={() => setPick(row)}
-        onDoubleClick={() => installRow(row)}
-        onFocus={() => setPick(row)}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) {
-            return; // the install button keeps its own keys
-          }
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setPick(row);
-          }
-          if (e.key === "Escape") {
-            e.preventDefault();
-            setPick(null);
-            setScope("all"); // "Available" hides the installed row the focus goes back to
-            if (kind === "icons") {
-              setIsel(iconPack);
-              setIconFocus(iconPack);
-            } else {
-              setSel(applied);
-              setQuery("");
-              setTone("all");
-              if (followsSystem) {
-                setSlot(systemIsDark() ? "dark" : "light");
-              }
-              setFocusTarget(applied);
-            }
-          }
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            const el = e.currentTarget as HTMLElement;
-            const rows = [...(el.parentElement?.querySelectorAll<HTMLElement>(".tg-row") ?? [])];
-            rows[rows.indexOf(el) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
-          }
-        }}
-      >
-        {row.preview?.url ? (
-          <img className="tg-swatch tg-thumb" src={row.preview.url} alt="" loading="lazy" />
-        ) : (
-          <span className="tg-swatch tg-thumb" aria-hidden />
-        )}
-        <span className="tg-text">
-          <span className="tg-name">{row.name || row.id}</span>
-          <span className={problem ? "tg-problem" : "tg-meta"}>
-            {problem || [row.version && `v${row.version}`, row.author, "not installed"].filter(Boolean).join(" · ")}
-          </span>
-          {cat.busy[k] && (
-            <span
-              className="pc-progress"
-              role="progressbar"
-              aria-label={`Downloading ${row.name || row.id}`}
-              aria-valuenow={percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <span className="pc-progress-bar" style={{ width: `${percent}%` }} />
-              <span className="pc-progress-label">{p?.total ? `${percent}%` : "…"}</span>
-            </span>
-          )}
-        </span>
-        <button
-          type="button"
-          className="tg-install"
-          aria-label={`Install ${row.name || row.id}`}
-          title="Install this pack"
-          disabled={!!cat.busy[k]}
-          onClick={(e) => {
-            e.stopPropagation();
-            installRow(row);
-          }}
-        >
-          <Download />
-        </button>
-      </div>
-    );
-  };
-
-  const scopeFilter = (
-    <div className="tg-scope" role="group" aria-label="Show packs">
-      {(
-        [
-          ["all", "All"],
-          ["installed", "Installed"],
-          ["available", "Available"],
-        ] as const
-      ).map(([id, label]) => (
-        <button key={id} type="button" aria-pressed={scope === id} onClick={() => setScope(id)}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
-  // What both lists append below the installed packs: the catalogue's state, and the packs that are not in yet.
-  const catalogueBlock = (
-    <>
-      {unread[kind] && (
-        <p className="tg-catalog-error tg-unread" role="alert">
-          {unread[kind].why}
-          <button type="button" className="settings-btn" onClick={() => showInstalled(kind, unread[kind]!.row)}>
-            Retry
-          </button>
-        </p>
-      )}
-      {cat.error && (
-        <p className="tg-catalog-error" role="alert">
-          Catalogue: {cat.error}
-          <button type="button" className="settings-btn" onClick={cat.reload}>
-            Retry
-          </button>
-        </p>
-      )}
-      {scope !== "installed" && cat.loading && (
-        <>
-          <div className="tg-divider">Available in ayaz-packs</div>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="tg-skeleton" aria-hidden>
-              <span className="tg-swatch tg-skel" />
-              <span className="tg-text">
-                <span className="tg-skel tg-skel-line" style={{ width: `${52 - i * 8}%` }} />
-                <span className="tg-skel tg-skel-line short" style={{ width: `${34 + i * 6}%` }} />
-              </span>
-            </div>
-          ))}
-        </>
-      )}
-      {scope !== "installed" && !cat.loading && available.length > 0 && <div className="tg-divider">Available in ayaz-packs</div>}
-      {scope !== "installed" && available.map(catalogueRow)}
-      {scope !== "installed" && !cat.loading && !cat.error && available.length === 0 && (
-        <p className="tg-none">
-          {(kind === "themes" ? cat.themes : cat.icons).every((r) => installedIDs.has(r.id))
-            ? "Everything the catalogue lists is installed."
-            : "No pack in the catalogue matches this search"}
-        </p>
-      )}
-    </>
-  );
-
   return (
     <div className="tg">
       <div className="tg-head">
@@ -833,10 +520,7 @@ export function ThemeGallery({
             aria-controls="tg-panel-themes"
             aria-selected={kind === "themes"}
             tabIndex={kind === "themes" ? 0 : -1}
-            onClick={() => {
-              setKind("themes");
-              setPick(null);
-            }}
+            onClick={() => setKind("themes")}
             onKeyDown={onKindKey}
           >
             Themes
@@ -848,25 +532,18 @@ export function ThemeGallery({
             aria-controls="tg-panel-icons"
             aria-selected={kind === "icons"}
             tabIndex={kind === "icons" ? 0 : -1}
-            onClick={() => {
-              setKind("icons");
-              setPick(null);
-            }}
+            onClick={() => setKind("icons")}
             onKeyDown={onKindKey}
           >
             Icon packs
           </button>
         </div>
-        {kind === "themes" && (
-          <span className="tg-count">
-            {entries.length} themes installed{available.length > 0 ? ` · ${available.length} available` : ""}
-          </span>
-        )}
-        {kind === "icons" && (
-          <span className="tg-count">
-            {ipacks.length} icon packs installed{available.length > 0 ? ` · ${available.length} available` : ""}
-          </span>
-        )}
+        <span className="tg-count">
+          {kind === "themes" ? `${entries.length} themes installed` : `${ipacks.length} icon packs installed`}
+        </span>
+        <button type="button" className="settings-btn tg-more" onClick={onGetMore}>
+          Get more
+        </button>
       </div>
 
       {kind === "themes" && (
@@ -967,81 +644,29 @@ export function ThemeGallery({
         {kind === "icons" && (
           <>
             <aside className="tg-side" aria-label="Installed icon packs">
-              {scopeFilter}
               <div className="tg-list" role="listbox" aria-label="Icon packs" tabIndex={-1} ref={iconList}>
-                {scope !== "available" &&
-                  iconRows.map((r) => (
-                    <div
-                      key={r.id || "default"}
-                      data-icon={r.id}
-                      role="option"
-                      aria-selected={!pick && isel === r.id}
-                      tabIndex={r.id === isel || (!chosenIcon && iconRows[0] === r) ? 0 : -1}
-                      className={r.problem ? "tg-row broken" : "tg-row"}
-                      onFocus={() => {
-                        setIsel(r.id);
-                        setPick(null);
-                      }}
-                      onClick={() => {
-                        setIsel(r.id);
-                        setPick(null);
-                      }}
-                      onDoubleClick={() => !r.problem && onPickIconPack(r.id)}
-                      onKeyDown={(e) => onIconRowKey(e, r)}
-                    >
-                      <span className="tg-text">
-                        <span className="tg-name">{r.label}</span>
-                        <span className={r.problem ? "tg-problem" : "tg-meta"}>{r.problem ?? r.meta}</span>
-                      </span>
-                      {r.id === iconPack && <Check className="tg-check" aria-label="In use" />}
-                      {r.id !== "" && r.id !== iconPack && <Check className="tg-installed" aria-label="Installed" />}
-                      {r.id !== "" && (
-                        <button
-                          type="button"
-                          className="tg-remove"
-                          aria-label={`Remove ${r.label}`}
-                          title="Remove this pack"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setIpending(r.id); // deleting a hand-built pack is permanent, so ask first
-                          }}
-                        >
-                          <Trash2 />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                {catalogueBlock}
+                {iconRows.map((r) => (
+                  <div
+                    key={r.id || "default"}
+                    data-icon={r.id}
+                    role="option"
+                    aria-selected={isel === r.id}
+                    tabIndex={r.id === isel || (!chosenIcon && iconRows[0] === r) ? 0 : -1}
+                    className={r.problem ? "tg-row broken" : "tg-row"}
+                    onFocus={() => setIsel(r.id)}
+                    onClick={() => setIsel(r.id)}
+                    onDoubleClick={() => !r.problem && onPickIconPack(r.id)}
+                    onKeyDown={(e) => onIconRowKey(e, r)}
+                  >
+                    <span className="tg-text">
+                      <span className="tg-name">{r.label}</span>
+                      <span className={r.problem ? "tg-problem" : "tg-meta"}>{r.problem ?? r.meta}</span>
+                    </span>
+                    {r.id === iconPack && <Check className="tg-check" aria-label="In use" />}
+                    {r.id !== "" && r.id !== iconPack && <Check className="tg-installed" aria-label="Installed" />}
+                  </div>
+                ))}
               </div>
-              {ipending && (
-                <div
-                  className="tg-confirm"
-                  role="alertdialog"
-                  aria-label="Remove icon pack"
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      setIpending(null);
-                      iconList.current?.focus();
-                    }
-                  }}
-                >
-                  <span className="tg-confirm-text">
-                    Remove “{iconRows.find((r) => r.id === ipending)?.label ?? ipending}”? This deletes the pack folder for good.
-                  </span>
-                  <button type="button" className="settings-btn save" autoFocus onClick={() => void removeIconPack(ipending)}>
-                    Remove
-                  </button>
-                  <button type="button" className="settings-btn" onClick={() => setIpending(null)}>
-                    Cancel
-                  </button>
-                </div>
-              )}
-              {ierror && (
-                <p className="tg-error" role="alert">
-                  {ierror}
-                </p>
-              )}
               <div className="tg-list-foot">
                 <span>{iconRows.length} packs</span>
                 <span className="tg-key-help">
@@ -1050,8 +675,7 @@ export function ThemeGallery({
               </div>
             </aside>
 
-            {pick && !pickInstalled && <CataloguePane row={pick} />}
-            <section className="tg-main" aria-label="Selected icon pack" hidden={!!pick && !pickInstalled}>
+            <section className="tg-main" aria-label="Selected icon pack">
               <header className="tg-preview-head">
                 <div className="tg-preview-copy">
                   <h2>{chosenIcon?.label ?? "Icon pack preview"}</h2>
@@ -1087,7 +711,6 @@ export function ThemeGallery({
             />
           </label>
           {/* With System on these choose the slot, so a light slot never lists dark themes and the reverse. */}
-          {scopeFilter}
           <div className="tg-filter" role="group" aria-label={followsSystem ? "Slot to edit" : "Filter by appearance"}>
             {followsSystem ? (
               <>
@@ -1114,82 +737,36 @@ export function ThemeGallery({
             )}
           </div>
           <div className="tg-list" role="listbox" aria-label="Themes" tabIndex={-1} ref={listRef}>
-            {scope !== "available" &&
-              shown.map((t) => (
-                <div
-                  key={t.id}
-                  data-theme={t.id}
-                  role="option"
-                  aria-selected={!pick && sel === t.id}
-                  tabIndex={t.id === tabStop ? 0 : -1}
-                  className={t.problem ? "tg-row broken" : "tg-row"}
-                  onFocus={() => {
-                    setSel(t.id);
-                    setPick(null);
-                  }}
-                  onClick={() => {
-                    setSel(t.id);
-                    setPick(null);
-                  }}
-                  onDoubleClick={() => !t.problem && use(t.id)}
-                  onKeyDown={(e) => onRowKey(e, t)}
-                >
-                  <span className="tg-swatch" style={strip(t.id)} aria-hidden />
-                  <span className="tg-text">
-                    <span className="tg-name">{t.label}</span>
-                    <span className={t.problem ? "tg-problem" : t.note ? "tg-note" : "tg-meta"}>
-                      {t.problem ?? t.note ?? meta(t)}
-                    </span>
+            {shown.map((t) => (
+              <div
+                key={t.id}
+                data-theme={t.id}
+                role="option"
+                aria-selected={sel === t.id}
+                tabIndex={t.id === tabStop ? 0 : -1}
+                className={t.problem ? "tg-row broken" : "tg-row"}
+                onFocus={() => setSel(t.id)}
+                onClick={() => setSel(t.id)}
+                onDoubleClick={() => !t.problem && use(t.id)}
+                onKeyDown={(e) => onRowKey(e, t)}
+              >
+                <span className="tg-swatch" style={strip(t.id)} aria-hidden />
+                <span className="tg-text">
+                  <span className="tg-name">{t.label}</span>
+                  <span className={t.problem ? "tg-problem" : t.note ? "tg-note" : "tg-meta"}>
+                    {t.problem ?? t.note ?? meta(t)}
                   </span>
-                  {(t.id === applied || (followsSystem && (t.id === light || t.id === dark))) && (
-                    <Check className="tg-check" aria-label={checkLabel(t.id)} />
-                  )}
-                  {t.pack && t.id !== applied && !(followsSystem && (t.id === light || t.id === dark)) && (
-                    <Check className="tg-installed" aria-label="Installed" />
-                  )}
-                  {t.pack && (
-                    <button
-                      type="button"
-                      className="tg-remove"
-                      aria-label={`Remove ${t.label}`}
-                      title="Remove this pack"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPending(t.id); // deleting a hand-built pack is permanent, so ask first
-                      }}
-                    >
-                      <Trash2 />
-                    </button>
-                  )}
-                </div>
-              ))}
-            {scope !== "available" && !shown.length && <p className="tg-none">No theme matches this search</p>}
-            {catalogueBlock}
+                </span>
+                {(t.id === applied || (followsSystem && (t.id === light || t.id === dark))) && (
+                  <Check className="tg-check" aria-label={checkLabel(t.id)} />
+                )}
+                {t.pack && t.id !== applied && !(followsSystem && (t.id === light || t.id === dark)) && (
+                  <Check className="tg-installed" aria-label="Installed" />
+                )}
+              </div>
+            ))}
+            {!shown.length && <p className="tg-none">No theme matches this search</p>}
           </div>
-          {pending && (
-            <div
-              className="tg-confirm"
-              role="alertdialog"
-              aria-label="Remove pack"
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  setPending(null);
-                  listRef.current?.focus();
-                }
-              }}
-            >
-              <span className="tg-confirm-text">
-                Remove “{entries.find((e) => e.id === pending)?.label ?? pending}”? This deletes the pack folder for good.
-              </span>
-              <button type="button" className="settings-btn save" autoFocus onClick={() => void remove(pending)}>
-                Remove
-              </button>
-              <button type="button" className="settings-btn" onClick={() => setPending(null)}>
-                Cancel
-              </button>
-            </div>
-          )}
           {error && (
             <p className="tg-error" role="alert">
               {error}
@@ -1205,7 +782,7 @@ export function ThemeGallery({
           </div>
         </aside>
 
-        {pick && !pickInstalled ? <CataloguePane row={pick} /> : previewFor(sel)}
+        {previewFor(sel)}
       </div>
     </div>
   );

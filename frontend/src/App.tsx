@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { backend } from "./core/backend";
 import { loadSettings, setIconPacks, setThemePacks } from "./core/settings";
+import { setLanguagePacks } from "./lang/packs";
 import { loadSnippets } from "./core/snippets";
 import { symbolsFont } from "./theme/symbols";
 import { openTerminal } from "./terminal/terminal";
@@ -35,12 +36,29 @@ export default function App() {
       .then(setIconPacks, () => {})
       .then(() => backend.themePacks())
       .then(setThemePacks, () => {})
+      .then(() => backend.installedLanguages())
+      .then(setLanguagePacks, () => {})
       .then(() => backend.settings())
       .then(loadSettings, () => loadSettings(""))
       .then(() => symbols)
       .then(() => backend.spikeMode())
       .then(setMode, () => setMode(""));
   }, []);
+
+  // A pack installed or removed in Settings counts here too, also with no folder open.
+  useEffect(
+    () =>
+      backend.onConfigChanged((file) => {
+        if (file === "languages") {
+          void backend.installedLanguages().then(setLanguagePacks, () => {});
+        } else if (file === "themes") {
+          void backend.themePacks().then(setThemePacks, () => {});
+        } else if (file === "icons") {
+          void backend.iconPacks().then(setIconPacks, () => {});
+        }
+      }),
+    [],
+  );
 
   // app:ready once the first real frame is painted (two rAFs: the second runs after the first paint).
   useEffect(() => {

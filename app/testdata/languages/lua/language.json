@@ -1,0 +1,30 @@
+{
+  "id": "lua",
+  "name": "Lua",
+  "version": "1.0.0",
+  "extensions": [
+    "lua"
+  ],
+  "languageId": "lua",
+  "server": {
+    "name": "lua-language-server",
+    "command": "lua-language-server",
+    "install": {
+      "darwin": "brew install lua-language-server",
+      "windows": "winget install sumneko.lua or scoop install lua-language-server",
+      "linux-arch": "sudo pacman -S lua-language-server",
+      "linux-fedora": "sudo dnf install lua-language-server",
+      "linux-debian": "sudo apt install lua-language-server, or brew install lua-language-server",
+      "linux": "install lua-language-server with your package manager"
+    }
+  },
+  "formatter": {
+    "command": "stylua -",
+    "install": {
+      "darwin": "brew install stylua",
+      "windows": "scoop install stylua",
+      "linux-arch": "sudo pacman -S stylua",
+      "linux": "cargo install stylua"
+    }
+  }
+}

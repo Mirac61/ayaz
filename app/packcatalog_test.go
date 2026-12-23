@@ -97,15 +97,16 @@ func TestPackCatalogListsBothKinds(t *testing.T) {
 func TestPackCatalogSkipsRowsWithoutFile(t *testing.T) {
 	s, _ := newCatalogServer(t)
 	s.index = map[string]any{
-		"version": 1,
-		"themes":  []any{map[string]any{"id": "broken", "name": "Broken"}},
-		"icons":   []any{map[string]any{"id": "broken"}},
+		"version":   1,
+		"themes":    []any{map[string]any{"id": "broken", "name": "Broken"}},
+		"icons":     []any{map[string]any{"id": "broken"}},
+		"languages": []any{map[string]any{"id": "broken"}},
 	}
 	catalog, err := (ConfigService{}).PackCatalog()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(catalog.Themes) != 0 || len(catalog.Icons) != 0 {
+	if len(catalog.Themes) != 0 || len(catalog.Icons) != 0 || len(catalog.Languages) != 0 {
 		t.Fatalf("catalogue kept rows without a file: %+v", catalog)
 	}
 }

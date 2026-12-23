@@ -1,0 +1,21 @@
+{
+  "id": "latex",
+  "name": "LaTeX",
+  "version": "1.0.0",
+  "extensions": [
+    "tex"
+  ],
+  "languageId": "latex",
+  "server": {
+    "name": "texlab",
+    "command": "texlab",
+    "install": {
+      "darwin": "brew install texlab",
+      "windows": "winget install texlab",
+      "linux-arch": "sudo pacman -S texlab",
+      "linux-fedora": "sudo dnf install texlab",
+      "linux-debian": "sudo apt install texlab",
+      "linux": "cargo install --locked --git https://github.com/latex-lsp/texlab.git"
+    }
+  }
+}

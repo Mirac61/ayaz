@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 import { fakeAdapter } from "../../debug/fakeAdapter";
 import { Debugger, type DebugEditor, type DebugStatus } from "../debugger";
+import { setLanguagePacks } from "../../lang/packs";
+import { CPP_PACK, CSHARP_PACK, NATIVE_PACKS, RUST_PACK } from "../../lang/__tests__/nativePacks";
+import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
+
+setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
@@ -512,4 +517,61 @@ test("a resolve that fails after dispose says nothing", async () => {
   );
   await holder.start();
   expect(said).toEqual([]);
+});
+
+test("without the Python pack a .py file and a python config are refused, not handed to Delve", async () => {
+  setLanguagePacks([]);
+  const file = setup({}, "tool.py");
+  await expect(file.dbg.start()).rejects.toThrow("needs the Python language pack");
+  const config = setup();
+  await expect(config.dbg.start({ config: { name: "p", type: "debugpy", request: "launch" }, file: null })).rejects.toThrow(
+    "needs the Python language pack",
+  );
+  expect([file.connects(), config.connects()]).toEqual([0, 0]);
+  setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
+});
+
+test("without the C# pack a .cs file is refused; with it, markup files start netcoredbg too", async () => {
+  setLanguagePacks([]);
+  const cs = setup({}, "Web/Program.cs");
+  await expect(cs.dbg.start()).rejects.toThrow("needs the C# language pack");
+  expect(cs.connects()).toBe(0);
+  setLanguagePacks([CSHARP_PACK]);
+  // the pack serves .cs only, netcoredbg starts from a .razor file too
+  const razor = setup({}, "Web/Index.razor");
+  await razor.dbg.start();
+  expect(razor.connects()).toBe(1);
+  setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
+});
+
+test("lldb starts only with the pack of the file's language", async () => {
+  for (const [file, pack, name] of [
+    ["main.c", RUST_PACK, "C/C++"],
+    ["src/main.rs", CPP_PACK, "Rust"],
+  ] as const) {
+    setLanguagePacks([pack]);
+    let connects = 0;
+    const ed: DebugEditor = {
+      breakpoints: () => ({}),
+      activePath: () => file,
+      openAt: async () => {},
+      setDebugLine: () => {},
+      appendOutput: async () => {},
+    };
+    const failed: string[] = [];
+    const dbg = new Debugger(
+      "/p",
+      ed,
+      () => {
+        connects++;
+        return fakeAdapter().transport;
+      },
+      () => {},
+      (e) => void failed.push(e),
+    );
+    await dbg.start().catch((e) => failed.push(String(e)));
+    expect(failed.join(), file).toContain(`needs the ${name} language pack`);
+    expect(connects).toBe(0);
+  }
+  setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 });

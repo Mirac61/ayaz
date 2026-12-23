@@ -207,6 +207,10 @@ function indentFor(path: string | null, sample = ""): Extension {
 }
 const prosing = new Compartment();
 const recheckProse = StateEffect.define<null>();
+// What a language pack switches on, rebuilt for the files with these extensions.
+export const reloadLanguageTools = StateEffect.define<ReadonlySet<string>>();
+const serving = new Compartment();
+const testing = new Compartment();
 
 // The Markdown elements shown rendered, from settings.json; the docs always show all of them.
 const hybrid = new Compartment();
@@ -262,7 +266,7 @@ export async function createState(
       // a diff side is a snapshot: no language server, no prose check
       path && ws && root && !path.startsWith("docs://") && !diffSide(path) && !path.startsWith("rev://")
         ? [
-            lspExtension(ws, root, path),
+            serving.of(lspExtension(ws, root, path)),
             copilotGhost(ws, root, path),
             prosing.of(proseCheck(ws, root, path)),
             EditorState.transactionExtender.of((tr) => {
@@ -279,7 +283,22 @@ export async function createState(
         : [],
       path?.startsWith("/") || (path && isVirtual(path)) ? EditorState.readOnly.of(true) : [],
       path ? snippetCompletion(extOf(path)) : [],
-      path && runTest && !path.startsWith("/") && !isVirtual(path) ? testGutter(path, runTest) : [],
+      path && runTest && !path.startsWith("/") && !isVirtual(path) ? testing.of(testGutter(path, runTest)) : [],
+      path
+        ? EditorState.transactionExtender.of((tr) => {
+            if (!tr.effects.some((e) => e.is(reloadLanguageTools) && e.value.has(extOf(path)))) {
+              return null;
+            }
+            const effects = [];
+            if (serving.get(tr.startState) !== undefined && ws && root) {
+              effects.push(serving.reconfigure(lspExtension(ws, root, path)));
+            }
+            if (testing.get(tr.startState) !== undefined && runTest) {
+              effects.push(testing.reconfigure(testGutter(path, runTest)));
+            }
+            return { effects };
+          })
+        : [],
       path && runCmd && !path.startsWith("/") && !isVirtual(path) ? runGutter(path, runCmd) : [],
       path && SWATCHED.has(extOf(path)) ? swatches : [],
       path && (extOf(path) === "md" || path.startsWith("docs://"))

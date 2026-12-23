@@ -241,3 +241,43 @@ func TestHasTool(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteAgentDocs(t *testing.T) {
+	dir := t.TempDir()
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func() {
+		if err := writeAgentDocs(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run()
+	doc := read("AGENTS.md")
+	if !strings.HasPrefix(doc, agentsMarker) || !strings.Contains(doc, string(defaultKeymap)) || read("CLAUDE.md") != "@AGENTS.md\n" {
+		t.Fatalf("first write: %.200q", doc)
+	}
+
+	write("AGENTS.md", agentsMarker+"\nold version")
+	run()
+	if read("AGENTS.md") != doc {
+		t.Fatal("Ayaz's own file was not updated")
+	}
+
+	write("AGENTS.md", "mine")
+	write("CLAUDE.md", "mine too")
+	run()
+	if read("AGENTS.md") != "mine" || read("CLAUDE.md") != "mine too" {
+		t.Fatal("the user's files were overwritten")
+	}
+}

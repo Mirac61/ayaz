@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,23 +18,12 @@ import (
 const formatTimeout = 3 * time.Second
 
 var defaultFormatters = map[string]string{
-	"c":   "clang-format --assume-filename=${file}",
-	"h":   "clang-format --assume-filename=${file}",
-	"cc":  "clang-format --assume-filename=${file}",
-	"cpp": "clang-format --assume-filename=${file}",
-	"cxx": "clang-format --assume-filename=${file}",
-	"hh":  "clang-format --assume-filename=${file}",
-	"hpp": "clang-format --assume-filename=${file}",
-	"hxx": "clang-format --assume-filename=${file}",
 	// zsh is left out on purpose: shfmt does not parse it
 	"sh":   "shfmt",
 	"bash": "shfmt",
-	"py":   "ruff format --stdin-filename ${file} -",
-	"pyi":  "ruff format --stdin-filename ${file} -",
-	"lua":  "stylua -",
 }
 
-// Format resolves the configured external formatter for path from settings.json (or built-in defaults),
+// Format resolves the external formatter for path (settings.json, language pack or built-in default),
 // runs it with content on stdin in the workspace root, and returns the formatted stdout.
 func (s *WorkspaceService) Format(ws, relPath, content string) (string, error) {
 	w, err := s.reg.Get(ws)
@@ -48,17 +38,24 @@ func (s *WorkspaceService) Format(ws, relPath, content string) (string, error) {
 		return "", err
 	}
 	text, _ := readConfig("settings.json")
-	command := resolveFormatter(relPath, text)
+	command := resolveFormatter(relPath, text, languagePacks())
 	return runFormatter(w.Root, fullPath, command, content, formatTimeout)
 }
 
-func resolveFormatter(relPath, settingsText string) string {
+func resolveFormatter(relPath, settingsText string, packs []languagePack) string {
 	base := path.Base(strings.ReplaceAll(relPath, "\\", "/"))
 	ext := ""
 	if dot := strings.LastIndex(base, "."); dot > 0 {
 		ext = strings.ToLower(base[dot+1:])
 	}
-	cmd := defaultFormatters[ext]
+	cmd, builtin := defaultFormatters[ext]
+	fromPack := false
+	for _, p := range packs {
+		if p.Formatter != nil && slices.Contains(p.Extensions, ext) {
+			cmd, fromPack = p.Formatter.Command, true
+			break
+		}
+	}
 	if strings.TrimSpace(settingsText) == "" {
 		return cmd
 	}
@@ -71,10 +68,9 @@ func resolveFormatter(relPath, settingsText string) string {
 	if err := json.Unmarshal([]byte(stripJSONC(settingsText)), &cfg); err != nil {
 		return cmd
 	}
-	if cfg.Formatter != nil {
-		if _, builtin := defaultFormatters[ext]; !builtin {
-			cmd = *cfg.Formatter
-		}
+	// A language pack or a built-in default beats the global formatter; only extensions without either take it.
+	if cfg.Formatter != nil && !fromPack && !builtin {
+		cmd = *cfg.Formatter
 	}
 	for k, lang := range cfg.Languages {
 		if strings.ToLower(k) == ext && lang.Formatter != nil {

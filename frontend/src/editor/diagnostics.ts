@@ -42,6 +42,17 @@ export class DiagStore {
     this.fns.forEach((f) => f());
   }
 
+  // The server is gone, so is everything it said.
+  dropServer(server: string) {
+    for (const [uri, lists] of this.byUri) {
+      lists.delete(server);
+      if (!lists.size) {
+        this.byUri.delete(uri);
+      }
+    }
+    this.fns.forEach((f) => f());
+  }
+
   counts() {
     let errors = 0,
       warnings = 0;

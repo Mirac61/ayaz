@@ -35,3 +35,15 @@ test("two servers on one file keep their own lists", () => {
   expect(s.counts()).toEqual({ errors: 1, warnings: 0 });
   expect(s.all()).toHaveLength(1);
 });
+
+test("dropping a server forgets its lists only, and tells the listeners", () => {
+  const s = new DiagStore();
+  s.publish({ uri: "file:///a.py", diagnostics: [d(1, 1)] }, "pyright");
+  s.publish({ uri: "file:///a.py", diagnostics: [d(2, 2)] }, "harper");
+  s.publish({ uri: "file:///b.py", diagnostics: [d(3, 1)] }, "pyright");
+  let calls = 0;
+  s.onChange(() => calls++);
+  s.dropServer("pyright");
+  expect(s.all().map((x) => x.line)).toEqual([2]);
+  expect(calls).toBe(1);
+});

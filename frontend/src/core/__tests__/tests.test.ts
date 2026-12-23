@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
 import { adapterFor, goAdapter, jsAdapter, pyAdapter, testCommand } from "../tests";
+import { setLanguagePacks } from "../../lang/packs";
+import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
+
+setLanguagePacks([PYTHON_PACK]);
 
 const at = (file: string, name?: string) => ({ file, name });
 
