@@ -139,6 +139,7 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
   const answer = useRef({ q: "", paths: [] as string[] });
   const early = useRef(false); // Enter came before the answer: go to the first file once it's there
   const input = useRef<HTMLInputElement>(null);
+  const pressed = useRef<{ path: string; x: number; y: number } | null>(null); // the row the button went down on
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
   const loaded = useRef(children);
@@ -598,7 +599,23 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
           }
         }}
       >
-        <div className="tree-rows" style={{ height: rows.length * ROW, position: "relative" }}>
+        <div
+          className="tree-rows"
+          style={{ height: rows.length * ROW, position: "relative" }}
+          // Rows that shift while the button is down (files changed on disk) leave the click here, not on a row.
+          onClick={(e) => {
+            const p = pressed.current;
+            pressed.current = null;
+            if (!p || e.target !== e.currentTarget || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 3) {
+              return;
+            }
+            const i = rows.findIndex((r) => r.path === p.path);
+            if (i >= 0) {
+              moveTo(i);
+              activate(i, true);
+            }
+          }}
+        >
           {visible.map((r, k) => {
             const i = first + k;
             const gitMark = git(r.path);
@@ -615,9 +632,12 @@ export const Tree = forwardRef<TreeHandle, Props>(function Tree(
                 style={{ top: i * ROW, height: ROW, paddingLeft: 8 + r.depth * 16, ...{ "--depth": r.depth } }}
                 data-file-drop-target=""
                 data-drop-dir={r.dir ? r.path : parent(r.path)}
-                onMouseDown={(e) =>
-                  !(e.target as HTMLElement).closest("button") && startDrag(e, r.path, -1, undefined, r.dir, true)
-                }
+                onMouseDown={(e) => {
+                  if (!(e.target as HTMLElement).closest("button")) {
+                    pressed.current = e.button === 0 ? { path: r.path, x: e.clientX, y: e.clientY } : null;
+                    startDrag(e, r.path, -1, undefined, r.dir, true);
+                  }
+                }}
                 onClick={() => {
                   moveTo(i);
                   activate(i, true);

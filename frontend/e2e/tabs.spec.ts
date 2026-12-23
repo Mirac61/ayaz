@@ -30,7 +30,8 @@ test("the tab row scrolls with sideways and up/down wheel steps", async ({ page 
     for (let i = 0; i < steps; i++) {
       await page.mouse.wheel(dx, dy);
     }
-    await expect.poll(async () => Math.abs((await left()) - (100 + to)) <= slack, what).toBe(true);
+    const short = async () => 100 + to - (await left()); // never past the target, at most `slack` before it
+    await expect.poll(async () => (await short()) >= 0 && (await short()) <= slack, what).toBe(true);
   };
   await moves("touchpad right", 12, 0, 8, 96);
   await moves("touchpad left", -12, 0, 8, -96);
