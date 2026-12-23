@@ -149,6 +149,9 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
       async run(a) {
         const { force, rest } = bang(a);
         if (rest) {
+          if (force && ed.hasUnnamedText()) {
+            ed.replace(ed.active); // :e! drops it
+          }
           return ed.open(rest.replace(/^\.\//, ""));
         }
         const b = ed.current();

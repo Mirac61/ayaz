@@ -63,6 +63,9 @@ export function appCommands({ ed, say, fail, setPicker, run }: Ctx, ops: AppOps)
         } catch (e) {
           return fail(errText(e));
         }
+        if (!force && ed.anyUnnamedText()) {
+          return fail("Unsaved text in [No Name] (add ! to discard)");
+        }
         saveNow();
         await backend.closeWindow();
       },
