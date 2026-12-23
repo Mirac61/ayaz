@@ -13,6 +13,11 @@ const OFFERS = [
   },
   { id: "java", name: "Java", extensions: ["java"], gives: "language server" },
   { id: "csharp", name: "C#", extensions: ["cs"], gives: "language server or debugger" },
+  { id: "vue", name: "Vue", extensions: ["vue"], gives: "language server" },
+  { id: "svelte", name: "Svelte", extensions: ["svelte"], gives: "language server" },
+  { id: "elixir", name: "Elixir", extensions: ["ex", "exs"], gives: "language server" },
+  { id: "nim", name: "Nim", extensions: ["nim", "nims", "nimble"], gives: "language server" },
+  { id: "terraform", name: "Terraform", extensions: ["tf", "tfvars"], gives: "language server" },
 ];
 
 interface Toast {

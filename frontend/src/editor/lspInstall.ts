@@ -24,24 +24,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   yaml: { all: "npm i -g yaml-language-server" },
   copilot: { all: "npm i -g @github/copilot-language-server" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
-  vue: { all: "npm i -g @vue/language-server" },
-  svelte: { all: "npm i -g svelte-language-server" },
-  nim: { all: "nimble install nimlangserver" },
-  elixir: {
-    darwin: "brew install elixir-ls",
-    windows:
-      "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases, keep the release files together, and create elixir-ls.bat next to language_server.bat that calls it, then put elixir-ls.bat on PATH",
-    "linux-arch":
-      "install elixir-ls from the AUR (for example yay -S elixir-ls), or use the release from github.com/elixir-lsp/elixir-ls/releases",
-    linux: "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases and put language_server.sh on PATH as elixir-ls",
-  },
-  terraform: {
-    darwin: "brew install hashicorp/tap/terraform-ls",
-    windows: "winget install Hashicorp.TerraformLanguageServer",
-    "linux-arch":
-      "install terraform-ls from the AUR (for example yay -S terraform-ls), or install it from github.com/hashicorp/terraform-ls/releases",
-    linux: "install terraform-ls from github.com/hashicorp/terraform-ls/releases",
-  },
 
   tinymist: {
     darwin: "brew install tinymist",
@@ -132,11 +114,6 @@ const DEFAULT_BIN: Record<string, string> = {
   json: "vscode-json-language-server",
   yaml: "yaml-language-server",
   dockerfile: "docker-langserver",
-  vue: "vue-language-server",
-  svelte: "svelteserver",
-  elixir: "elixir-ls",
-  nim: "nimlangserver",
-  terraform: "terraform-ls",
   harper: "harper-ls",
   copilot: "copilot-language-server",
 };

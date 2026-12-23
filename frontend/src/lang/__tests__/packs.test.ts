@@ -91,9 +91,34 @@ test("without their packs Java and C# have no server or install hint", () => {
   }
 });
 
+test("without their packs the editor languages have no server or install hint", () => {
+  for (const f of ["App.vue", "App.svelte", "a.ex", "a.exs", "a.nim", "a.nims", "a.nimble", "a.tf", "a.tfvars", "a.hcl"]) {
+    expect(serverFor(f), f).toBeUndefined();
+  }
+  expect([languageIdFor("main.tf"), languageIdFor("a.tfvars")]).toEqual(["terraform", "terraform-vars"]);
+  for (const program of ["vue", "svelte", "elixir", "nim", "terraform"]) {
+    expect(installHint(program, "linux", "npm"), program).toBe("");
+  }
+});
+
 test("the hint comes once per pack and names what that pack brings", () => {
   const warn = vi.fn();
-  for (const f of ["a.rs", "b.rs", "a.h", "b.cpp", "a.py", "A.java", "P.cs"]) {
+  for (const f of [
+    "a.rs",
+    "b.rs",
+    "a.h",
+    "b.cpp",
+    "a.py",
+    "A.java",
+    "P.cs",
+    "a.vue",
+    "a.svelte",
+    "a.exs",
+    "a.nimble",
+    "a.tfvars",
+    "a.tf",
+    "a.hcl",
+  ]) {
     offerPack(f, { warn }, () => {});
   }
   expect(warn.mock.calls.map((c) => c[0])).toEqual([
@@ -102,5 +127,10 @@ test("the hint comes once per pack and names what that pack brings", () => {
     "Python is now a language pack. Without it there are colors only: no language server, formatter, debugger or tests.",
     "Java is now a language pack. Without it there are colors only: no language server.",
     "C# is now a language pack. Without it there are colors only: no language server or debugger.",
+    "Vue is now a language pack. Without it there are colors only: no language server.",
+    "Svelte is now a language pack. Without it there are colors only: no language server.",
+    "Elixir is now a language pack. Without it there are colors only: no language server.",
+    "Nim is now a language pack. Without it there are colors only: no language server.",
+    "Terraform is now a language pack. Without it there are colors only: no language server.",
   ]);
 });

@@ -1,0 +1,16 @@
+{
+  "id": "vue",
+  "name": "Vue",
+  "version": "1.0.0",
+  "extensions": [
+    "vue"
+  ],
+  "languageId": "vue",
+  "server": {
+    "name": "vue",
+    "command": "vue-language-server --stdio",
+    "install": {
+      "all": "npm i -g @vue/language-server"
+    }
+  }
+}
