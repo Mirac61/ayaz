@@ -1,3 +1,4 @@
+import { packInstall, packServerCommand } from "../lang/packs";
 import { userServerCommand } from "../lang/registry";
 import { settings, type Settings } from "../core/settings";
 import { currentPlatform, type PlatformId } from "./platform";
@@ -21,44 +22,9 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
   css: { all: "npm i -g vscode-langservers-extracted" },
   json: { all: "npm i -g vscode-langservers-extracted" },
   yaml: { all: "npm i -g yaml-language-server" },
-  pyright: { all: "npm i -g pyright" },
-  roslyn: { all: "dotnet tool install --global roslyn-language-server --prerelease" },
-  debugpy: { all: "pip install debugpy" },
-  netcoredbg: {
-    darwin: "no official Apple Silicon build: build github.com/Samsung/netcoredbg from source and put netcoredbg in PATH",
-    windows: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
-    linux: "download netcoredbg from github.com/Samsung/netcoredbg/releases and put it in PATH",
-  },
-  "rust-analyzer": { all: "rustup component add rust-analyzer" },
   copilot: { all: "npm i -g @github/copilot-language-server" },
   dockerfile: { all: "npm i -g dockerfile-language-server-nodejs" },
-  vue: { all: "npm i -g @vue/language-server" },
-  svelte: { all: "npm i -g svelte-language-server" },
-  nim: { all: "nimble install nimlangserver" },
-  elixir: {
-    darwin: "brew install elixir-ls",
-    windows:
-      "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases, keep the release files together, and create elixir-ls.bat next to language_server.bat that calls it, then put elixir-ls.bat on PATH",
-    "linux-arch":
-      "install elixir-ls from the AUR (for example yay -S elixir-ls), or use the release from github.com/elixir-lsp/elixir-ls/releases",
-    linux: "download elixir-ls from github.com/elixir-lsp/elixir-ls/releases and put language_server.sh on PATH as elixir-ls",
-  },
-  terraform: {
-    darwin: "brew install hashicorp/tap/terraform-ls",
-    windows: "winget install Hashicorp.TerraformLanguageServer",
-    "linux-arch":
-      "install terraform-ls from the AUR (for example yay -S terraform-ls), or install it from github.com/hashicorp/terraform-ls/releases",
-    linux: "install terraform-ls from github.com/hashicorp/terraform-ls/releases",
-  },
 
-  tinymist: {
-    darwin: "brew install tinymist",
-    windows: "winget install tinymist",
-    "linux-arch": "sudo pacman -S tinymist",
-    "linux-fedora": "sudo dnf install tinymist",
-    "linux-debian": "cargo install --locked tinymist, or brew install tinymist",
-    linux: "cargo install --locked tinymist",
-  },
   typst: {
     darwin: "brew install typst",
     windows: "winget install typst",
@@ -66,14 +32,6 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-fedora": "sudo dnf install typst",
     "linux-debian": "sudo apt install typst",
     linux: "cargo install --locked typst-cli",
-  },
-  texlab: {
-    darwin: "brew install texlab",
-    windows: "winget install texlab",
-    "linux-arch": "sudo pacman -S texlab",
-    "linux-fedora": "sudo dnf install texlab",
-    "linux-debian": "sudo apt install texlab",
-    linux: "cargo install --locked --git https://github.com/latex-lsp/texlab.git",
   },
   tectonic: {
     darwin: "brew install tectonic",
@@ -83,47 +41,13 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-debian": "sudo apt install tectonic",
     linux: "cargo install --locked tectonic",
   },
-  clangd: {
-    darwin: "xcode-select --install, or brew install llvm",
-    windows: "winget install LLVM.LLVM",
-    "linux-arch": "sudo pacman -S clang",
-    "linux-fedora": "sudo dnf install clang-tools-extra",
-    "linux-debian": "sudo apt install clangd",
-    linux: "install clangd with your package manager",
-  },
   shfmt: {
     darwin: "brew install shfmt",
     windows: "winget install mvdan.shfmt",
     "linux-arch": "sudo pacman -S shfmt",
     linux: "install shfmt with your package manager",
   },
-  ruff: {
-    darwin: "brew install ruff",
-    windows: "winget install astral-sh.ruff",
-    "linux-arch": "sudo pacman -S ruff",
-    linux: "pipx install ruff",
-  },
-  stylua: {
-    darwin: "brew install stylua",
-    windows: "scoop install stylua",
-    "linux-arch": "sudo pacman -S stylua",
-    linux: "cargo install stylua",
-  },
   prettier: { all: "npm i -g prettier" },
-  "clang-format": {
-    darwin: "brew install clang-format",
-    windows: "winget install LLVM.LLVM",
-    "linux-arch": "sudo pacman -S clang",
-    linux: "install clang-format with your package manager",
-  },
-  jdtls: {
-    darwin: "brew install jdtls",
-    windows: "winget install EclipseAdoptium.Temurin.21.JDK or scoop install jdtls",
-    "linux-arch": "sudo pacman -S jdtls",
-    "linux-fedora": "sudo dnf install jdtls",
-    "linux-debian": "sudo apt install jdtls",
-    linux: "install jdtls with your package manager",
-  },
   taplo: {
     darwin: "brew install taplo",
     windows: "winget install taplo",
@@ -132,27 +56,11 @@ const INSTALL_TABLE: Record<string, PlatformMap> = {
     "linux-debian": "cargo install taplo-cli --locked --features lsp",
     linux: "cargo install taplo-cli --locked --features lsp",
   },
-  "lldb-dap": {
-    darwin: "xcode-select --install or brew install llvm",
-    windows: "winget install LLVM.LLVM",
-    "linux-arch": "sudo pacman -S lldb",
-    "linux-fedora": "sudo dnf install lldb",
-    "linux-debian": "sudo apt install lldb",
-    linux: "install lldb with your package manager",
-  },
   marksman: {
     darwin: "brew install marksman",
     windows: "scoop install marksman",
     "linux-arch": "sudo pacman -S marksman",
     linux: "brew install marksman, or download it from github.com/artempyanykh/marksman/releases",
-  },
-  "lua-language-server": {
-    darwin: "brew install lua-language-server",
-    windows: "winget install sumneko.lua or scoop install lua-language-server",
-    "linux-arch": "sudo pacman -S lua-language-server",
-    "linux-fedora": "sudo dnf install lua-language-server",
-    "linux-debian": "sudo apt install lua-language-server, or brew install lua-language-server",
-    linux: "install lua-language-server with your package manager",
   },
   harper: {
     darwin: "brew install harper",
@@ -174,15 +82,8 @@ const DEFAULT_BIN: Record<string, string> = {
   html: "vscode-html-language-server",
   css: "vscode-css-language-server",
   json: "vscode-json-language-server",
-  pyright: "pyright-langserver",
-  roslyn: "roslyn-language-server",
   yaml: "yaml-language-server",
   dockerfile: "docker-langserver",
-  vue: "vue-language-server",
-  svelte: "svelteserver",
-  elixir: "elixir-ls",
-  nim: "nimlangserver",
-  terraform: "terraform-ls",
   harper: "harper-ls",
   copilot: "copilot-language-server",
 };
@@ -207,16 +108,21 @@ export function forPlatform(cmd: string, platform: PlatformId, pm: Settings["pac
   return `env PATH="$HOME/.local/bin:$PATH" pnpm add -g --config.global-bin-dir="$HOME/.local/bin" ${linker}${pkgs}`;
 }
 
+// An installed language pack's entry wins over the table; its commands were shown before it was installed.
+const entryFor = (program: string): PlatformMap | undefined =>
+  packInstall(program) ?? (Object.prototype.hasOwnProperty.call(INSTALL_TABLE, program) ? INSTALL_TABLE[program] : undefined);
+
 export function installHint(
   server: string,
   platform: PlatformId = currentPlatform(),
   pm: Settings["packageManager"] = settings().packageManager,
 ): string {
   const cmd = userServerCommand(server)?.trim().split(/\s+/)[0];
-  const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
+  const entry = entryFor(server);
+  const bin = packServerCommand(server)?.trim().split(/\s+/)[0] ?? DEFAULT_BIN[server] ?? server;
   // A configured command that points at another executable wins: installing the default server would not fix it.
   // Arguments alone ("gopls -remote=auto") keep the install hint, and a server without one still names the command.
-  if (cmd && (cmd !== (DEFAULT_BIN[server] ?? server) || !entry)) {
+  if (cmd && (cmd !== bin || !entry)) {
     return `${cmd} not found in PATH`;
   }
   if (!entry) {
@@ -242,12 +148,12 @@ const INSTALL_TOOLS = new Set(["go", "npm", "pnpm", "bun", "dotnet", "rustup", "
 export const installableServers = () => Object.keys(INSTALL_TABLE);
 
 // What the "Install" button runs: the program (to check it is there first) and the command. Only from the table in this
-// file, never from settings or the network; null when the entry is advice, or settings.json runs another executable.
+// file or a confirmed language pack, never from settings; null when the entry is advice, or settings.json runs another executable.
 export function installCommand(server: string): { tool: string; cmd: string } | null {
-  const entry = Object.prototype.hasOwnProperty.call(INSTALL_TABLE, server) ? INSTALL_TABLE[server] : undefined;
+  const entry = entryFor(server);
   const cmd = entry?.all && forPlatform(entry.all, currentPlatform(), settings().packageManager);
   // "env PATH=… pnpm": the program to look for is pnpm
-  const tool = cmd?.startsWith("env ") ? "pnpm" : cmd?.split(/\s+/)[0];
+  const tool = cmd?.startsWith('env PATH="$HOME/.local/bin:$PATH" pnpm ') ? "pnpm" : cmd?.split(/\s+/)[0];
   if (!cmd || !tool || !INSTALL_TOOLS.has(tool) || installHint(server) !== cmd) {
     return null;
   }

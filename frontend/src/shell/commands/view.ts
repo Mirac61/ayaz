@@ -337,6 +337,13 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
     },
     { id: "window.new", title: "New window", run: () => backend.newWindow() },
     { id: "settings.open", title: "Open settings (:settings)", run: () => backend.openSettings() },
+    {
+      id: "extensions.open",
+      title: "Open marketplace",
+      run: async () => {
+        await ed.showMarket().catch((e) => fail(e instanceof Error ? e.message : String(e)));
+      },
+    },
     { id: "view.zoomIn", title: "Zoom in", run: () => zoomBy(ZOOM_STEP) },
     { id: "view.zoomOut", title: "Zoom out", run: () => zoomBy(-ZOOM_STEP) },
     { id: "view.zoomReset", title: "Reset zoom", run: () => zoomBy(0) },

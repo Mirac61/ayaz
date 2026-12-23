@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { baseKeymap, isMac, mergeKeymap, parseUserKeymap, withLeader } from "../core/keymap";
 import { settings as currentSettings } from "../core/settings";
 import { commandKeys, splitTitle } from "./commandText";
+import { isPluginCommand } from "./commands/plugins";
 import { EX } from "./exList";
 import { KeyBinding } from "./KeyBinding";
 import { fallbackCommands } from "./commandCatalogue";
@@ -15,7 +16,7 @@ const GROUPS: readonly [title: string, prefixes: string[]][] = [
   ["Run, test and debug", ["task", "test", "debug"]],
   ["Terminal", ["term"]],
   ["Agent", ["agent"]],
-  ["App and settings", ["app", "ayaz", "settings", "keymap"]],
+  ["App and settings", ["app", "ayaz", "settings", "keymap", "extensions"]],
   ["Window and view", ["window", "tab", "pane", "nav", "view", "theme", "browser"]],
 ];
 const EX_GROUP = "Command line (:)";
@@ -24,7 +25,7 @@ const groupOf = (id: string) => GROUPS.find(([, prefixes]) => prefixes.includes(
 // The commands a keymap.json may name, as the workbench publishes them; a fresh install uses the static catalogue.
 export function knownCommands(): (id: string) => boolean {
   const ids = new Set(catalogue().map((c) => c.id));
-  return (id) => ids.size === 0 || ids.has(id);
+  return (id) => ids.size === 0 || ids.has(id) || isPluginCommand(id);
 }
 
 // Settings can open from the start screen, before any workbench registered (and published) its commands.

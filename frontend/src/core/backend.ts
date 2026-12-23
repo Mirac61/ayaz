@@ -17,6 +17,7 @@ import type {
   CatalogPack,
   HeadFile,
   Info,
+  InstalledLanguage,
   Match,
   OpenEvent,
   PackCatalog,
@@ -46,6 +47,7 @@ export type {
   FileStatus,
   HeadFile,
   Info,
+  InstalledLanguage,
   LogCommit,
   Match,
   OpenEvent,
@@ -62,7 +64,7 @@ export type {
 
 // A batch of changes on disk. Paths are workspace-relative, files or folders; rescan: events were lost, check everything.
 // A file in the config folder the app watches.
-export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json";
+export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json" | "languages" | "plugins" | "themes" | "icons";
 
 export interface BranchInfo {
   name: string;
@@ -90,11 +92,22 @@ export interface GhostRequest {
   model: string;
 }
 
-// index.json as this module hands it out: both kinds always a list, so the caller never checks for null.
+// index.json as this module hands it out: every kind always a list, so the caller never checks for null.
 export interface PackCatalogView {
   version: number;
   themes: CatalogPack[];
   icons: CatalogPack[];
+  languages: CatalogPack[];
+  plugins: CatalogPack[];
+}
+
+// What the confirmation of a language pack shows; sha256 names the file that would be installed.
+export interface LanguagePreview {
+  id: string;
+  name: string;
+  version: string;
+  sha256: string;
+  commands: { label: string; command: string }[];
 }
 
 // One download step of a pack install: bytes written of the catalogue's size (0 while the size is unknown).
@@ -151,16 +164,29 @@ export interface Backend {
   removeThemePack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
   iconPacks(): Promise<PackIconFile[]>; // the icon folders under <config>/icons
   removeIconPack(id: string): Promise<void>; // deletes one pack folder; a missing one is fine
-  // The ayaz-packs catalogue, both kinds. Offline it throws: the caller shows the error and its retry.
+  // The ayaz-packs catalogue, every kind. Offline it throws: the caller shows the error and its retry.
   packCatalog(): Promise<PackCatalogView>;
   // Downloads one catalogue pack, checks its sha256 and writes it into <config>/<kind>/<id>.
   installPack(kind: "themes" | "icons", id: string): Promise<void>;
+  // Plugins install only the confirmed file: the sha256 from the confirmation must still name the catalogue's file.
+  installPlugin(id: string, sha256: string): Promise<void>;
+  // Language packs carry shell commands: preview returns them all, install writes exactly the previewed file.
+  installedLanguages(): Promise<InstalledLanguage[]>;
+  previewLanguagePack(id: string): Promise<LanguagePreview>;
+  installLanguagePack(id: string, sha256: string): Promise<void>;
+  removeLanguagePack(id: string): Promise<void>;
   // While a pack installs: bytes written of the catalogue's size. Returns the unsubscribe function.
   onPackProgress(fn: (p: PackProgress) => void): () => void;
   themeBackground(id: string): Promise<string>; // the picture of one theme as a URL (a data URL without /media/), "" if none
   chooseThemeBackground(id: string): Promise<boolean>; // false: the dialog was cancelled
   removeThemeBackground(id: string): Promise<void>;
   saveSettings(was: string, text: string): Promise<void>; // replaces settings.json if it still reads as `was`
+  plugins(): Promise<string[]>; // the WebAssembly plugins under <config>/plugins
+  // Hands text to one plugin; replace says whether its answer takes the text's place or is a message.
+  runPlugin(name: string, text: string): Promise<{ text: string; replace: boolean }>;
+  pluginSums(): Promise<Record<string, string | undefined>>; // sha256 of every installed plugin
+  removePlugin(name: string): Promise<void>;
+  reloadPlugins(): Promise<void>; // every window reads the plugin folder again
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
@@ -169,6 +195,7 @@ export interface Backend {
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
   readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
   openSettings(): Promise<void>; // a new window on the config folder, settings.json open
+  showMarketplace(): Promise<void>; // an editor window comes to the front with the marketplace open
   background(): Promise<string>; // the start page's own picture as a URL (a data URL without /media/), "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
   removeBackground(): Promise<void>;
@@ -380,13 +407,32 @@ export const backend: Backend = {
   snippets: () => ConfigService.Snippets(),
   themePacks: async () => (await ConfigService.ThemePacks()) ?? [],
   removeThemePack: (id) => ConfigService.RemoveThemePack(id),
+  plugins: async () => (await ConfigService.Plugins()) ?? [],
+  pluginSums: async () => (await ConfigService.PluginSums()) ?? {},
+  runPlugin: (name, text) => ConfigService.RunPlugin(name, text),
+  removePlugin: (name) => ConfigService.RemovePlugin(name),
+  reloadPlugins: () => ConfigService.ReloadPlugins(),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),
   packCatalog: async () => {
     const catalog = await ConfigService.PackCatalog();
-    return { version: catalog.version, themes: catalog.themes ?? [], icons: catalog.icons ?? [] };
+    return {
+      version: catalog.version,
+      themes: catalog.themes ?? [],
+      icons: catalog.icons ?? [],
+      languages: catalog.languages ?? [],
+      plugins: catalog.plugins ?? [],
+    };
   },
   installPack: (kind, id) => ConfigService.InstallPack(kind, id),
+  installPlugin: (id, sha256) => ConfigService.InstallPlugin(id, sha256),
+  installedLanguages: async () => (await ConfigService.InstalledLanguages()) ?? [],
+  previewLanguagePack: async (id) => {
+    const p = await ConfigService.PreviewLanguagePack(id);
+    return { ...p, commands: p.commands ?? [] };
+  },
+  installLanguagePack: (id, sha256) => ConfigService.InstallLanguagePack(id, sha256),
+  removeLanguagePack: (id) => ConfigService.RemoveLanguagePack(id),
   onPackProgress: (fn) =>
     Events.On("ayaz:packs:progress", (e: { data: PackProgress }) => {
       if (e?.data) {
@@ -411,6 +457,7 @@ export const backend: Backend = {
   // a dropped image, read as base64 so the panel can show it and send it as an image block
   readBase64: (path) => ConfigService.ReadBase64(path),
   openSettings: () => ConfigService.OpenSettings(),
+  showMarketplace: () => ConfigService.ShowMarketplace(),
   background: () => mediaPicture("/media/background", () => ConfigService.Background()),
   chooseBackground: () => ConfigService.ChooseBackground(),
   removeBackground: () => ConfigService.RemoveBackground(),

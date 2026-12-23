@@ -50,7 +50,7 @@ A code editor that feels like Neovim, shows Markdown, PDFs and images properly, 
 ## Non-goals (for now)
 
 - 100 % Vim compatibility or Vimscript/Lua config. Vim support is an emulation (`@replit/codemirror-vim` plus our own extensions); the goal is the feel, not a clone.
-- Third-party plugins
+- A plugin API into the editor or UI. WebAssembly plugins only turn text into text: no files, no network
 - Sync, cloud, accounts
 - Multi-root (several folders in one window)
 - Editing PDFs or images
@@ -82,7 +82,7 @@ Reference machines: my Mac (Apple Silicon) and the Hyprland PC with Intel UHD. T
 | K9 | Fuzzy finder, 50,000-file repo: results per keystroke | ≤ 30 ms | ≤ 30 ms |
 | K10 | Fuzzy finder: build the index (50,000 files, warm FS cache) | ≤ 1 s | ≤ 1 s |
 | K11 | External file change visible in tree/buffer | ≤ 500 ms | ≤ 500 ms |
-| K12 | App size (binary or `.app`) | ≤ 30 MB | ≤ 30 MB (without system WebKitGTK) |
+| K12 | App size (binary or `.app`) | ≤ 35 MB | ≤ 35 MB (without system WebKitGTK) |
 | K13 | Terminal echo latency (key to character), p95 | ≤ 16 ms | ≤ 25 ms |
 | K14 | Terminal: run `seq 1 1000000` | ≤ 3 s | ≤ 5 s |
 | K15 | Project search, 50,000 files, literal: first hits / done | ≤ 100 ms / ≤ 2 s | ≤ 100 ms / ≤ 2 s |

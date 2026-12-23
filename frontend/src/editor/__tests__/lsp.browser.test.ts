@@ -23,6 +23,8 @@ import { semanticTokens } from "../semantic";
 import { documentHighlight } from "../highlight";
 import { go } from "@codemirror/lang-go";
 import { budget } from "../budget";
+import { setLanguagePacks } from "../../lang/packs";
+import { NATIVE_PACKS } from "../../lang/__tests__/nativePacks";
 
 // A fake language server: answers initialize, flags "bad" on didOpen, offers one completion.
 function fakeServer(): Transport {
@@ -62,6 +64,9 @@ afterEach(() => {
   view?.destroy();
   view = null;
 });
+
+// C++ is formatted only with its pack
+setLanguagePacks(NATIVE_PACKS);
 
 test("markdown from the server is sanitized before it becomes tooltip HTML", async () => {
   const client = newLspClient("/r", { workspace: (c) => new Files(c, "w", "/r") });
