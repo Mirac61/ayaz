@@ -116,7 +116,7 @@ export function PluginList() {
           onConfirm={() => {
             setAsking(null);
             setError("");
-            cat.install("plugins", asking.id, () => void list().then(refocus));
+            cat.install("plugins", asking.id, () => void list().then(refocus), asking.file.sha256);
           }}
         >
           <p className="lp-note">

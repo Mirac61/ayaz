@@ -127,6 +127,14 @@ export function InstallPack(kind: string, id: string): $CancellablePromise<void>
 }
 
 /**
+ * InstallPlugin writes one .wasm of the catalogue to <config>/plugins/<id>.wasm; open windows pick it up. The
+ * sha256 is the one the confirmation showed: a catalogue that changed since then is rejected, not installed.
+ */
+export function InstallPlugin(id: string, sha256: string): $CancellablePromise<void> {
+    return $Call.ByID(812692004, id, sha256);
+}
+
+/**
  * InstalledLanguages lists <config>/languages, the broken packs too, so they can be removed.
  */
 export function InstalledLanguages(): $CancellablePromise<$models.InstalledLanguage[]> {
