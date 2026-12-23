@@ -269,6 +269,66 @@
   justify-content: flex-end;
   gap: 8px;
 }
+/* Language packs and plugins have no picture: a small icon beside the text, the buttons at the right. */
+.mk-list:not(:has(> li:not(.mk-compact))) {
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+.mk-list > li.mk-compact {
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-rows: auto;
+  align-content: start;
+  align-items: start;
+  column-gap: 10px;
+}
+.mk-compact .mk-thumb {
+  width: 40px;
+  aspect-ratio: 1;
+}
+.mk-compact .mk-tile {
+  grid-column: 1;
+  font-size: 22px;
+}
+.mk-compact .mk-tile svg {
+  width: 20px;
+  height: 20px;
+}
+/* .glyph is 16px for tree rows; see .mk-glyphs. */
+.mk-compact .glyph {
+  width: 1.6em;
+  text-align: center;
+}
+.mk-compact .mk-look-btn {
+  grid-column: 1;
+}
+.mk-compact .mk-copy {
+  grid-column: 2;
+}
+.mk-list > li.mk-compact:has(.mk-look-btn) {
+  cursor: pointer;
+}
+.mk-compact .mk-desc,
+.mk-compact .mk-meta {
+  margin-top: 4px;
+}
+.mk-compact .mk-meta:empty {
+  display: none;
+}
+.mk-readme {
+  min-height: 0;
+  overflow-y: auto;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.mk-readme pre {
+  padding: 8px;
+  background: var(--bg-2);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+}
+.mk-readme a {
+  color: var(--accent);
+}
 /* Icon packs show their glyphs, a theme without a picture its colours. */
 .mk-glyphs {
   display: grid;
@@ -380,23 +440,12 @@
   color: var(--bg-0);
   font-weight: 600;
 }
-/* Plugins and language packs have no picture: a tile says what they are. */
+/* The icon of a language pack or plugin. */
 .mk-tile {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  grid-column: 1 / -1;
-  justify-self: stretch;
   color: var(--fg-3);
-}
-.mk-tile svg {
-  width: 32px;
-  height: 32px;
-}
-.mk-tile code {
-  font: var(--text-sm) var(--font-mono);
 }
 .mk-try {
   flex: 1;

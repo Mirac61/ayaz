@@ -59,6 +59,8 @@ const byExt: Record<string, Icon> = {
   tfvars: ["\ue69a", "#7b42bb"],
   hcl: ["\ue69a", "#7b42bb"],
   txt: ["\uf0f6", "#89e051"],
+  tex: ["\ue69b", "#3d6117"],
+  typ: ["\uf37f", "#0dbcc0"],
 };
 
 const byName: Record<string, Icon> = {

@@ -1,5 +1,7 @@
 // What a marketplace card shows of a pack, and the dialog that tries it: an installed theme or icon pack is drawn in a
 // small working copy of the app, an installed plugin runs on sample text, anything else only has the catalogue's picture.
+import DOMPurify from "dompurify";
+import MarkdownIt from "markdown-it";
 import { ChevronLeft, ChevronRight, Moon, Puzzle, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backend } from "../core/backend";
@@ -19,6 +21,7 @@ export interface Look {
   installed: boolean; // and usable: a broken pack cannot be drawn
   picture?: string; // the catalogue's
   description?: string;
+  readme?: boolean; // the catalogue has one for this plugin
 }
 
 const SAMPLE_NAMES = ["ts", "tsx", "js", "go", "rs", "py", "json", "md", "css", "html", "sh", "png"];
@@ -32,11 +35,10 @@ const themeOf = (id: string): Theme | null => {
 };
 
 export function LookThumb({ look }: { look: Look }) {
-  if (look.kind === "plugins" && !look.picture) {
+  if (look.kind === "plugins") {
     return (
       <span className="mk-thumb mk-tile" aria-hidden>
         <Puzzle />
-        <code>Plugin: {look.id}</code>
       </span>
     );
   }
@@ -167,9 +169,53 @@ function PluginTry({ id }: { id: string }) {
   );
 }
 
+// A readme is text from the network: no raw HTML, no pictures that would load from elsewhere.
+const markdown = new MarkdownIt({ html: false, linkify: true }).disable("image");
+
+function Readme({ id }: { id: string }) {
+  const [html, setHtml] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    backend.pluginReadme(id).then(
+      (text) => setHtml(DOMPurify.sanitize(markdown.render(text))),
+      (e: unknown) => setError(errText(e)),
+    );
+  }, [id]);
+  if (error) {
+    return (
+      <div className="mk-banner" role="alert">
+        Readme: {error}
+      </div>
+    );
+  }
+  if (html === null) {
+    return <p className="mk-note">Loading the readme…</p>;
+  }
+  return (
+    <div
+      className="mk-readme"
+      tabIndex={0}
+      aria-label="Readme"
+      dangerouslySetInnerHTML={{ __html: html }}
+      // a link would replace the app: it opens in the system browser instead
+      onClick={(e) => {
+        const link = (e.target as Element).closest("a");
+        if (link) {
+          e.preventDefault();
+          const url = link.getAttribute("href") ?? "";
+          if (/^https?:/i.test(url)) {
+            void backend.openURL(url);
+          }
+        }
+      }}
+    />
+  );
+}
+
 export function LookDialog({ look, onStep, onClose }: { look: Look; onStep(delta: 1 | -1): void; onClose(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [colors, setColors] = useState(false);
+  const [reading, setReading] = useState(true); // an installed plugin with a readme shows it first
   const theme = useMemo(
     () => (look.kind === "themes" && look.installed ? themeOf(look.id) : null),
     [look.id, look.kind, look.installed],
@@ -274,6 +320,16 @@ export function LookDialog({ look, onStep, onClose }: { look: Look; onStep(delta
             </button>
           </div>
         )}
+        {look.installed && look.readme && (
+          <div className="mk-kinds" role="group" aria-label="View">
+            <button type="button" aria-pressed={reading} onClick={() => setReading(true)}>
+              Readme
+            </button>
+            <button type="button" aria-pressed={!reading} onClick={() => setReading(false)}>
+              Try
+            </button>
+          </div>
+        )}
         <button type="button" className="mk-btn" onClick={onClose}>
           Close
         </button>
@@ -290,6 +346,8 @@ export function LookDialog({ look, onStep, onClose }: { look: Look; onStep(delta
       )}
       {theme && colors ? (
         <Swatches theme={theme} />
+      ) : look.readme && (reading || !look.installed) ? (
+        <Readme key={look.id} id={look.id} />
       ) : look.installed ? (
         look.kind === "plugins" ? (
           <PluginTry key={look.id} id={look.id} />

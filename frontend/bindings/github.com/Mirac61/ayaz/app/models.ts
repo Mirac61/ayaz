@@ -26,6 +26,11 @@ export class CatalogPack {
     "file": PackFile;
     "preview": PackFile | null;
 
+    /**
+     * plugins only
+     */
+    "readme": PackFile | null;
+
     /** Creates a new CatalogPack instance. */
     constructor($$source: Partial<CatalogPack> = {}) {
         if (!("id" in $$source)) {
@@ -52,6 +57,9 @@ export class CatalogPack {
         if (!("preview" in $$source)) {
             this["preview"] = null;
         }
+        if (!("readme" in $$source)) {
+            this["readme"] = null;
+        }
 
         Object.assign(this, $$source);
     }
@@ -68,6 +76,9 @@ export class CatalogPack {
         }
         if ("preview" in $$parsedSource) {
             $$parsedSource["preview"] = $$createField7_0($$parsedSource["preview"]);
+        }
+        if ("readme" in $$parsedSource) {
+            $$parsedSource["readme"] = $$createField7_0($$parsedSource["readme"]);
         }
         return new CatalogPack($$parsedSource as Partial<CatalogPack>);
     }
