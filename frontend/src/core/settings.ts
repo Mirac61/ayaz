@@ -841,15 +841,15 @@ export function applyFont(font = current.font, size = current.fontSize): void {
 // The settings for one file: its language's values over the global ones.
 export function fileSettings(path: string | null, s = current): FileSettings {
   const l = path ? s.languages[extOf(path)] : undefined;
-  // same order as resolveFormatter in Go: the language's own, then the global one, then the language pack's
+  // same order as resolveFormatter in Go: the language's own, then the language pack's, then the global one
   const pack = path ? packFormatter(extOf(path)) : undefined;
   return {
     tabWidth: s.tabWidth,
     tabs: s.tabs,
     wrap: s.wrap,
     formatOnSave: s.formatOnSave,
-    ...(pack !== undefined && { formatter: pack }),
     ...(s.formatter !== undefined && { formatter: s.formatter }),
+    ...(pack !== undefined && { formatter: pack }),
     ...l,
   };
 }

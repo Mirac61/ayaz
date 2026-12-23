@@ -68,8 +68,8 @@ func resolveFormatter(relPath, settingsText string, packs []languagePack) string
 	if err := json.Unmarshal([]byte(stripJSONC(settingsText)), &cfg); err != nil {
 		return cmd
 	}
-	// The global formatter beats a language pack, but not a built-in default.
-	if cfg.Formatter != nil && (fromPack || !builtin) {
+	// A language pack or a built-in default beats the global formatter; only extensions without either take it.
+	if cfg.Formatter != nil && !fromPack && !builtin {
 		cmd = *cfg.Formatter
 	}
 	for k, lang := range cfg.Languages {

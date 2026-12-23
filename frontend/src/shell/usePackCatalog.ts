@@ -19,7 +19,8 @@ export interface PackCatalogState {
   error: string; // why the catalogue could not be read; "" while it is there
   loading: boolean;
   reload: () => void;
-  install(kind: PackKind, id: string, done: () => void): void; // done: also after a failure
+  // done: also after a failure
+  install(kind: PackKind, id: string, done: () => void, sha256?: string): void;
   busy: Record<string, true>; // rowKey -> downloading
   progress: Record<string, { written: number; total: number }>;
   failed: Record<string, string>; // rowKey -> why that install failed
@@ -87,10 +88,11 @@ export function usePackCatalog(): PackCatalogState {
   useEffect(() => running.forEach((job, k) => follow(k, job, () => setResumed((n) => n + 1))), [follow]);
 
   const install = useCallback(
-    (kind: PackKind, id: string, done: () => void) => {
+    (kind: PackKind, id: string, done: () => void, sha256 = "") => {
       const k = rowKey(kind, id);
       setFailed((m) => (m[k] ? { ...m, [k]: "" } : m));
-      const job = backend.installPack(kind, id);
+      // a plugin installs only the file the confirmation showed; themes and icons have no confirmation
+      const job = kind === "plugins" ? backend.installPlugin(id, sha256) : backend.installPack(kind, id);
       running.set(k, job);
       const forget = () => void running.delete(k);
       void job.then(forget, forget);

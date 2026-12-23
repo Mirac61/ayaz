@@ -101,12 +101,11 @@ beforeEach(() => {
   vi.spyOn(backend, "installPack").mockImplementation(async (kind, id) => {
     if (kind === "themes") {
       have.themes = [themeFile(id, "1.1.0")];
-    } else if (kind === "icons") {
-      have.icons = [iconFile(id, "1.1.0")];
     } else {
-      have.plugins = { [id]: "new" };
+      have.icons = [iconFile(id, "1.1.0")];
     }
   });
+  vi.spyOn(backend, "installPlugin").mockImplementation(async (id) => void (have.plugins = { [id]: "new" }));
   vi.spyOn(backend, "previewLanguagePack").mockResolvedValue({
     id: "python",
     name: "Python",
@@ -236,11 +235,11 @@ test("a plugin says what it may do before it installs or updates, and Cancel doe
   expect(document.activeElement?.textContent).toBe("Cancel");
   await userEvent.keyboard("{Enter}");
   await closed();
-  expect(backend.installPack).not.toHaveBeenCalled();
+  expect(backend.installPlugin).not.toHaveBeenCalled();
 
   await press("Install Word count");
   await press("Install", await dialog());
-  await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledWith("plugins", "wordcount"));
+  await vi.waitFor(() => expect(backend.installPlugin).toHaveBeenCalledWith("wordcount", "new"));
   await vi.waitFor(() => expect(row("plugins/wordcount")).toContain("Command “Plugin: wordcount”"));
 
   have.plugins = { wordcount: "old" };
@@ -249,7 +248,7 @@ test("a plugin says what it may do before it installs or updates, and Cancel doe
   ask = await dialog();
   expect(ask.textContent).toContain("The plugin file you have is replaced");
   await press("Update", ask);
-  await vi.waitFor(() => expect(backend.installPack).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(backend.installPlugin).toHaveBeenCalledTimes(2));
   // the same file as the catalogue's: nothing left to update
   await vi.waitFor(() => expect(document.querySelector('[aria-label="Update Word count"]')).toBeNull());
 
@@ -491,7 +490,7 @@ test("a theme extension that is gone from the file no longer blocks the removal"
 });
 
 test("Cancel and a failed download leave the focus on the page", async () => {
-  vi.spyOn(backend, "installPack").mockRejectedValue(new Error("offline"));
+  vi.spyOn(backend, "installPlugin").mockRejectedValue(new Error("offline"));
   mount();
   const install = await button("Install Word count");
   install.focus();

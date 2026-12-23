@@ -176,7 +176,7 @@ func (ConfigService) PackCatalog() (PackCatalog, error) {
 // never replaces a pack that worked before.
 func (c ConfigService) InstallPack(kind, id string) error {
 	if kind == "plugins" {
-		return c.installPlugin(id)
+		return errors.New("plugins only through InstallPlugin, with the confirmed sha256")
 	}
 	if kind != "themes" && kind != "icons" {
 		return errors.New("not a pack kind") // languages only through InstallLanguagePack, after the preview
@@ -211,11 +211,15 @@ func (c ConfigService) InstallPack(kind, id string) error {
 // packsChanged tells every window that the theme or icon folders changed; a variable so a test can watch it.
 var packsChanged = configChanged
 
-// installPlugin writes one .wasm of the catalogue to <config>/plugins/<id>.wasm; open windows pick it up.
-func (c ConfigService) installPlugin(id string) error {
+// InstallPlugin writes one .wasm of the catalogue to <config>/plugins/<id>.wasm; open windows pick it up. The
+// sha256 is the one the confirmation showed: a catalogue that changed since then is rejected, not installed.
+func (c ConfigService) InstallPlugin(id, sha256 string) error {
 	pack, err := catalogEntry("plugins", id)
 	if err != nil {
 		return err
+	}
+	if sha256 == "" || pack.File.SHA256 != sha256 {
+		return errors.New("the catalogue changed since the confirmation; open the plugin again")
 	}
 	data, err := downloadPackFile(pack.File, "plugins", id)
 	if err != nil {

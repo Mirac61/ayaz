@@ -276,7 +276,7 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
   // themes, icons and plugins: download with progress
   const download = (r: Row & { kind: "themes" | "icons" | "plugins" }) => {
     setError("");
-    cat.install(r.kind, r.id, () => void list().then(keepFocus));
+    cat.install(r.kind, r.id, () => void list().then(keepFocus), r.offer?.file.sha256);
   };
 
   const get = (r: Row) => {

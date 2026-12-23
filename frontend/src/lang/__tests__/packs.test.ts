@@ -40,11 +40,12 @@ test("a broken pack switches nothing on", () => {
   expect(adapterFor("test_a.py")).toBeNull();
 });
 
-test("formatter order: the language's own, then the global one, then the pack's", () => {
+test("formatter order: the language's own, then the pack's, then the global one", () => {
   setLanguagePacks([PYTHON_PACK]);
   expect(fileSettings("a.py", DEFAULTS).formatter).toBe(PYTHON_PACK.formatter);
   const global = parseSettings('{"formatter": "global"}');
-  expect(fileSettings("a.py", global).formatter).toBe("global");
+  expect(fileSettings("a.py", global).formatter).toBe(PYTHON_PACK.formatter);
+  expect(fileSettings("a.ts", global).formatter).toBe("global");
   const own = parseSettings('{"formatter": "global", "languages": {"py": {"formatter": "mine"}}}');
   expect(fileSettings("a.py", own).formatter).toBe("mine");
 });
