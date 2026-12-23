@@ -108,6 +108,12 @@ export const ghostField = StateField.define<Ghost | null>({
     if (!g) {
       return null;
     }
+    // An edit elsewhere (a completion's late import) leaves the suggestion where the cursor is.
+    if (tr.docChanged && !tr.changes.touchesRange(g.at)) {
+      const at = tr.changes.mapPos(g.at);
+      const sel = tr.newSelection;
+      return sel.main.head === at && sel.main.empty && sel.ranges.length === 1 ? make(tr.newDoc, at, g.text, g.cut) : null;
+    }
     if (tr.docChanged) {
       // Typing the start of the suggestion eats it; anything else drops it.
       const ins: string[] = [];

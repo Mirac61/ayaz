@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from "vitest";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { userEvent } from "vitest/browser";
 import { acceptCompletion, completionStatus, hasNextSnippetField, startCompletion } from "@codemirror/autocomplete";
 import { LSPClient, type Transport } from "@codemirror/lsp-client";
 import { editorExtensions } from "../editor";
 import { setVim } from "../../core/settings";
+import { ghost } from "../ghost";
 import { loadSnippets, snippetsError } from "../../core/snippets";
 import { snippetCompletion } from "../snippets";
 import { CAPABILITIES, clientExtensions } from "../lsp";
@@ -17,6 +18,7 @@ afterEach(() => {
   view?.destroy();
   box?.remove();
   view = null;
+  setVim(true);
 });
 
 const range = (l1: number, c1: number, l2: number, c2: number) => ({
@@ -26,7 +28,14 @@ const range = (l1: number, c1: number, l2: number, c2: number) => ({
 
 // A server with the completion items the test passes, optionally with a resolve step. `hold` keeps the resolve reply
 // back until release() is called, like a slow server.
-async function mount(doc: string, item: object | object[], resolved?: object, at = doc.length, hold = false) {
+async function mount(
+  doc: string,
+  item: object | object[],
+  resolved?: object,
+  at = doc.length,
+  hold = false,
+  extra: Extension = [],
+) {
   setVim(false);
   held = [];
   const handlers = new Set<(m: string) => void>();
@@ -63,7 +72,7 @@ async function mount(doc: string, item: object | object[], resolved?: object, at
     state: EditorState.create({
       doc,
       selection: { anchor: at },
-      extensions: [editorExtensions(), client.plugin("file:///r/a.go", "go")],
+      extensions: [extra, editorExtensions(), client.plugin("file:///r/a.go", "go")],
     }),
   });
   view.focus();
@@ -160,8 +169,8 @@ const replied = async () => {
   held.splice(0).forEach((f) => f());
   await new Promise((r) => setTimeout(r, 30));
 };
-const slow = (item: object = PRINTLN, doc = BODY, at = doc.length) =>
-  mount(doc, item, { label: "Println", additionalTextEdits: [IMPORT] }, at, true);
+const slow = (item: object = PRINTLN, doc = BODY, at = doc.length, extra: Extension = []) =>
+  mount(doc, item, { label: "Println", additionalTextEdits: [IMPORT] }, at, true, extra);
 
 test("the pick is in the text at once, a slow resolve only adds the import", async () => {
   const v = await slow();
@@ -200,14 +209,36 @@ test("a second Enter before the reply does not insert twice", async () => {
   expect(v.state.doc.toString()).toBe(DONE);
 });
 
+// The real ghost extension: it asks right after the pick (editorExtensions' own ghost stays off by settings).
+// It answers once: a suggestion that gets dropped does not come back by asking again.
+const ghosted = () => {
+  let answers = 0;
+  return ghost({
+    provider: () => ({ suggest: async () => (answers++ ? null : '("hi")') }),
+    enabled: () => true,
+    delayMs: () => 0,
+  });
+};
+const ghostShown = (v: EditorView) => () => v.dom.querySelector(".cm-ghost")?.textContent;
+
 test("a ghost taken before the reply arrives keeps the cursor at its end", async () => {
-  const v = await slow();
+  const v = await slow(PRINTLN, BODY, BODY.length, ghosted());
   acceptCompletion(v);
-  // what the ghost extension does on Tab: insert at the cursor and go behind it
-  const at = v.state.selection.main.head;
-  v.dispatch({ changes: { from: at, insert: '("hi")\n\treturn' }, selection: { anchor: at + 14 }, userEvent: "input.ghost" });
+  await expect.poll(ghostShown(v)).toBe('("hi")');
+  await userEvent.keyboard("{Tab}");
   await replied();
-  expect(v.state.doc.toString()).toBe(DONE + '("hi")\n\treturn');
+  expect(v.state.doc.toString()).toBe(DONE + '("hi")');
+  expect(v.state.selection.main.head).toBe(v.state.doc.length);
+});
+
+test("a late import keeps the ghost that is already showing", async () => {
+  const v = await slow(PRINTLN, BODY, BODY.length, ghosted());
+  acceptCompletion(v);
+  await expect.poll(ghostShown(v)).toBe('("hi")');
+  await replied();
+  expect(ghostShown(v)()).toBe('("hi")');
+  await userEvent.keyboard("{Tab}");
+  expect(v.state.doc.toString()).toBe(DONE + '("hi")');
   expect(v.state.selection.main.head).toBe(v.state.doc.length);
 });
 
