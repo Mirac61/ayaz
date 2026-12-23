@@ -49,7 +49,7 @@ test("install asks first, says what a plugin may do and lists it afterwards", as
   vi.spyOn(backend, "plugins").mockImplementation(async () => Object.keys(have));
   vi.spyOn(backend, "pluginSums").mockImplementation(async () => have);
   vi.spyOn(backend, "packCatalog").mockResolvedValue(catalogue([offer("wordcount", "new")]));
-  const install = vi.spyOn(backend, "installPack").mockImplementation(async () => void (have = { wordcount: "new" }));
+  const install = vi.spyOn(backend, "installPlugin").mockImplementation(async () => void (have = { wordcount: "new" }));
   const host = mount();
   await userEvent.click(await button(host, "Install wordcount"));
   expect(host.querySelector("dialog")!.textContent).toContain("can replace it. It gets no files and no network");
@@ -58,7 +58,7 @@ test("install asks first, says what a plugin may do and lists it afterwards", as
   expect(install).not.toHaveBeenCalled();
   await userEvent.click(await button(host, "Install wordcount"));
   await userEvent.click(await button(host, "Install"));
-  expect(install).toHaveBeenCalledWith("plugins", "wordcount");
+  expect(install).toHaveBeenCalledWith("wordcount", "new");
   await vi.waitFor(() => expect(labels(host)).toEqual(["Remove wordcount"]));
   expect(document.activeElement).toBe(await button(host, "Reload"));
 });
@@ -67,7 +67,7 @@ test("Update is offered only for a file that differs, and says it is replaced", 
   vi.spyOn(backend, "plugins").mockResolvedValue(["same", "other"]);
   vi.spyOn(backend, "pluginSums").mockResolvedValue({ same: "a", other: "old" });
   vi.spyOn(backend, "packCatalog").mockResolvedValue(catalogue([offer("same", "a"), offer("other", "b")]));
-  vi.spyOn(backend, "installPack").mockRejectedValue(new Error("the sha256 does not match"));
+  vi.spyOn(backend, "installPlugin").mockRejectedValue(new Error("the sha256 does not match"));
   const host = mount();
   await userEvent.click(await button(host, "Update other"));
   expect(labels(host)).toEqual(["Update other", "Remove other", "Remove same"]);
