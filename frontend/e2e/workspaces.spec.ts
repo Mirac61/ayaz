@@ -13,6 +13,19 @@ test("workspaces: switch, move, close and reload", async ({ page }) => {
     await page.keyboard.press("Enter");
   };
   await expect(tree).toBeFocused();
+  // text typed into a [No Name] pane is nowhere else: its workspace stays
+  const blank = page.locator(".cm-content");
+  await page.keyboard.press("Meta+2"); // a switch leaves the focus in the pane
+  await page.keyboard.press("Meta+1");
+  await ex("iscratch");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Meta+2");
+  await expect(spaces.getByRole("button")).toHaveText(["1", "2"]);
+  await page.keyboard.press("Meta+1");
+  await expect(blank).toContainText("scratch");
+  await page.keyboard.type("ggdG");
+  await tree.focus();
+
   // from a blank workspace to another: the blank one goes, the number says where we are
   await page.keyboard.press("Meta+2");
   await expect(spaces.getByRole("button")).toHaveText(["2"]);

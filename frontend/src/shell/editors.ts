@@ -1122,7 +1122,8 @@ export class Editors {
   // An editor pane with no file: a new terminal takes it over instead of splitting.
   isEmpty(id = this.active) {
     const p = this.panes.get(id);
-    return !!p?.view && !p.buf;
+    // text typed into a [No Name] pane is nowhere else: it counts as content
+    return !!p?.view && !p.buf && !p.view.state.doc.length;
   }
 
   // Swaps what pane id shows: a terminal, or an empty editor without term.
