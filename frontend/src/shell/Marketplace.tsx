@@ -486,34 +486,36 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
                   <progress aria-label={`Downloading ${r.name}`} max={100} value={progress?.total ? percent : undefined} />
                 )}
               </div>
-              {r.offer && installed[r.kind] && (!r.have || r.outdated) && (
-                <button
-                  type="button"
-                  className="mk-btn"
-                  disabled={busy || downloading}
-                  aria-label={`${r.have ? "Update" : "Install"} ${r.name}`}
-                  onClick={(e) => {
-                    opener.current = e.currentTarget;
-                    get(r);
-                  }}
-                >
-                  {r.have ? "Update" : "Install"}
-                </button>
-              )}
-              {r.have && (
-                <button
-                  type="button"
-                  className="mk-btn"
-                  disabled={busy || downloading}
-                  aria-label={`Remove ${r.name}`}
-                  onClick={(e) => {
-                    opener.current = e.currentTarget;
-                    setRemoving(r);
-                  }}
-                >
-                  Remove
-                </button>
-              )}
+              <div className="mk-buttons">
+                {r.offer && installed[r.kind] && (!r.have || r.outdated) && (
+                  <button
+                    type="button"
+                    className="mk-btn"
+                    disabled={busy || downloading}
+                    aria-label={`${r.have ? "Update" : "Install"} ${r.name}`}
+                    onClick={(e) => {
+                      opener.current = e.currentTarget;
+                      get(r);
+                    }}
+                  >
+                    {r.have ? "Update" : "Install"}
+                  </button>
+                )}
+                {r.have && (
+                  <button
+                    type="button"
+                    className="mk-btn"
+                    disabled={busy || downloading}
+                    aria-label={`Remove ${r.name}`}
+                    onClick={(e) => {
+                      opener.current = e.currentTarget;
+                      setRemoving(r);
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
             </li>
           );
         })}

@@ -271,10 +271,10 @@
 }
 /* Language packs and plugins have no picture: a small icon beside the text, the buttons at the right. */
 .mk-list:not(:has(> li:not(.mk-compact))) {
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 }
 .mk-list > li.mk-compact {
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr auto;
   grid-template-rows: auto;
   align-content: start;
   align-items: start;
@@ -302,6 +302,24 @@
 }
 .mk-compact .mk-copy {
   grid-column: 2;
+}
+/* Wrapped only so a compact card can place them as one; a tall card lays them out itself. */
+.mk-buttons {
+  display: contents;
+}
+.mk-compact .mk-buttons {
+  display: flex;
+  gap: 8px;
+  grid-column: 3;
+  grid-row: 1;
+}
+/* Beside tall cards the column is narrow: the buttons go under the text. */
+.mk-list:has(> li:not(.mk-compact)) .mk-compact .mk-copy {
+  grid-column: 2 / -1;
+}
+.mk-list:has(> li:not(.mk-compact)) .mk-compact .mk-buttons {
+  grid-column: 2 / -1;
+  grid-row: 2;
 }
 .mk-list > li.mk-compact:has(.mk-look-btn) {
   cursor: pointer;
