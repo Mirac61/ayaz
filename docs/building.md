@@ -30,7 +30,8 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | C/C++ (language pack, Settings → Languages) | `clangd` (Xcode Command Line Tools, or `clang` on Arch); a `compile_commands.json` gives it the real flags |
 | TypeScript, JavaScript | `bun add -g typescript typescript-language-server` |
 | HTML, CSS, JSON, YAML | `bun add -g vscode-langservers-extracted yaml-language-server` |
-| Java | `jdtls` (Homebrew or AUR) |
+| Java (language pack, Settings → Languages) | `jdtls` (Homebrew or AUR) |
+| C# (language pack, Settings → Languages) | `roslyn-language-server` (`dotnet tool install --global roslyn-language-server --prerelease`); debugging needs `netcoredbg` |
 | Python (language pack, Settings → Languages) | `pyright-langserver` (`bun add -g pyright`) |
 | Rust (language pack, Settings → Languages) | `rust-analyzer` |
 | Lua | `lua-language-server` |
@@ -43,4 +44,4 @@ Ayaz starts them through your login shell (on Windows: from `PATH`), so whatever
 | Nim | `nimlangserver` (`nimble install nimlangserver`) |
 | Terraform | `terraform-ls` |
 
-Debugging needs the adapter for the language: `dlv` (Go), `debugpy` (Python, with the language pack), `lldb-dap` (C, C++, Rust, with their language packs).
+Debugging needs the adapter for the language: `dlv` (Go), `debugpy` (Python, with the language pack), `lldb-dap` (C, C++, Rust, with their language packs), `netcoredbg` (C#, with the language pack).

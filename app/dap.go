@@ -43,10 +43,10 @@ var dapAdapters = map[string]dapAdapter{
 	"coreclr": {binary: "netcoredbg", command: "netcoredbg --interpreter=vscode", stdio: true},
 }
 
-// adapterEnabled reports whether the adapter may run: all but Delve and netcoredbg need a language pack that switches
+// adapterEnabled reports whether the adapter may run: all but Delve need a language pack that switches
 // them on. GDB debugs what lldb does, so lldb's packs switch it on too.
 func adapterEnabled(name string, packs []languagePack) bool {
-	if name == "go" || name == "coreclr" {
+	if name == "go" {
 		return true
 	}
 	if name == "gdb" {

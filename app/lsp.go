@@ -23,8 +23,6 @@ var lspServers = map[string]string{
 	"html":                "vscode-html-language-server --stdio",
 	"css":                 "vscode-css-language-server --stdio",
 	"json":                "vscode-json-language-server --stdio",
-	"jdtls":               "jdtls",
-	"roslyn":              "roslyn-language-server --stdio --autoLoadProjects",
 	"yaml":                "yaml-language-server --stdio",
 	"taplo":               "taplo lsp stdio",
 	"tinymist":            "tinymist lsp",
@@ -79,18 +77,10 @@ func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
 		emitLsp(LspStatus{WS: cfg.WS, Lang: cfg.Lang, State: "missing", Command: bin})
 		return
 	}
-	switch cfg.Lang {
-	case "clangd":
-		if !hasCompileDB(w.Root) {
-			emitLsp(LspStatus{WS: cfg.WS, Lang: cfg.Lang, State: "nocdb", Command: bin})
-		}
-	case "jdtls":
-		// jdtls keeps its index in a data folder per project; outside the project so it doesn't show in the tree.
-		cache, _ := os.UserCacheDir()
-		sum := sha256.Sum256([]byte(w.Root))
-		command += " -data '" + filepath.Join(cache, "ayaz", "jdtls", hex.EncodeToString(sum[:8])) + "'"
+	if cfg.Lang == "clangd" && !hasCompileDB(w.Root) {
+		emitLsp(LspStatus{WS: cfg.WS, Lang: cfg.Lang, State: "nocdb", Command: bin})
 	}
-	srv, err := lsp.Start(w.Root, shell, command)
+	srv, err := lsp.Start(w.Root, shell, projectCommand(cfg.Lang, command, w.Root))
 	if err != nil {
 		log.Println("lsp:", err)
 		return
@@ -114,6 +104,16 @@ func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
 			return
 		}
 	}
+}
+
+// jdtls keeps its index in a data folder per project; outside the project so it doesn't show in the tree.
+func projectCommand(server, command, root string) string {
+	if server != "jdtls" {
+		return command
+	}
+	cache, _ := os.UserCacheDir()
+	sum := sha256.Sum256([]byte(root))
+	return command + " -data '" + filepath.Join(cache, "ayaz", "jdtls", hex.EncodeToString(sum[:8])) + "'"
 }
 
 func emitLsp(st LspStatus) {

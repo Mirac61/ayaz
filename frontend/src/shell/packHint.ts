@@ -11,6 +11,8 @@ const OFFERS = [
     extensions: ["c", "h", "cc", "cpp", "cxx", "hh", "hpp", "hxx"],
     gives: "language server, formatter or debugger",
   },
+  { id: "java", name: "Java", extensions: ["java"], gives: "language server" },
+  { id: "csharp", name: "C#", extensions: ["cs"], gives: "language server or debugger" },
 ];
 
 interface Toast {
