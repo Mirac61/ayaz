@@ -252,6 +252,39 @@ test("the tree menu asks for trust once, then opens the preview beside the code,
   expect(JSON.parse(session).layout).toHaveProperty("pane");
 });
 
+test("the preview tab's context menu copies the component file, not its component:// URL", async () => {
+  loadSettings('{"onboarded": true, "vim": false}');
+  localStorage.setItem("ayaz.sidebar", "on");
+  files.previewTrusted.mockResolvedValueOnce(true);
+  const copy = vi.spyOn(backend as unknown as { copy: () => Promise<void> }, "copy").mockResolvedValue(undefined);
+  const el = host();
+  const root = createRoot(el);
+  const ws: Info = { id: "w", name: "ayaz", root: "/ws" };
+  root.render(createElement(Workbench, { ws, onSwitch: () => {} }));
+  cleanup.push(() => root.unmount());
+
+  const row = (name: string) => [...el.querySelectorAll<HTMLElement>(".tree-row")].find((r) => r.textContent?.includes(name));
+  const menuItem = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent?.includes(label));
+  await vi.waitFor(() => expect(row("Button.tsx")).toBeDefined());
+  row("Button.tsx")!.click();
+  await vi.waitFor(() => expect(el.querySelector(".cm-content")?.textContent).toContain("save = 1"));
+  row("Button.tsx")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(menuItem("Live Preview")).toBeDefined());
+  menuItem("Live Preview")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+  await vi.waitFor(() => expect(el.querySelector(".component-preview-frame")).not.toBeNull());
+
+  // the preview tab carries the LIVE badge; its path is component://Button.tsx
+  const previewTab = [...el.querySelectorAll<HTMLElement>(".tab")].find(
+    (t) => t.querySelector(".tab-preview-badge")?.textContent === "LIVE",
+  );
+  expect(previewTab).toBeDefined();
+  previewTab!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(menuItem("Copy relative path")).toBeDefined());
+  menuItem("Copy relative path")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+  await vi.waitFor(() => expect(copy).toHaveBeenCalledWith("Button.tsx"));
+});
+
 function command(overrides: Partial<Record<keyof Files, unknown>> = {}) {
   const fail = vi.fn();
   const setPicker = vi.fn();

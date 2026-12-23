@@ -73,7 +73,7 @@
   },
 
   // An icon pack from <config>/icons: its glyphs for files, folders and symbols go over the editor's own ones.
-  // "" keeps the editor's own glyphs. The Themes page of the settings lists the installed packs.
+  // "" keeps the editor's own glyphs. The Themes page of the settings lists the installed packs, the marketplace gets more.
   // "iconPack": "",
 
   // Colors of the mode name and the status line counts as hex. They go over the theme. Delete a key to get its default back.
@@ -132,7 +132,7 @@
   // Tab takes the suggestion, Cmd/Ctrl+Right one word, Esc drops it.
   "ghost": { "enabled": false, "delayMs": 300, "provider": "copilot", "endpoint": "", "model": "" },
 
-  // Your own language servers, or overrides for built-in ones ("gopls", "clangd", ...), keyed by server name.
+  // Your own language servers, or overrides for built-in ones ("gopls", "ts", ...), keyed by server name.
   // "languageId" is optional and defaults to the first extension (without a dot, lowercase).
   "servers": {
     // "zls": { "command": "zls", "extensions": ["zig"], "languageId": "zig" },
@@ -173,14 +173,14 @@
   // "formatter" is a shell command reading stdin and writing stdout; ${file} expands to the shell-quoted file path.
   "languages": {
     "go": { "tabs": true, "formatOnSave": true },
-    "c": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
-    "h": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
-    "cc": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
-    "cpp": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
-    "cxx": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
-    "hh": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
-    "hpp": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
-    "hxx": { "formatOnSave": true, "formatter": "clang-format --assume-filename=${file}" },
+    "c": { "formatOnSave": true },
+    "h": { "formatOnSave": true },
+    "cc": { "formatOnSave": true },
+    "cpp": { "formatOnSave": true },
+    "cxx": { "formatOnSave": true },
+    "hh": { "formatOnSave": true },
+    "hpp": { "formatOnSave": true },
+    "hxx": { "formatOnSave": true },
     "md": { "wrap": true },
     "typ": { "wrap": true, "formatOnSave": true },
     "tex": { "wrap": true },

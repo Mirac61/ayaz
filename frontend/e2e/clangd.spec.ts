@@ -1,5 +1,8 @@
 import { expect, test } from "./test";
 import { execSync } from "node:child_process";
+import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { e2eConfig } from "../playwright.config";
 
 const hasClangd = (() => {
   try {
@@ -9,6 +12,14 @@ const hasClangd = (() => {
     return false;
   }
 })();
+
+// C is served only with its language pack; later specs must see it without again.
+const pack = join(e2eConfig, "languages", "cpp");
+test.beforeAll(() => {
+  mkdirSync(pack, { recursive: true });
+  cpSync("../app/testdata/languages/cpp/language.json", join(pack, "language.json"));
+});
+test.afterAll(() => rmSync(pack, { recursive: true, force: true }));
 
 // M9: clangd through the same lsp stream; no compile_commands.json in the test workspace, so the hint shows.
 test("clangd: hint, diagnostic, gd into a system header", async ({ page }) => {

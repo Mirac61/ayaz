@@ -34,7 +34,8 @@ if ! timeout 60 sudo apt-get $APT update; then
 fi
 if [ "$#" -gt 0 ]; then
   # Download apart from installing, so a timeout never cuts dpkg off halfway; the retry keeps what already arrived.
-  if ! timeout 240 sudo apt-get $APT install -y --download-only "$@"; then
+  # A healthy mirror delivers 220 MB in under a minute; after 90 s it is trickling.
+  if ! timeout 90 sudo apt-get $APT install -y --download-only "$@"; then
     main_archive
     timeout 240 sudo apt-get $APT install -y --download-only "$@"
   fi

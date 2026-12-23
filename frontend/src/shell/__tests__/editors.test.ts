@@ -4,6 +4,8 @@ import { backend } from "../../core/backend";
 import { closedEvictions, Editors, PANEL, revPanePlan } from "../editors";
 import { UndoSteps } from "../undoSteps";
 import { Waits } from "../waits";
+import { setLanguagePacks } from "../../lang/packs";
+import { NATIVE_PACKS } from "../../lang/__tests__/nativePacks";
 
 function fakeEditors(
   paneId: number,
@@ -28,6 +30,9 @@ function fakeEditors(
   });
   return { ed, getDoc: () => state.doc.toString() };
 }
+
+// C++ is formatted only with its pack
+setLanguagePacks(NATIVE_PACKS);
 
 test("closedEvictions keeps the newest files, but not a big recent one", () => {
   const sizes: Record<string, number> = { old: 10, big: 1_000_001, mid: 20, fresh: 30 };

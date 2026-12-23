@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Mirac61/ayaz/internal/workspace"
 )
 
 func TestRunFormatterLookupTimeout(t *testing.T) {
@@ -43,5 +45,27 @@ func TestRunFormatterLookupTimeout(t *testing.T) {
 				t.Fatalf("probe child pid %d still alive after lookup timeout", pid)
 			}
 		}
+	}
+}
+
+// Format must hand the installed packs to the resolver.
+func TestFormatUsesLanguagePack(t *testing.T) {
+	conf, root := t.TempDir(), t.TempDir()
+	t.Setenv("AYAZ_CONFIG_DIR", conf)
+	dir := filepath.Join(conf, "languages", "up")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"id": "up", "name": "Up", "version": "1", "extensions": ["up"], "formatter": {"command": "tr a-z A-Z"}}`
+	if err := os.WriteFile(filepath.Join(dir, "language.json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := &WorkspaceService{reg: workspace.NewRegistry()}
+	w, err := s.reg.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := s.Format(w.ID, "a.up", "abc"); err != nil || out != "ABC" {
+		t.Fatalf("got %q %v", out, err)
 	}
 }

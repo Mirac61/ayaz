@@ -1,5 +1,6 @@
 // Test runner model: what a runner is called with and what its output means. No editor imports.
 
+import { packTests } from "../lang/packs";
 import type { Files } from "./backend";
 import { escape, expandTask } from "./tasks";
 
@@ -280,5 +281,7 @@ export function testCommand(a: TestAdapter, scope: Scope, at: TestAt, template?:
 export function adapterFor(path: string): TestAdapter | null {
   const dot = path.lastIndexOf(".");
   const ext = dot < 0 ? "" : path.slice(dot + 1).toLowerCase();
-  return adapters.find((a) => a.exts.includes(ext)) ?? null;
+  const found = adapters.find((a) => a.exts.includes(ext));
+  // Python's runner is switched on by its language pack
+  return found && (found.id !== "py" || packTests("py")) ? found : null;
 }

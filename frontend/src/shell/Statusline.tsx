@@ -33,7 +33,6 @@ interface Props {
   updateProgress: UpdateProgress | null;
   diag: { errors: number; warnings: number };
   lspMissing: ReadonlySet<string>;
-  corner: { x: number; w: number };
   card: boolean;
   onChanges(): void;
   onUpdate(): void;
@@ -108,10 +107,10 @@ export function Statusline(props: Props) {
   );
   const copy = copyLabel(props.copying);
 
-  // The two corners under the pane in use. Left: mode and messages. Right: only what has something to say right now;
+  // The two corners under the editor area, fixed so they stay put when the focus moves. Left: mode and messages. Right: only what has something to say right now;
   // what merely describes the file is in the card (<C-g>).
   const line = (
-    <div className="corners" style={{ marginLeft: `${props.corner.x * 100}%`, width: `${props.corner.w * 100}%` }}>
+    <div className="corners">
       {mode}
       {remote && (
         <span className="remote-badge" title={`Connected via SSH to ${remote.host || "remote"}`}>

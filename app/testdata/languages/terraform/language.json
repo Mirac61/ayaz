@@ -1,0 +1,23 @@
+{
+  "id": "terraform",
+  "name": "Terraform",
+  "version": "1.0.0",
+  "extensions": [
+    "tf",
+    "tfvars"
+  ],
+  "languageId": "terraform",
+  "languageIds": {
+    "tfvars": "terraform-vars"
+  },
+  "server": {
+    "name": "terraform",
+    "command": "terraform-ls serve",
+    "install": {
+      "darwin": "brew install hashicorp/tap/terraform-ls",
+      "windows": "winget install Hashicorp.TerraformLanguageServer",
+      "linux-arch": "install terraform-ls from the AUR (for example yay -S terraform-ls), or install it from github.com/hashicorp/terraform-ls/releases",
+      "linux": "install terraform-ls from github.com/hashicorp/terraform-ls/releases"
+    }
+  }
+}

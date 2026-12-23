@@ -4,6 +4,7 @@ import { diff } from "../core/buffers";
 import { revealLabel } from "../core/keymap";
 import { isRemoteMode } from "../core/nativeBridge";
 import type { MenuItem } from "../ui/ui";
+import { COMPONENT } from "../core/viewers";
 import type { Editors } from "./editors";
 import { useStatus } from "./status";
 
@@ -45,24 +46,35 @@ export function WhenBlank({ children }: { children: ReactNode }) {
   return s.path === null && s.lines === 1 && s.col === 1 ? <>{children}</> : null;
 }
 
-export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath: () => void; reveal: () => void }): MenuItem[] {
-  return [
+// A Live Preview tab names its component file: path actions use the file, not the component:// URL.
+export function tabMenuFile(path: string): string {
+  return path.startsWith(COMPONENT) ? path.slice(COMPONENT.length) : path;
+}
+
+export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath?: () => void; reveal?: () => void }): MenuItem[] {
+  const items: MenuItem[] = [
     {
       label: "Close others",
       icon: <PanelTopClose />,
       run: ops.closeOthers,
     },
-    {
+  ];
+  // a tab that is not a file (the Marketplace) has no path to copy or reveal
+  if (ops.copyPath) {
+    items.push({
       label: "Copy relative path",
       icon: <Copy />,
       sep: true,
       run: ops.copyPath,
-    },
-    {
+    });
+  }
+  if (ops.reveal) {
+    items.push({
       label: revealLabel(),
       icon: <FolderOpen />,
       disabled: isRemoteMode(),
       run: ops.reveal,
-    },
-  ];
+    });
+  }
+  return items;
 }
