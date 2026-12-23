@@ -44,6 +44,8 @@ const { backend, files } = vi.hoisted(() => {
   for (const name of ["keymap", "snippets"]) {
     backend[name] = async () => "";
   }
+  backend.plugins = async () => [];
+  backend.installedLanguages = async () => [];
   backend.settings = async () => '{"onboarded": true, "vim": false}';
   backend.folderSummary = async () => ({ repo: false });
   backend.hasTool = async () => false;
