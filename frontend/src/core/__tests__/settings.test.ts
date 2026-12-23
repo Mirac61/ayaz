@@ -19,6 +19,11 @@ import {
   themeSpecs,
 } from "../settings";
 import template from "../../../../app/settings.default.json?raw";
+import { setLanguagePacks } from "../../lang/packs";
+import { NATIVE_PACKS } from "../../lang/__tests__/nativePacks";
+import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
+
+setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 
 test("defaults: Go indents with tabs and formats on save, Markdown wraps", () => {
   expect(fileSettings("a/main.go", DEFAULTS)).toEqual({ tabWidth: 4, tabs: true, wrap: false, formatOnSave: true });
@@ -32,6 +37,15 @@ test("defaults: shell, Python and Lua have a formatter but format on save only w
   expect(fileSettings("a.py", DEFAULTS).formatter).toBe("ruff format --stdin-filename ${file} -");
   expect(fileSettings("a.lua", DEFAULTS).formatter).toBe("stylua -");
   expect(fileSettings("a.zsh", DEFAULTS).formatter).toBeUndefined();
+});
+
+test("a language formatter beats the global one, like resolveFormatter in Go", () => {
+  const s = { ...DEFAULTS, formatter: "prettier --stdin-filepath ${file}" };
+  expect(fileSettings("a.py", s).formatter).toBe("ruff format --stdin-filename ${file} -");
+  expect(fileSettings("a.lua", s).formatter).toBe("stylua -");
+  expect(fileSettings("a.ts", s).formatter).toBe("prettier --stdin-filepath ${file}");
+  const o = { ...s, languages: { ...s.languages, py: { formatter: "black -" } } };
+  expect(fileSettings("a.py", o).formatter).toBe("black -");
 });
 
 test("defaults: C and C++ enable formatOnSave with clang-format, overridable per language", () => {

@@ -1,0 +1,21 @@
+{
+  "id": "java",
+  "name": "Java",
+  "version": "1.0.0",
+  "extensions": [
+    "java"
+  ],
+  "languageId": "java",
+  "server": {
+    "name": "jdtls",
+    "command": "jdtls",
+    "install": {
+      "darwin": "brew install jdtls",
+      "windows": "winget install EclipseAdoptium.Temurin.21.JDK or scoop install jdtls",
+      "linux-arch": "sudo pacman -S jdtls",
+      "linux-fedora": "sudo dnf install jdtls",
+      "linux-debian": "sudo apt install jdtls",
+      "linux": "install jdtls with your package manager"
+    }
+  }
+}

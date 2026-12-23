@@ -9,20 +9,27 @@ export type Dir = "left" | "down" | "up" | "right";
 export const panes = (l: Layout): number[] => ("pane" in l ? [l.pane] : l.children.flatMap(panes));
 
 // Puts pane `nid` right after `id` (splitright/splitbelow from my nvim config), before it for a drop on the left or top edge.
-export function split(l: Layout, id: number, dir: "row" | "col", nid: number, before = false): Layout {
+// `share` is the new pane's part of the one it splits.
+export function split(l: Layout, id: number, dir: "row" | "col", nid: number, before = false, share?: number): Layout {
   if ("pane" in l) {
-    return l.pane === id ? { dir, children: before ? [{ pane: nid }, l] : [l, { pane: nid }] } : l;
+    if (l.pane !== id) {
+      return l;
+    }
+    const sizes = share === undefined ? undefined : before ? [share, 1 - share] : [1 - share, share];
+    return { dir, children: before ? [{ pane: nid }, l] : [l, { pane: nid }], ...(sizes && { sizes }) };
   }
   const i = l.children.findIndex((c) => "pane" in c && c.pane === id);
   if (i >= 0 && l.dir === dir) {
     const s = sizesOf(l); // like Vim, the new pane takes half of the one it splits
+    const part = share ?? 0.5;
+    const halves = (all: number) => (before ? [all * part, all * (1 - part)] : [all * (1 - part), all * part]);
     return {
       dir,
       children: [...l.children.slice(0, i + +!before), { pane: nid }, ...l.children.slice(i + +!before)],
-      ...(l.sizes && { sizes: [...s.slice(0, i), s[i] / 2, s[i] / 2, ...s.slice(i + 1)] }),
+      ...((l.sizes || share !== undefined) && { sizes: [...s.slice(0, i), ...halves(s[i]), ...s.slice(i + 1)] }),
     };
   }
-  return { ...l, children: l.children.map((c) => split(c, id, dir, nid, before)) };
+  return { ...l, children: l.children.map((c) => split(c, id, dir, nid, before, share)) };
 }
 
 // Removes a pane; a node left with one child is replaced by it. null when the last pane closes.
@@ -43,6 +50,20 @@ export function close(l: Layout, id: number): Layout | null {
 
 const sizesOf = (l: Split) => l.sizes ?? l.children.map(() => 1 / l.children.length);
 const MIN = 0.05; // smallest share a drag or <C-w>- leaves a pane
+
+// Pane id's share of the column it is stacked in, and what it has together with the neighbor resize() takes from.
+// undefined when it is not stacked.
+export function columnShare(l: Layout, id: number): { share: number; pair: number } | undefined {
+  if ("pane" in l) {
+    return undefined;
+  }
+  const i = l.children.findIndex((c) => "pane" in c && c.pane === id);
+  if (i < 0) {
+    return l.children.map((c) => columnShare(c, id)).find((s) => s !== undefined);
+  }
+  const s = sizesOf(l);
+  return l.dir === "col" ? { share: s[i], pair: s[i] + s[i + 1 < s.length ? i + 1 : i - 1] } : undefined;
+}
 
 // <C-w>=: equal shares everywhere.
 export function equalize(l: Layout): Layout {

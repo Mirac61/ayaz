@@ -99,13 +99,21 @@ export interface PaneProps {
   mount(el: HTMLDivElement): () => void;
   // the drawer's preview lies over it
   covered?: boolean;
+  away?: "bare" | "named"; // in a hidden workspace, without or with its own header
 }
 
 // Panes are siblings positioned from the layout rects, so a split never remounts an existing editor.
-export function Pane({ id, active, style, edge, mount, covered }: PaneProps) {
+export function Pane({ id, active, style, edge, mount, covered, away }: PaneProps) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => mount(el.current!), []);
-  const cls = ["pane", active && "active", covered && "covered", edge.left && "edge-left", edge.top && "edge-top"]
+  const cls = [
+    "pane",
+    away && `away ${away}`,
+    active && "active",
+    covered && "covered",
+    edge.left && "edge-left",
+    edge.top && "edge-top",
+  ]
     .filter(Boolean)
     .join(" ");
   return <div ref={el} className={cls} style={style} data-pane={id} />;

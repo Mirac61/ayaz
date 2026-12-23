@@ -122,7 +122,7 @@ export function termCommands({ ed, ws, say, fail }: Ctx, ops: TermOps): Command[
       run() {
         const lg = ed.termTitled("lazygit");
         if (lg?.pane !== undefined) {
-          return ed.focus(lg.pane);
+          return ed.reveal(lg.pane);
         }
         if (lg) {
           return void ed.open(`term://${lg.title}`, ed.active > 0 ? ed.active : lastSplit.current).catch((e) => fail(errText(e)));

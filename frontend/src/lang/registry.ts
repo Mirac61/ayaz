@@ -2,6 +2,7 @@ import { LanguageDescription, LanguageSupport } from "@codemirror/language";
 import { extOf } from "./ext";
 import { legacy, legacyLanguages, type Loader } from "./legacy";
 import { typst } from "./typst";
+import { packServerFor } from "./packs";
 import { userServerFor } from "./userServers";
 
 export { setUserServers, userServerCommand, type UserServer } from "./userServers";
@@ -30,16 +31,17 @@ const nim: Loader = () => import("./nim").then((m) => new LanguageSupport(m.nim)
 const shell = legacy(() => import("@codemirror/legacy-modes/mode/shell").then((m) => m.shell));
 const latex = legacy(() => import("@codemirror/legacy-modes/mode/stex").then((m) => m.stex));
 const typ: Loader = async () => new LanguageSupport(typst);
-const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
+// id: the LSP languageId of a language whose server comes from a language pack.
+const langs: Record<string, { load: Loader; lsp?: [string, string]; id?: string }> = {
   go: { load: () => import("@codemirror/lang-go").then((m) => m.go()), lsp: ["go", "gopls"] },
-  c: { load: cpp, lsp: ["c", "clangd"] },
-  h: { load: cpp, lsp: ["c", "clangd"] },
-  cc: { load: cpp, lsp: ["cpp", "clangd"] },
-  cpp: { load: cpp, lsp: ["cpp", "clangd"] },
-  cxx: { load: cpp, lsp: ["cpp", "clangd"] },
-  hh: { load: cpp, lsp: ["cpp", "clangd"] },
-  hpp: { load: cpp, lsp: ["cpp", "clangd"] },
-  hxx: { load: cpp, lsp: ["cpp", "clangd"] },
+  c: { load: cpp, id: "c" },
+  h: { load: cpp, id: "c" },
+  cc: { load: cpp, id: "cpp" },
+  cpp: { load: cpp, id: "cpp" },
+  cxx: { load: cpp, id: "cpp" },
+  hh: { load: cpp, id: "cpp" },
+  hpp: { load: cpp, id: "cpp" },
+  hxx: { load: cpp, id: "cpp" },
   js: { load: jsPlain, lsp: ["javascript", "ts"] },
   mjs: { load: jsPlain, lsp: ["javascript", "ts"] },
   jsx: { load: js({ jsx: true }), lsp: ["javascriptreact", "ts"] },
@@ -51,11 +53,11 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
   razor: { load: html },
   css: { load: () => import("@codemirror/lang-css").then((m) => m.css()), lsp: ["css", "css"] },
   json: { load: () => import("@codemirror/lang-json").then((m) => m.json()), lsp: ["json", "json"] },
-  java: { load: () => import("@codemirror/lang-java").then((m) => m.java()), lsp: ["java", "jdtls"] },
-  py: { load: python, lsp: ["python", "pyright"] },
-  pyi: { load: python, lsp: ["python", "pyright"] },
-  pyw: { load: python, lsp: ["python", "pyright"] },
-  rs: { load: () => import("@codemirror/lang-rust").then((m) => m.rust()), lsp: ["rust", "rust-analyzer"] },
+  java: { load: () => import("@codemirror/lang-java").then((m) => m.java()), id: "java" },
+  py: { load: python, id: "python" },
+  pyi: { load: python, id: "python" },
+  pyw: { load: python, id: "python" },
+  rs: { load: () => import("@codemirror/lang-rust").then((m) => m.rust()), id: "rust" },
   yaml: { load: yaml, lsp: ["yaml", "yaml"] },
   yml: { load: yaml, lsp: ["yaml", "yaml"] },
   toml: { load: legacy(() => import("@codemirror/legacy-modes/mode/toml").then((m) => m.toml)), lsp: ["toml", "taplo"] },
@@ -70,23 +72,23 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
   props: { load: xml },
   targets: { load: xml },
   slnx: { load: xml },
-  cs: { load: csharp, lsp: ["csharp", "roslyn"] },
+  cs: { load: csharp, id: "csharp" },
   svg: { load: xml },
   php: { load: php },
-  vue: { load: vue, lsp: ["vue", "vue"] },
-  svelte: { load: svelte, lsp: ["svelte", "svelte"] },
-  ex: { load: elixir, lsp: ["elixir", "elixir"] },
-  exs: { load: elixir, lsp: ["elixir", "elixir"] },
-  nim: { load: nim, lsp: ["nim", "nim"] },
-  nims: { load: nim, lsp: ["nim", "nim"] },
-  nimble: { load: nim, lsp: ["nim", "nim"] },
-  tf: { load: hcl, lsp: ["terraform", "terraform"] },
-  tfvars: { load: hcl, lsp: ["terraform-vars", "terraform"] },
+  vue: { load: vue, id: "vue" },
+  svelte: { load: svelte, id: "svelte" },
+  ex: { load: elixir, id: "elixir" },
+  exs: { load: elixir, id: "elixir" },
+  nim: { load: nim, id: "nim" },
+  nims: { load: nim, id: "nim" },
+  nimble: { load: nim, id: "nim" },
+  tf: { load: hcl, id: "terraform" },
+  tfvars: { load: hcl, id: "terraform-vars" },
   // Non-Terraform HCL: colour only, terraform-ls must not see these files.
   hcl: { load: hcl },
   lua: {
     load: legacy(() => import("@codemirror/legacy-modes/mode/lua").then((m) => m.lua)),
-    lsp: ["lua", "lua-language-server"],
+    id: "lua",
   },
   dockerfile: {
     load: legacy(() => import("@codemirror/legacy-modes/mode/dockerfile").then((m) => m.dockerFile)),
@@ -96,8 +98,8 @@ const langs: Record<string, { load: Loader; lsp?: [string, string] }> = {
     load: legacy(() => import("@codemirror/legacy-modes/mode/dockerfile").then((m) => m.dockerFile)),
     lsp: ["dockerfile", "dockerfile"],
   },
-  typ: { load: typ, lsp: ["typst", "tinymist"] },
-  tex: { load: latex, lsp: ["latex", "texlab"] },
+  typ: { load: typ, id: "typst" },
+  tex: { load: latex, id: "latex" },
   md: {
     // GFM (Q7)
     load: () => import("@codemirror/lang-markdown").then((m) => m.markdown({ base: m.markdownLanguage, codeLanguages })),
@@ -138,8 +140,10 @@ export const loadLanguage = (path: string): Promise<LanguageSupport | null> => e
 
 export const serverFor = (path: string): [lang: string, server: string] | undefined => {
   const ext = extOf(path);
-  return (ext ? userServerFor(ext) : undefined) ?? entryOf(path)?.lsp;
+  return (ext ? (userServerFor(ext) ?? packServerFor(ext)) : undefined) ?? entryOf(path)?.lsp;
 };
+
+export const languageIdFor = (path: string): string | undefined => serverFor(path)?.[0] ?? entryOf(path)?.id;
 
 const names: Record<string, string[]> = {
   go: ["golang"],

@@ -1,6 +1,8 @@
+import { completionContext } from "../completion";
 import { describe, expect, test } from "vitest";
 import { Text } from "@codemirror/state";
 import {
+  initializeError,
   addWorkspaceFolder,
   CAPABILITIES,
   capabilitiesFor,
@@ -13,6 +15,11 @@ import {
 } from "../lsp";
 import { serverFor, setUserServers } from "../../lang/registry";
 import { setPlatform } from "../platform";
+import { setLanguagePacks } from "../../lang/packs";
+import { NATIVE_PACKS } from "../../lang/__tests__/nativePacks";
+import { PYTHON_PACK } from "../../lang/__tests__/pythonPack";
+
+setLanguagePacks([PYTHON_PACK, ...NATIVE_PACKS]);
 
 const dec = new TextDecoder();
 
@@ -125,6 +132,7 @@ test("uriPath: relative inside the workspace, absolute outside", () => {
 test("serverFor: one server per language group", () => {
   expect(serverFor("a/main.go")).toEqual(["go", "gopls"]);
   expect(serverFor("x.c")).toEqual(["c", "clangd"]);
+  expect(serverFor("x.h")).toEqual(["c", "clangd"]);
   expect(serverFor("x.HPP")).toEqual(["cpp", "clangd"]);
   expect(serverFor("x.tsx")).toEqual(["typescriptreact", "ts"]);
   expect(serverFor("x.mjs")).toEqual(["javascript", "ts"]);
@@ -277,4 +285,17 @@ test("addWorkspaceFolder: initialize gets the root as workspace folder, other me
 
 test("installHint: roslyn installs as a dotnet tool", () => {
   expect(installHint("roslyn", "darwin")).toContain("roslyn-language-server");
+});
+
+test("completionContext: only the server's trigger characters count as trigger", () => {
+  expect(completionContext(".", ["."])).toEqual({ triggerKind: 2, triggerCharacter: "." });
+  expect(completionContext("p", ["."])).toEqual({ triggerKind: 1 });
+  expect(completionContext("", ["."])).toEqual({ triggerKind: 1 });
+});
+
+test("initializeError: only a server's error reply is told, with what to do for TypeScript", () => {
+  const e = { code: -32603, message: "No other valid TypeScript installation was found." };
+  expect(initializeError("ts", e)).toBe(`ts: ${e.message} Install TypeScript 7: npm i -g typescript`);
+  expect(initializeError("gopls", { code: 1, message: "boom" })).toBe("gopls: boom");
+  expect(initializeError("ts", new Error("Request timed out"))).toBeNull();
 });

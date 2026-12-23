@@ -42,6 +42,7 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`Cmd+B\` | \`view.sidebar\` | Pin the file tree beside the code, or put it away |
 | \`<C-g>\` | \`file.info\` | File info: position, language, indentation, line endings, server, words |
 | \`<Space>t\` / \`Cmd+J\` | \`term.panel\` | Toggle integrated terminal bottom panel |
+| \`Cmd+Shift+X\`, \`Space x\`, \`Cmd+K x\` | \`extensions.open\` | Marketplace: themes, icon packs, language packs, plugins |
 | \`<Space>tf\` | \`term.float\` | Toggle floating scratchpad terminal |
 | \`<Space>tt\` | \`term.tab\` | Open terminal in current pane tab |
 | \`<Space>uz\` / \`:zen\` | \`view.zen\` | Toggle distraction-free Zen mode |
@@ -66,6 +67,8 @@ Ayaz is a keyboard-first code editor. Every action is a registered command and c
 | \`<C-^>\` | \`tab.alternate\` | Back to the alternate file |
 | \`:set nu\` \`rnu\` \`wrap\` | \`view.*\` | Line numbers and wrap (\`nonu\`, \`nowrap\` turn off) |
 | \`<C-w>=\` | \`pane.equal\` | Equalize split pane proportions |
+| \`Cmd+1\` … \`Cmd+5\` (Linux/Windows \`Ctrl\`) | \`workspace.goto1\` … \`5\` | Switch workspace: each has its own panes, buffers are shared |
+| \`Cmd+Alt+1\` … \`5\` (Linux/Windows \`Ctrl+Shift\`) | \`workspace.move1\` … \`5\` | Move the pane to that workspace |
 | \`<C-w>+\` / \`<C-w>-\` | \`pane.taller\` / \`shorter\` | Adjust split heights |
 | \`<C-w>>\` / \`<C-w><\` | \`pane.wider\` / \`narrower\` | Adjust split widths |
 | \`<C-w>z\` | \`term.maximize\` | Maximize terminal panel |
@@ -164,6 +167,9 @@ Ayaz is configured through a single JSON/JSONC file located at \`~/.config/ayaz/
 | \`stickyScroll\` | \`boolean\` | \`true\` | Stick enclosing function / class headers to editor top. |
 | \`breadcrumb\` | \`boolean\` | \`true\` | Path and enclosing functions above the editor; every part is clickable. |
 | \`gitHistory\` | \`boolean\` | \`true\` | The History page of the Git tab, with the commit graph. |
+| \`newPane\` | \`string\` | \`"right"\` | Where a pane goes that no command gave a direction: \`right\`, \`down\` or \`auto\` (longer side). |
+| \`paneGap\` | \`number\` | \`0\` | Space between panes in px (0 to 24). |
+| \`workspaceLayouts\` | \`string[]\` | \`[]\` | How workspace 1 to 5 starts: \`editor\`, \`terminal-below\`, \`terminal-right\`. |
 | \`inlineBlame\` | \`boolean\` | \`false\` | Who last changed the cursor line, faded after its end (hidden while selecting or typing). \`<Space>ub\` toggles it. |
 | \`packageManager\` | \`"npm" \\| "pnpm" \\| "bun"\` | \`"npm"\` | What the “Install” button uses for language servers from the npm registry, and what runs \`package.json\` scripts in a project without a lockfile. |
 | \`prose\` | \`boolean\` | \`false\` | Spelling and grammar check in Markdown, Typst and plain text via \`harper-ls\`. |

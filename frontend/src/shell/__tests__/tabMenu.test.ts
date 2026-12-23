@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { revealLabel } from "../../core/keymap";
-import { editorMenuItems, fileTabMenuItems } from "../Workbench";
+import { editorMenuItems, fileTabMenuItems, tabMenuFile } from "../Workbench";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -16,6 +16,22 @@ test("fileTabMenuItems disables the reveal item in remote mode", () => {
   const localItems = fileTabMenuItems({ closeOthers: () => {}, copyPath: () => {}, reveal: () => {} });
   const localReveal = localItems.find((it) => it.label === revealLabel());
   expect(localReveal?.disabled).toBe(false);
+});
+
+test("tabMenuFile strips the component:// prefix so copy and reveal name the file", () => {
+  expect(tabMenuFile("component://src/Card.tsx")).toBe("src/Card.tsx");
+  expect(tabMenuFile("src/Card.tsx")).toBe("src/Card.tsx");
+  expect(tabMenuFile("term://shell")).toBe("term://shell");
+  expect(tabMenuFile("")).toBe("");
+});
+
+test("fileTabMenuItems drops the path actions for a tab that is not a file", () => {
+  const market = fileTabMenuItems({ closeOthers: () => {} });
+  expect(market.map((it) => it.label)).toEqual(["Close others"]);
+
+  vi.stubGlobal("window", { location: { search: "" } });
+  const file = fileTabMenuItems({ closeOthers: () => {}, copyPath: () => {}, reveal: () => {} });
+  expect(file.map((it) => it.label)).toEqual(["Close others", "Copy relative path", revealLabel()]);
 });
 
 test("editorMenuItems provides icons and platform shortcuts for every item", () => {

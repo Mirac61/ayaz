@@ -12,7 +12,15 @@ import { indentUnit } from "@codemirror/language";
 import type { Files } from "../core/backend";
 import type { Bytes } from "../core/upload";
 import { Buffers, DOCS, diff, diffSide, isDirty, isVirtual, parseRev, type Buffer } from "../core/buffers";
-import { setLspHost, formatDocument, fileOps, toChanges, type FormatResult, type WorkspaceEdit } from "../editor/lsp";
+import {
+  closeServer,
+  setLspHost,
+  formatDocument,
+  fileOps,
+  toChanges,
+  type FormatResult,
+  type WorkspaceEdit,
+} from "../editor/lsp";
 import { proseCount } from "../editor/prose";
 import {
   createState,
@@ -22,22 +30,28 @@ import {
   setNumbers,
   setWrap,
   settingsEffects,
+  reloadLanguageTools,
   spellchecking,
   spellcheckAttr,
   noSpellcheckAttr,
   swapState,
 } from "../editor/editor";
+import type { LanguagePack } from "../lang/packs";
+import { setDiagnostics } from "@codemirror/lint";
 import { cleanupChanges } from "../editor/cleanup";
 import { isReading, linkAt, toggleReading } from "../editor/mdlive";
 import { resolveLink } from "../terminal/links";
 import { openTerminal, setTermZoom, termFontSize, termZoom, type TermHandle, type TermOptions } from "../terminal/terminal";
-import { BROWSER, PREVIEW, rememberBrowse, viewerFor } from "../core/viewers";
+import { BROWSER, COMPONENT, PREVIEW, hasComponent, isComponentFile, rememberBrowse, viewerFor } from "../core/viewers";
 import "../viewers/browser";
+import "../viewers/component";
 import "../viewers/html";
 import "../viewers/image";
 import "../viewers/diagram";
 import { diagramKind } from "../core/diagram";
 import "../viewers/pdf";
+import "../viewers/market";
+import { MARKET } from "./marketWish";
 import { backend } from "../core/backend";
 import { notify } from "../core/notifications";
 import { Jumps, type Spot } from "./jumps";
@@ -73,11 +87,21 @@ const RECENT_MAX = 100;
 const TERM = "term://"; // a terminal's tab, next to the files'
 const isTermTab = (t: string) => t.startsWith(TERM);
 
+function showPress(btn: HTMLElement) {
+  btn.addEventListener("pointerdown", () => {
+    btn.classList.add("pressed");
+    for (const end of ["pointerup", "pointercancel"]) {
+      addEventListener(end, () => setTimeout(() => btn.classList.remove("pressed"), 120), { once: true });
+    }
+  });
+}
+
 export class Editors {
   readonly buffers: Buffers;
   private panes = new Map<number, Pane>();
   private mru: string[] = []; // buffers, most recent first
   private recentKey: string;
+  private watched = new WeakSet<HTMLElement>(); // pane elements whose focus showViewer already follows
   private lastEditor = 0; // where files open while a terminal pane is active
   private tabs = new Map<number, string[]>(); // per pane: files shown in it, in the order first shown
   private alternates = new Map<number, string>();
@@ -125,11 +149,32 @@ export class Editors {
   onTabMenu: (at: { x: number; y: number }, path: string, id: number) => void = () => {}; // right click on a tab
   // the x behind a split pane's name
   onPaneClose: (id: number) => void = () => {};
+  onLivePreview: (file: string) => void = () => {};
+  // a preview pane would like to be `px` tall, its tab bar included
+  onPreviewHeight: (id: number, px: number) => void = () => {};
   // where the top line shows the files
   private tabHost: HTMLElement | null = null;
   private strips: { id: number; w: number }[] = []; // top-edge panes, see setStrips
   private steps = new UndoSteps(); // see there: u runs in the pane that made the latest step
   active = 0;
+  private away = new Set<number>(); // panes of hidden workspaces
+  // Shows the workspace of a hidden pane: only for somebody who asked to go there, see reveal().
+  onReveal: (id: number) => void = () => {};
+  reveal(id: number) {
+    if (this.away.has(id)) {
+      this.onReveal(id);
+    }
+    this.focus(id);
+  }
+  isAway(id: number) {
+    return this.away.has(id);
+  }
+  setAway(ids: number[], current: number) {
+    this.away = new Set(ids);
+    if (this.away.has(this.lastEditor)) {
+      this.lastEditor = current;
+    }
+  }
 
   // The root .editorconfig, read before the first buffer is made. Missing or unreadable: none.
   private editorConfig: Promise<void>;
@@ -274,7 +319,7 @@ export class Editors {
 
   // Creates the view for pane `id`. A split passes `from`, and the new pane shows the same buffer.
   // With term, the pane runs a terminal instead.
-  attach(id: number, parent: HTMLElement, from?: number, term?: TermOptions) {
+  attach(id: number, parent: HTMLElement, from?: number, term?: TermOptions, focus = true) {
     if (term) {
       // Its own box, so a hidden terminal can move to another pane.
       const box = document.createElement("div");
@@ -288,12 +333,17 @@ export class Editors {
         onOpenFile: (...a) => this.termLink(...a),
         onExit: () => this.termExited(handle!, term.onExit),
       });
-      this.showTerm(id, parent, {
-        term: handle,
-        box,
-        title: this.freshTermTitle(term.title ?? term.cmd ?? "shell"),
-        cmd: term.cmd ?? "",
-      });
+      this.showTerm(
+        id,
+        parent,
+        {
+          term: handle,
+          box,
+          title: this.freshTermTitle(term.title ?? term.cmd ?? "shell"),
+          cmd: term.cmd ?? "",
+        },
+        focus,
+      );
       term.onOpen?.(handle);
       return;
     }
@@ -468,7 +518,7 @@ export class Editors {
       return;
     }
     const i = list.indexOf(cur ?? "");
-    await this.open(list[(i + d + list.length) % list.length]);
+    await this.open(list[(i + d + list.length) % list.length], this.active);
   }
 
   tabPaths(id = this.active): string[] {
@@ -538,12 +588,77 @@ export class Editors {
     this.renderTabs(id);
   }
 
+  // In a preview's bar: the color behind the component, and back to none.
+  private renderBackground(bar: HTMLElement, id: number, preview: boolean) {
+    const viewer = this.panes.get(id)?.viewer;
+    let pick = bar.querySelector<HTMLInputElement>(":scope > .tab-bg");
+    let none = bar.querySelector<HTMLButtonElement>(":scope > .tab-bg-none");
+    if (!preview || !viewer?.background) {
+      pick?.remove();
+      none?.remove();
+      return;
+    }
+    if (!pick || !none) {
+      pick = Object.assign(document.createElement("input"), { type: "color", className: "tab-bg", title: "Background color" });
+      pick.setAttribute("aria-label", "Background color");
+      none = Object.assign(document.createElement("button"), { type: "button", className: "tab-bg-none", textContent: "⌀" });
+      none.title = "Transparent background";
+      none.setAttribute("aria-label", "Transparent background");
+      bar.append(pick, none);
+    }
+    const [input, reset] = [pick, none];
+    const show = (color: string) => {
+      input.value = color || "#ffffff";
+      input.toggleAttribute("data-unset", !color);
+      reset.hidden = !color;
+    };
+    const set = (color: string) => show(this.panes.get(id)!.viewer!.background!(color));
+    input.oninput = () => set(input.value);
+    reset.onclick = () => set("");
+    show(viewer.background());
+  }
+
+  // Pane `id`, a Live Preview, shows another component: its tab is replaced, the focus stays.
+  swapLive(id: number, file: string, fresh = false) {
+    // a new split starts with a copy of the code: beside the preview it would be a second tab of the same name
+    this.tabs.set(id, fresh ? [] : (this.tabs.get(id) ?? []).filter((t) => !t.startsWith(COMPONENT)));
+    this.showViewer(id, COMPONENT + file, false);
+  }
+
+  private isLive(id: number) {
+    return !!this.currentTab(id)?.startsWith(COMPONENT);
+  }
+
+  // The code beside a preview: the editor used last, which can be the pane that has turned into the preview since.
+  private codePane(terminals = false) {
+    const code = (id: number) =>
+      id > 0 && this.panes.has(id) && !this.away.has(id) && !this.isLive(id) && (terminals || !this.panes.get(id)!.term);
+    return code(this.lastEditor) ? this.lastEditor : ([...this.panes.keys()].find(code) ?? 0);
+  }
+
   // The button at the top right of a Markdown or SVG pane: rendered view and source.
   private renderToggle(id: number, p: Pane) {
     const path = this.currentTab(id) ?? "";
     const isPrev = path.startsWith(PREVIEW);
     const clean = isPrev ? path.slice(PREVIEW.length) : path;
     let btn = p.el.querySelector<HTMLElement>(":scope > .render-toggle");
+    // a component gets the same button, which opens its Live Preview
+    const live = isComponentFile(path) && hasComponent(path, p.view?.state.doc.toString() ?? "");
+    if (btn && btn.classList.contains("live-toggle") !== live) {
+      btn.remove();
+      btn = null;
+    }
+    if (live) {
+      if (!btn) {
+        const open = this.toggleButton(p, "render-toggle live-toggle", "Live Preview");
+        open.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          this.setActive(id);
+          this.onLivePreview(this.currentTab(id)!);
+        });
+      }
+      return;
+    }
     if (
       (!isPrev && (path.includes("://") || path.startsWith("/"))) ||
       (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))
@@ -553,19 +668,21 @@ export class Editors {
     if (btn) {
       return;
     }
-    btn = Object.assign(document.createElement("button"), {
-      type: "button",
-      className: "render-toggle",
-      title: "Rendered view / source",
-    });
-    btn.setAttribute("aria-label", "Toggle rendered view and source");
-    btn.tabIndex = -1;
+    btn = this.toggleButton(p, "render-toggle", "Rendered view / source", "Toggle rendered view and source");
     btn.addEventListener("mousedown", (e) => {
       e.preventDefault();
       this.setActive(id);
       this.toggleRendered();
     });
+  }
+
+  private toggleButton(p: Pane, className: string, title: string, label = title) {
+    const btn = Object.assign(document.createElement("button"), { type: "button", className, title });
+    btn.setAttribute("aria-label", label);
+    btn.tabIndex = -1;
+    showPress(btn);
     p.el.append(btn);
+    return btn;
   }
 
   // The top line names the files of the pane in use; every pane keeps its own name for splits (CSS hides a single one).
@@ -633,14 +750,14 @@ export class Editors {
     }
     this.renderToggle(id, p);
     this.renderPaneName(id, p);
-    if (this.stripIds().includes(id) || id === this.lowerPane()) {
+    if (this.stripIds().includes(id) || id === this.lowerPane() || this.isLive(id)) {
       this.renderStrip();
     }
   }
 
   // The panel has no files of its own: the top line stays with the editor used last.
   private stripPane() {
-    return this.active > 0 ? this.active : this.lastEditor;
+    return this.active > 0 && !this.isLive(this.active) ? this.active : this.codePane(true);
   }
 
   private tabLabel(path: string): string {
@@ -649,6 +766,9 @@ export class Editors {
     }
     if (path.startsWith(BROWSER)) {
       return path.slice(BROWSER.length);
+    }
+    if (path === MARKET) {
+      return "Marketplace";
     }
     return path.slice(path.lastIndexOf("/") + 1);
   }
@@ -668,7 +788,11 @@ export class Editors {
       textContent: cur ? this.tabLabel(cur) : "[No Name]",
       title: cur ?? "",
     });
-    const bufPath = cur?.startsWith(PREVIEW) ? cur.slice(PREVIEW.length) : cur;
+    const bufPath = cur?.startsWith(PREVIEW)
+      ? cur.slice(PREVIEW.length)
+      : cur?.startsWith(COMPONENT)
+        ? cur.slice(COMPONENT.length)
+        : cur;
     const b = bufPath === undefined ? undefined : this.buffers.get(bufPath);
     if (b && isDirty(b)) {
       label.append(Object.assign(document.createElement("span"), { className: "dirty", title: "Modified" }));
@@ -702,7 +826,13 @@ export class Editors {
     }
     const ids = this.stripIds().filter((id) => this.panes.has(id));
     const multi = this.strips.length > 1;
-    const lower = this.lowerPane();
+    // the focused lower pane, and a preview that has no group up there, focused or not
+    // With only previews beside it, the code pane's files are in the title bar anyway: no second name line for it.
+    const real = [...this.panes.keys()].filter((id) => id > 0);
+    const alone = real.some((id) => this.isLive(id)) && real.every((id) => ids.includes(id) || this.isLive(id));
+    const inTitle = multi || alone ? ids : [];
+    const lower = new Set([this.lowerPane(), ...[...this.panes.keys()].filter((id) => this.isLive(id) && !inTitle.includes(id))]);
+    lower.delete(0);
     const old = [...host.querySelectorAll<HTMLElement>(":scope > .tabbar")];
     const kept = ids.map((id) => this.renderBar(host, id, old, multi));
     old.filter((b) => !kept.includes(b)).forEach((b) => b.remove());
@@ -710,14 +840,15 @@ export class Editors {
     kept.forEach((b, i) => host.children[i] !== b && host.insertBefore(b, host.children[i] ?? null));
     // the pane's own name line is the group's job now
     for (const [id, p] of this.panes) {
-      p.el.classList.toggle("strip", (multi && ids.includes(id)) || id === lower);
-      if (id !== lower) {
+      // an attribute, not a class: React rewrites the class when the focus moves
+      p.el.toggleAttribute?.("data-strip", inTitle.includes(id) || lower.has(id));
+      if (!lower.has(id)) {
         p.el.querySelector(":scope > .tabbar.pane-bar")?.remove();
       }
     }
-    const own = this.panes.get(lower)?.el;
-    if (own) {
-      const bar = this.renderBar(own, lower, [...own.querySelectorAll<HTMLElement>(":scope > .tabbar.pane-bar")], false, true);
+    for (const id of lower) {
+      const own = this.panes.get(id)!.el;
+      const bar = this.renderBar(own, id, [...own.querySelectorAll<HTMLElement>(":scope > .tabbar.pane-bar")], false, true);
       if (bar.parentElement !== own) {
         own.prepend(bar);
       }
@@ -766,7 +897,7 @@ export class Editors {
         compared.set(d.real, d.stage ? "RESULT" : "WORKING");
       }
     }
-    const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER)));
+    const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER) && t !== MARKET));
     // many tabs scroll in their own row, the + stays
     let strip = bar.querySelector<HTMLElement>(":scope > .tab-strip");
     if (!strip) {
@@ -781,9 +912,10 @@ export class Editors {
       ...shown.map((path) => {
         const term = isTermTab(path);
         const web = path.startsWith(BROWSER);
-        const isPreview = path.startsWith(PREVIEW);
+        const isLive = path.startsWith(COMPONENT);
+        const isPreview = path.startsWith(PREVIEW) || isLive;
         const active = path === cur,
-          slash = term || web || isPreview || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
+          slash = term || web || isPreview || path === MARKET || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
         const t = document.createElement("button");
         t.type = "button";
         t.className = active ? "tab active" : "tab";
@@ -793,7 +925,13 @@ export class Editors {
         const name = Object.assign(document.createElement("span"), { className: "tab-name" });
         const diff = diffSide(path),
           rev = parseRev(path);
-        const real = diff ? diff.real : rev ? rev.file : isPreview ? path.slice(PREVIEW.length) : path;
+        const real = diff
+          ? diff.real
+          : rev
+            ? rev.file
+            : isPreview
+              ? path.slice(isLive ? COMPONENT.length : PREVIEW.length)
+              : path;
         const headSlash = diff || rev || isPreview ? real.lastIndexOf("/") : slash;
         if (diff || rev) {
           const badge = document.createElement("span");
@@ -810,7 +948,7 @@ export class Editors {
             className: "base",
             textContent: real.slice(headSlash + 1),
           });
-          name.append(badge, base);
+          name.append(...(isLive ? [base] : [badge, base]));
         } else if (active && compared.has(path)) {
           const badge = Object.assign(document.createElement("span"), {
             className: "tab-head-badge",
@@ -822,6 +960,8 @@ export class Editors {
             Object.assign(document.createElement("span"), { className: "dir", textContent: dirs.get(path) }),
             path.slice(slash + 1),
           );
+        } else if (path === MARKET) {
+          name.textContent = "Marketplace";
         } else {
           name.textContent = term
             ? path.slice(TERM.length)
@@ -867,10 +1007,12 @@ export class Editors {
     }
     bar.querySelectorAll(":scope > .tab-plus, :scope > .pane-close").forEach((el) => el.remove());
     // no + on either side of a comparison: it is one view, not a place for new files
-    if (!diffSide(cur ?? "") && !parseRev(cur ?? "") && !compared.has(cur ?? "")) {
+    // nor in a preview's bar, which only ever holds the preview
+    const preview = !!cur?.startsWith(COMPONENT);
+    if (!preview && !diffSide(cur ?? "") && !parseRev(cur ?? "") && !compared.has(cur ?? "")) {
       bar.append(plus);
     }
-    if (multi || own) {
+    if ((multi || own) && !preview) {
       // the pane's own name line is hidden, so closing the pane lives here
       const x = Object.assign(document.createElement("button"), { type: "button", className: "pane-close", title: "Close pane" });
       x.tabIndex = -1;
@@ -879,6 +1021,25 @@ export class Editors {
         this.onPaneClose(id);
       });
       bar.append(x);
+    }
+    const viewer = this.panes.get(id)?.viewer;
+    this.renderBackground(bar, id, preview);
+    const had = bar.querySelector<HTMLButtonElement>(":scope > .tab-props");
+    if (!preview || !viewer?.props) {
+      had?.remove();
+    } else {
+      const props =
+        had ?? Object.assign(document.createElement("button"), { type: "button", className: "tab-props", textContent: "{ }" });
+      props.title = "Props";
+      props.setAttribute("aria-label", "Props");
+      props.setAttribute("aria-expanded", String(viewer.props()));
+      props.onmousedown = (e) => e.preventDefault();
+      props.onclick = () => props.setAttribute("aria-expanded", String(this.panes.get(id)!.viewer!.props!(true)));
+      // moving it would drop the keyboard focus
+      if (!had) {
+        showPress(props);
+        bar.append(props);
+      }
     }
     // two panes can show the same file, each with its own row
     const at = `${id}\0${cur}`;
@@ -890,6 +1051,10 @@ export class Editors {
   }
 
   focus(id: number) {
+    // a file that finished loading after its workspace was left must not pull the view back
+    if (this.away.has(id)) {
+      return;
+    }
     const p = this.panes.get(id);
     if (p?.view) {
       p.view.focus();
@@ -928,6 +1093,9 @@ export class Editors {
   // Returns the pane showing path, or having it as a tab, or null if not open.
   findPaneWithPath(path: string): number | null {
     for (const [id, p] of this.panes) {
+      if (this.away.has(id)) {
+        continue;
+      }
       const pPath = this.pathOf(id);
       if (
         pPath === path ||
@@ -954,10 +1122,11 @@ export class Editors {
     return res;
   }
 
-  // An editor pane with no file: a new terminal takes it over instead of splitting.
+  // An editor pane with no file and no text: a new terminal takes it over instead of splitting.
   isEmpty(id = this.active) {
     const p = this.panes.get(id);
-    return !!p?.view && !p.buf;
+    // text typed into a [No Name] pane is nowhere else: it counts as content
+    return !!p?.view && !p.buf && !p.view.state.doc.length;
   }
 
   // Swaps what pane id shows: a terminal, or an empty editor without term.
@@ -1097,7 +1266,8 @@ export class Editors {
   }
 
   // From a terminal pane, the file opens in the editor pane used last. Images and the like open in a viewer.
-  async open(path: string, id = this.active, source = false, focus = true): Promise<number | null> {
+  async open(path: string, into?: number, source = false, focus = true): Promise<number | null> {
+    let id = into ?? this.active;
     if (path.startsWith("term://")) {
       const before = this.currentTab(id);
       const at = this.unhide(path.slice("term://".length), id, focus);
@@ -1106,12 +1276,17 @@ export class Editors {
       }
       return at;
     }
+    // a file picked while the preview has the focus belongs to the code, not into the low pane
+    if (into === undefined && this.isLive(id) && !path.startsWith(COMPONENT) && this.codePane()) {
+      id = this.codePane();
+    }
     const usable = (p?: Pane) => !!(p?.view || p?.viewer);
     // A terminal in a pane with file tabs gives way to the file; one in a pane of its own sends it to the editor used last.
     const keepsFiles = (this.tabs.get(id) ?? []).some((t) => !isTermTab(t));
     // With no editor pane at all, the file opens beside the terminal, as a tab of its pane.
     if (this.isTerm(id) && !keepsFiles) {
-      id = usable(this.panes.get(this.lastEditor)) ? this.lastEditor : ([...this.panes].find(([, p]) => usable(p))?.[0] ?? id);
+      const here = (n: number) => !this.away.has(n) && usable(this.panes.get(n));
+      id = here(this.lastEditor) ? this.lastEditor : ([...this.panes.keys()].find(here) ?? id);
     }
     if (!usable(this.panes.get(id)) && !this.isTerm(id)) {
       throw new Error("No editor pane, split one off with :vsplit");
@@ -1138,7 +1313,11 @@ export class Editors {
       // A viewer that holds edits in memory must stay mounted on a tab click (image, PDF); a browser keeps its page.
       // An HTML preview refreshes by remounting on purpose, so it stays out.
       const here = this.panes.get(id);
-      const keepsMount = path.startsWith(BROWSER) || ["image", "pdf"].includes(viewerFor(path)!.id);
+      const keepsMount =
+        path.startsWith(BROWSER) ||
+        path.startsWith(COMPONENT) ||
+        path === MARKET ||
+        ["image", "pdf"].includes(viewerFor(path)!.id);
       if (here?.viewer && here.title === path && keepsMount) {
         if (focus) {
           this.focus(id);
@@ -1244,11 +1423,16 @@ export class Editors {
       buffers: this.buffers,
       states: this.viewStates,
       onStatus: () => id === this.active && this.emit(),
+      onHeight: (px) => this.onPreviewHeight(id, px + el.offsetHeight - body.offsetHeight),
       onNavigate: (address) => this.browserNavigated(id, address),
+      startPreview: (file) => this.files.previewStart(file),
       saveNew: (dir, name, data) => this.saveNew(dir, name, data),
     });
-    el.addEventListener("focusin", () => this.setActive(id));
-    if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW)) {
+    if (!this.watched.has(el)) {
+      this.watched.add(el);
+      el.addEventListener("focusin", () => this.setActive(id));
+    }
+    if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW) && !path.startsWith(COMPONENT) && path !== MARKET) {
       this.touch(path);
     } // an address isn't a recent file
     this.addTab(id, path);
@@ -1403,7 +1587,9 @@ export class Editors {
     const panes: Record<number, string> = {};
     const terms: Record<number, string> = {};
     for (const [id, p] of this.panes) {
-      const path = p.buf?.path ?? (p.viewer ? p.title : undefined);
+      const shown = p.buf?.path ?? (p.viewer ? p.title : undefined);
+      // A Live Preview is kept as its source file: restoring it would run the project's Vite config unasked.
+      const path = shown?.startsWith(COMPONENT) ? shown.slice(COMPONENT.length) : shown;
       if (path && id > 0 && !isVirtual(path)) {
         panes[id] = path;
       } // the debugger's output isn't a file to open again
@@ -1421,12 +1607,24 @@ export class Editors {
       panes,
       terms,
       tabs: Object.fromEntries(
-        [...this.tabs].filter(([id]) => id > 0).map(([id, l]) => [id, l.filter((t) => !isTermTab(t) && !isVirtual(t))]),
+        [...this.tabs]
+          .filter(([id]) => id > 0)
+          .map(([id, l]) => [id, l.filter((t) => !isTermTab(t) && !isVirtual(t) && !t.startsWith(COMPONENT))]),
       ),
       active: this.active,
       cursors,
       breakpoints,
     };
+  }
+
+  // The marketplace tab: the pane that shows it already, so a wish to filter it lands where the focus goes.
+  showMarket() {
+    // a visible one first
+    const at = this.findPaneWithPath(MARKET) ?? [...this.panes.keys()].find((id) => this.tabPaths(id).includes(MARKET));
+    if (at !== undefined) {
+      this.reveal(at); // or the wish would land in a workspace that isn't shown
+    }
+    return this.open(MARKET, at);
   }
 
   // Session restore: the pane's tabs before its file opens (which adds to them).
@@ -1662,6 +1860,37 @@ export class Editors {
     this.syncBlame();
   }
 
+  // A language pack was installed, updated or removed: restart its server and rebuild what it switches on.
+  languagesChanged(changed: LanguagePack[]) {
+    for (const server of new Set(changed.map((p) => p.server).filter(Boolean))) {
+      closeServer(this.wsId, server);
+    }
+    const exts = new Set(changed.flatMap((p) => p.extensions ?? []));
+    // the old server's underlines go first, then the extensions are built anew
+    const reload = (state: EditorState) => [setDiagnostics(state, []), { effects: reloadLanguageTools.of(exts) }];
+    const shown = new Set<Buffer>();
+    for (const p of this.panes.values()) {
+      if (p.view && p.buf && exts.has(extOf(p.buf.path))) {
+        for (const spec of reload(p.view.state)) {
+          p.view.dispatch(spec);
+        }
+        shown.add(p.buf);
+      }
+    }
+    for (const b of this.buffers.list()) {
+      if (!exts.has(extOf(b.path))) {
+        continue;
+      }
+      if (!shown.has(b)) {
+        for (const spec of reload(b.state)) {
+          b.state = b.state.update(spec).state;
+        }
+      }
+      this.shownResults.delete(b.path);
+      this.pushResults(b.path);
+    }
+  }
+
   // Re-reads the active buffer from disk (`:e!`).
   async reload() {
     const b = this.current();
@@ -1718,7 +1947,7 @@ export class Editors {
       // a new file needs its folder, or neither :w nor the crash backup can write it
       await this.files.readText(path).catch(() => this.files.create(path.slice(0, slash), true).catch(() => {}));
     }
-    const id = await this.open(path, this.active, false, false);
+    const id = await this.open(path, undefined, false, false);
     const view = id === null ? undefined : this.panes.get(id)?.view;
     if (!view) {
       throw new Error(`${path} could not be opened`);
@@ -1923,7 +2152,11 @@ export class Editors {
     }
     // A browser tab is a page, not a workspace file: neither a watcher batch nor a rescan may reload it.
     const viewerPath = (title?: string) =>
-      title?.startsWith(PREVIEW) ? title.slice(PREVIEW.length) : title?.startsWith(BROWSER) ? null : (title ?? "");
+      title?.startsWith(PREVIEW)
+        ? title.slice(PREVIEW.length)
+        : title?.startsWith(BROWSER) || title === MARKET
+          ? null
+          : (title ?? "");
     for (const p of this.panes.values()) {
       const file = p.viewer ? viewerPath(p.title) : null;
       if (file !== null && hit(file)) {
@@ -2189,8 +2422,9 @@ export class Editors {
       p.term.input(text.endsWith("\n") ? text : text + "\n");
       return true;
     }
-    for (const pane of this.panes.values()) {
-      if (pane.term) {
+    for (const [id, pane] of this.panes) {
+      // never a shell nobody sees
+      if (pane.term && !this.away.has(id)) {
         pane.term.input(text.endsWith("\n") ? text : text + "\n");
         return true;
       }
@@ -2398,7 +2632,7 @@ export class Editors {
       return;
     }
     this.active = id;
-    if (this.panes.get(id)!.view || this.panes.get(id)!.viewer) {
+    if ((this.panes.get(id)!.view || this.panes.get(id)!.viewer) && !this.isLive(id)) {
       this.lastEditor = id;
     }
     this.renderStrip();

@@ -1,9 +1,11 @@
 /* Ayaz Glacier Dock: 26px compact statusline with crystalline mode capsule and frost hairlines */
-/* The corners: mode and messages bottom left, bottom right only what has something to say. No bar, no line. */
+/* The corners: mode and messages bottom left, bottom right only what has something to say. No bar, one hairline above. */
 .statusline {
   grid-column: 2;
   grid-row: 4;
   height: var(--row);
+  box-sizing: border-box;
+  border-top: 1px solid var(--edge);
   display: flex;
   font-size: var(--text-sm);
   line-height: 16px;
@@ -18,7 +20,7 @@
   grid-column: 1;
 }
 .corners {
-  flex: none;
+  flex: 1;
   min-width: 0;
   box-sizing: border-box;
   display: flex;
@@ -198,4 +200,22 @@
 }
 .statusline .diag .zero {
   display: none;
+}
+
+.corners .spaces {
+  display: flex;
+  gap: 2px;
+}
+.corners .spaces button {
+  border: 0;
+  border-radius: 4px;
+  padding: 0 6px;
+  background: none;
+  color: var(--fg-3);
+  font: inherit;
+  cursor: pointer;
+}
+.corners .spaces button[aria-current] {
+  background: var(--bg-3);
+  color: var(--fg-1);
 }

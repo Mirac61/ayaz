@@ -1,7 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { backend, type Info } from "../core/backend";
 import { isMac, parseUserKeymap } from "../core/keymap";
 import {
+  MAX_PANE_GAP,
+  NEW_PANE,
+  WORKSPACE_LAYOUTS,
   PACKAGE_MANAGERS,
   availableThemes,
   DEFAULTS,
@@ -97,8 +110,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const [note, setNote] = useState(""); // "Saved", briefly
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const [removingPack, setRemovingPack] = useState(false);
-  const removingPackRef = useRef(false);
   const [loaded, setLoaded] = useState(false);
   // Follow system is decided outside React (settings.ts also watches it for the paint); subscribe here for the form's
   // own displays, so the Window selector and the gallery show the new slot after a desktop switch.
@@ -417,28 +428,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
   const setGlass = (on: boolean) => applyFields({ glass: on }, ["glass"]);
 
-  // Remove may not delete a pack while the raw page holds an unsaved draft: the fallback could not be written.
-  const removePack = async (id: string) => {
-    if (fileJson.current !== fileText.current) {
-      setProblem("The JSON file has unsaved edits. Save or revert them before removing a pack.");
-      return false;
-    }
-    if (removingPackRef.current) {
-      return false;
-    }
-    removingPackRef.current = true;
-    setRemovingPack(true);
-    try {
-      await backend.removeThemePack(id);
-      return true;
-    } catch (e) {
-      setProblem(errText(e));
-      removingPackRef.current = false;
-      setRemovingPack(false);
-      return false;
-    }
-  };
-
   // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
   // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
   // one more try before they go, like the workbench's second close.
@@ -501,7 +490,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
 
   const select = (next: Panel) => {
-    if (removingPackRef.current || next === panel) {
+    if (next === panel) {
       return;
     }
     if (next === "json") {
@@ -515,6 +504,35 @@ export function SettingsPage({ ws }: { ws: Info }) {
     }
     setPanel(next);
   };
+
+  const onTabKey = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const i = tabs.indexOf(e.target as HTMLButtonElement);
+    const step = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (i < 0 || step === undefined) {
+      return;
+    }
+    e.preventDefault();
+    const next = (step + tabs.length) % tabs.length;
+    select(SECTIONS[next].id);
+    tabs[next].focus();
+  };
+
+  // Esc closes the Themes page; a dialog or a text field keeps it for itself.
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing && panelRef.current === "themes") {
+        if (!document.querySelector('dialog[open], [role="alertdialog"]')) {
+          closeRef.current();
+        }
+      }
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, []);
 
   const revert = () => {
     setNote("");
@@ -559,21 +577,27 @@ export function SettingsPage({ ws }: { ws: Info }) {
       </header>
 
       <div className="settings-main">
-        <nav className="settings-nav" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
+        <nav
+          className="settings-nav"
+          role="tablist"
+          aria-label="Settings categories"
+          aria-orientation="vertical"
+          onKeyDown={onTabKey}
+        >
           {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              id={`settings-tab-${s.id}`}
-              aria-selected={panel === s.id}
-              aria-controls="settings-panel"
-              tabIndex={panel === s.id ? 0 : -1}
-              disabled={removingPack}
-              onClick={() => select(s.id)}
-            >
-              {s.title}
-            </button>
+            <Fragment key={s.id}>
+              <button
+                type="button"
+                role="tab"
+                id={`settings-tab-${s.id}`}
+                aria-selected={panel === s.id}
+                aria-controls="settings-panel"
+                tabIndex={panel === s.id ? 0 : -1}
+                onClick={() => select(s.id)}
+              >
+                {s.title}
+              </button>
+            </Fragment>
           ))}
         </nav>
 
@@ -710,6 +734,30 @@ export function SettingsPage({ ws }: { ws: Info }) {
                     onChange={(v) => set("whichKey", v)}
                   />
                 </Row>
+                <Row
+                  label="New pane"
+                  hint="Where a pane goes that no command gave a direction; auto splits along the longer side."
+                >
+                  <Select label="New pane" value={form.newPane} options={NEW_PANE} onChange={(v) => set("newPane", v)} />
+                </Row>
+                <Row label="Pane gap" hint={`Space between panes in px, 0 to ${MAX_PANE_GAP}.`}>
+                  <Num label="Pane gap" value={form.paneGap} min={0} max={MAX_PANE_GAP} onChange={(v) => set("paneGap", v)} />
+                </Row>
+                {form.workspaceLayouts.map((layout, i) => (
+                  <Row key={i} label={`Workspace ${i + 1} starts as`}>
+                    <Select
+                      label={`Workspace ${i + 1} starts as`}
+                      value={layout}
+                      options={WORKSPACE_LAYOUTS}
+                      onChange={(v) =>
+                        set(
+                          "workspaceLayouts",
+                          form.workspaceLayouts.map((old, k) => (k === i ? v : old)),
+                        )
+                      }
+                    />
+                  </Row>
+                ))}
                 <Row label="Git history" hint="The History page of the Git tab, with the commit graph.">
                   <Switch label="Git history" on={form.gitHistory} onChange={(v) => set("gitHistory", v)} />
                 </Row>
@@ -747,43 +795,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 iconPack={form.iconPack}
                 onPickIconPack={pickIconPack}
                 onPickThemeAndIcons={pickThemeAndIcons}
-                onRemove={removePack}
-                onRemoved={async (id) => {
-                  try {
-                    // The pack folder is gone. If no settings theme took its place, move every saved or drafted use
-                    // of it (theme and both system slots) to that field's fallback and write it at once. A draft the
-                    // user picked elsewhere is written instead, so closing without Save never leaves a dead theme.
-                    const stillThere = availableThemes().includes(id);
-                    if (!stillThere) {
-                      const now = draftRef.current;
-                      const patch: Partial<FormValues> = {};
-                      if (now.theme === id) {
-                        patch.theme = DEFAULTS.theme;
-                      } else if (savedForm.theme === id) {
-                        patch.theme = now.theme;
-                      }
-                      if (now.themeLight === id) {
-                        patch.themeLight = DEFAULTS.themeLight;
-                      } else if (savedForm.themeLight === id) {
-                        patch.themeLight = now.themeLight;
-                      }
-                      if (now.themeDark === id) {
-                        patch.themeDark = DEFAULTS.themeDark;
-                      } else if (savedForm.themeDark === id) {
-                        patch.themeDark = now.themeDark;
-                      }
-                      const keys = Object.keys(patch);
-                      if (keys.length) {
-                        applyFields(patch, keys);
-                        await writeChain.current;
-                      }
-                    }
-                    setNote("Pack removed.");
-                  } finally {
-                    removingPackRef.current = false;
-                    setRemovingPack(false);
-                  }
-                }}
+                onGetMore={() => void backend.showMarketplace().catch((e) => setProblem(errText(e)))}
               />
             )}
 

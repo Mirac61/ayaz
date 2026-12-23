@@ -32,6 +32,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
   const panes = { h: "pane.left", j: "pane.down", k: "pane.up", l: "pane.right" };
   return [
     n("<C-g>", "file.info"),
+    n("<Space>x", "extensions.open"),
     n("<Space>e", "tree.focus"),
     n("<Space>er", "tree.revealCurrent"),
     n("<Space>a", "harpoon.toggle"),
@@ -180,6 +181,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<D-,>", "settings.open"),
           g("<D-b>", "view.sidebar"),
           g("<D-S-g>", "git.branch"),
+          g("<D-S-x>", "extensions.open"),
           g("<D-.>", "lsp.codeAction"),
         ]
       : [
@@ -194,6 +196,7 @@ export function defaultKeymap(mac = isMac): Binding[] {
           g("<C-b>", "view.sidebar"),
           g("<C-S-b>", "view.sidebar"),
           g("<C-S-g>", "git.branch"),
+          g("<C-S-x>", "extensions.open"),
           g("<C-.>", "lsp.codeAction"),
         ]),
     ...(mac
@@ -223,6 +226,11 @@ export function defaultKeymap(mac = isMac): Binding[] {
       ["0", "view.zoomReset"],
     ].map(([k, cmd]) => g(`<${mac ? "D" : "C"}-${k}>`, cmd)),
     g("<F1>", "app.docs"),
+    // Moving is not Ctrl+Alt elsewhere: that is AltGr on Windows.
+    ...[1, 2, 3, 4, 5].flatMap((n) => [
+      g(mac ? `<D-${n}>` : `<C-${n}>`, `workspace.goto${n}`),
+      g(mac ? `<A-D-${n}>` : `<C-S-${n}>`, `workspace.move${n}`),
+    ]),
   ];
 }
 

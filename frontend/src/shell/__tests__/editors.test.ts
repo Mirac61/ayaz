@@ -4,6 +4,8 @@ import { backend } from "../../core/backend";
 import { closedEvictions, Editors, PANEL, revPanePlan } from "../editors";
 import { UndoSteps } from "../undoSteps";
 import { Waits } from "../waits";
+import { setLanguagePacks } from "../../lang/packs";
+import { NATIVE_PACKS } from "../../lang/__tests__/nativePacks";
 
 function fakeEditors(
   paneId: number,
@@ -28,6 +30,9 @@ function fakeEditors(
   });
   return { ed, getDoc: () => state.doc.toString() };
 }
+
+// C++ is formatted only with its pack
+setLanguagePacks(NATIVE_PACKS);
 
 test("closedEvictions keeps the newest files, but not a big recent one", () => {
   const sizes: Record<string, number> = { old: 10, big: 1_000_001, mid: 20, fresh: 30 };
@@ -394,13 +399,14 @@ test("bufferList includes loaded hidden/restored buffers absent from mru without
 
 function panelExitSetup(initialActive: number) {
   const ed = Object.create(Editors.prototype) as Editors;
+  Object.assign(ed, { away: new Set() });
   let focusEditor = 0;
   let focusA = 0;
   let focusB = 0;
   let disposedA = 0;
   const makeEl = () => ({
     append: () => {},
-    querySelector: () => ({ remove: () => {} }),
+    querySelector: () => ({ remove: () => {}, classList: { contains: () => false } }),
     addEventListener: () => {},
   });
   const termA = {
@@ -694,4 +700,14 @@ test("dropImages does nothing outside a Markdown file", async () => {
   vi.spyOn(ed, "activeView").mockReturnValue({ state: { readOnly: false } } as never);
   await ed.dropImages(["/x/p.png"]);
   expect(written).toEqual([]);
+});
+
+test("focus leaves a hidden workspace alone, reveal goes there first", () => {
+  const ed = Object.create(Editors.prototype) as Editors;
+  const shown: number[] = [];
+  Object.assign(ed, { away: new Set([2]), panes: new Map(), onReveal: (id: number) => shown.push(id) });
+  ed.focus(2);
+  expect(shown).toEqual([]);
+  ed.reveal(2);
+  expect(shown).toEqual([2]);
 });

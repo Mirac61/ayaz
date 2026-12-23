@@ -61,6 +61,9 @@ function fakeFiles(init: Record<string, string>) {
     swaps: async () => [...swaps].map(([path, text]) => ({ path, text })),
     history: async () => [],
     historyText: async () => "",
+    previewTrusted: async () => false,
+    previewTrust: async () => {},
+    previewStart: async () => "",
     preview: async () => ({ text: "", more: false }),
     readText: async (path) => {
       const f = disk.get(path);

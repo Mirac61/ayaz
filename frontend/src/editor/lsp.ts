@@ -57,8 +57,15 @@ const GOPLS = {
     rangeVariableTypes: true,
   },
 };
+// both shapes: include* is typescript-language-server's, the rest TypeScript 7's
 const TS_HINTS = {
   inlayHints: {
+    parameterNames: { enabled: "all" },
+    parameterTypes: { enabled: true },
+    variableTypes: { enabled: true },
+    propertyDeclarationTypes: { enabled: true },
+    functionLikeReturnTypes: { enabled: true },
+    enumMemberValues: { enabled: true },
     includeInlayParameterNameHints: "all",
     includeInlayFunctionParameterTypeHints: true,
     includeInlayVariableTypeHints: true,
@@ -117,7 +124,8 @@ export function streamTransport(
       );
     }
     if (req?.method === "workspace/configuration" && req.id !== undefined) {
-      return void reply(req.params.items.map((i: { section?: string }) => (i.section === "gopls" ? GOPLS : null)));
+      const settings: Record<string, unknown> = { gopls: GOPLS, ...SERVER_SETTINGS };
+      return void reply(req.params.items.map((i: { section?: string }) => settings[i.section ?? ""] ?? null));
     }
     // Copilot sends window/showDocument during finishDeviceFlow and falls back to OS `open` when not implemented;
     // the sign-in dialog opens GitHub only when the user asks, after seeing the device code.
@@ -874,6 +882,10 @@ export const CAPABILITIES = {
 const PULL_SERVERS = new Set(["roslyn"]);
 
 export function capabilitiesFor(server?: string): Record<string, unknown> {
+  // TypeScript 7 pulls too, and asks for a new pull when another file's change affects the open ones
+  if (server === "ts") {
+    return { ...CAPABILITIES, workspace: { ...CAPABILITIES.workspace, diagnostics: { refreshSupport: true } } };
+  }
   if (!server || !PULL_SERVERS.has(server)) {
     return CAPABILITIES;
   }
@@ -914,6 +926,17 @@ export function newLspClient(
   });
 }
 
+// The status line text for a server that answered initialize with an error; null for a lost stream or a timeout,
+// which have no JSON-RPC code.
+export function initializeError(server: string, e: unknown): string | null {
+  const { code, message } = (e ?? {}) as { code?: unknown; message?: string };
+  if (typeof code !== "number") {
+    return null;
+  }
+  const hint = server === "ts" && message?.includes("TypeScript") ? " Install TypeScript 7: npm i -g typescript" : "";
+  return `${server}: ${message}${hint}`;
+}
+
 // One client per (workspace, server), shared by every file it serves. more: notifications of that one server.
 export function clientFor(
   ws: string,
@@ -939,8 +962,13 @@ export function clientFor(
   backend.onLspStatus(ws, (s) => s.lang === server && s.state === "missing" && missing.add(key));
   clients.set(key, client);
   let failures = 0;
+  let told = false;
   const c = client;
   const connect = () => {
+    // stopped, or replaced by a newer client: a backoff timer must not start a second server
+    if (clients.get(key) !== c) {
+      return;
+    }
     const sock = backend.stream("lsp");
     sockets.set(key, sock);
     const raw = streamTransport(
@@ -948,20 +976,28 @@ export function clientFor(
       { ws, lang: server },
       () => {
         c.disconnect();
-        if (missing.has(key) || ++failures > MAX_RETRIES) {
+        if (clients.get(key) !== c || missing.has(key) || ++failures > MAX_RETRIES) {
           return;
         }
         setTimeout(connect, Math.min(30_000, 500 * 2 ** failures)); // backoff: 1 s, 2 s, 4 s ...
       },
       async (e) => (await hosts.get(ws)?.apply(e)) ?? false,
     );
-    c.connect(PULL_SERVERS.has(server) ? withPullDiagnostics(raw) : raw);
+    const pulls = PULL_SERVERS.has(server) || server === "ts";
+    c.connect(pulls ? withPullDiagnostics(raw, undefined, server === "ts") : raw);
     c.initializing.then(
       () => {
         failures = 0;
         c.notification("workspace/didChangeConfiguration", { settings: SERVER_SETTINGS });
       },
-      () => sock.close(),
+      (e) => {
+        const why = initializeError(server, e);
+        if (why && !told) {
+          told = true;
+          messages.get(ws)?.(why, "error");
+        }
+        sock.close();
+      },
     ); // a failed initialize leaves the client dead: closing reconnects with the backoff above
   };
   reconnects.set(key, () => {
@@ -974,6 +1010,22 @@ export function clientFor(
   return client;
 }
 
+function stopClient(key: string) {
+  missing.add(key);
+  reconnects.delete(key);
+  clients.get(key)?.disconnect();
+  sockets.get(key)?.close();
+  sockets.delete(key);
+  clients.delete(key);
+}
+
+// Stops one server, whose language pack changed: the next file that asks for it starts it afresh.
+export function closeServer(ws: string, server: string) {
+  stopClient(`${ws}:${server}`);
+  missing.delete(`${ws}:${server}`);
+  diagnosticsFor(ws).dropServer(server);
+}
+
 // Told when a workspace's clients stop, by whoever keeps state of its own about a client.
 const closeHooks = new Set<(ws: string) => void>();
 export const onCloseLsp = (f: (ws: string) => void) => void closeHooks.add(f);
@@ -981,16 +1033,10 @@ export const onCloseLsp = (f: (ws: string) => void) => void closeHooks.add(f);
 // Stops the workspace's clients for good: switching folders or closing it (Go stops the servers too).
 export function closeLsp(ws: string) {
   closeHooks.forEach((f) => f(ws));
-  for (const [key, client] of clients) {
-    if (!key.startsWith(`${ws}:`)) {
-      continue;
+  for (const key of [...clients.keys()]) {
+    if (key.startsWith(`${ws}:`)) {
+      stopClient(key);
     }
-    missing.add(key);
-    reconnects.delete(key);
-    client.disconnect();
-    sockets.get(key)?.close();
-    sockets.delete(key);
-    clients.delete(key);
   }
   hosts.delete(ws);
   messages.delete(ws);

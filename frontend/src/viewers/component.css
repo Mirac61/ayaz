@@ -1,0 +1,62 @@
+.component-preview {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.component-preview:focus {
+  outline: none;
+}
+
+.component-preview [hidden] {
+  display: none;
+}
+
+.component-preview-frame {
+  flex: 1;
+  border: 0;
+  /* the theme shows through; a color scheme that differs from the page's would paint an opaque canvas */
+  background: transparent;
+  color-scheme: normal;
+}
+
+.component-preview-message {
+  margin: 16px;
+  color: var(--fg-2);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.component-preview-retry {
+  align-self: flex-start;
+  margin: 0 16px;
+}
+
+.component-preview-props {
+  flex: none;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--bg-tabs);
+  font: var(--text-sm) var(--font-ui);
+  color: var(--fg-2);
+}
+
+.component-preview-props input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
+  color: var(--fg-1);
+  font-family: var(--font-mono);
+}
+
+.component-preview-invalid {
+  color: var(--error);
+}
+
+.component-preview-needs {
+  padding: 2px 0 4px;
+}

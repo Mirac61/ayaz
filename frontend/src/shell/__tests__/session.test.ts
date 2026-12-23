@@ -119,3 +119,12 @@ test("withoutCommands keeps the terminal panes and drops what they would run", (
   const s = { terms: { 2: "make deploy", 3: "" } } as unknown as Parameters<typeof withoutCommands>[0];
   expect(withoutCommands(s).terms).toEqual({ 2: "", 3: "" });
 });
+
+test("parseSession reads the other workspaces and keeps their panes' files", () => {
+  const rest = { 3: { layout: { pane: 3 }, active: 3 } };
+  const text = { layout, space: 2, rest, panes: { 3: "c.go" }, tabs: { 3: ["c.go"] }, active: 3, cursors: {} };
+  const s = parseSession(JSON.stringify(text))!;
+  expect(s).toMatchObject({ space: 2, rest, panes: { 3: "c.go" }, tabs: { 3: ["c.go"] }, active: 1 });
+  // a pane in two workspaces is a broken session
+  expect(parseSession(JSON.stringify({ ...text, rest: { 3: { layout: { pane: 1 }, active: 1 } } }))).toBeNull();
+});

@@ -18,29 +18,16 @@ import (
 
 // Server name (from the frontend's extension table in lang/registry.ts) → command. A missing binary just ends the stream.
 var lspServers = map[string]string{
-	"gopls":               "gopls",
-	"clangd":              "clangd",
-	"ts":                  "typescript-language-server --stdio",
-	"html":                "vscode-html-language-server --stdio",
-	"css":                 "vscode-css-language-server --stdio",
-	"json":                "vscode-json-language-server --stdio",
-	"jdtls":               "jdtls",
-	"pyright":             "pyright-langserver --stdio",
-	"roslyn":              "roslyn-language-server --stdio --autoLoadProjects",
-	"rust-analyzer":       "rust-analyzer",
-	"yaml":                "yaml-language-server --stdio",
-	"taplo":               "taplo lsp stdio",
-	"tinymist":            "tinymist lsp",
-	"texlab":              "texlab",
-	"lua-language-server": "lua-language-server",
-	"dockerfile":          "docker-langserver --stdio",
-	"vue":                 "vue-language-server --stdio",
-	"svelte":              "svelteserver --stdio",
-	"elixir":              "elixir-ls",
-	"nim":                 "nimlangserver",
-	"terraform":           "terraform-ls serve",
-	"marksman":            "marksman server",
-	"harper":              "harper-ls --stdio",
+	"gopls":      "gopls",
+	"ts":         "typescript-language-server --stdio",
+	"html":       "vscode-html-language-server --stdio",
+	"css":        "vscode-css-language-server --stdio",
+	"json":       "vscode-json-language-server --stdio",
+	"yaml":       "yaml-language-server --stdio",
+	"taplo":      "taplo lsp stdio",
+	"dockerfile": "docker-langserver --stdio",
+	"marksman":   "marksman server",
+	"harper":     "harper-ls --stdio",
 	// no file type of its own: the frontend starts it once per workspace for ghost completion
 	"copilot": "copilot-language-server --stdio",
 }
@@ -71,29 +58,26 @@ func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
 	if err := c.ReceiveJSON(&cfg); err != nil {
 		return
 	}
-	command, ok := lookupServer(cfg.Lang, userServers())
+	user, packs := userServers(), languagePacks()
+	command, ok := lookupServer(cfg.Lang, user, packs)
 	w, err := s.reg.Get(cfg.WS)
 	if !ok || err != nil {
 		return
 	}
 	shell := proc.Shell()
-	bin := strings.Fields(command)[0]
-	if !lsp.Available(shell, bin) {
+	// a command from settings.json or a language pack is used as it is
+	if _, custom := configuredServer(cfg.Lang, user, packs); cfg.Lang == "ts" && !custom {
+		command = tsCommand(w.Root, command, func() bool { return globalTS7(shell) })
+	}
+	bin := proc.ProgramOf(command)
+	if !proc.Available(w.Root, shell, command) {
 		emitLsp(LspStatus{WS: cfg.WS, Lang: cfg.Lang, State: "missing", Command: bin})
 		return
 	}
-	switch cfg.Lang {
-	case "clangd":
-		if !hasCompileDB(w.Root) {
-			emitLsp(LspStatus{WS: cfg.WS, Lang: cfg.Lang, State: "nocdb", Command: bin})
-		}
-	case "jdtls":
-		// jdtls keeps its index in a data folder per project; outside the project so it doesn't show in the tree.
-		cache, _ := os.UserCacheDir()
-		sum := sha256.Sum256([]byte(w.Root))
-		command += " -data '" + filepath.Join(cache, "ayaz", "jdtls", hex.EncodeToString(sum[:8])) + "'"
+	if cfg.Lang == "clangd" && !hasCompileDB(w.Root) {
+		emitLsp(LspStatus{WS: cfg.WS, Lang: cfg.Lang, State: "nocdb", Command: bin})
 	}
-	srv, err := lsp.Start(w.Root, shell, command)
+	srv, err := lsp.Start(w.Root, shell, projectCommand(cfg.Lang, command, w.Root))
 	if err != nil {
 		log.Println("lsp:", err)
 		return
@@ -117,6 +101,16 @@ func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
 			return
 		}
 	}
+}
+
+// jdtls keeps its index in a data folder per project; outside the project so it doesn't show in the tree.
+func projectCommand(server, command, root string) string {
+	if server != "jdtls" {
+		return command
+	}
+	cache, _ := os.UserCacheDir()
+	sum := sha256.Sum256([]byte(root))
+	return command + " -data '" + filepath.Join(cache, "ayaz", "jdtls", hex.EncodeToString(sum[:8])) + "'"
 }
 
 func emitLsp(st LspStatus) {
@@ -163,12 +157,26 @@ func parseUserServers(text string) map[string]string {
 	return out
 }
 
-func lookupServer(name string, user map[string]string) (string, bool) {
-	if cmd, ok := user[name]; ok && strings.TrimSpace(cmd) != "" {
+// lookupServer picks the command for a server name: settings.json before a language pack before built-in.
+func lookupServer(name string, user map[string]string, packs []languagePack) (string, bool) {
+	if cmd, ok := configuredServer(name, user, packs); ok {
 		return cmd, true
 	}
 	cmd, ok := lspServers[name]
 	return cmd, ok
+}
+
+// configuredServer is the command from settings.json or a language pack, without the built-in fallback.
+func configuredServer(name string, user map[string]string, packs []languagePack) (string, bool) {
+	if cmd, ok := user[name]; ok && strings.TrimSpace(cmd) != "" {
+		return cmd, true
+	}
+	for _, p := range packs {
+		if p.Server != nil && p.Server.Name == name {
+			return p.Server.Command, true
+		}
+	}
+	return "", false
 }
 
 // stripJSONC removes // and /* */ comments and trailing commas outside strings, matching frontend stripJsonc.
