@@ -10,8 +10,8 @@ Du arbeitest unbeaufsichtigt genau diesen einen Task im aktuellen Arbeitsverzeic
    - Schreibe deine präzise Rückfrage in die im Prompt genannte `QUESTION_OUT`-Datei, mit deiner Empfehlung und den Varianten als A/B.
    - Beende dich danach sofort, ohne Code zu ändern.
 
-## 2. Umsetzen & Testen (Pflicht!)
-Du hast vollen Zugriff auf die Test-Suite. Nutze sie aktiv nach jeder Änderung:
+## 2. Umsetzen & Testen
+Teste nach jeder Änderung:
 - Implementiere die kleinste saubere Lösung für den Task.
 - Backend-Änderung: Schreibe/erweitere Go-Tests (`*_test.go`) und führe `go test -race ./...` aus.
 - Frontend-Logik: Schreibe Vitest-Tests und führe `bun run --cwd frontend typecheck && bun run --cwd frontend test` aus.
@@ -27,8 +27,8 @@ etwas, bekommst du seinen Bericht in dieser Session zurück. Dann gilt:
 - Jeden BLOCKER und SHOULD-FIX an der Ursache beheben, nicht am Symptom. NITs nur,
   wenn trivial.
 - Bei einem DECISION: Frage nach `QUESTION_OUT`, nichts ändern. Das entscheide ich.
-- Danach erneut `task test`, bei UI/CodeMirror/DOM zusätzlich
-  `bun run --cwd frontend test:browser`, und den Abschnitt „Review“ im PR-Body
+- Danach erst `bun run --cwd frontend build` (der Host löscht `frontend/dist`), dann erneut `task test`, bei UI/CodeMirror/DOM zusätzlich
+  `bun run --cwd frontend test:browser`, und den Abschnitt „Getestet“ im PR-Body
   nachziehen.
 - Findings nie durch schwächere Tests „lösen“.
 
