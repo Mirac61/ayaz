@@ -5,6 +5,8 @@ package plugins
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -55,6 +57,55 @@ func List(dir string) ([]string, error) {
 		}
 	}
 	return names, nil
+}
+
+// Sums maps every plugin in dir to the sha256 of its file, so Settings can tell an outdated one.
+func Sums(dir string) (map[string]string, error) {
+	names, err := List(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, name := range names {
+		if sum, err := sumFile(filepath.Join(dir, name+".wasm")); err == nil {
+			out[name] = sum // an unreadable one has none: it shows as outdated
+		}
+	}
+	return out, nil
+}
+
+func sumFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close() //nolint:errcheck // only read
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return hex.EncodeToString(h.Sum(nil)), err
+}
+
+// Install puts data at <dir>/<name>.wasm; the file that is there is replaced in one step or not at all.
+func Install(dir, name string, data []byte) error {
+	if !validName.MatchString(name) {
+		return fmt.Errorf("invalid plugin name %q", name)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".install-*") // no .wasm: List never shows it
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) //nolint:errcheck // already renamed after a success
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync() // or a power cut could leave the renamed file empty
+	}
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), filepath.Join(dir, name+".wasm"))
 }
 
 // Remove deletes <dir>/<name>.wasm; a missing one is not an error.

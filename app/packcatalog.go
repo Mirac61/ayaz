@@ -14,12 +14,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Mirac61/ayaz/internal/plugins"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// The pack catalog is the index.json of the ayaz-packs repository: every theme, icon and language pack it offers, with the URL,
+// The pack catalog is the index.json of the ayaz-packs repository: every theme, icon and language pack and plugin it offers, with the URL,
 // size and sha256 of the file to download. Settings lists it under "Browse", and an install writes the verified file
-// into <config>/themes|icons|languages/<id>, so the editor only ever reads packs it has hashed itself.
+// into <config>/themes|icons|languages/<id> or plugins/<id>.wasm, so the editor only ever reads what it has hashed itself.
 // Language packs carry shell commands and go through langcatalog.go, which shows them before anything is written.
 const defaultPackCatalogURL = "https://raw.githubusercontent.com/Mirac61/ayaz-packs/main/index.json"
 
@@ -42,8 +43,8 @@ type CatalogPack struct {
 	Version     string    `json:"version"`
 	Author      string    `json:"author"`
 	Description string    `json:"description"`
-	Kind        string    `json:"kind"` // "themes", "icons" or "languages", the folder it installs into
-	File        PackFile  `json:"file"` // theme.json, icons.json or language.json
+	Kind        string    `json:"kind"` // "themes", "icons", "languages" or "plugins", the folder it installs into
+	File        PackFile  `json:"file"` // theme.json, icons.json, language.json or the .wasm
 	Preview     *PackFile `json:"preview"`
 }
 
@@ -53,6 +54,7 @@ type PackCatalog struct {
 	Themes    []CatalogPack `json:"themes"`
 	Icons     []CatalogPack `json:"icons"`
 	Languages []CatalogPack `json:"languages"`
+	Plugins   []CatalogPack `json:"plugins"`
 }
 
 // PackProgress is the "ayaz:packs:progress" payload: how much of one file has arrived.
@@ -63,7 +65,7 @@ type PackProgress struct {
 	Total   int64  `json:"total"`
 }
 
-// packCatalogFile is one entry of index.json; the pack's own file sits under "theme", "icons" or "language".
+// packCatalogFile is one entry of index.json; the pack's own file sits under "theme", "icons", "language" or "plugin".
 type packCatalogFile struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -73,6 +75,7 @@ type packCatalogFile struct {
 	Theme       *PackFile `json:"theme"`
 	Icons       *PackFile `json:"icons"`
 	Language    *PackFile `json:"language"`
+	Plugin      *PackFile `json:"plugin"`
 	Preview     *PackFile `json:"preview"`
 }
 
@@ -81,6 +84,7 @@ type packCatalogIndex struct {
 	Themes    []packCatalogFile `json:"themes"`
 	Icons     []packCatalogFile `json:"icons"`
 	Languages []packCatalogFile `json:"languages"`
+	Plugins   []packCatalogFile `json:"plugins"`
 }
 
 // catalogURL is the catalogue to read; AYAZ_PACKS_URL points it at a local server (tests, a fork).
@@ -127,7 +131,7 @@ func (ConfigService) PackCatalog() (PackCatalog, error) {
 	if err := json.Unmarshal(raw, &index); err != nil {
 		return PackCatalog{}, fmt.Errorf("pack catalogue: %w", err)
 	}
-	out := PackCatalog{Version: index.Version, Themes: make([]CatalogPack, 0, len(index.Themes)), Icons: make([]CatalogPack, 0, len(index.Icons)), Languages: make([]CatalogPack, 0, len(index.Languages))}
+	out := PackCatalog{Version: index.Version, Themes: make([]CatalogPack, 0, len(index.Themes)), Icons: make([]CatalogPack, 0, len(index.Icons)), Languages: make([]CatalogPack, 0, len(index.Languages)), Plugins: make([]CatalogPack, 0, len(index.Plugins))}
 	for _, e := range index.Themes {
 		if e.Theme == nil {
 			continue // a theme row without a file cannot be installed; the checker in ayaz-packs catches it earlier
@@ -155,13 +159,25 @@ func (ConfigService) PackCatalog() (PackCatalog, error) {
 			Kind: "languages", File: *e.Language,
 		})
 	}
+	for _, e := range index.Plugins {
+		if e.Plugin == nil {
+			continue
+		}
+		out.Plugins = append(out.Plugins, CatalogPack{
+			ID: e.ID, Name: e.Name, Version: e.Version, Author: e.Author, Description: e.Description,
+			Kind: "plugins", File: *e.Plugin,
+		})
+	}
 	return out, nil
 }
 
 // InstallPack downloads one pack of the catalogue and writes it into <config>/<kind>/<id>, preview included. The
 // sha256 from the catalogue is checked before anything touches the pack folder, so a truncated or swapped download
 // never replaces a pack that worked before.
-func (ConfigService) InstallPack(kind, id string) error {
+func (c ConfigService) InstallPack(kind, id string) error {
+	if kind == "plugins" {
+		return errors.New("plugins only through InstallPlugin, with the confirmed sha256")
+	}
 	if kind != "themes" && kind != "icons" {
 		return errors.New("not a pack kind") // languages only through InstallLanguagePack, after the preview
 	}
@@ -186,6 +202,31 @@ func (ConfigService) InstallPack(kind, id string) error {
 		}
 	}
 	return replacePack(kind, id, files)
+}
+
+// InstallPlugin writes one .wasm of the catalogue to <config>/plugins/<id>.wasm; open windows pick it up. The
+// sha256 is the one the confirmation showed: a catalogue that changed since then is rejected, not installed.
+func (c ConfigService) InstallPlugin(id, sha256 string) error {
+	pack, err := catalogEntry("plugins", id)
+	if err != nil {
+		return err
+	}
+	if sha256 == "" || pack.File.SHA256 != sha256 {
+		return errors.New("the catalogue changed since the confirmation; open the plugin again")
+	}
+	data, err := downloadPackFile(pack.File, "plugins", id)
+	if err != nil {
+		return err
+	}
+	dir, err := pluginDir()
+	if err != nil {
+		return err
+	}
+	if err := plugins.Install(dir, id, data); err != nil {
+		return err
+	}
+	c.ReloadPlugins()
+	return nil
 }
 
 // replacePack puts the files into <config>/<kind>/<id>, replacing the pack that is there.
@@ -256,7 +297,7 @@ func removeTree(path string) error {
 
 // catalogEntry looks one id up in the catalogue, so an install can only ever fetch what the catalogue names.
 func catalogEntry(kind, id string) (CatalogPack, error) {
-	if kind != "themes" && kind != "icons" && kind != "languages" {
+	if kind != "themes" && kind != "icons" && kind != "languages" && kind != "plugins" {
 		return CatalogPack{}, errors.New("not a pack kind")
 	}
 	if !packID.MatchString(id) {
@@ -272,6 +313,8 @@ func catalogEntry(kind, id string) (CatalogPack, error) {
 		packs = catalog.Icons
 	case "languages":
 		packs = catalog.Languages
+	case "plugins":
+		packs = catalog.Plugins
 	}
 	for _, p := range packs {
 		if p.ID == id {

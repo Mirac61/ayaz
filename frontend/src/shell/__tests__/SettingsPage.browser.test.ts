@@ -22,7 +22,7 @@ const themePacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 const removeThemePack = vi.hoisted(() => vi.fn(async () => {}));
 const iconPacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 const removeIconPack = vi.hoisted(() => vi.fn(async () => {}));
-const packCatalog = vi.hoisted(() => vi.fn(async () => ({ version: 1, themes: [], icons: [], languages: [] })));
+const packCatalog = vi.hoisted(() => vi.fn(async () => ({ version: 1, themes: [], icons: [], languages: [], plugins: [] })));
 const onPackProgress = vi.hoisted(() => vi.fn(() => () => {}));
 const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const plugins = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
@@ -66,6 +66,7 @@ vi.mock("../../core/backend", () => ({
     ghostKeyHas,
     ghostKeyClear,
     plugins,
+    pluginSums: async () => ({}),
     removePlugin,
     reloadPlugins,
   },
@@ -116,7 +117,7 @@ beforeEach(() => {
   removeThemePack.mockReset().mockResolvedValue(undefined);
   iconPacks.mockReset().mockResolvedValue([]);
   removeIconPack.mockReset().mockResolvedValue(undefined);
-  packCatalog.mockReset().mockResolvedValue({ version: 1, themes: [], icons: [], languages: [] });
+  packCatalog.mockReset().mockResolvedValue({ version: 1, themes: [], icons: [], languages: [], plugins: [] });
   onPackProgress.mockReset().mockReturnValue(() => {});
   closeWindow.mockClear();
   ghostKeySet.mockClear();
