@@ -92,8 +92,12 @@ export function termCommands({ ed, ws, say, fail }: Ctx, ops: TermOps): Command[
         const target = lastSplit.current > 0 ? lastSplit.current : 1;
         setPanel("hidden");
         setMax(false);
-        ed.replace(target, { ws: ws.id, dir: cwd }, true);
         ed.focus(target);
+        if (ed.hasUnnamedText(target)) {
+          termSplit(undefined, { dir: cwd });
+        } else {
+          ed.replace(target, { ws: ws.id, dir: cwd }, true);
+        }
         say("Moved terminal to editor tab");
       },
     },

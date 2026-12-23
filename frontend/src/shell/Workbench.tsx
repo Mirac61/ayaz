@@ -727,7 +727,10 @@ export function Workbench({
 
   // Hot exit (M49): leaving the folder writes unsaved text to its swaps, offered back when the folder opens again.
   // Returns what still keeps the user here: text no swap holds (a file outside the folder), or all of it if a write fails.
-  const unbacked = () => ed.buffers.backUp().catch(() => ed.buffers.dirty());
+  const unbacked = async () => {
+    const d: { path: string }[] = await ed.buffers.backUp().catch(() => ed.buffers.dirty());
+    return ed.anyUnnamedText() ? [...d, { path: "[No Name]" }] : d;
+  };
 
   // Another folder in this window (null: the folder dialog).
   const switchProject = async (root: string | null) => {
@@ -739,7 +742,9 @@ export function Workbench({
     try {
       const d = await unbacked();
       if (d.length) {
-        return fail(`No write since last change for "${d[0].path}": save first (:w)`);
+        // [No Name] has no name to save it under
+        const todo = d[0].path === "[No Name]" ? "clear it first" : "save first (:w)";
+        return fail(`No write since last change for "${d[0].path}": ${todo}`);
       }
       await onSwitch(root);
     } finally {
@@ -946,6 +951,9 @@ export function Workbench({
       if (id === PANEL) {
         return ed.tabClose(undefined, PANEL);
       }
+      if (!force && ed.hasUnnamedText(id)) {
+        return fail("Unsaved text in [No Name] (add ! to discard)");
+      }
       topPane.current = Math.max(topPane.current, ...allPanes(desk()));
       const home = spaceOf(desk(), id);
       if (home !== undefined && home !== spc.current.n) {
@@ -1037,9 +1045,10 @@ export function Workbench({
           return;
         }
 
-        if (zone !== "center") {
+        // a pane with unnamed text keeps it: the shell lands beside it
+        if (zone !== "center" || ed.hasUnnamedText(id)) {
           const newPane = splitPane(
-            zone === "left" || zone === "right" ? "row" : "col",
+            zone === "top" || zone === "bottom" ? "col" : "row",
             undefined,
             id,
             zone === "left" || zone === "top",
@@ -1414,7 +1423,7 @@ export function Workbench({
       if (ed.active === PANEL) {
         return ed.replace(PANEL, { ws: ws.id, cmd, dir: cmd ? undefined : ed.termCwd(PANEL) || undefined }, true);
       }
-      if (ed.active <= 0) {
+      if (ed.active <= 0 || ed.hasUnnamedText()) {
         return termSplit(cmd);
       }
       ed.replace(ed.active, { ws: ws.id, cmd, dir: cmd ? undefined : ed.termCwd(ed.active) || undefined }, true);

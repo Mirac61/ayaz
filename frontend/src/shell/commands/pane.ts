@@ -41,15 +41,24 @@ export function paneCommands({ closePane, ed, fail }: Ctx, ops: PaneOps): Comman
     {
       id: "pane.only",
       title: "Close all other panes (:only, <C-w>o)",
-      run() {
+      run(a) {
         const ids = panes(lay.current);
         const keep = ids.includes(ed.active) ? ed.active : ids.includes(lastSplit.current) ? lastSplit.current : ids[0];
         // One layout update: lay.current only follows after a render, so closePane in a loop would undo itself.
         let next = lay.current;
+        let unsaved = false;
         for (const id of ids) {
-          if (id !== keep) {
+          if (id === keep) {
+            continue;
+          }
+          if (!bang(a).force && ed.hasUnnamedText(id)) {
+            unsaved = true;
+          } else {
             next = close(next, id) ?? next;
           }
+        }
+        if (unsaved) {
+          fail("Unsaved text in [No Name] (add ! to discard)");
         }
         ed.focus(keep);
         setLayout(next);

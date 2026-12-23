@@ -137,7 +137,7 @@ test("Editors.open shows only the newest file when two opens for one pane overla
   const fast = { path: "b.ts" };
   Object.assign(ed as unknown as Record<string, unknown>, {
     active: 1,
-    panes: new Map([[1, { buf: null, view: {}, mode: "normal" }]]),
+    panes: new Map([[1, { buf: null, view: { state: EditorState.create() }, mode: "normal" }]]),
     tabs: new Map(),
     sourceOpened: new Set<string>(),
     opens: new Map(),
@@ -233,7 +233,7 @@ test("superseded open returns null so openAt does not move the newer file's curs
     [
       1,
       {
-        buf: null,
+        buf: fast,
         view: { state: fast.state, dispatch: (tr: { selection?: { anchor: number } }) => void bDispatched.push(tr) },
         mode: "normal",
       },
@@ -305,7 +305,7 @@ test("open returns null if superseded while awaiting HEAD for a markdown file", 
   const other = { path: "b.ts", mtime: 1, state: EditorState.create({ doc: "world\n" }) };
   let releaseHead!: () => void;
   const panes = new Map<number, Record<string, unknown>>([
-    [1, { buf: null, view: { state: oldMd.state, dispatch: () => {} }, mode: "normal" }],
+    [1, { buf: oldMd, view: { state: oldMd.state, dispatch: () => {} }, mode: "normal" }],
   ]);
   Object.assign(ed as unknown as Record<string, unknown>, {
     active: 1,

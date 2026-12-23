@@ -1125,8 +1125,23 @@ export class Editors {
   // An editor pane with no file and no text: a new terminal takes it over instead of splitting.
   isEmpty(id = this.active) {
     const p = this.panes.get(id);
-    // text typed into a [No Name] pane is nowhere else: it counts as content
-    return !!p?.view && !p.buf && !p.view.state.doc.length;
+    return !!p?.view && !p.buf && !this.hasUnnamedText(id);
+  }
+
+  // Text typed into a [No Name] pane is nowhere else (no buffer, swap or name for :w): nothing may drop it unasked.
+  hasUnnamedText(id = this.active) {
+    const p = this.panes.get(id);
+    return !!p?.view && !p.buf && p.view.state.doc.length > 0;
+  }
+
+  anyUnnamedText() {
+    return [...this.panes.keys()].some((id) => this.hasUnnamedText(id));
+  }
+
+  private keepUnnamed(id: number) {
+    if (this.hasUnnamedText(id)) {
+      throw new Error("Unsaved text in [No Name]: open the file in another pane, or :e! <file> discards it");
+    }
   }
 
   // Swaps what pane id shows: a terminal, or an empty editor without term.
@@ -1269,6 +1284,7 @@ export class Editors {
   async open(path: string, into?: number, source = false, focus = true): Promise<number | null> {
     let id = into ?? this.active;
     if (path.startsWith("term://")) {
+      this.keepUnnamed(id);
       const before = this.currentTab(id);
       const at = this.unhide(path.slice("term://".length), id, focus);
       if (before && before !== path) {
@@ -1291,6 +1307,7 @@ export class Editors {
     if (!usable(this.panes.get(id)) && !this.isTerm(id)) {
       throw new Error("No editor pane, split one off with :vsplit");
     }
+    this.keepUnnamed(id);
     const shown = this.currentTab(id);
     const rememberAlternate = () => {
       if (shown && shown !== path) {
@@ -1362,6 +1379,7 @@ export class Editors {
         b.state = b.state.update({ effects: setBreakpointLines.of(lines) }).state;
       }
     }
+    this.keepUnnamed(id);
     if (this.panes.get(id)!.viewer || this.isTerm(id)) {
       this.replace(id, undefined, true);
     } // back to an editor
@@ -2449,6 +2467,9 @@ export class Editors {
 
   // Moves an existing running terminal from fromId to toId without restarting its shell process.
   moveTerminal(fromId: number, toId: number, title?: string): boolean {
+    if (this.hasUnnamedText(toId)) {
+      return false; // before the shell leaves its old pane
+    }
     const to = this.panes.get(toId);
     if (!to) {
       return false;
