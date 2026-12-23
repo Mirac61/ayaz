@@ -1,13 +1,8 @@
-import {
-  autocompletion,
-  snippet,
-  type Completion,
-  type CompletionContext,
-  type CompletionResult,
-} from "@codemirror/autocomplete";
+import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { EditorState, type Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { LSPPlugin } from "@codemirror/lsp-client";
+import { insertSnippet } from "./snippets";
 
 // Completion from the language server. lsp-client has its own source, but it drops additionalTextEdits (the import
 // that goes with `fmt.Println` typed before `import "fmt"`) and never resolves an item, so this one is ours: the
@@ -144,7 +139,7 @@ function apply(plugin: LSPPlugin, item: Item, view: EditorView, from: number, to
     to = changes.mapPos(to, 1);
   }
   if (item.insertTextFormat === 2) {
-    snippet(text.replace(/\$(\d+)/g, "${$1}"))(view, null as never, from, to);
+    insertSnippet(view, text.replace(/\$(\d+)/g, "${$1}"), null, from, to);
   } else {
     // state.toText: a CRLF in the item counts as one character in the document
     const selection = { anchor: from + view.state.toText(text).length };

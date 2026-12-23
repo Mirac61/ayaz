@@ -274,3 +274,40 @@ test("an item with its own range replaces that range, not the first item's", asy
   acceptCompletion(v);
   expect(v.state.doc.toString()).toBe("x := a?.fob)");
 });
+
+test("typing the closing paren of a picked call goes over it instead of doubling it", async () => {
+  const v = await mount("x := hel", {
+    label: "helper",
+    insertTextFormat: 2,
+    textEdit: { range: range(0, 5, 0, 8), newText: "helper($0)" },
+  });
+  acceptCompletion(v);
+  await userEvent.keyboard("len(a)");
+  await userEvent.keyboard(")");
+  expect(v.state.doc.toString()).toBe("x := helper(len(a))");
+  expect(v.state.selection.main.head).toBe(v.state.doc.length);
+});
+
+test("the same with placeholders, and for a user's snippet", async () => {
+  loadSnippets('{ "go": { "call": { "prefix": "call", "body": "call(${1:arg})$0" } } }');
+  setVim(false);
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "cal",
+      selection: { anchor: 3 },
+      extensions: [editorExtensions(), snippetCompletion("go")],
+    }),
+  });
+  view.focus();
+  startCompletion(view);
+  await expect.poll(() => completionStatus(view!.state)).toBe("active");
+  await new Promise((r) => setTimeout(r, 120));
+  acceptCompletion(view);
+  await userEvent.keyboard("x)");
+  expect(view.state.doc.toString()).toBe("call(x)");
+  expect(view.state.selection.main.head).toBe(view.state.doc.length);
+  loadSnippets("");
+});
