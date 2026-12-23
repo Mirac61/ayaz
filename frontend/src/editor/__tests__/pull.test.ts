@@ -87,3 +87,19 @@ test("other messages pass through both ways", () => {
   push({ jsonrpc: "2.0", id: 1, result: null });
   expect(got).toEqual([{ jsonrpc: "2.0", id: 1, result: null }]);
 });
+
+test("auto: pulls only from a server that announces diagnosticProvider", () => {
+  for (const [capabilities, want] of [
+    [{}, 0],
+    [{ diagnosticProvider: { identifier: "typescript" } }, 1],
+  ] as const) {
+    const out: string[] = [];
+    let inner: (m: string) => void = () => {};
+    const t = withPullDiagnostics({ send: (m) => out.push(m), subscribe: (h) => (inner = h), unsubscribe: () => {} }, 300, true);
+    t.subscribe(() => {});
+    inner(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { capabilities } }));
+    t.send(JSON.stringify({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri: U } } }));
+    vi.advanceTimersByTime(300);
+    expect(out.filter((m) => m.includes('"textDocument/diagnostic"'))).toHaveLength(want);
+  }
+});

@@ -58,14 +58,19 @@ func (s *WorkspaceService) HandleLSP(c *application.StreamConn) {
 	if err := c.ReceiveJSON(&cfg); err != nil {
 		return
 	}
-	command, ok := lookupServer(cfg.Lang, userServers(), languagePacks())
+	user, packs := userServers(), languagePacks()
+	command, ok := lookupServer(cfg.Lang, user, packs)
 	w, err := s.reg.Get(cfg.WS)
 	if !ok || err != nil {
 		return
 	}
 	shell := proc.Shell()
-	bin := strings.Fields(command)[0]
-	if !lsp.Available(shell, bin) {
+	// a command from settings.json or a language pack is used as it is
+	if _, custom := configuredServer(cfg.Lang, user, packs); cfg.Lang == "ts" && !custom {
+		command = tsCommand(w.Root, command, func() bool { return globalTS7(shell) })
+	}
+	bin := proc.ProgramOf(command)
+	if !proc.Available(w.Root, shell, command) {
 		emitLsp(LspStatus{WS: cfg.WS, Lang: cfg.Lang, State: "missing", Command: bin})
 		return
 	}
@@ -154,6 +159,15 @@ func parseUserServers(text string) map[string]string {
 
 // lookupServer picks the command for a server name: settings.json before a language pack before built-in.
 func lookupServer(name string, user map[string]string, packs []languagePack) (string, bool) {
+	if cmd, ok := configuredServer(name, user, packs); ok {
+		return cmd, true
+	}
+	cmd, ok := lspServers[name]
+	return cmd, ok
+}
+
+// configuredServer is the command from settings.json or a language pack, without the built-in fallback.
+func configuredServer(name string, user map[string]string, packs []languagePack) (string, bool) {
 	if cmd, ok := user[name]; ok && strings.TrimSpace(cmd) != "" {
 		return cmd, true
 	}
@@ -162,8 +176,7 @@ func lookupServer(name string, user map[string]string, packs []languagePack) (st
 			return p.Server.Command, true
 		}
 	}
-	cmd, ok := lspServers[name]
-	return cmd, ok
+	return "", false
 }
 
 // stripJSONC removes // and /* */ comments and trailing commas outside strings, matching frontend stripJsonc.

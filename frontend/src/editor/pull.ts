@@ -2,8 +2,12 @@ import type { Transport } from "@codemirror/lsp-client";
 
 // Roslyn answers textDocument/diagnostic only and never pushes. This wrapper pulls after changes and hands the
 // result to lsp-client as a normal publishDiagnostics, so the error list and underlines stay unchanged.
+// auto: for a server that may or may not be one of these (TypeScript 7 is, typescript-language-server isn't),
+// pull only once its initialize reply announces diagnosticProvider.
 // shortcut: always a full pull, no previousResultId; upgrade if big files make it slow
-export function withPullDiagnostics(t: Transport, delay = 300): Transport {
+export function withPullDiagnostics(t: Transport, delay = 300, auto = false): Transport {
+  let pulls = !auto;
+  let initialized = false;
   const handlers = new Set<(m: string) => void>();
   const open = new Set<string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -21,16 +25,22 @@ export function withPullDiagnostics(t: Transport, delay = 300): Transport {
       uri,
       setTimeout(() => {
         timers.delete(uri);
-        if (open.has(uri)) {
+        if (pulls && open.has(uri)) {
           pull(uri);
         }
       }, delay),
     );
   };
-  const pullAll = () => open.forEach(pull);
+  const pullAll = () => void (pulls && open.forEach(pull));
   const emit = (m: string) => handlers.forEach((h) => h(m));
 
   const onMessage = (text: string) => {
+    // the initialize reply comes first, before any didOpen
+    if (auto && !initialized) {
+      const caps = JSON.parse(text).result?.capabilities;
+      initialized = !!caps;
+      pulls = !!caps?.diagnosticProvider;
+    }
     const likely =
       text.includes('"pull-') ||
       text.includes("workspace/diagnostic/refresh") ||
