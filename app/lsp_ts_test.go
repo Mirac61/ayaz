@@ -56,3 +56,13 @@ func TestTSCommand(t *testing.T) {
 		})
 	}
 }
+
+// a configured command counts as configured even when it equals the built-in one, so tsCommand leaves it alone
+func TestConfiguredServerEqualToBuiltin(t *testing.T) {
+	if _, ok := configuredServer("ts", nil, nil); ok {
+		t.Error("the built-in command must not count as configured")
+	}
+	if _, ok := configuredServer("ts", map[string]string{"ts": lspServers["ts"]}, nil); !ok {
+		t.Error("an explicit command must count as configured")
+	}
+}
