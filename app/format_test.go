@@ -54,7 +54,7 @@ func TestResolveFormatter(t *testing.T) {
 	if got := resolveFormatter("src/main.cpp", "", cpp); got != "clang-format --assume-filename=${file}" {
 		t.Fatalf("default cpp = %q", got)
 	}
-	for file, want := range map[string]string{"a.sh": "shfmt", "a.bash": "shfmt", "a.py": "", "a.lua": "stylua -", "a.zsh": ""} {
+	for file, want := range map[string]string{"a.sh": "shfmt", "a.bash": "shfmt", "a.py": "", "a.lua": "", "a.zsh": ""} {
 		if got := resolveFormatter(file, "", nil); got != want {
 			t.Fatalf("default %s = %q, want %q", file, got, want)
 		}

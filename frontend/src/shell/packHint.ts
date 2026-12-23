@@ -18,6 +18,9 @@ const OFFERS = [
   { id: "elixir", name: "Elixir", extensions: ["ex", "exs"], gives: "language server" },
   { id: "nim", name: "Nim", extensions: ["nim", "nims", "nimble"], gives: "language server" },
   { id: "terraform", name: "Terraform", extensions: ["tf", "tfvars"], gives: "language server" },
+  { id: "lua", name: "Lua", extensions: ["lua"], gives: "language server or formatter" },
+  { id: "typst", name: "Typst", extensions: ["typ"], gives: "language server" },
+  { id: "latex", name: "LaTeX", extensions: ["tex"], gives: "language server" },
 ];
 
 interface Toast {

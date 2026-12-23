@@ -101,6 +101,17 @@ test("without their packs the editor languages have no server or install hint", 
   }
 });
 
+test("without their packs Lua, Typst and LaTeX have no server, formatter or install hint", () => {
+  for (const f of ["init.lua", "a.typ", "a.tex"]) {
+    expect(serverFor(f), f).toBeUndefined();
+    expect(fileSettings(f, DEFAULTS).formatter, f).toBeUndefined();
+  }
+  expect([languageIdFor("init.lua"), languageIdFor("a.typ"), languageIdFor("a.tex")]).toEqual(["lua", "typst", "latex"]);
+  for (const program of ["lua-language-server", "stylua", "tinymist", "texlab"]) {
+    expect(installHint(program, "linux", "npm"), program).toBe("");
+  }
+});
+
 test("the hint comes once per pack and names what that pack brings", () => {
   const warn = vi.fn();
   for (const f of [
@@ -118,6 +129,9 @@ test("the hint comes once per pack and names what that pack brings", () => {
     "a.tfvars",
     "a.tf",
     "a.hcl",
+    "a.lua",
+    "a.typ",
+    "a.tex",
   ]) {
     offerPack(f, { warn }, () => {});
   }
@@ -132,5 +146,8 @@ test("the hint comes once per pack and names what that pack brings", () => {
     "Elixir is now a language pack. Without it there are colors only: no language server.",
     "Nim is now a language pack. Without it there are colors only: no language server.",
     "Terraform is now a language pack. Without it there are colors only: no language server.",
+    "Lua is now a language pack. Without it there are colors only: no language server or formatter.",
+    "Typst is now a language pack. Without it there are colors only: no language server.",
+    "LaTeX is now a language pack. Without it there are colors only: no language server.",
   ]);
 });

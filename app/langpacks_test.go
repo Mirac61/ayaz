@@ -34,6 +34,9 @@ func TestListLanguagePacks(t *testing.T) {
 		"elixir":           "",
 		"nim":              "",
 		"terraform":        "",
+		"lua":              "",
+		"typst":            "",
+		"latex":            "",
 		"broken":           "not valid JSON",
 		"wrong-id":         "must match the folder name",
 		"unknown-field":    "unknown or empty field",
@@ -57,7 +60,7 @@ func TestListLanguagePacks(t *testing.T) {
 			t.Errorf("%s: problem %q, want %q", p.ID, p.Problem, w)
 		}
 	}
-	if usable := languagePacks(); len(usable) != 10 {
+	if usable := languagePacks(); len(usable) != 13 {
 		t.Errorf("usable: %+v", usable)
 	}
 }
@@ -95,10 +98,10 @@ func TestLanguagePackPrecedence(t *testing.T) {
 		{"a.pyw", `{"formatter": "global"}`, pack},
 		{"a.ts", `{"formatter": "global"}`, "global"},
 		{"a.py", `{"formatter": "global", "languages": {"py": {"formatter": "mine"}}}`, "mine"},
-		{"a.lua", `{"formatter": "global"}`, "stylua -"},
+		{"a.sh", `{"formatter": "global"}`, "shfmt"},
 		{"a.py", `{"languages": {"py": {"formatter": "mine"}}}`, "mine"},
 		{"a.py", `{"languages": {"py": {"formatter": ""}}}`, ""},
-		{"a.lua", "", "stylua -"},
+		{"a.sh", "", "shfmt"},
 	} {
 		if got := resolveFormatter(c.file, c.settings, packs); got != c.want {
 			t.Errorf("%s %s: got %q, want %q", c.file, c.settings, got, c.want)
@@ -107,7 +110,7 @@ func TestLanguagePackPrecedence(t *testing.T) {
 }
 
 func TestPackSwitchesPythonOn(t *testing.T) {
-	for _, name := range []string{"pyright", "clangd", "rust-analyzer", "jdtls", "roslyn", "vue", "svelte", "elixir", "nim", "terraform"} {
+	for _, name := range []string{"pyright", "clangd", "rust-analyzer", "jdtls", "roslyn", "vue", "svelte", "elixir", "nim", "terraform", "lua-language-server", "tinymist", "texlab"} {
 		if _, ok := lookupServer(name, nil, nil); ok {
 			t.Fatal(name, "is built in")
 		}
@@ -203,6 +206,19 @@ func TestEditorPacks(t *testing.T) {
 		}
 	}
 	t.Fatal("no terraform pack")
+}
+
+func TestDocumentPacks(t *testing.T) {
+	testPacks(t)
+	packs := languagePacks()
+	for name, want := range map[string]string{"lua-language-server": "lua-language-server", "tinymist": "tinymist lsp", "texlab": "texlab"} {
+		if got, ok := lookupServer(name, nil, packs); !ok || got != want {
+			t.Errorf("%s: %q, %v", name, got, ok)
+		}
+	}
+	if got := resolveFormatter("a.lua", "", packs); got != "stylua -" {
+		t.Errorf("lua formatter: %q", got)
+	}
 }
 
 func TestProjectCommand(t *testing.T) {

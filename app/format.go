@@ -21,7 +21,6 @@ var defaultFormatters = map[string]string{
 	// zsh is left out on purpose: shfmt does not parse it
 	"sh":   "shfmt",
 	"bash": "shfmt",
-	"lua":  "stylua -",
 }
 
 // Format resolves the external formatter for path (settings.json, language pack or built-in default),
