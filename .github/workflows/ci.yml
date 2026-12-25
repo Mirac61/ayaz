@@ -313,7 +313,7 @@ jobs:
       - name: Go Unit Tests (process packages)
         run: go test ./internal/proc ./internal/acp
 
-      # ./app and ./internal/pty embed the frontend or need a console: they are not run here
+      # left out: ./app embeds the frontend, pty has its own step below, preview needs Node and Vite, remote drives a Unix shell
       - name: Go Unit Tests (other packages)
         run: go test ./internal/dap ./internal/fsserve ./internal/git ./internal/index ./internal/lsp ./internal/search ./internal/watch ./internal/workspace ./internal/plugins
 
