@@ -439,3 +439,14 @@ test("autoSave writes settled files only, and skips new, held and conflicting on
   expect(isDirty(a)).toBe(false);
   expect(isDirty(c)).toBe(true);
 });
+
+test("a save started while another is writing does not read as changed on disk", async () => {
+  const { bufs, disk } = make({ "a.txt": "a" });
+  const b = await bufs.open("a.txt");
+  b.state = edit(b.state, "x");
+  const first = bufs.save(b);
+  b.state = edit(b.state, "y");
+  await Promise.all([first, bufs.save(b)]);
+  expect(disk.get("a.txt")?.content).toBe("yxa");
+  expect(isDirty(b)).toBe(false);
+});
