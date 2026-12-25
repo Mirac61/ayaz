@@ -77,3 +77,10 @@ Notebooks werden nur angezeigt (Ausführen bräuchte Kernel-Protokoll und Zellen
 - **Akzeptanzkriterien:** Prüfen, ob `ssh` gegen `docker exec` getauscht werden kann; nur dann bauen. `devcontainer.json` führt Befehle erst nach Vertrauensfrage aus.
 - **Manual Check:** Ordner mit `devcontainer.json` öffnen.
 - **Auto-Merge: nein**
+
+## Ergebnis Dev Containers (geprüft 2026-12-25)
+
+Nicht gebaut. `internal/remote` braucht den Port-Tunnel von `ssh -L` (dazu `scp` und Wiederverbinden); `docker exec`
+kann keine Ports weiterleiten. Ein Tausch reicht also nicht. Nötig wären: Port beim Containerstart veröffentlichen
+(oder ein eigener Weiterleiter über `docker exec -i`), `docker cp` statt `scp`, `devcontainer.json` lesen und vor
+dessen Befehlen nach Vertrauen fragen. Das ist ein eigener Plan mit 3 bis 4 PRs.
