@@ -27,6 +27,7 @@ import { ghost } from "./ghost";
 import { fimGhost } from "./ghostFim";
 import { snippetCompletion } from "./snippets";
 import { stickyScroll } from "./sticky";
+import { minimap } from "./minimap";
 import { extOf } from "../lang/ext";
 import { loadLanguage } from "../lang/registry";
 import { mdHybrid, mdImages, mdlive } from "./mdlive";
@@ -161,6 +162,7 @@ export const editorExtensions = (): Extension[] => [
   keymap.of([...closeBracketsKeymap, ...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
   cmTheme,
   stickyScroll,
+  minimap,
   inlineBlame,
   conflictMarks,
   diffMarksField,

@@ -22,6 +22,9 @@
   // Functions and classes whose first line has scrolled out of view stay on top of the editor; a click jumps there.
   "stickyScroll": true,
 
+  // The whole file as small strokes at the right edge of the editor; a click jumps there.
+  "minimap": false,
+
   // Where the keys that follow <Space> show: "line" over the status line, "bar" above it, "column" at the side.
   "whichKey": "line",
 
