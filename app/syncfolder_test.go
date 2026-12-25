@@ -27,6 +27,9 @@ func TestSyncFolder(t *testing.T) {
 	write(local, "keymap.json", "local keys")
 	write(synced, "settings.json", "synced settings")
 
+	write(local, "trust.json", "local only")
+	write(synced, "trust.json", "from the folder")
+
 	c := ConfigService{}
 	if err := c.SetSyncFolder("relative"); err == nil {
 		t.Fatal("a relative path was taken")
@@ -36,6 +39,9 @@ func TestSyncFolder(t *testing.T) {
 	}
 	if got := read("settings.json"); got != "synced settings" {
 		t.Fatalf("the folder's file does not win: %q", got)
+	}
+	if got := read("trust.json"); got != "local only" {
+		t.Fatalf("another file was read from the sync folder: %q", got)
 	}
 	if b, _ := os.ReadFile(filepath.Join(synced, "keymap.json")); string(b) != "local keys" {
 		t.Fatalf("a missing file was not copied: %q", b)

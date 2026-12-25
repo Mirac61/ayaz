@@ -373,8 +373,12 @@ func configDir() (string, error) {
 	return filepath.Join(dir, "ayaz"), err
 }
 
+// readConfig reads one file: the three settings files from where they are synced, everything else from this computer.
 func readConfig(name string) (string, error) {
-	dir, err := userDir()
+	dir, err := configDir()
+	if slices.Contains(syncedFiles, name) {
+		dir, err = userDir()
+	}
 	if err != nil {
 		return "", err
 	}
