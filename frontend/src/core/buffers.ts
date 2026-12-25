@@ -348,7 +348,16 @@ export class Buffers {
   }
 
   // Writes the buffer. Without force, a file changed on disk since reading rejects ("file changed on disk").
-  async save(b: Buffer, force = false): Promise<void> {
+  // One write at a time per buffer: a second one would still carry the old mtime and read as "changed on disk".
+  save(b: Buffer, force = false): Promise<void> {
+    const next = (this.saving.get(b) ?? Promise.resolve()).catch(() => {}).then(() => this.write(b, force));
+    this.saving.set(b, next);
+    return next;
+  }
+
+  private saving = new WeakMap<Buffer, Promise<void>>();
+
+  private async write(b: Buffer, force: boolean): Promise<void> {
     if (isVirtual(b.path)) {
       throw new Error(`Cannot save virtual buffer: ${b.path}`);
     }
