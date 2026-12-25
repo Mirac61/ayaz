@@ -1944,6 +1944,8 @@ export function Workbench({
             }
           },
           (e) => {
+            // other files may have been written before this one failed
+            ed.emit();
             if (errText(e) !== failed) {
               fail(`Auto save: ${(failed = errText(e))}`);
             }
