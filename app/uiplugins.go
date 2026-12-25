@@ -167,3 +167,18 @@ func (c ConfigService) InstallUIPlugin(id string) error {
 	configChanged("ui")
 	return nil
 }
+
+// RemoveUIPlugin deletes an installed UI plugin and the consent for it.
+func (c ConfigService) RemoveUIPlugin(id string) error {
+	if !packID.MatchString(id) {
+		return errors.New("not a plugin id")
+	}
+	dir, err := uiPluginDir()
+	if err != nil {
+		return err
+	}
+	if err := removeTree(filepath.Join(dir, id)); err != nil {
+		return err
+	}
+	return c.AllowUIPlugin(id, "")
+}

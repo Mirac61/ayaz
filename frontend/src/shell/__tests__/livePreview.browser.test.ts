@@ -51,6 +51,7 @@ const { backend, files } = vi.hoisted(() => {
   }
   backend.plugins = async () => [];
   backend.pluginManifests = async () => ({});
+  backend.uiPlugins = async () => [];
   backend.installedLanguages = async () => [];
   backend.settings = async () => '{"onboarded": true, "vim": false}';
   backend.folderSummary = async () => ({ repo: false });

@@ -54,6 +54,7 @@ const { backend } = vi.hoisted(() => {
       // slower than keymap(), so a keymap read that does not wait for the plugins rejects the binding
       openSettings: vi.fn(async () => {}),
       plugins: vi.fn(() => new Promise<string[]>((done) => setTimeout(() => done(["x"]), 50))),
+      uiPlugins: vi.fn(async () => []),
       pluginManifests: vi.fn(async function (this: { plugins(): Promise<string[]> }) {
         return Object.fromEntries((await this.plugins()).map((n) => [n, { commands: null }]));
       }),

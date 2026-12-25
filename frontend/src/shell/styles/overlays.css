@@ -456,3 +456,32 @@
     animation: none;
   }
 }
+
+/* a UI plugin's panel: a column over the right edge, under the dialogs */
+.ui-panel {
+  position: fixed;
+  z-index: 15;
+  top: var(--bar);
+  right: 0;
+  bottom: var(--row);
+  width: min(360px, 90vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-1);
+  border-left: 1px solid var(--line);
+}
+.ui-panel[hidden] {
+  display: none;
+}
+.ui-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+}
+.ui-panel iframe {
+  flex: 1;
+  border: 0;
+  width: 100%;
+}
