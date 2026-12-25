@@ -916,3 +916,14 @@ test("an agent that cannot load the session starts a new one and says so", async
     s.dispose();
   }
 });
+
+test("preparing the agent over an earlier conversation keeps it for the next question", async () => {
+  const { a, s } = setup({ agent: fakeAgent({ load: true }) });
+  await s.open(earlier);
+  await s.prepare();
+  void s.ask("again");
+  await tick();
+  expect(s.entries[0]).toMatchObject({ text: "before" });
+  expect(a.got.filter((m) => m.method === "session/new")).toEqual([]);
+  s.dispose();
+});

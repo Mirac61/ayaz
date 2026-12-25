@@ -413,6 +413,8 @@ export class AgentSession {
         }
       }
       this.resumeId = "";
+      // loaded, or replaced by a new session: the conversation goes on, the next question must not reset it
+      this.past = false;
       if (c.skipped.length) {
         this.say(`MCP servers left out: ${c.skipped.join("; ")}`, true);
       }
