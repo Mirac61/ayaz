@@ -73,3 +73,10 @@ func TestLoad(t *testing.T) {
 		t.Fatal("a link out of the folder was followed")
 	}
 }
+
+// The example is what authors copy: it must load as it is in the repository.
+func TestExample(t *testing.T) {
+	if p := Load("../../examples/ui-plugins", "word-count"); p.Error != "" {
+		t.Fatal(p.Error)
+	}
+}
