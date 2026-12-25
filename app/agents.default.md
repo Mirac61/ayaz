@@ -62,7 +62,8 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `debug.variables`: Debug: variables of the stopped program (<Space>dv)
 - `editor.toggleVim`: Toggle Vim mode (modal / standard)
 - `extensions.open`: Open marketplace (<Space>x)
-- `plugins.ui`: Plugins: Manage UI plugins (allow, stop, install, remove)
+- `plugins.ui`: Plugins: Manage UI plugins (allow, stop, remove)
+- `plugins.ui.install`: Plugins: Install a UI plugin from the catalogue
 - `file.copyAbsPath`: Copy absolute path
 - `file.copyPath`: Copy relative path
 - `file.copyPathLine`: Copy relative path:line of the cursor

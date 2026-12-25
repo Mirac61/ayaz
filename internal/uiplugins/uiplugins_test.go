@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -78,5 +79,14 @@ func TestLoad(t *testing.T) {
 func TestExample(t *testing.T) {
 	if p := Load("../../examples/ui-plugins", "word-count"); p.Error != "" {
 		t.Fatal(p.Error)
+	}
+}
+
+func TestManifestText(t *testing.T) {
+	for _, version := range []string{strings.Repeat("1", 33), "1\u202e", "1\n"} {
+		raw, _ := json.Marshal(Manifest{ID: "a", Name: "A", Version: version, Files: map[string]string{"main.js": ""}})
+		if _, err := ParseManifest("a", raw); err == nil {
+			t.Errorf("version %q accepted", version)
+		}
 	}
 }

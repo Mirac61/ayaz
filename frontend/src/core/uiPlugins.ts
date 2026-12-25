@@ -17,6 +17,7 @@ export interface UIPlugin {
   css: string;
   error: string;
   allowed: boolean;
+  styles: boolean;
 }
 
 export interface UIHost {

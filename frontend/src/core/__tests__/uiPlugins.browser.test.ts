@@ -13,6 +13,7 @@ const plugin = (js: string, more: Partial<UIPlugin> = {}): UIPlugin => ({
   css: "",
   error: "",
   allowed: true,
+  styles: false,
   ...more,
 });
 
@@ -62,14 +63,15 @@ test("a plugin cannot reach the app, the network or the editor without the right
   expect(host.replaceSelection).not.toHaveBeenCalled();
 });
 
-test.each([`location.href = "${location.origin}/?leak"`, `location.href = "data:text/html,<p>gone</p>"`])(
-  "a plugin cannot navigate its frame away: %s",
-  async (away) => {
-    // After a blocked navigation the script is still there to answer.
-    const { toasts } = run(plugin(`${away}; setTimeout(() => ayaz.toast("still here"), 800);`));
-    await vi.waitFor(() => expect(toasts).toContain("Demo: still here"), { timeout: 5000 });
-  },
-);
+test.each([
+  `location.href = "${location.origin}/?leak"`,
+  `parent.location = "${location.origin}/?leak"; 0`,
+  `location.href = "data:text/html,<p>gone</p>"`,
+])("a plugin cannot navigate its frame away: %s", async (away) => {
+  // After a blocked navigation the script is still there to answer.
+  const { toasts } = run(plugin(`try { ${away} } catch {} setTimeout(() => ayaz.toast("still here"), 800);`));
+  await vi.waitFor(() => expect(toasts).toContain("Demo: still here"), { timeout: 5000 });
+});
 
 test("rights, commands, status and removal", async () => {
   const { toasts, host, ui } = run(

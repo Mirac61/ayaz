@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -55,11 +56,18 @@ type Plugin struct {
 	JS          string   `json:"js"`
 	CSS         string   `json:"css"`
 	Error       string   `json:"error"`
+	// Styles says there is a style sheet, also while the code is held back for consent.
+	Styles bool `json:"styles"`
 }
 
 func sum(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
+}
+
+// printable keeps a manifest from hiding or reordering the text of the consent question.
+func printable(s string, limit int) bool {
+	return s != "" && len(s) <= limit && !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
 // ParseManifest checks a plugin.json on its own; id is the folder or catalogue name it has to carry.
@@ -71,8 +79,8 @@ func ParseManifest(id string, b []byte) (Manifest, error) {
 	switch {
 	case !validID.MatchString(id) || m.ID != id:
 		return m, fmt.Errorf("plugin.json: \"id\" must be %q", id)
-	case m.Name == "" || len(m.Name) > 60 || m.Version == "":
-		return m, errors.New("plugin.json: \"name\" (at most 60 bytes) and \"version\" are needed")
+	case !printable(m.Name, 60) || !printable(m.Version, 32):
+		return m, errors.New("plugin.json: \"name\" (at most 60 bytes) and \"version\" (at most 32) are needed, printable")
 	case len(m.Files) == 0:
 		return m, errors.New("plugin.json: no \"files\"")
 	}
@@ -153,7 +161,7 @@ func Load(dir, id string) Plugin {
 		if name == "main.js" {
 			p.JS = string(b)
 		} else {
-			p.CSS = string(b)
+			p.CSS, p.Styles = string(b), true
 		}
 	}
 	p.Name, p.Version, p.Description, p.Permissions, p.Hash = m.Name, m.Version, m.Description, m.Permissions, sum(raw)

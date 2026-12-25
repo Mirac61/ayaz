@@ -1,6 +1,6 @@
 # Plan: Plugins mit eigener Oberfläche
 
-Status: In Arbeit. Stand 2026-12-26. Baut auf `feat/plugin-commands` auf.
+Status: Umgesetzt, wartet auf Review (PR 393, ayaz-packs PR 10). Stand 2026-12-25. Baut auf `feat/plugin-commands` auf.
 
 Entschieden: Plugin-**Skripte** laufen nie im App-Fenster (dort könnten sie jedes Wails-Binding aufrufen), sondern in
 einem Rahmen mit `sandbox="allow-scripts"` ohne `allow-same-origin`. Plugin-**CSS** gilt im App-Fenster, ohne `url()`,

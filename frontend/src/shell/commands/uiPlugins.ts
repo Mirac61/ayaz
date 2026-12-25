@@ -5,7 +5,9 @@ import type { UIHost, UIPlugin } from "../../core/uiPlugins";
 import { errText, type Ctx } from "./context";
 
 const RIGHTS: Record<string, string> = { "editor:read": "read the open file", "editor:write": "change the open file" };
-const rights = (p: UIPlugin) => (p.permissions ?? []).map((r) => RIGHTS[r] ?? r).join(" and ") || "show its own panel";
+const rights = (p: UIPlugin) =>
+  [...(p.permissions ?? []).map((r) => RIGHTS[r] ?? r), ...(p.styles ? ["restyle the app"] : [])].join(", ") ||
+  "show its own panel";
 
 export function uiPluginHost({ ed, say }: Ctx, commands: Commands, publish: () => void): UIHost {
   return {
@@ -37,11 +39,12 @@ export function uiPluginHost({ ed, say }: Ctx, commands: Commands, publish: () =
   };
 }
 
-export function uiPluginCommands({ fail, say, setPicker }: Ctx): Command[] {
+export function uiPluginCommands({ fail, setPicker }: Ctx): Command[] {
   const report = (e: unknown) => fail(errText(e));
+  // the rights come first: nothing a plugin names itself can push them out of sight
   const ask = (p: UIPlugin) =>
     setPicker({
-      title: `Run the plugin ${p.name} ${p.version}? It may ${rights(p)}.`,
+      title: `Allow to ${rights(p)}? Plugin ${p.name} ${p.version}`,
       footer: "Enter allows this version, Esc cancels",
       query: async () => [{ label: "Allow (asked again when the plugin changes)" }],
       pick: () => void backend.allowUIPlugin(p.id, p.hash).catch(report),
@@ -56,31 +59,38 @@ export function uiPluginCommands({ fail, say, setPicker }: Ctx): Command[] {
           ask(p);
         }
       }, report);
+  const match = (q: string) => (r: { label: string }) => r.label.toLowerCase().includes(q.toLowerCase());
+  // Installed plugins need no network: stopping one works offline.
   const manage = () =>
     setPicker({
       title: "UI plugins",
-      footer: "Enter allows, stops or installs",
-      query: async (q) => {
-        const installed = await backend.uiPlugins();
-        const offered = await backend.uiCatalog().catch(() => (say("The plugin catalogue cannot be reached"), []));
-        const rows = [
-          ...installed.map((p) => ({
+      footer: "Enter allows or stops",
+      query: async (q) =>
+        (await backend.uiPlugins())
+          .map((p) => ({
             label: p.error ? `${p.id}: ${p.error}` : `${p.name} ${p.version}`,
             hint: p.allowed ? "running, Enter stops it" : "not allowed",
             action: { label: "Remove", run: () => backend.removeUIPlugin(p.id).catch(report) },
             run: () => void (p.error ? null : p.allowed ? backend.allowUIPlugin(p.id, "").catch(report) : ask(p)),
-          })),
-          ...offered
-            .filter((e) => !installed.some((p) => p.id === e.id && p.version === e.version))
-            .map((e) => ({
-              label: `${e.name} ${e.version}`,
-              hint: `install, by ${e.author}`,
-              run: () => void install(e.id),
-            })),
-        ];
-        return rows.filter((r) => r.label.toLowerCase().includes(q.toLowerCase()));
-      },
+          }))
+          .filter(match(q)),
       pick: (it) => (it as unknown as { run(): void }).run(),
     });
-  return [{ id: "plugins.ui", title: "Plugins: Manage UI plugins", run: manage }];
+  const add = () => {
+    // asked once per opening, not on every keystroke
+    const catalogue = backend.uiCatalog().catch((e) => (report(e), []));
+    setPicker({
+      title: "Install a UI plugin",
+      footer: "Enter installs, you are asked before it runs",
+      query: async (q) =>
+        (await catalogue)
+          .map((e) => ({ label: `${e.name} ${e.version}`, hint: `by ${e.author}`, run: () => void install(e.id) }))
+          .filter(match(q)),
+      pick: (it) => (it as unknown as { run(): void }).run(),
+    });
+  };
+  return [
+    { id: "plugins.ui", title: "Plugins: Manage UI plugins", run: manage },
+    { id: "plugins.ui.install", title: "Plugins: Install a UI plugin", run: add },
+  ];
 }

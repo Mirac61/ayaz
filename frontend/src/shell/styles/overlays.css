@@ -460,7 +460,8 @@
 /* a UI plugin's panel: a column over the right edge, under the dialogs */
 .ui-panel {
   position: fixed;
-  z-index: 15;
+  /* below .picker-backdrop (10): a panel must never cover a question to the user */
+  z-index: 8;
   top: var(--bar);
   right: 0;
   bottom: var(--row);
