@@ -13,6 +13,9 @@ interface FakeOptions {
   partial?: boolean;
   // the initialize answer advertises the image prompt capability
   image?: boolean;
+  // the initialize answer advertises session/load; loadFails: the agent no longer has the session
+  load?: boolean;
+  loadFails?: boolean;
   // the initialize answer advertises session/close
   close?: boolean;
   // the initialize answer advertises MCP servers given by URL
@@ -93,11 +96,20 @@ export function fakeAgent(opts: FakeOptions = {}) {
             protocolVersion: 1,
             agentCapabilities: {
               promptCapabilities: { image: opts.image === true },
+              ...(opts.load && { loadSession: true }),
               ...(opts.close && { sessionCapabilities: { close: {} } }),
               ...(opts.http && { mcpCapabilities: { http: true } }),
             },
           },
         });
+      } else if (m.method === "session/load") {
+        if (opts.loadFails) {
+          out({ id: m.id, error: { code: -32000, message: "no such session" } });
+        } else {
+          // the replay, then the answer
+          update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "replayed" } });
+          out({ id: m.id, result: {} });
+        }
       } else if (m.method === "session/new") {
         const sid = sessions++ === 0 ? "s1" : `t${sessions}`;
         Object.assign(current, { model: "sonnet", effort: "high", mode: "default" });

@@ -883,3 +883,36 @@ test("outside a git repository the user is told once and no list appears", async
   expect(h.s.shellChanges).toEqual([]);
   expect(h.said.filter((t) => t.includes("cannot be reviewed outside a git repository"))).toHaveLength(1);
 });
+
+const earlier = {
+  id: "old",
+  title: "earlier",
+  at: 1,
+  session: "s1",
+  entries: [{ kind: "user" as const, text: "before" }],
+};
+
+test("a question in an earlier conversation loads its session and keeps the thread without the replay", async () => {
+  const { a, s, said } = setup({ agent: fakeAgent({ load: true }) });
+  await s.open(earlier);
+  void s.ask("again");
+  await tick();
+  expect(a.got.map((m) => m.method)).toContain("session/load");
+  expect(a.got.map((m) => m.method)).not.toContain("session/new");
+  expect(JSON.stringify(s.entries)).not.toContain("replayed");
+  expect(s.entries[0]).toMatchObject({ text: "before" });
+  expect(said).toEqual([]);
+  s.dispose();
+});
+
+test("an agent that cannot load the session starts a new one and says so", async () => {
+  for (const opts of [{}, { load: true, loadFails: true }]) {
+    const { a, s, said } = setup({ agent: fakeAgent(opts) });
+    await s.open(earlier);
+    void s.ask("again");
+    await tick();
+    expect(a.got.map((m) => m.method)).toContain("session/new");
+    expect(said.join()).toContain("doesn't know the earlier questions");
+    s.dispose();
+  }
+});

@@ -89,8 +89,11 @@ export class AgentSession {
   private hadPlan = false;
   private thread = new Thread();
   private id = String(Date.now());
-  // an earlier conversation is shown: the agent knows nothing of it, so the next question starts a new one
+  // an earlier conversation is shown: the next question takes its session up, or starts a new one if it kept none
   private past = false;
+  // the session the next connection loads, and whether its history is being replayed right now
+  private resumeId = "";
+  private replaying = false;
   private state: AgentStatus = "idle";
   // set once the workbench is gone: nothing may start or say anything after that
   disposed = false;
@@ -142,7 +145,7 @@ export class AgentSession {
   private set(s: AgentStatus) {
     this.state = s;
     if (s !== "working" && !this.past) {
-      saveConversation(this.root, this.id, this.thread.entries, undefined, this.titled);
+      saveConversation(this.root, this.id, this.thread.entries, undefined, this.titled, this.sessionId);
     }
     if (!this.disposed) {
       this.onStatus(s);
@@ -339,10 +342,12 @@ export class AgentSession {
   // An agent that ended while nothing was asked is replaced; the thread stays on screen, so say what the new one lacks.
   private revive() {
     if (this.client?.ended && this.state !== "working") {
+      const earlier = this.client.canLoad ? this.sessionId : "";
       this.drop();
+      this.resumeId = earlier;
       // the new session counts its context from zero; the old count would warn about the wrong one
       this.used = null;
-      if (this.thread.entries.length) {
+      if (this.thread.entries.length && !earlier) {
         this.say("The agent had ended: the new one doesn't know the earlier questions");
       }
     }
@@ -384,7 +389,8 @@ export class AgentSession {
           this.used = typeof used === "number" && typeof size === "number" && size > 0 ? { used, size } : null;
         } else if (u.sessionUpdate === "available_commands_update") {
           this.cmds = parseCommands((u as unknown as { availableCommands: unknown }).availableCommands);
-        } else {
+        } else if (!this.replaying) {
+          // the replay of a loaded session: the thread already shows it
           this.thread.apply(u);
         }
         this.show();
@@ -392,7 +398,21 @@ export class AgentSession {
       this.client = c;
       await c.initialize();
       c.mcpServers = settings().agent.mcpServers;
-      const s = await c.openSession(this.root);
+      const resume = this.resumeId;
+      let s: Awaited<ReturnType<typeof c.openSession>> | undefined;
+      if (resume && c.canLoad) {
+        this.replaying = true;
+        // a session the agent no longer has: a new one, said below
+        s = await c.loadSession(resume, this.root).catch(() => undefined);
+        this.replaying = false;
+      }
+      if (!s) {
+        s = await c.openSession(this.root);
+        if (resume) {
+          this.say("The agent could not take up this conversation: it doesn't know the earlier questions");
+        }
+      }
+      this.resumeId = "";
       if (c.skipped.length) {
         this.say(`MCP servers left out: ${c.skipped.join("; ")}`, true);
       }
@@ -430,7 +450,9 @@ export class AgentSession {
     if (this.state === "working") {
       return this.say("The agent is still working: <Space>Ix stops it");
     }
-    if (this.past) {
+    if (this.past && this.resumeId) {
+      this.past = false; // ensure() loads the session, the thread stays
+    } else if (this.past) {
       void this.reset(); // synchronous: a second ask in this tick still meets "working"
     }
     this.revive();
@@ -527,7 +549,7 @@ export class AgentSession {
       .replace(/[.:;,]+$/, "")
       .slice(0, 60);
     if (!this.past) {
-      saveConversation(this.root, this.id, this.thread.entries, undefined, this.titled);
+      saveConversation(this.root, this.id, this.thread.entries, undefined, this.titled, this.sessionId);
     }
     this.show();
   }
@@ -707,6 +729,7 @@ export class AgentSession {
     this.titleAsked = false;
     this.id = String(Date.now());
     this.past = false;
+    this.resumeId = "";
     this.set("idle");
     this.show();
     if (running) {
@@ -729,6 +752,7 @@ export class AgentSession {
     this.titled = saved.title;
     this.titleAsked = false;
     this.past = true;
+    this.resumeId = saved.session ?? "";
     this.set("idle");
     this.show();
   }
