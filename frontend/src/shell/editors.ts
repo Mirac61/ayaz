@@ -48,6 +48,7 @@ import "../viewers/component";
 import "../viewers/html";
 import "../viewers/image";
 import "../viewers/diagram";
+import "../viewers/notebook";
 import { diagramKind } from "../core/diagram";
 import "../viewers/pdf";
 import "../viewers/market";
