@@ -11,7 +11,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, codeFolding, indentOnInput, indentUnit } from "@codemirror/language";
+import { bracketMatching, codeFolding, foldGutter, indentOnInput, indentUnit } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { CodeMirror, getCM, vim } from "@replit/codemirror-vim";
@@ -139,6 +139,8 @@ export const editorExtensions = (): Extension[] => [
   changeList,
   breakpointGutter,
   gitGutter,
+  // arrows beside foldable lines; the closed ones always show, the open ones while the pointer is on the gutter
+  foldGutter({ openText: "⌄", closedText: "›" }),
   highlightActiveLineGutter(),
   highlightActiveLine(),
   highlightSpecialChars(),
