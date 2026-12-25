@@ -208,3 +208,17 @@ test("the pack hint's button opens the marketplace on the language of the file",
   await marketTab(host);
   await vi.waitFor(() => expect(marketRows(host)).toEqual(["languages/python"]));
 });
+
+test("a manifest that takes long does not hold up keymap.json, and its commands arrive later", async () => {
+  const registered = vi.spyOn(Commands.prototype, "register");
+  registered.mockClear();
+  backend.keymap.mockClear();
+  backend.plugins.mockResolvedValue(["x"]);
+  let answer: (manifests: unknown) => void = () => {};
+  backend.pluginManifests.mockImplementationOnce((() => new Promise((done) => (answer = done))) as never);
+  mount();
+  await vi.waitFor(() => expect(backend.keymap).toHaveBeenCalledTimes(1));
+  answer({ x: { commands: [{ id: "go", title: "Go" }] } });
+  await vi.waitFor(() => expect(registered.mock.calls.flat().map((c) => c.title)).toContain("Plugin: x: Go"));
+  await vi.waitFor(() => expect(backend.keymap).toHaveBeenCalledTimes(2));
+});
