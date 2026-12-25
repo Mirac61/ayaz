@@ -44,7 +44,7 @@ const { backend } = vi.hoisted(() => {
       copy: vi.fn(async () => {}),
       closeWindow: vi.fn(async () => {}),
       keymap: vi.fn(async () => '[{ "keys": "<Space>zz", "command": "plugin.x" }]'),
-      runPlugin: vi.fn(async () => ({ text: "ran", replace: false })),
+      runPluginIn: vi.fn(async () => ({ text: "ran", replace: false, needsRead: false, sum: "" })),
       settings: vi.fn(async () => ""),
       snippets: vi.fn(async () => ""),
       folderSummary: vi.fn(async () => ({ repo: false })),
@@ -54,6 +54,9 @@ const { backend } = vi.hoisted(() => {
       // slower than keymap(), so a keymap read that does not wait for the plugins rejects the binding
       openSettings: vi.fn(async () => {}),
       plugins: vi.fn(() => new Promise<string[]>((done) => setTimeout(() => done(["x"]), 50))),
+      pluginManifests: vi.fn(async function (this: { plugins(): Promise<string[]> }) {
+        return Object.fromEntries((await this.plugins()).map((n) => [n, { commands: null }]));
+      }),
       pluginSums: vi.fn(async () => ({})),
       reloadPlugins: vi.fn(async () => {}),
       themePacks: vi.fn(async () => []),
