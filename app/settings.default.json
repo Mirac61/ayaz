@@ -172,6 +172,10 @@
   // Format through the language server or configured external formatter when saving.
   "formatOnSave": false,
 
+  // Write changed files without :w: "off", "delay" (about a second after the last change) or "blur" (when the window
+  // loses the focus). Auto save never formats, and leaves new files and unreviewed agent edits to :w.
+  "autoSave": "off",
+
   // Tasks and tests (<Space>rr, <Space>rn) write unsaved files first, so they never run the old state.
   "saveBeforeRun": true,
 

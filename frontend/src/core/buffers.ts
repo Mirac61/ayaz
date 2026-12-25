@@ -139,6 +139,32 @@ export class Buffers {
     }
     return d;
   }
+  // "autoSave": writes the dirty files and returns how many. With settled, only those whose text is still what the
+  // previous call saw, so nothing is written mid-typing. New files wait for :w (they may never be meant to exist), and
+  // held paths too (an agent's unreviewed edit). A file changed on disk is left for :w! or :e!.
+  private seen = new WeakMap<Buffer, Text>();
+  async autoSave(held: (path: string) => boolean, settled: boolean): Promise<number> {
+    let saved = 0;
+    let failed: unknown;
+    for (const b of this.dirty()) {
+      const doc = b.state.doc;
+      const typing = settled && this.seen.get(b) !== doc;
+      this.seen.set(b, doc);
+      if (typing || b.pendingCreate || b.path.startsWith("/") || isVirtual(b.path) || held(b.path)) {
+        continue;
+      }
+      try {
+        await this.save(b);
+        saved++;
+      } catch (e) {
+        failed = e;
+      }
+    }
+    if (failed) {
+      throw failed;
+    }
+    return saved;
+  }
   // Forgets a buffer whose file was renamed or trashed.
   drop(path: string) {
     this.m.delete(path);

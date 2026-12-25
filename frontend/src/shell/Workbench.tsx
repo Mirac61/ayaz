@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { flushSync } from "react-dom";
-import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
+import { backend, reconnectManager, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import {
   baseKeymap,
@@ -1924,6 +1924,39 @@ export function Workbench({
       2000,
     );
     return () => clearInterval(t);
+  }, [ed]);
+
+  // "autoSave": the delay mode looks once a second, the blur mode when the window loses the focus. A failure says so once.
+  useEffect(() => {
+    let failed = "";
+    const run = (mode: "delay" | "blur") => {
+      if (settings().autoSave !== mode || reconnectManager.isWriteLocked()) {
+        return;
+      }
+      const agent = new Set(ed.agentPending);
+      void ed.buffers
+        .autoSave((p) => agent.has(p), mode === "delay")
+        .then(
+          (saved) => {
+            failed = "";
+            if (saved) {
+              ed.emit();
+            }
+          },
+          (e) => {
+            if (errText(e) !== failed) {
+              fail(`Auto save: ${(failed = errText(e))}`);
+            }
+          },
+        );
+    };
+    const t = setInterval(() => run("delay"), 1000);
+    const blur = () => run("blur");
+    window.addEventListener("blur", blur);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("blur", blur);
+    };
   }, [ed]);
 
   // Swaps a previous run left: one question per file whose text differs from disk. Esc keeps it for next time.
