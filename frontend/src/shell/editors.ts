@@ -662,7 +662,7 @@ export class Editors {
     }
     if (
       (!isPrev && (path.includes("://") || path.startsWith("/"))) ||
-      (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))
+      (!/\.(md|svg|html|htm|ipynb)$/i.test(clean) && !diagramKind(clean))
     ) {
       return void btn?.remove();
     }
