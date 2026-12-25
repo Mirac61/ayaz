@@ -140,9 +140,9 @@ export const frameDoc = () =>
   );
 
 // The panel looks like the app: the colours and font the app has right now.
-function theme(): string {
+function theme(panel: Element): string {
   const s = getComputedStyle(document.body);
-  return `html{color-scheme:${getComputedStyle(document.documentElement).colorScheme}}body{margin:8px;color:${s.color};font:${s.fontSize} ${s.fontFamily}}`;
+  return `html{color-scheme:${getComputedStyle(document.documentElement).colorScheme};background:${getComputedStyle(panel).backgroundColor}}body{margin:8px;color:${s.color};font:${s.fontSize} ${s.fontFamily}}`;
 }
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -253,9 +253,13 @@ function start(p: UIPlugin, host: UIHost): () => void {
     }
   };
 
-  frame.addEventListener("load", () => frame.contentWindow?.postMessage({ code: p.js, theme: theme() }, "*", [channel.port2]), {
-    once: true,
-  });
+  frame.addEventListener(
+    "load",
+    () => frame.contentWindow?.postMessage({ code: p.js, theme: theme(panel) }, "*", [channel.port2]),
+    {
+      once: true,
+    },
+  );
   frame.srcdoc = frameDoc();
   document.body.append(panel);
   publish();
