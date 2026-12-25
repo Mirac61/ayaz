@@ -11,6 +11,8 @@ import { Create as $Create } from "@wailsio/runtime";
 export class Result {
     "text": string;
     "replace": boolean;
+    "needsRead": boolean;
+    "sum": string;
 
     /** Creates a new Result instance. */
     constructor($$source: Partial<Result> = {}) {
@@ -19,6 +21,12 @@ export class Result {
         }
         if (!("replace" in $$source)) {
             this["replace"] = false;
+        }
+        if (!("needsRead" in $$source)) {
+            this["needsRead"] = false;
+        }
+        if (!("sum" in $$source)) {
+            this["sum"] = "";
         }
 
         Object.assign(this, $$source);
@@ -31,4 +39,20 @@ export class Result {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Result($$parsedSource as Partial<Result>);
     }
+}
+
+/**
+ * Command is one entry a plugin's manifest offers.
+ */
+export interface Command {
+    "id": string;
+    "title": string;
+}
+
+/**
+ * Manifest is what a plugin says about itself.
+ */
+export interface Manifest {
+    "commands": Command[] | null;
+    "read": boolean;
 }

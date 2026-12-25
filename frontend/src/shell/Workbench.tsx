@@ -1671,11 +1671,11 @@ export function Workbench({
     let asked = 0;
     const loadPlugins = () => {
       const mine = ++asked;
-      return backend.plugins().then(
-        (names) => {
+      return backend.pluginManifests().then(
+        (manifests) => {
           if (!gone && mine === asked) {
             offPlugins();
-            offPlugins = commands.register(...pluginCommands(c, names));
+            offPlugins = commands.register(...pluginCommands(c, manifests));
             publishCommands(commands.list());
           }
         },
