@@ -183,6 +183,22 @@ export function Shell() {
     }
   };
 
+  // Native application menu bar items (app/menu.go) dispatch "ayaz:command"; handle the ones valid on the start page.
+  const menuHandler = useRef<(id: string) => void>(() => {});
+  useEffect(() => {
+    if (ws !== null) {
+      return;
+    }
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<unknown>).detail;
+      if (typeof id === "string" && id) {
+        menuHandler.current(id);
+      }
+    };
+    window.addEventListener("ayaz:command", on);
+    return () => window.removeEventListener("ayaz:command", on);
+  }, [ws]);
+
   if (ws === undefined) {
     return null;
   }
@@ -243,8 +259,6 @@ export function Shell() {
     });
   };
 
-  // Native application menu bar items (app/menu.go) dispatch "ayaz:command"; handle the ones valid on the start page.
-  const menuHandler = useRef<(id: string) => void>(() => {});
   menuHandler.current = (id: string) => {
     if (id === "folder.open" || id === "folder.switch") {
       void pick(null);
@@ -256,19 +270,6 @@ export function Shell() {
       setShowDocs(true);
     }
   };
-  useEffect(() => {
-    if (ws !== null) {
-      return;
-    }
-    const on = (e: Event) => {
-      const id = (e as CustomEvent<unknown>).detail;
-      if (typeof id === "string" && id) {
-        menuHandler.current(id);
-      }
-    };
-    window.addEventListener("ayaz:command", on);
-    return () => window.removeEventListener("ayaz:command", on);
-  }, [ws]);
 
   // Single keys like a Neovim dashboard.
   const actions: { key: string; label: string; run: () => void }[] = [
