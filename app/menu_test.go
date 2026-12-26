@@ -18,6 +18,7 @@ func hostAccel(a string) string {
 	return a
 }
 
+// Mirrors Wails' pkg/application/roles.go: CloseWindow lives in File on macOS and in Window on Windows/Linux.
 func makeTestMenu(goos string) *application.Menu {
 	menu := application.NewMenu()
 	if goos == "darwin" {
@@ -36,7 +37,13 @@ func makeTestMenu(goos string) *application.Menu {
 	menu.Append(application.NewMenuFromItems(application.NewSubmenu("File", fileSub)))
 	menu.Append(application.NewMenuFromItems(application.NewSubmenu("Edit", application.NewMenu())))
 	menu.Append(application.NewMenuFromItems(application.NewSubmenu("View", application.NewMenu())))
-	menu.Append(application.NewMenuFromItems(application.NewSubmenu("Window", application.NewMenu())))
+	winSub := application.NewMenu()
+	winSub.Add("Minimize")
+	winSub.Add("Zoom")
+	if goos != "darwin" {
+		winSub.Add("Close").SetAccelerator("CmdOrCtrl+w")
+	}
+	menu.Append(application.NewMenuFromItems(application.NewSubmenu("Window", winSub)))
 	helpSub := application.NewMenu()
 	helpSub.Add("Learn More")
 	menu.Append(application.NewMenuFromItems(application.NewSubmenu("Help", helpSub)))
@@ -46,11 +53,20 @@ func makeTestMenu(goos string) *application.Menu {
 func TestBuildAppMenuCrossPlatform(t *testing.T) {
 	for _, goos := range []string{"darwin", "windows", "linux"} {
 		t.Run(goos, func(t *testing.T) {
+			var ranCmds []string
+			var settingsOpened, marketplaceOpened, windowsOpened int
+			bound := make(map[string]func())
+			boundItems := make(map[string]*application.MenuItem)
+
 			act := menuActions{
-				run:             func(string) {},
-				openSettings:    func() {},
-				showMarketplace: func() {},
-				newWindow:       func() {},
+				run:             func(id string) { ranCmds = append(ranCmds, id) },
+				openSettings:    func() { settingsOpened++ },
+				showMarketplace: func() { marketplaceOpened++ },
+				newWindow:       func() { windowsOpened++ },
+				onBind: func(item *application.MenuItem, fn func()) {
+					bound[item.Label()] = fn
+					boundItems[item.Label()] = item
+				},
 			}
 			menu := makeTestMenu(goos)
 			buildAppMenu(menu, goos, act)
@@ -78,19 +94,34 @@ func TestBuildAppMenuCrossPlatform(t *testing.T) {
 				}
 			}
 
-			// Settings & Marketplace live in AppMenu on macOS, File menu on Windows/Linux.
+			// Close role moves from CmdOrCtrl+W to CmdOrCtrl+Shift+W on all platforms (File on macOS, Window on Windows/Linux).
+			closeParent := submenuByLabel(menu, "Window")
 			if goos == "darwin" {
+				closeParent = file
 				appSub := menu.ItemAt(0).GetSubmenu()
 				if appSub.FindByLabel("Settings…") == nil || appSub.FindByLabel("Marketplace…") == nil {
 					t.Error("expected Settings… and Marketplace… in macOS App menu")
 				}
-				if closeItem := menu.FindByLabel("Close"); closeItem == nil || closeItem.GetAccelerator() != hostAccel("Cmd+Shift+W") {
-					t.Errorf("expected Close accelerator to be %q, got %q", hostAccel("Cmd+Shift+W"), closeItem.GetAccelerator())
+				if appSub.FindByLabel("Check for Updates…") == nil {
+					t.Error("expected Check for Updates… in macOS App menu")
+				}
+				if help.FindByLabel("Check for Updates…") != nil {
+					t.Error("expected Check for Updates… not to be duplicated in macOS Help menu")
 				}
 			} else {
 				if file.FindByLabel("Settings…") == nil || file.FindByLabel("Marketplace…") == nil {
 					t.Errorf("expected Settings… and Marketplace… in File menu on %s", goos)
 				}
+				if help.FindByLabel("Check for Updates…") == nil {
+					t.Errorf("expected Check for Updates… in Help menu on %s", goos)
+				}
+			}
+			if closeItem := closeParent.FindByLabel("Close"); closeItem == nil || closeItem.GetAccelerator() != hostAccel("Cmd+Shift+W") {
+				got := ""
+				if closeItem != nil {
+					got = closeItem.GetAccelerator()
+				}
+				t.Errorf("expected Close accelerator to be %q on %s, got %q", hostAccel("Cmd+Shift+W"), goos, got)
 			}
 
 			// View menu includes Editor submenu and core toggles.
@@ -112,39 +143,68 @@ func TestBuildAppMenuCrossPlatform(t *testing.T) {
 				t.Error("missing core Window menu items")
 			}
 
-			// Check OS-appropriate shortcuts (no Vim/shell-conflicting Ctrl chords on Windows/Linux).
-			wantAccels := map[string]string{
-				"Close Tab":        "",
-				"New File…":        "",
-				"Command Palette…": "Ctrl+Shift+P",
-				"Search in Files…": "Ctrl+Shift+F",
-				"Open Folder…":     "Ctrl+Shift+O",
-				"Documentation":    "F1",
+			// Decision B: custom menu items must not set OS accelerators.
+			for label, item := range boundItems {
+				if got := item.GetAccelerator(); got != "" {
+					t.Errorf("custom menu item %q on %s must not set an OS accelerator, got %q", label, goos, got)
+				}
 			}
-			if goos == "darwin" {
-				wantAccels["Command Palette…"] = "Cmd+Shift+P"
-				wantAccels["Search in Files…"] = "Cmd+Shift+F"
-				wantAccels["Open Folder…"] = "Cmd+O"
-				wantAccels["Save"] = "Cmd+S"
-				wantAccels["Toggle Sidebar"] = "Cmd+B"
-				wantAccels["Toggle Terminal Panel"] = "Cmd+J"
-				wantAccels["Find Files…"] = "Cmd+P"
-				wantAccels["Settings…"] = "Cmd+,"
-			} else {
-				wantAccels["Save"] = ""
-				wantAccels["Toggle Sidebar"] = ""
-				wantAccels["Toggle Terminal Panel"] = ""
-				wantAccels["Find Files…"] = ""
-				wantAccels["Settings…"] = "Ctrl+,"
+
+			// Verify OnClick callbacks dispatch expected command IDs and actions.
+			wantCmds := map[string]string{
+				"New File…":             "file.new",
+				"Open File…":            "file.open",
+				"Open Folder…":          "folder.open",
+				"Save":                  "file.save",
+				"Save All":              "file.saveAll",
+				"Close Tab":             "tab.close",
+				"Search in Files…":      "find.grep",
+				"Find Files…":           "find.files",
+				"Format Document":       "lsp.format",
+				"Command Palette…":      "find.commands",
+				"Toggle Sidebar":        "view.sidebar",
+				"Toggle Terminal Panel": "term.panel",
+				"Toggle Vim Mode":       "editor.toggleVim",
+				"Split Pane Right":      "pane.splitRight",
+				"Reopen Closed Tab":     "tab.reopen",
+				"Documentation":         "app.docs",
+				"Check for Updates…":    "ayaz.checkForUpdates",
 			}
-			for label, want := range wantAccels {
-				item := menu.FindByLabel(label)
-				if item == nil {
-					t.Errorf("missing menu item %q", label)
+			for label, wantID := range wantCmds {
+				fn, ok := bound[label]
+				if !ok {
+					t.Errorf("missing OnClick binding for %q on %s", label, goos)
 					continue
 				}
-				if got := item.GetAccelerator(); got != hostAccel(want) {
-					t.Errorf("accelerator for %q on %s: got %q, want %q", label, goos, got, hostAccel(want))
+				ranCmds = nil
+				fn()
+				if len(ranCmds) != 1 || ranCmds[0] != wantID {
+					t.Errorf("clicking %q on %s dispatched %v, want [%q]", label, goos, ranCmds, wantID)
+				}
+			}
+
+			if fn := bound["Settings…"]; fn == nil {
+				t.Errorf("missing OnClick binding for Settings… on %s", goos)
+			} else {
+				fn()
+				if settingsOpened != 1 {
+					t.Errorf("expected Settings… to invoke openSettings once, got %d", settingsOpened)
+				}
+			}
+			if fn := bound["Marketplace…"]; fn == nil {
+				t.Errorf("missing OnClick binding for Marketplace… on %s", goos)
+			} else {
+				fn()
+				if marketplaceOpened != 1 {
+					t.Errorf("expected Marketplace… to invoke showMarketplace once, got %d", marketplaceOpened)
+				}
+			}
+			if fn := bound["New Window"]; fn == nil {
+				t.Errorf("missing OnClick binding for New Window on %s", goos)
+			} else {
+				fn()
+				if windowsOpened != 1 {
+					t.Errorf("expected New Window to invoke newWindow once, got %d", windowsOpened)
 				}
 			}
 		})
