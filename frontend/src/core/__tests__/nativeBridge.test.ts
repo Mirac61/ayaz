@@ -21,7 +21,12 @@ test("reports remote mode and disables native bridge when remote=1 is in the URL
   };
   expect(isRemoteMode(remoteWin)).toBe(true);
   expect(hasNativeBridge(remoteWin)).toBe(false);
-  expect(remoteInfo(remoteWin)).toEqual({ host: "vm", folder: "/home/user/projekt" });
+  expect(remoteInfo(remoteWin)).toEqual({ host: "vm", folder: "/home/user/projekt", container: false });
+  expect(remoteInfo({ location: { search: "?remote=1&kind=container&host=app&folder=%2Fwork" } })).toEqual({
+    host: "app",
+    folder: "/work",
+    container: true,
+  });
   expect(isRemoteMode({ location: { search: "" } })).toBe(false);
   expect(remoteInfo({ location: { search: "" } })).toBeNull();
 });

@@ -285,6 +285,11 @@ func DetectArch(ctx context.Context, host string) (goos, goarch string, err erro
 	if err != nil {
 		return "", "", err
 	}
+	return ArchFromUname(out)
+}
+
+// ArchFromUname maps the output of `uname -sm` to the Go OS/arch of a released server.
+func ArchFromUname(out string) (goos, goarch string, err error) {
 	fields := strings.Fields(out)
 	if len(fields) < 2 {
 		return "", "", fmt.Errorf("unexpected uname -sm output: %q", strings.TrimSpace(out))
@@ -348,36 +353,7 @@ func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (s
 		return remotePath, nil
 	}
 
-	base := cfg.ReleaseBaseURL
-	if base == "" {
-		base = fmt.Sprintf("%s/v%s", defaultReleaseBase, cfg.Version)
-	}
-	base = strings.TrimRight(base, "/")
-	archiveName := fmt.Sprintf("ayaz-server-%s-%s.tar.gz", goos, goarch)
-	archiveURL := base + "/" + archiveName
-	shaURL := archiveURL + ".sha256"
-
-	client := cfg.HTTPClient
-	if client == nil {
-		client = http.DefaultClient
-	}
-
-	expectedHex, err := fetchSHA256(ctx, client, shaURL)
-	if err != nil {
-		return "", err
-	}
-	archiveBytes, err := fetchBytes(ctx, client, archiveURL)
-	if err != nil {
-		return "", err
-	}
-
-	sum := sha256.Sum256(archiveBytes)
-	actualHex := hex.EncodeToString(sum[:])
-	if !strings.EqualFold(actualHex, expectedHex) {
-		return "", fmt.Errorf("sha256 mismatch for %s: got %s, want %s", archiveName, actualHex, expectedHex)
-	}
-
-	binBytes, err := extractServerBinary(archiveBytes)
+	binBytes, err := DownloadServer(ctx, goos, goarch, cfg)
 	if err != nil {
 		return "", err
 	}
@@ -411,6 +387,43 @@ func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (s
 		return "", fmt.Errorf("scp failed: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return remotePath, nil
+}
+
+// DownloadServer fetches the released server binary of cfg.Version and checks it against its sha256.
+func DownloadServer(ctx context.Context, goos, goarch string, cfg Config) ([]byte, error) {
+	if err := validateVersion(cfg.Version); err != nil {
+		return nil, err
+	}
+	base := cfg.ReleaseBaseURL
+	if base == "" {
+		base = fmt.Sprintf("%s/v%s", defaultReleaseBase, cfg.Version)
+	}
+	base = strings.TrimRight(base, "/")
+	archiveName := fmt.Sprintf("ayaz-server-%s-%s.tar.gz", goos, goarch)
+	archiveURL := base + "/" + archiveName
+	shaURL := archiveURL + ".sha256"
+
+	client := cfg.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+
+	expectedHex, err := fetchSHA256(ctx, client, shaURL)
+	if err != nil {
+		return nil, err
+	}
+	archiveBytes, err := fetchBytes(ctx, client, archiveURL)
+	if err != nil {
+		return nil, err
+	}
+
+	sum := sha256.Sum256(archiveBytes)
+	actualHex := hex.EncodeToString(sum[:])
+	if !strings.EqualFold(actualHex, expectedHex) {
+		return nil, fmt.Errorf("sha256 mismatch for %s: got %s, want %s", archiveName, actualHex, expectedHex)
+	}
+
+	return extractServerBinary(archiveBytes)
 }
 
 // Start connects to the remote host, ensures the server binary is present,

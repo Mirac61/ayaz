@@ -1,3 +1,4 @@
+import { isRemoteMode } from "../core/nativeBridge";
 import { mdLinks } from "../editor/mdrender";
 import { REVEAL_EVENT, type RevealDetail } from "../editor/breadcrumb";
 import { setDropHandler } from "./dnd";
@@ -118,9 +119,12 @@ import { mainKey, prettyKeys } from "./commandText";
 import { publishCommands } from "./recentCommands";
 import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
+import { containerCommands } from "./commands/container";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
 import { isPluginCommand, pluginCommands, type PluginManifests } from "./commands/plugins";
+import { uiPluginCommands, uiPluginHost } from "./commands/uiPlugins";
+import { uiPlugins } from "../core/uiPlugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -1636,6 +1640,7 @@ export function Workbench({
       ...appCommands(c, { quit, saveNow, openDocs, setShowUpdateDialog, setShowWhatsNew, setZen }),
       ...previewCommands(c, { buildDoc, splitPane, previews, previewNext, openLive }),
       ...folderCommands(c, { switchProject }),
+      ...containerCommands(c),
       ...paneCommands(c, { lay, lastSplit, setLayout, splitPane, move, grow, openNext, newDir, goSpace, moveToSpace }),
       ...termCommands(c, {
         setDock,
@@ -1662,6 +1667,7 @@ export function Workbench({
       }),
       ...taskCommands(c, { loadTasks, runTask, lastTask }),
       ...paletteCommands(c, { commands, bindingsRef, loadTasks, runTask }),
+      ...uiPluginCommands(c),
     );
     publishCommands(commands.list());
 
@@ -1699,6 +1705,23 @@ export function Workbench({
       );
     };
     const pluginsReady = loadPlugins();
+
+    const ui = uiPlugins(uiPluginHost(c, commands, () => publishCommands(commands.list())));
+    let uiSeq = 0;
+    const loadUIPlugins = () => {
+      const n = ++uiSeq;
+      return backend.uiPlugins().then(
+        (list) => void (gone || n !== uiSeq || ui.set(list)),
+        (e) => {
+          if (!gone && n === uiSeq) {
+            // Fail closed: stop running plugins if the grant list cannot be re-read.
+            ui.set([]);
+          }
+          fail(errText(e));
+        },
+      );
+    };
+    void loadUIPlugins();
 
     if (settingsError()) {
       fail(settingsError(), true, "settings.json");
@@ -1754,6 +1777,9 @@ export function Workbench({
       if (file === "languages" || file === "themes" || file === "icons") {
         return; // App keeps the pack lists, onPacksChanged above follows the languages
       }
+      if (file === "ui") {
+        return void loadUIPlugins();
+      }
       if (file === "plugins") {
         return void loadPlugins();
       }
@@ -1790,6 +1816,7 @@ export function Workbench({
       off();
       gone = true;
       offPlugins();
+      ui.stop();
       offConfig();
       window.removeEventListener("focus", syncCopilot);
     };
@@ -2053,6 +2080,22 @@ export function Workbench({
   useEffect(
     () =>
       backend.onCloseRequest(ws.id, () => {
+        // A remote or container window asks for any unsaved text, without a server call (the tunnel may be dead). Its
+        // second close within 4 seconds goes through in the local app and keeps the swaps.
+        if (isRemoteMode()) {
+          const dirty: { path: string }[] = ed.buffers.dirty();
+          const d = ed.anyUnnamedText() ? [...dirty, { path: "[No Name]" }] : dirty;
+          if (!d.length) {
+            saveNow();
+            return void backend.closeWindow();
+          }
+          // text typed since the last timer run gets its swap too; [No Name] has none
+          void ed.buffers.backUp().catch(() => {});
+          return notify.fail(`Unsaved changes in "${d[0].path}": click close again to close anyway`, 4000, {
+            label: "Discard & Close",
+            run: () => discard(d),
+          });
+        }
         const now = Date.now();
         void unbacked().then((d) => {
           if (!aliveRef.current) {

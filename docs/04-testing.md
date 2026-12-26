@@ -7,6 +7,7 @@ Updated 2026-12-13
 | Layer | Command | Runs in CI | What it covers |
 |---|---|---|---|
 | Go | `go test -race ./...` | yes | `internal/*` and `app/` |
+| Dev container | `AYAZ_DOCKER_TEST=<server-bin> go test ./internal/devcontainer -run Docker -v` | yes | real Docker + `@devcontainers/cli` (tunnel, `remoteEnv`, `forwardPorts`, clean stop) |
 | Linux installer | `bash build/linux/install-test.sh` | yes | user-scope install/uninstall and the self-extracting `.run` |
 | Frontend, Node | `bun run --cwd frontend test` | yes | pure logic (`*.test.ts`), no DOM |
 | Frontend, browser | `bun run --cwd frontend test:browser` | yes | anything with a real `EditorView`, xterm or pdf.js (`*.browser.test.ts`, WebKit) |

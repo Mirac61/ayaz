@@ -55,6 +55,7 @@ const { backend } = vi.hoisted(() => {
       iconPacks: vi.fn(async () => []),
       plugins: vi.fn(async () => []),
       pluginManifests: vi.fn(async () => ({})),
+      uiPlugins: vi.fn(async () => []),
       themePacks: vi.fn(async () => []),
       installedLanguages: vi.fn(async (): Promise<unknown[]> => []),
       spikeMode: vi.fn(async () => ""),

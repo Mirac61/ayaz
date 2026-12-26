@@ -145,7 +145,7 @@ func TestGuardTokenWiring(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?token=wiring-test-token", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:34115/?token=wiring-test-token", nil))
 	if rec.Code != http.StatusFound || len(rec.Result().Cookies()) != 1 {
 		t.Fatalf("server build token exchange: got %d with %d cookies, want 302 with 1 cookie", rec.Code, len(rec.Result().Cookies()))
 	}
@@ -177,5 +177,14 @@ func TestGuardTokenWiring(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/index.html", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("server build with empty token: got %d, want 200", rec.Code)
+	}
+}
+
+// Two remote windows share 127.0.0.1's cookie jar, so each port needs its own cookie.
+func TestCookiePerPort(t *testing.T) {
+	a := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:1/", nil)
+	b := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:2/", nil)
+	if cookieName(a) == cookieName(b) {
+		t.Fatal(cookieName(a))
 	}
 }

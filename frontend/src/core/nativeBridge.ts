@@ -1,6 +1,7 @@
 export interface RemoteInfo {
   host: string;
   folder: string;
+  container: boolean;
 }
 
 function locationSearch(w: unknown): string {
@@ -28,6 +29,7 @@ export function remoteInfo(w: unknown = typeof window !== "undefined" ? window :
   return {
     host: params.get("host") ?? "",
     folder: params.get("folder") ?? "",
+    container: params.get("kind") === "container",
   };
 }
 

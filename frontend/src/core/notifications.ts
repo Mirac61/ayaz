@@ -79,9 +79,12 @@ export const notify = {
   fail(text: string, duration = 5500, action?: ToastAction, key?: string) {
     return this.add({ text, kind: "error", duration, action, key });
   },
-  add(t: { text: string; kind: ToastKind; duration?: number; action?: ToastAction; key?: string }): string {
+  // quiet: progress that changes line by line does not belong in the message history
+  add(t: { text: string; kind: ToastKind; duration?: number; action?: ToastAction; key?: string; quiet?: boolean }): string {
     const nextDuration = t.duration ?? 3200;
-    remember(t.text, t.kind);
+    if (!t.quiet) {
+      remember(t.text, t.kind);
+    }
     // A keyed slot (config/swap error) or the same message again updates in place instead of stacking copies.
     const same = toasts.find((x) => (t.key ? x.key === t.key : x.text === t.text && x.kind === t.kind));
     if (same) {
