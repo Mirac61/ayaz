@@ -59,6 +59,7 @@
     "codemirror-lang-hcl": "0.3.0",
     "codemirror-lang-svelte": "2.1.0",
     "dompurify": "3.5.1",
+    "katex": "^0.19.2",
     "lucide-react": "^1.94.0",
     "markdown-it": "15.1.0",
     "mermaid": "13.0.0",
@@ -69,6 +70,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@types/katex": "^0.16.8",
     "@types/markdown-it": "14.2.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

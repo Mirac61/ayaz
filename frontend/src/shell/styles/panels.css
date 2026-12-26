@@ -215,6 +215,14 @@
   top: 4px;
   right: 8px;
 }
+.pane:has(.notebook-viewer) > .render-toggle {
+  top: 2px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-color: transparent;
+  background: transparent;
+}
 .workbench:not(.single-pane) .pane:has(.html-preview) > .render-toggle {
   top: 34px;
 }

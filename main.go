@@ -148,6 +148,7 @@ func main() {
 	a.HandleStream("dap", ws.HandleDAP)
 	a.HandleStream("acp", ws.HandleACP)
 	a.HandleStream("search", ws.HandleSearch)
+	a.HandleStream("notebook", ws.HandleNotebook)
 	a.HandleStream("echo", app.HandleEcho)
 
 	win := app.NewWindow(a, "", "/")
