@@ -141,7 +141,7 @@ func writeAgentDocs(dir string) error {
 
 // Folder creates the config folder, settings.json, keymap.json and snippets.json (explained) if missing, and returns the folder.
 func (ConfigService) Folder() (string, error) {
-	dir, err := configDir()
+	dir, err := userDir()
 	if err != nil {
 		return "", err
 	}
@@ -302,11 +302,38 @@ func (ConfigService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 	if err != nil {
 		log.Printf("watch config: %v", err)
 	}
+	syncCtx = ctx
+	if synced := syncFolder(dir); synced != "" {
+		watchSync(synced)
+	}
 	// after watchConfig, which creates the folder
 	if err := writeAgentDocs(dir); err != nil {
 		log.Printf("write AGENTS.md: %v", err)
 	}
 	return nil
+}
+
+var (
+	syncCtx  context.Context
+	stopSync context.CancelFunc
+)
+
+// watchSync watches the sync folder instead of the one watched before. One that is not there is left alone.
+func watchSync(dir string) {
+	if syncCtx == nil {
+		return
+	}
+	if stopSync != nil {
+		stopSync()
+	}
+	var ctx context.Context
+	ctx, stopSync = context.WithCancel(syncCtx)
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return
+	}
+	if err := watchConfig(ctx, dir, configChanged); err != nil {
+		log.Printf("watch sync folder: %v", err)
+	}
 }
 
 // watchConfig calls fn with "settings.json", "keymap.json" or "snippets.json" each time one changes under dir (created if missing).
@@ -334,8 +361,12 @@ func configDir() (string, error) {
 	return filepath.Join(dir, "ayaz"), err
 }
 
+// readConfig reads one file: the three settings files from where they are synced, everything else from this computer.
 func readConfig(name string) (string, error) {
 	dir, err := configDir()
+	if slices.Contains(syncedFiles, name) {
+		dir, err = userDir()
+	}
 	if err != nil {
 		return "", err
 	}

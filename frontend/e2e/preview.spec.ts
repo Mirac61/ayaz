@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { e2eWorkspace } from "../playwright.config";
 
-// M12 done-when: the preview follows the buffer, runs no HTML from the file, and tabs toggle without a restart.
+// M12 done-when: the preview follows the buffer, runs no script from the file, and tabs toggle without a restart.
 test("markdown preview in a split", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "notes.md" }).click();
@@ -16,10 +16,12 @@ test("markdown preview in a split", async ({ page }) => {
   await expect(preview).toHaveCount(1);
   await expect(page.locator(".statusline")).toContainText("NORMAL"); // typing goes to the source
 
-  await page.keyboard.type('Go<b id="inj">raw</b> and live text');
+  await page.keyboard.type('Go<b id="inj" onclick="alert(1)">raw</b> and live text');
   await page.keyboard.press("Escape");
-  await expect(preview).toContainText("live text");
-  await expect(page.locator("#inj")).toHaveCount(0); // shown as text, never as HTML
+  // HTML renders like on GitHub, but sanitized (mdrender.ts): the tag shows, its handler is gone
+  await expect(preview.locator(".md-render #inj")).toHaveText("raw");
+  await expect(preview.locator(".md-render #inj")).not.toHaveAttribute("onclick");
+  await expect(preview.locator(".md-render")).toContainText("live text");
 
   await page.keyboard.type(" mp");
   await expect(editor).toHaveCount(1);

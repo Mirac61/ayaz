@@ -45,7 +45,7 @@ const { backend } = vi.hoisted(() => {
       copy: vi.fn(async () => {}),
       closeWindow: vi.fn(async () => {}),
       keymap: vi.fn(async () => '[{ "keys": "<Space>zz", "command": "plugin.x" }]'),
-      runPlugin: vi.fn(async () => ({ text: "ran", replace: false })),
+      runPluginIn: vi.fn(async () => ({ text: "ran", replace: false, needsRead: false, sum: "" })),
       settings: vi.fn(async () => ""),
       snippets: vi.fn(async () => ""),
       folderSummary: vi.fn(async () => ({ repo: false })),
@@ -54,6 +54,9 @@ const { backend } = vi.hoisted(() => {
       takeOpen: vi.fn(async () => null),
       // slower than keymap(), so a keymap read that does not wait for the plugins rejects the binding
       plugins: vi.fn(() => new Promise<string[]>((done) => setTimeout(() => done(["x"]), 50))),
+      pluginManifests: vi.fn(async function (this: { plugins(): Promise<string[]> }) {
+        return Object.fromEntries((await this.plugins()).map((n) => [n, { commands: null }]));
+      }),
       pluginSums: vi.fn(async () => ({})),
       reloadPlugins: vi.fn(async () => {}),
       themePacks: vi.fn(async () => []),
@@ -224,4 +227,18 @@ test("closing the window asks once about unsaved Settings", async () => {
   } finally {
     settingsDraft.dirty = false;
   }
+});
+
+test("a manifest that takes long does not hold up keymap.json, and its commands arrive later", async () => {
+  const registered = vi.spyOn(Commands.prototype, "register");
+  registered.mockClear();
+  backend.keymap.mockClear();
+  backend.plugins.mockResolvedValue(["x"]);
+  let answer: (manifests: unknown) => void = () => {};
+  backend.pluginManifests.mockImplementationOnce((() => new Promise((done) => (answer = done))) as never);
+  mount();
+  await vi.waitFor(() => expect(backend.keymap).toHaveBeenCalledTimes(1));
+  answer({ x: { commands: [{ id: "go", title: "Go" }] } });
+  await vi.waitFor(() => expect(registered.mock.calls.flat().map((c) => c.title)).toContain("Plugin: x: Go"));
+  await vi.waitFor(() => expect(backend.keymap).toHaveBeenCalledTimes(2));
 });

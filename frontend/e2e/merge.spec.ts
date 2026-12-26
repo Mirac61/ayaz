@@ -19,6 +19,7 @@ const ex = async (page: Page, command: string) => {
 // The repository is mid-merge here, so this runs alone: commits of other tests would fail.
 test("from the HEAD split to the merge view", async ({ page }) => {
   const file = "merge.txt";
+  git("reset", "-q"); // git.spec leaves a hunk staged, and a merge refuses to start over one
   commit(file, "base\n");
   git("checkout", "-q", "-b", "e2e-theirs");
   commit(file, "theirs-line\n");

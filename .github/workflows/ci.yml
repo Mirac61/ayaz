@@ -298,9 +298,9 @@ jobs:
           if-no-files-found: ignore
 
   windows:
-    name: Process tests (Windows)
+    name: Go tests (Windows)
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -312,6 +312,11 @@ jobs:
 
       - name: Go Unit Tests (process packages)
         run: go test ./internal/proc ./internal/acp
+
+      # left out: ./app embeds the frontend, pty has its own step below, preview needs Node and Vite, remote drives a Unix shell,
+      # git has tests that assume LF checkouts, ":" in file names and Unix file events
+      - name: Go Unit Tests (other packages)
+        run: go test ./internal/dap ./internal/fsserve ./internal/index ./internal/lsp ./internal/search ./internal/watch ./internal/workspace ./internal/plugins
 
       # a step of its own: pwsh reports only the last command's exit code
       - name: PTY environment test

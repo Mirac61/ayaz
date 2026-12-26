@@ -1,0 +1,52 @@
+.notebook-viewer {
+  height: 100%;
+  overflow: auto;
+  outline: none;
+  color: var(--fg-1);
+}
+
+.nb-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+}
+
+.nb-cell {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 12px 0;
+}
+
+.nb-count {
+  grid-column: 1;
+  color: var(--fg-4);
+  font-family: var(--font-mono, monospace);
+}
+
+.nb-source,
+.nb-output {
+  grid-column: 2;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.nb-source {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--fg-4) 30%, transparent);
+  border-radius: 6px;
+}
+
+.nb-error {
+  color: var(--error);
+}
+
+.nb-image {
+  grid-column: 2;
+  max-width: 100%;
+}
+
+.nb-markdown img {
+  max-width: 100%;
+}

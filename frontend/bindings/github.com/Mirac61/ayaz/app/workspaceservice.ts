@@ -15,6 +15,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as git$0 from "../internal/git/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as plugins$0 from "../internal/plugins/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as index$0 from "../internal/index/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -736,3 +739,17 @@ const $$createType31 = $models.Swap.createFrom;
 const $$createType32 = $Create.Array($$createType31);
 const $$createType33 = $models.OpenEvent.createFrom;
 const $$createType34 = $Create.Nullable($$createType33);
+
+/**
+ * RunPlugin runs one plugin command on text.
+ */
+export function RunPlugin(ws: string, name: string, command: string, text: string): $CancellablePromise<plugins$0.Result> {
+    return $Call.ByID(3042239177, ws, name, command, text);
+}
+
+/**
+ * AllowPluginRead remembers that this plugin file may read the workspace's folder.
+ */
+export function AllowPluginRead(ws: string, sum: string): $CancellablePromise<void> {
+    return $Call.ByID(727236817, ws, sum);
+}
