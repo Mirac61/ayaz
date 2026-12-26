@@ -1302,9 +1302,11 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
           );
           btn.type = "button";
           btn.addEventListener("click", () => {
-            selectCell(item.index, false);
+            selectedIdx = item.index;
             renderAllCells();
             renderSide();
+            const target = main.querySelector<HTMLElement>(`[data-cell-idx="${item.index}"]`);
+            target?.scrollIntoView({ block: "start", behavior: "smooth" });
           });
           list.append(btn);
         }
