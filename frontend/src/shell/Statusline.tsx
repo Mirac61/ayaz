@@ -17,6 +17,7 @@ import { copyLabel, type DropCopies } from "./dropCopies";
 import type { Editors } from "./editors";
 import { StatuslineGit } from "./StatuslineGit";
 import { useStatus } from "./status";
+import { uiStatus } from "../core/uiPlugins";
 
 interface Props {
   space: number; // the workspace shown
@@ -55,6 +56,7 @@ const MODE_LABELS: Record<string, string> = {
 // so a cursor move re-renders this and not the workbench around it.
 export function Statusline(props: Props) {
   const status = useStatus();
+  const fromPlugins = useSyncExternalStore(uiStatus.subscribe, uiStatus.get);
   const cop = useSyncExternalStore(copilot.subscribe, copilot.getInfo);
   const remote = remoteInfo();
   const go = (id: string, arg?: string) => () => void props.run(id, arg);
@@ -197,6 +199,11 @@ export function Statusline(props: Props) {
         )}
         {status.plain && <Seg title="A line over 20,000 characters: syntax highlighting is off for this file">plain text</Seg>}
         {status.info && <Seg className="info">{status.info}</Seg>}
+        {fromPlugins.map((i) => (
+          <Seg key={i.plugin} onPress={i.run} title={`Plugin ${i.plugin}`}>
+            {i.text}
+          </Seg>
+        ))}
         {copy && <Seg title={copy.title}>⇣ Copying {copy.percent}%</Seg>}
         {props.updateState === "ready" ? (
           <Seg className="update-ready" onPress={props.onUpdate} title="Update ready! Click to restart Ayaz">

@@ -120,7 +120,9 @@ import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
-import { isPluginCommand, pluginCommands } from "./commands/plugins";
+import { isPluginCommand, pluginCommands, type PluginManifests } from "./commands/plugins";
+import { uiPluginCommands, uiPluginHost } from "./commands/uiPlugins";
+import { uiPlugins } from "../core/uiPlugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -1662,6 +1664,7 @@ export function Workbench({
       }),
       ...taskCommands(c, { loadTasks, runTask, lastTask }),
       ...paletteCommands(c, { commands, bindingsRef, loadTasks, runTask }),
+      ...uiPluginCommands(c),
     );
     publishCommands(commands.list());
 
@@ -1669,20 +1672,44 @@ export function Workbench({
     let offPlugins = () => {};
     let gone = false;
     let asked = 0;
+    const registerPlugins = (manifests: PluginManifests) => {
+      offPlugins();
+      offPlugins = commands.register(...pluginCommands(c, manifests));
+      publishCommands(commands.list());
+    };
+    // The names first: they are quick. The manifests run every plugin once, so keymap.json does not wait for them; it is
+    // read again when they bring commands of their own.
     const loadPlugins = () => {
       const mine = ++asked;
+      const current = () => !gone && mine === asked;
       return backend.plugins().then(
         (names) => {
-          if (!gone && mine === asked) {
-            offPlugins();
-            offPlugins = commands.register(...pluginCommands(c, names));
-            publishCommands(commands.list());
+          if (!current()) {
+            return;
           }
+          registerPlugins(Object.fromEntries(names.map((n) => [n, { commands: null }])));
+          void backend.pluginManifests().then(
+            (manifests) => {
+              if (current() && Object.values(manifests).some((m) => m?.commands?.length)) {
+                registerPlugins(manifests);
+                void loadKeymap();
+              }
+            },
+            (e) => fail(errText(e)),
+          );
         },
         (e) => fail(errText(e)),
       );
     };
     const pluginsReady = loadPlugins();
+
+    const ui = uiPlugins(uiPluginHost(c, commands, () => publishCommands(commands.list())));
+    const loadUIPlugins = () =>
+      backend.uiPlugins().then(
+        (list) => void (gone || ui.set(list)),
+        (e) => fail(errText(e)),
+      );
+    void loadUIPlugins();
 
     if (settingsError()) {
       fail(settingsError(), true, "settings.json");
@@ -1738,6 +1765,9 @@ export function Workbench({
       if (file === "languages" || file === "themes" || file === "icons") {
         return; // App keeps the pack lists, onPacksChanged above follows the languages
       }
+      if (file === "ui") {
+        return void loadUIPlugins();
+      }
       if (file === "plugins") {
         return void loadPlugins();
       }
@@ -1774,6 +1804,7 @@ export function Workbench({
       off();
       gone = true;
       offPlugins();
+      ui.stop();
       offConfig();
       window.removeEventListener("focus", syncCopilot);
     };

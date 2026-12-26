@@ -334,3 +334,30 @@ const $$createType7 = $models.LanguagePreview.createFrom;
 const $$createType8 = plugins$0.Result.createFrom;
 const $$createType9 = $models.ThemePack.createFrom;
 const $$createType10 = $Create.Array($$createType9);
+
+/**
+ * PluginManifests maps every installed plugin to the commands it offers.
+ */
+export function PluginManifests(): $CancellablePromise<{ [_ in string]?: plugins$0.Manifest } | null> {
+    return $Call.ByID(448706819);
+}
+
+export function AllowUIPlugin(id: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(2643299760, id, hash);
+}
+
+export function InstallUIPlugin(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1683950346, id);
+}
+
+export function RemoveUIPlugin(id: string): $CancellablePromise<void> {
+    return $Call.ByID(71741017, id);
+}
+
+export function UICatalog(): $CancellablePromise<any> {
+    return $Call.ByID(2610254965);
+}
+
+export function UIPlugins(): $CancellablePromise<any> {
+    return $Call.ByID(1677891566);
+}
