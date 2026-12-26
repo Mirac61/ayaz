@@ -1299,6 +1299,26 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
               main.querySelectorAll(".nb-cell-selected").forEach((n) => n.classList.remove("nb-cell-selected"));
               main.querySelector(`[data-cell-id="${cell.id}"]`)?.classList.add("nb-cell-selected");
             },
+            blur: () => {
+              if (cell.cell_type !== "markdown") {
+                return;
+              }
+              setTimeout(() => {
+                if (disposed || !doc) {
+                  return;
+                }
+                const idx = doc.cells.findIndex((c) => c.id === cell.id);
+                if (idx < 0 || editingIdx !== idx) {
+                  return;
+                }
+                const cardEl = main.querySelector(`[data-cell-id="${cell.id}"]`);
+                if (cardEl && cardEl.contains(document.activeElement)) {
+                  return;
+                }
+                editingIdx = null;
+                renderAllCells();
+              }, 0);
+            },
           }),
         ],
       }),
@@ -1541,8 +1561,11 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
         const mdBox = el("div", "nb-markdown");
         mdBox.innerHTML = cell.source.trim()
           ? cleanHtml(md.render(cell.source))
-          : '<span class="nb-placeholder">Double-click to edit markdown…</span>';
-        mdBox.addEventListener("dblclick", () => {
+          : '<span class="nb-placeholder">Click to edit markdown…</span>';
+        mdBox.addEventListener("click", (e) => {
+          if ((e.target as Element).closest("a[href]")) {
+            return;
+          }
           selectedIdx = idx;
           editingIdx = idx;
           renderAllCells();
