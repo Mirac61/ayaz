@@ -35,6 +35,19 @@ func TestConfigsAndHash(t *testing.T) {
 	if got := strings.Join(Configs(dir), " "); got != ".devcontainer/devcontainer.json .devcontainer.json .devcontainer/go/devcontainer.json" {
 		t.Fatal(got)
 	}
+	// Glob metacharacters in the project folder name must not break discovery.
+	globDir := filepath.Join(t.TempDir(), "proj[1]")
+	write(t, filepath.Join(globDir, ".devcontainer/devcontainer.json"), "{}")
+	write(t, filepath.Join(globDir, ".devcontainer.json"), "{}")
+	write(t, filepath.Join(globDir, ".devcontainer/sub/devcontainer.json"), "{}")
+	wantGlob := []string{
+		".devcontainer/devcontainer.json",
+		".devcontainer.json",
+		".devcontainer/sub/devcontainer.json",
+	}
+	if got := Configs(globDir); !slices.Equal(got, wantGlob) {
+		t.Fatalf("Configs(%q) = %v, want %v", globDir, got, wantGlob)
+	}
 	// a fake CLI that answers read-configuration with a Dockerfile outside .devcontainer and refuses anything else
 	bin := t.TempDir()
 	write(t, filepath.Join(bin, "docker"), "#!/bin/sh\nexit 1\n")

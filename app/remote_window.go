@@ -116,6 +116,14 @@ func RemoteShouldQuit() bool {
 	return open == 0
 }
 
+// closeRemoteWindow tears down the session for a closing remote window while keeping its gate allowed: on Linux the
+// last window's close calls ShouldQuit/RemoteShouldQuit while the window is still listed, and deleting the gate would
+// make it count the dying window as open.
+func closeRemoteWindow(gate *closeGate, sess io.Closer) {
+	gate.allow()
+	CloseRemoteSession(sess)
+}
+
 // OpenRemoteWindow opens a Wails window pointing at the tunneled remote server
 // and ensures closing the window terminates the SSH session.
 func OpenRemoteWindow(a *application.App, sess io.Closer, baseURL, host, folder string) *application.WebviewWindow {
@@ -130,8 +138,7 @@ func OpenRemoteWindow(a *application.App, sess io.Closer, baseURL, host, folder 
 		}
 	})
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
-		remoteGates.Delete(win.ID())
-		CloseRemoteSession(sess)
+		closeRemoteWindow(gate, sess)
 	})
 	return win
 }

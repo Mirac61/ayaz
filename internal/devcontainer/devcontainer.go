@@ -32,12 +32,19 @@ const installHint = "install it with: npm install -g @devcontainers/cli"
 // Configs lists the folder's devcontainer.json files, relative to dir, in the order the CLI prefers them.
 func Configs(dir string) []string {
 	var out []string
-	for _, pattern := range []string{".devcontainer/devcontainer.json", ".devcontainer.json", ".devcontainer/*/devcontainer.json"} {
-		matches, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(pattern)))
-		for _, m := range matches {
-			if rel, err := filepath.Rel(dir, m); err == nil {
-				out = append(out, filepath.ToSlash(rel))
-			}
+	for _, rel := range []string{".devcontainer/devcontainer.json", ".devcontainer.json"} {
+		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil && !info.IsDir() {
+			out = append(out, rel)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, ".devcontainer"))
+	if err != nil {
+		return out
+	}
+	for _, entry := range entries {
+		rel := ".devcontainer/" + entry.Name() + "/devcontainer.json"
+		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil && !info.IsDir() {
+			out = append(out, rel)
 		}
 	}
 	return out
