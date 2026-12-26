@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { hasNativeBridge, isRemoteMode, remoteInfo } from "../nativeBridge";
+import { hasNativeBridge, isRemoteMode, remoteControlURL, remoteInfo } from "../nativeBridge";
 
 test("recognizes WebView2, WKWebView, and WebKitGTK bridges and rejects plain browsers", () => {
   const post = () => {};
@@ -29,4 +29,21 @@ test("reports remote mode and disables native bridge when remote=1 is in the URL
   });
   expect(isRemoteMode({ location: { search: "" } })).toBe(false);
   expect(remoteInfo({ location: { search: "" } })).toBeNull();
+});
+
+test("remoteControlURL only accepts loopback /retry URLs with a token", () => {
+  const valid = "http://127.0.0.1:43210/retry?token=abc123";
+  expect(remoteControlURL({ location: { search: `?remote=1&ctrl=${encodeURIComponent(valid)}` } })).toBe(valid);
+  // Reject non-remote mode
+  expect(remoteControlURL({ location: { search: `?ctrl=${encodeURIComponent(valid)}` } })).toBe("");
+  // Reject external host, wrong path, https, missing token
+  for (const bad of [
+    "https://evil.example/retry?token=abc",
+    "http://localhost:43210/retry?token=abc",
+    "http://127.0.0.1:9222/json?token=abc",
+    "http://127.0.0.1:43210/retry",
+    "not-a-url",
+  ]) {
+    expect(remoteControlURL({ location: { search: `?remote=1&ctrl=${encodeURIComponent(bad)}` } })).toBe("");
+  }
 });

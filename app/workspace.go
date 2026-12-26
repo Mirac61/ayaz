@@ -26,16 +26,17 @@ type WorkspaceService struct {
 	// emitted, when set, gets the events instead of the app: tests listen to them without a running Wails app.
 	emitted func(name string, data any)
 
-	mu       sync.Mutex
-	indexes  map[indexKey]*lazyIndex
-	terms    map[*pty.Session]string       // running shells → workspace ("" for spike views), hung up on Close and quit
-	servers  map[closer]string             // running language servers and debug adapters → workspace, stopped on Close and quit
-	watches  map[string]context.CancelFunc // workspace → its watcher
-	windows  map[uint]string               // window ID → its workspace (ADR-0014)
-	closing  map[uint]bool                 // windows the frontend allowed to close (nothing unsaved)
-	startup  map[uint]*startOpen           // new window → the file it opens with (`ayaz file`), see open.go
-	waits    map[int]*wait                 // `ayaz --wait` calls still waiting for their file to close
-	nextWait int
+	mu          sync.Mutex
+	indexes     map[indexKey]*lazyIndex
+	terms       map[*pty.Session]string       // running shells → workspace ("" for spike views), hung up on Close and quit
+	ptySessions map[string]*ptyEntry          // persistent shells keyed by ptyId for reattach across disconnects
+	servers     map[closer]string             // running language servers and debug adapters → workspace, stopped on Close and quit
+	watches     map[string]context.CancelFunc // workspace → its watcher
+	windows     map[uint]string               // window ID → its workspace (ADR-0014)
+	closing     map[uint]bool                 // windows the frontend allowed to close (nothing unsaved)
+	startup     map[uint]*startOpen           // new window → the file it opens with (`ayaz file`), see open.go
+	waits       map[int]*wait                 // `ayaz --wait` calls still waiting for their file to close
+	nextWait    int
 
 	previews preview.Servers // Live Preview, one per workspace and project root
 
@@ -68,7 +69,7 @@ type Info struct {
 func NewWorkspaceService(args []string) *WorkspaceService {
 	return &WorkspaceService{
 		reg: workspace.NewRegistry(), args: args, indexes: map[indexKey]*lazyIndex{},
-		terms: map[*pty.Session]string{}, servers: map[closer]string{}, watches: map[string]context.CancelFunc{},
+		terms: map[*pty.Session]string{}, ptySessions: map[string]*ptyEntry{}, servers: map[closer]string{}, watches: map[string]context.CancelFunc{},
 		windows: map[uint]string{}, closing: map[uint]bool{}, startup: map[uint]*startOpen{}, waits: map[int]*wait{},
 	}
 }

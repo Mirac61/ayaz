@@ -63,7 +63,19 @@ type Session struct {
 	closed         atomic.Bool
 	closeOnce      sync.Once
 	closeCh        chan struct{}
+	retryCh        chan struct{}
 	doneCh         chan struct{}
+}
+
+// RetryReconnect wakes the supervisor after a reconnect window expires and starts a fresh tunnel rebuild immediately.
+func (s *Session) RetryReconnect() {
+	if s == nil || s.closed.Load() || s.retryCh == nil {
+		return
+	}
+	select {
+	case s.retryCh <- struct{}{}:
+	default:
+	}
 }
 
 // Close stops the underlying SSH process and any reconnect loop.
@@ -114,34 +126,68 @@ func (s *Session) supervise() {
 			deadline = time.Now().Add(s.reconnectWin)
 		}
 		var ok bool
-		ok, backoff = s.reconnect(deadline, backoff)
-		if !ok {
-			if msg := cmdStderr.String(); msg != "" {
-				log.Printf("remote: ssh tunnel to %s stopped (%v): %s", s.host, err, msg)
-			} else {
-				log.Printf("remote: ssh tunnel to %s stopped: %v", s.host, err)
+		ok, backoff = s.reconnect(deadline, backoff, false)
+		for !ok {
+			if s.closed.Load() || s.ctx.Err() != nil {
+				return
 			}
-			return
+			if msg := cmdStderr.String(); msg != "" {
+				log.Printf("remote: ssh tunnel to %s paused (%v): %s", s.host, err, msg)
+			} else {
+				log.Printf("remote: ssh tunnel to %s paused: %v", s.host, err)
+			}
+			if s.retryCh == nil {
+				return
+			}
+			select {
+			case <-s.retryCh:
+				deadline = time.Now().Add(s.reconnectWin)
+				backoff = s.initialBackoff
+				ok, backoff = s.reconnect(deadline, backoff, true)
+			case <-s.closeCh:
+				return
+			case <-s.ctx.Done():
+				return
+			}
 		}
+		s.drainRetry()
 		connStart = time.Now()
 	}
 }
 
-func (s *Session) reconnect(deadline time.Time, backoff time.Duration) (bool, time.Duration) {
+func (s *Session) drainRetry() {
+	if s.retryCh == nil {
+		return
+	}
+	for {
+		select {
+		case <-s.retryCh:
+		default:
+			return
+		}
+	}
+}
+
+func (s *Session) reconnect(deadline time.Time, backoff time.Duration, immediate bool) (bool, time.Duration) {
+	s.drainRetry()
+	first := true
 	for time.Now().Before(deadline) {
 		if s.closed.Load() || s.ctx.Err() != nil {
 			return false, backoff
 		}
-		timer := time.NewTimer(backoff)
-		select {
-		case <-timer.C:
-		case <-s.closeCh:
-			timer.Stop()
-			return false, backoff
-		case <-s.ctx.Done():
-			timer.Stop()
-			return false, backoff
+		if !immediate || !first {
+			timer := time.NewTimer(backoff)
+			select {
+			case <-timer.C:
+			case <-s.closeCh:
+				timer.Stop()
+				return false, backoff
+			case <-s.ctx.Done():
+				timer.Stop()
+				return false, backoff
+			}
 		}
+		first = false
 		if s.closed.Load() || s.ctx.Err() != nil {
 			return false, backoff
 		}
@@ -508,6 +554,7 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 			cmd:            cmd,
 			cmdStderr:      &stderrBuf,
 			closeCh:        make(chan struct{}),
+			retryCh:        make(chan struct{}, 1),
 			doneCh:         make(chan struct{}),
 		}
 		go sess.supervise()

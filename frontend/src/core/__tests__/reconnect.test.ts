@@ -64,4 +64,36 @@ describe("ReconnectManager", () => {
     mgr.dispose();
     vi.useRealTimers();
   });
+
+  it("invokes onRetry when retryNow is called after disconnect", async () => {
+    vi.useFakeTimers();
+    let online = false;
+    const onRetry = vi.fn(() => {
+      online = true;
+    });
+    const mgr = new ReconnectManager({
+      ping: async () => {
+        if (!online) {
+          throw new Error("offline");
+        }
+        return "pong";
+      },
+      onRetry,
+      initialBackoffMs: 100,
+      maxDurationMs: 200,
+    });
+
+    mgr.notifyDisconnect();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(mgr.getState()).toBe("disconnected");
+
+    mgr.retryNow();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(mgr.getState()).toBe("connected");
+    expect(mgr.isWriteLocked()).toBe(false);
+
+    mgr.dispose();
+    vi.useRealTimers();
+  });
 });
