@@ -167,6 +167,13 @@ export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
 }
 
 /**
+ * PluginReadme is the readme the catalogue names for one plugin, checked like every other download.
+ */
+export function PluginReadme(id: string): $CancellablePromise<string> {
+    return $Call.ByID(1319756917, id);
+}
+
+/**
  * PluginSums maps every installed plugin to the sha256 of its file.
  */
 export function PluginSums(): $CancellablePromise<{ [_ in string]?: string }> {
@@ -269,6 +276,13 @@ export function SaveSettings(was: string, text: string): $CancellablePromise<voi
 }
 
 /**
+ * SetSyncFolder moves the three settings files' home to path, "" back to this computer.
+ */
+export function SetSyncFolder(path: string): $CancellablePromise<void> {
+    return $Call.ByID(3533843067, path);
+}
+
+/**
  * Settings returns settings.json as text, "" if there is none. The frontend parses and checks it.
  */
 export function Settings(): $CancellablePromise<string> {
@@ -288,6 +302,13 @@ export function ShowMarketplace(): $CancellablePromise<void> {
  */
 export function Snippets(): $CancellablePromise<string> {
     return $Call.ByID(2530698798);
+}
+
+/**
+ * SyncFolder returns the chosen folder, "" when settings stay on this computer.
+ */
+export function SyncFolder(): $CancellablePromise<string> {
+    return $Call.ByID(3348971699);
 }
 
 /**
@@ -320,3 +341,10 @@ const $$createType7 = $models.LanguagePreview.createFrom;
 const $$createType8 = plugins$0.Result.createFrom;
 const $$createType9 = $models.ThemePack.createFrom;
 const $$createType10 = $Create.Array($$createType9);
+
+/**
+ * PluginManifests maps every installed plugin to the commands it offers.
+ */
+export function PluginManifests(): $CancellablePromise<{ [_ in string]?: plugins$0.Manifest } | null> {
+    return $Call.ByID(448706819);
+}

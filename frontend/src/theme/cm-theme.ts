@@ -47,6 +47,9 @@ const theme = EditorView.theme(
       fontSize: "calc(var(--editor-font-size, 13px) - 1px)",
     },
     // Git signs right of the numbers, like LazyVim's statuscolumn: a bar per line, a triangle where lines went.
+    ".cm-foldGutter .cm-gutterElement": { width: "14px", textAlign: "center", cursor: "pointer" },
+    ".cm-foldGutter span[title='Fold line']": { opacity: "0" },
+    ".cm-gutters:hover .cm-foldGutter span[title='Fold line']": { opacity: "1" },
     ".cm-git .cm-gutterElement": { width: "3px", marginRight: "5px", position: "relative" },
     ".cm-git-add": { backgroundColor: "var(--git-add)" },
     ".cm-git-mod": { backgroundColor: "var(--git-mod)" },

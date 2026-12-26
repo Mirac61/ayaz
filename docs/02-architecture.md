@@ -34,7 +34,7 @@ ayaz/
     proc/                 # login-shell PATH lookup, platform process flags
     remote/               # SSH tunnel + remote server bootstrap (`ayaz remote`)
     preview/              # component preview: preview.mjs runs the project's own Vite for one component; app/preview.go asks for trust first
-    plugins/              # WebAssembly plugins (test version): text in, text out, no files or network; also installed from the pack catalogue
+    plugins/              # WebAssembly plugins (test version): text in, text out, no network; a manifest names commands and may ask to read the project (read-only, allowed per project and file hash); also installed from the pack catalogue
   app/                    # Wails services, streams, event bridge, windows, settings/keymap/snippets (config.go + *.default.json)
   frontend/               # Bun + Vite + React + TS
     src/
@@ -43,7 +43,7 @@ ayaz/
       editor/             # CM6 setup, vim/, Markdown live preview (mdlive), LSP transport, git gutter, test gutter (testgutter), ghost completion (ghost, off by default; copilot is its provider over its own LSP client, ghostFim asks an OpenAI-compatible endpoint through the Go service), platform.ts (start-chunk helper)
       lang/               # extension → language package + LSP server; ext.ts and userServers.ts stay import-free so settings can use them before CodeMirror loads
       terminal/           # terminal.ts: start-chunk facade; xterm.ts: xterm.js + PTY stream, loaded on first use
-      viewers/            # pdf, image, html, browser, diagram (Mermaid, PlantUML), component (Live Preview)
+      viewers/            # pdf, image, html, browser, diagram (Mermaid, PlantUML), component (Live Preview), notebook
       agent/              # ACP client, thread, transport
       debug/              # DAP client and adapters
       theme/              # tokens (CSS variables, CM6, xterm)
@@ -95,7 +95,7 @@ ayaz/
 | `lang` | table extension/filename → language package (lazy) + LSP server ID |
 | `theme` | built-in themes and their specs (`ui`, `syntax`, `terminal`, `extends`; built-in data in `builtinThemes.ts`, logic in `themes.ts`) and the editor's glyphs (`icons.ts`); `installedThemes` merges the packs from `<config>/themes` into the same specs, `iconPacks.ts` (`parseIconPacks`, `installIconPacks`, `applyIconPack`, `useIconPack`) lays the icon packs from `<config>/icons` over the editor's glyphs, and `app/packs.go` reads and removes both kinds; `app/packcatalog.go` reads the ayaz-packs catalogue and installs a pack it has hashed |
 | `terminal` | xterm.js provider, renderer choice, terminal normal mode. `terminal.ts` is in the start chunk and must not import xterm at run time; everything that does goes in `xterm.ts`, loaded with the first terminal |
-| `viewers/*` | PDF (view, and edit one page with rotate and pen/highlighter; `pdfEdit.ts` writes that page back as a picture with pdf-lib — its text and links are lost, every other page stays untouched), image (zoom and pan by wheel or keys; `imageEdit.ts` rotates, flips and crops, and saves a PNG copy), HTML, browser, diagram (Mermaid, PlantUML; no save tool), component (Live Preview of a React or Vue component from `app/preview.go`; one pane under the code with its own tab bar, a quarter to three quarters high after the component's height, on a transparent background, it follows the component being edited in a trusted project and is left out of the saved session) |
+| `viewers/*` | PDF (view, and edit one page with rotate and pen/highlighter; `pdfEdit.ts` writes that page back as a picture with pdf-lib — its text and links are lost, every other page stays untouched), image (zoom and pan by wheel or keys; `imageEdit.ts` rotates, flips and crops, and saves a PNG copy), HTML, browser, diagram (Mermaid, PlantUML; no save tool), notebook (`.ipynb`, read-only, nothing runs; the render toggle shows the JSON), component (Live Preview of a React or Vue component from `app/preview.go`; one pane under the code with its own tab bar, a quarter to three quarters high after the component's height, on a transparent background, it follows the component being edited in a trusted project and is left out of the saved session) |
 | `debug` | DAP client, per-language adapters (Go, Python, lldb) and `launch.json` (`launchConfig.ts`, the last choice in `launchStore.ts`) |
 
 ## Provider interface

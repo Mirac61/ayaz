@@ -1,15 +1,18 @@
 import { defineConfig } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // The server gets a fresh copy of testdata/e2e-ws, so tests can write to it. Workers load this file too, only the main process copies.
 // The copy is committed in a repository one level up: the git gutter has a HEAD, and the tree no .git folder.
-const repo = join(tmpdir(), "ayaz-e2e");
+// One folder per checkout: the wipe below runs before the port check, so another worktree's start would empty a running suite.
+const own = createHash("sha1").update(process.cwd()).digest("hex").slice(0, 8);
+const repo = join(tmpdir(), `ayaz-e2e-${own}`);
 export const e2eWorkspace = join(repo, "ayaz-e2e-ws");
-export const e2eConfig = join(tmpdir(), "ayaz-e2e-config"); // settings.json (only "onboarded") and keymap.json
-export const e2eCache = join(tmpdir(), "ayaz-e2e-cache"); // swaps (hot exit), not the user's
+export const e2eConfig = join(tmpdir(), `ayaz-e2e-config-${own}`); // settings.json (only "onboarded") and keymap.json
+export const e2eCache = join(tmpdir(), `ayaz-e2e-cache-${own}`); // swaps (hot exit), not the user's
 if (!process.env.TEST_WORKER_INDEX) {
   rmSync(repo, { recursive: true, force: true });
   rmSync(e2eConfig, { recursive: true, force: true });

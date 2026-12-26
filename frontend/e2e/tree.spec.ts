@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 import { e2eWorkspace } from "../playwright.config";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const ws = e2eWorkspace;
@@ -90,4 +90,24 @@ test("tree filter", async ({ page }) => {
   await page.keyboard.type("greetgo", { delay: 0 });
   await page.keyboard.press("Enter");
   await expect(tree.getByRole("treeitem", { name: "greet.go" })).toHaveAttribute("aria-selected", "true");
+});
+
+// Files that change on disk between mouse down and up shift the rows: the pressed one still opens.
+// README.md: near the top, so on screen however many files other tests have added.
+test("tree: a click survives the rows shifting under it", async ({ page }) => {
+  const shift = join(ws, "aaa-shift");
+  rmSync(shift, { recursive: true, force: true });
+  await page.goto("/");
+  const tree = page.getByRole("tree", { name: "Files" });
+  const box = (await tree.getByRole("treeitem", { name: "README.md" }).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  mkdirSync(shift);
+  try {
+    await expect(tree.getByRole("treeitem", { name: "aaa-shift" })).toBeVisible();
+    await page.mouse.up();
+    await expect(page.locator(".titlebar .tab.active")).toContainText("README.md");
+  } finally {
+    rmSync(shift, { recursive: true, force: true });
+  }
 });

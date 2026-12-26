@@ -170,7 +170,15 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
   // Go reads the config as the first frame (onopen below); keys or a resize before it would end the shell.
   let started = false;
   const live = () => started && ws.readyState === WebSocket.OPEN;
-  const input = (data: string) => live() && ws.send(frame(0, enc.encode(data)));
+  // the focus is there before the stream: keys typed until then wait, they are not dropped
+  let typed = "";
+  const input = (data: string) => {
+    if (!started) {
+      typed += data;
+    } else if (live()) {
+      ws.send(frame(0, enc.encode(data)));
+    }
+  };
   term.onData(input);
   term.onResize(({ cols, rows }) => live() && ws.send(frame(1, enc.encode(JSON.stringify({ cols, rows })))));
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -326,6 +334,9 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
         }),
       );
       started = true;
+      if (typed) {
+        input(typed);
+      }
       resolve();
     };
     ws.onerror = () => reject(new Error("pty stream failed"));

@@ -6,6 +6,7 @@ export interface Saved {
   title: string;
   at: number;
   entries: Entry[];
+  session?: string; // the agent's id of it, for agents that can take a session up again
 }
 
 const KEEP = 30;
@@ -27,17 +28,20 @@ export function saveConversation(
   entries: readonly Entry[],
   store: Pick<Storage, "getItem" | "setItem"> = localStorage,
   title?: string,
+  session?: string,
 ) {
   const first = entries.find((e) => e.kind === "user");
   if (first?.kind !== "user") {
     return;
   }
-  const rest = loadHistory(root, store).filter((s) => s.id !== id);
+  const all = loadHistory(root, store);
+  const rest = all.filter((s) => s.id !== id);
   const one: Saved = {
     id,
     title: title || first.text.split("\n")[0].slice(0, 80),
     at: Date.now(),
     entries: structuredClone([...entries]),
+    session: session || all.find((s) => s.id === id)?.session,
   };
   const list = [one, ...rest].slice(0, KEEP);
   // Pasted images are megabytes of base64: when they don't fit, the conversations are kept without them.

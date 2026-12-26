@@ -228,8 +228,11 @@ test("first start: VS Code keys, Vim off and a theme end the page", async ({ pag
 
     // Esc puts the page off: Vim stays on, nothing is written
     rmSync(file, { force: true });
+    await page.waitForTimeout(800); // the session saves 500 ms after the last change: search.txt must come back
     await page.reload();
     await expect(setup).toBeVisible();
+    // the session brings search.txt back after the page is up; Esc before that would leave the focus in the tree
+    await expect(content).toContainText(/\S/);
     // the editor's keys do nothing behind the page: no file finder opens next to it
     await page.keyboard.press("ControlOrMeta+p");
     await page.waitForTimeout(300);
@@ -237,8 +240,8 @@ test("first start: VS Code keys, Vim off and a theme end the page", async ({ pag
     await page.keyboard.press("Escape");
     await expect(setup).toHaveCount(0);
     expect(existsSync(file)).toBe(false);
-    // the focus is back in the file tree, and Vim is still on (Space is the leader key, not a space)
-    await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+    // the focus is back in the file the session restored, and Vim is still on (Space is the leader key, not a space)
+    await expect(content).toBeFocused();
     await page.keyboard.press("Space");
     await page.keyboard.type("ff");
     await expect(page.getByRole("dialog")).toBeVisible();

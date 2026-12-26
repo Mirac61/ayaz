@@ -552,3 +552,39 @@ test("right-click on a row disables the reveal item in remote mode", async () =>
     window.history.replaceState(null, "", prevUrl || "/");
   }
 });
+
+// A rename: the old file leaves the listing before the new one is there, and the new one lands on the old row number.
+test("a reveal selects its file when that lands on the row the cursor was moved to earlier", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const file = (name: string) => ({ name, dir: false });
+  let listed = [file("a.go"), file("c.go"), file("d.go")];
+  const files = { list: async () => listed } as unknown as Files;
+  const ref = createRef<TreeHandle>();
+  const root = createRoot(host);
+  root.render(
+    createElement(Tree, {
+      ref,
+      files,
+      onOpen() {},
+      onLeave() {},
+      onCommand() {},
+      git: () => undefined,
+      onShow() {},
+      onCursor() {},
+    }),
+  );
+  const selected = () => host.querySelector(".tree-row.cursor .tree-name")?.textContent;
+
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-row")).toHaveLength(3));
+  host.querySelector(".tree")!.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }));
+  await vi.waitFor(() => expect(selected()).toBe("c.go"));
+  listed = [file("a.go"), file("d.go")];
+  ref.current!.refresh(null);
+  await vi.waitFor(() => expect(selected()).toBe("d.go"));
+  listed = [file("a.go"), file("b.go"), file("d.go")];
+  await ref.current!.reveal("b.go");
+  await vi.waitFor(() => expect(selected()).toBe("b.go"));
+
+  root.unmount();
+  host.remove();
+});

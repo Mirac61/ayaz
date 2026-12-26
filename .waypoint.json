@@ -163,7 +163,12 @@
       "id": "32",
       "title": "AGENTS.md im Config-Ordner fuer KI-Modelle",
       "status": "DONE"
+    },
+    {
+      "id": "33",
+      "title": "Marketplace: kompakte Karten, Sprach-Icons, Plugin-Readme",
+      "status": "DONE"
     }
   ],
-  "updated_at": "2026-12-21T22:33:22.319303Z"
+  "updated_at": "2026-12-23T21:56:02.777134Z"
 }
