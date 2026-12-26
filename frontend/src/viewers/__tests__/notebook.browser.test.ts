@@ -70,19 +70,31 @@ test("mounts interactive notebook with CodeMirror cells, outline, and save", asy
   expect(host.querySelector(".cm-editor")).not.toBeNull();
   expect(handle.status()).toContain("2 cells");
 
-  // Toggle outline drawer
-  const outlineBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Outline")!;
+  const waitForButton = async (match: (b: HTMLButtonElement) => boolean) => {
+    const end = Date.now() + 2000;
+    while (Date.now() < end) {
+      const found = [...host.querySelectorAll("button")].find(match);
+      if (found) {
+        return found;
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error("Timed out waiting for button");
+  };
+
+  // Toggle outline drawer (wait for lazy React toolbar chunk)
+  const outlineBtn = await waitForButton((b) => b.textContent === "Outline");
   outlineBtn.click();
   expect(host.querySelector(".nb-outline-item")?.textContent).toBe("Intro");
 
   // Add a code cell
-  const addCodeBtn = [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Add code cell (b)")!;
+  const addCodeBtn = await waitForButton((b) => b.getAttribute("aria-label") === "Add code cell (b)");
   addCodeBtn.click();
   expect(host.querySelectorAll(".nb-cell").length).toBe(3);
   expect(handle.status()).toContain("modified");
 
   // Save notebook
-  const saveBtn = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Save"))!;
+  const saveBtn = await waitForButton((b) => !!b.textContent?.includes("Save"));
   saveBtn.click();
   await new Promise((r) => setTimeout(r, 80));
   expect(savedMtime).toBe(42);

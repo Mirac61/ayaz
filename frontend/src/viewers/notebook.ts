@@ -236,7 +236,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   const editors = new Map<string, EditorView>();
 
   // Layout containers
-  const toolbar = el("div", "nb-toolbar");
+  const toolbarHost = el("div", "nb-toolbar-host");
   const body = el("div", "nb-body");
   const main = el("div", "nb-main");
   const side = el("aside", "nb-side");
@@ -244,7 +244,65 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   const toast = el("div", "nb-toast");
   toast.hidden = true;
   body.append(main, side);
-  root.append(toolbar, toast, body);
+  root.append(toolbarHost, toast, body);
+
+  // Lazy React mount for the shared IconButton/lucide toolbar (same pattern as viewers/market.ts).
+  let toolbarRender: (() => void) | null = null;
+  let toolbarUnmount = () => {};
+  const renderToolbar = () => {
+    toolbarRender?.();
+  };
+  void Promise.all([import("react"), import("react-dom/client"), import("./NotebookToolbar")]).then(([react, dom, mod]) => {
+    if (disposed) {
+      return;
+    }
+    const reactRoot = dom.createRoot(toolbarHost);
+    toolbarUnmount = () => reactRoot.unmount();
+    toolbarRender = () => {
+      reactRoot.render(
+        react.createElement(mod.NotebookToolbar, {
+          kernels,
+          selectedKernel,
+          kernelState,
+          showOutline,
+          showVars,
+          dirty,
+          saving,
+          onAddCode: () => insertCell(doc ? selectedIdx + 1 : 0, "code", true),
+          onAddMarkdown: () => insertCell(doc ? selectedIdx + 1 : 0, "markdown", true),
+          onRunAll: runAll,
+          onInterrupt: () => sendKernel({ cmd: "interrupt" }),
+          onRestart: () => sendKernel({ cmd: "restart" }),
+          onClearAll: clearAllOutputs,
+          onToggleOutline: () => {
+            showOutline = !showOutline;
+            if (showOutline) {
+              showVars = false;
+            }
+            renderToolbar();
+            renderSide();
+          },
+          onToggleVars: () => {
+            showVars = !showVars;
+            if (showVars) {
+              showOutline = false;
+              requestVars();
+            }
+            renderToolbar();
+            renderSide();
+          },
+          onSave: () => void saveNotebook(),
+          onSelectKernel: (id: string) => {
+            selectedKernel = id;
+            sendKernel({ cmd: "select", python: selectedKernel });
+            renderToolbar();
+            updateStatus();
+          },
+        }),
+      );
+    };
+    renderToolbar();
+  });
 
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   const notify = (msg: string, isError = false) => {
@@ -936,109 +994,6 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     return row;
   };
 
-  const renderToolbar = () => {
-    const dot = el("span", `nb-dot nb-dot-${kernelState}`);
-    const select = el("select", "nb-kernel-select");
-    select.setAttribute("aria-label", "Select Python kernel");
-    if (kernels.length === 0) {
-      const opt = el("option", "", "No Python kernel");
-      opt.value = "";
-      select.append(opt);
-      select.disabled = true;
-    } else {
-      for (const k of kernels) {
-        const opt = el("option", "", k.label);
-        opt.value = k.id;
-        opt.title = k.path;
-        opt.selected = k.id === selectedKernel;
-        select.append(opt);
-      }
-    }
-    select.addEventListener("change", () => {
-      selectedKernel = select.value;
-      sendKernel({ cmd: "select", python: selectedKernel });
-      updateStatus();
-    });
-
-    const left = el("div", "nb-toolbar-group");
-    left.append(
-      makeButton("nb-tb-btn", "Code", "Add code cell (b)", () => insertCell(doc ? selectedIdx + 1 : 0, "code", true), "plus"),
-      makeButton(
-        "nb-tb-btn",
-        "Markdown",
-        "Add markdown cell",
-        () => insertCell(doc ? selectedIdx + 1 : 0, "markdown", true),
-        "plus",
-      ),
-      el("span", "nb-tb-sep"),
-      makeButton("nb-tb-btn nb-tb-primary", "Run All", "Run all code cells", runAll, "play"),
-    );
-    const interruptBtn = makeButton(
-      "nb-tb-btn",
-      "Stop",
-      "Interrupt running cell",
-      () => {
-        sendKernel({ cmd: "interrupt" });
-      },
-      "stop",
-    );
-    interruptBtn.disabled = kernelState !== "busy";
-    left.append(
-      interruptBtn,
-      makeButton(
-        "nb-tb-btn",
-        "Restart",
-        "Restart kernel",
-        () => {
-          sendKernel({ cmd: "restart" });
-        },
-        "restart",
-      ),
-      makeButton("nb-tb-btn", "Clear", "Clear all outputs", clearAllOutputs, "clear"),
-    );
-
-    const right = el("div", "nb-toolbar-group");
-    const outlineBtn = makeButton(
-      `nb-tb-btn${showOutline ? " nb-tb-active" : ""}`,
-      "Outline",
-      "Toggle markdown outline",
-      () => {
-        showOutline = !showOutline;
-        if (showOutline) {
-          showVars = false;
-        }
-        renderToolbar();
-        renderSide();
-      },
-      "outline",
-    );
-    const varsBtn = makeButton(
-      `nb-tb-btn${showVars ? " nb-tb-active" : ""}`,
-      "Variables",
-      "Toggle kernel variables inspector",
-      () => {
-        showVars = !showVars;
-        if (showVars) {
-          showOutline = false;
-          requestVars();
-        }
-        renderToolbar();
-        renderSide();
-      },
-      "vars",
-    );
-    const saveBtn = makeButton(
-      `nb-tb-btn${dirty ? " nb-tb-dirty" : ""}`,
-      saving ? "Saving…" : dirty ? "Save" : "Saved",
-      "Save notebook (Cmd/Ctrl+S)",
-      () => void saveNotebook(),
-      "save",
-    );
-    saveBtn.disabled = saving || !dirty;
-    right.append(outlineBtn, varsBtn, saveBtn, el("span", "nb-tb-sep"), dot, select);
-    toolbar.replaceChildren(left, right);
-  };
-
   const renderSide = () => {
     if (!showOutline && !showVars) {
       side.hidden = true;
@@ -1241,12 +1196,13 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     const parsed = source === null ? null : parseNotebook(source);
     if (!parsed) {
       doc = null;
-      toolbar.replaceChildren();
+      toolbarHost.hidden = true;
       main.replaceChildren(el("pre", "nb-source nb-raw-fallback", source ?? "Can't read this file"));
       updateStatus();
       return;
     }
     doc = parsed;
+    toolbarHost.hidden = false;
     dirty = false;
     selectedIdx = Math.min(selectedIdx, Math.max(0, doc.cells.length - 1));
     editingIdx = null;
@@ -1361,6 +1317,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       editors.clear();
       sock?.close();
       sock = null;
+      queueMicrotask(() => toolbarUnmount());
       root.remove();
     },
   };
