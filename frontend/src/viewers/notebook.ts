@@ -1278,6 +1278,33 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     return row;
   };
 
+  let scrollRaf = 0;
+  const smoothScrollToCell = (idx: number) => {
+    const target = main.querySelector<HTMLElement>(`[data-cell-idx="${idx}"]`);
+    if (!target) {
+      return;
+    }
+    if (scrollRaf) {
+      cancelAnimationFrame(scrollRaf);
+    }
+    const start = main.scrollTop;
+    const end = Math.max(0, main.scrollTop + target.getBoundingClientRect().top - main.getBoundingClientRect().top - 14);
+    const dist = end - start;
+    if (Math.abs(dist) < 2) {
+      main.scrollTop = end;
+      return;
+    }
+    const t0 = performance.now();
+    const dur = Math.min(480, Math.max(240, Math.abs(dist) * 0.25));
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - (1 - p) ** 3;
+      main.scrollTop = start + dist * ease;
+      scrollRaf = p < 1 ? requestAnimationFrame(step) : 0;
+    };
+    scrollRaf = requestAnimationFrame(step);
+  };
+
   const renderSide = () => {
     if (!showOutline && !showVars) {
       side.hidden = true;
@@ -1305,8 +1332,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
             selectedIdx = item.index;
             renderAllCells();
             renderSide();
-            const target = main.querySelector<HTMLElement>(`[data-cell-idx="${item.index}"]`);
-            target?.scrollIntoView({ block: "start", behavior: "smooth" });
+            smoothScrollToCell(item.index);
           });
           list.append(btn);
         }
@@ -1607,6 +1633,9 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       }
       if (dTimer) {
         clearTimeout(dTimer);
+      }
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
       }
       for (const ed of editors.values()) {
         ed.destroy();
