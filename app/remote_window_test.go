@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 type fakeCloser struct {
@@ -13,6 +14,25 @@ type fakeCloser struct {
 func (f *fakeCloser) Close() error {
 	f.closed = true
 	return nil
+}
+
+func TestCloseGate(t *testing.T) {
+	now := time.Now()
+	g := &closeGate{}
+	if !g.hold(now) {
+		t.Fatal("first close has to ask the page")
+	}
+	if !g.hold(now.Add(closeAgainWithin)) {
+		t.Fatal("a late second close asks again")
+	}
+	if g.hold(now.Add(closeAgainWithin+time.Second)) || !g.isAllowed() {
+		t.Fatal("a quick second close goes through")
+	}
+	g = &closeGate{}
+	g.allow()
+	if g.hold(now) {
+		t.Fatal("the page allowed it")
+	}
 }
 
 func TestRemoteWindowTitle(t *testing.T) {

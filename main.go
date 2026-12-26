@@ -58,6 +58,8 @@ func main() {
 			Mac: application.MacOptions{
 				ApplicationShouldTerminateAfterLastWindowClosed: true,
 			},
+			RawMessageHandler: app.RemoteMessage,
+			ShouldQuit:        app.RemoteShouldQuit,
 		})
 		app.OpenRemoteWindow(a, sess, sess.LocalURL, host, folder)
 		if err := a.Run(); err != nil {
@@ -89,6 +91,8 @@ func main() {
 			Mac: application.MacOptions{
 				ApplicationShouldTerminateAfterLastWindowClosed: true,
 			},
+			RawMessageHandler: app.RemoteMessage,
+			ShouldQuit:        app.RemoteShouldQuit,
 		})
 		abs, _ := filepath.Abs(folder)
 		app.OpenRemoteWindow(a, sess, sess.LocalURL+"&kind=container", filepath.Base(abs), sess.Folder)
@@ -127,6 +131,8 @@ func main() {
 			},
 		},
 		ShouldQuit: ws.ShouldQuit, // Cmd+Q asks every window first, like its close button
+		// remote and container windows ask to close with a raw message
+		RawMessageHandler: app.RemoteMessage,
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},

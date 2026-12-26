@@ -1,5 +1,5 @@
 // The only place that imports generated bindings or the Wails runtime (02-architecture, principle 2).
-import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
+import { Application, Browser, Call, Clipboard, Events, Stream, System, Window } from "@wailsio/runtime";
 import {
   ConfigService,
   GhostService,
@@ -143,7 +143,8 @@ export interface Backend {
   closeWorkspace(ws: string): Promise<void>; // watcher, index, shells, servers (ADR-0014)
   // SVG from the installed plantuml; rejects when it isn't there
   renderPlantUML(source: string): Promise<string>;
-  closeWindow(): Promise<void>; // this window; a no-op in the server build
+  // this window; a no-op in the server build. Remote and container windows ask the local app to close them.
+  closeWindow(): Promise<void>;
   // the window's native backdrop follows the theme; null follows the system; a no-op in the server build
   setAppearance(light: boolean | null): Promise<void>;
   // the window title (folder and file); a no-op in the server build
@@ -389,7 +390,7 @@ export const backend: Backend = {
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),
   closeWorkspace: (ws) => WorkspaceService.Close(ws),
   renderPlantUML: (source) => WorkspaceService.RenderPlantUML(source),
-  closeWindow: () => WorkspaceService.CloseWindow(),
+  closeWindow: async () => (isRemoteMode() ? System.invoke("ayaz:close-window") : await WorkspaceService.CloseWindow()),
   setAppearance: (light) => WorkspaceService.SetAppearance(light),
   setTitle: (title) => WorkspaceService.SetTitle(title),
   newWindow: () => WorkspaceService.NewWindow(),
@@ -401,12 +402,18 @@ export const backend: Backend = {
       }
     }),
   waitDone: (id) => WorkspaceService.WaitDone(id),
-  onCloseRequest: (ws, fn) =>
-    Events.On("app:close-request", (e: { data: string }) => {
+  onCloseRequest: (ws, fn) => {
+    // the local app of a remote window reaches the page with a DOM event, not through the remote server
+    if (isRemoteMode()) {
+      window.addEventListener("ayaz:close-request", fn);
+      return () => window.removeEventListener("ayaz:close-request", fn);
+    }
+    return Events.On("app:close-request", (e: { data: string }) => {
       if (e.data === ws) {
         fn();
       }
-    }),
+    });
+  },
   keymap: () => ConfigService.Keymap(),
   settings: () => ConfigService.Settings(),
   snippets: () => ConfigService.Snippets(),
