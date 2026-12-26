@@ -1,4 +1,4 @@
-/* The preview mirrors shell.css: 40px titlebar, rectangular tabs, icon-only sidebar tabs, 28px tree and status rows. */
+/* The preview mirrors shell.css: var(--bar) titlebar, rectangular tabs, icon-only sidebar tabs, 28px tree and status rows. */
 .tg-preview {
   position: relative;
   flex: 1;
