@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -109,10 +110,33 @@ def _emit(obj):
     _proto_out.write(json.dumps(obj, ensure_ascii=False) + "\n")
     _proto_out.flush()
 
+class _StreamBuffer:
+    def __init__(self, writer):
+        self._writer = writer
+
+    def write(self, b):
+        if isinstance(b, (bytes, bytearray, memoryview)):
+            text = bytes(b).decode("utf-8", errors="replace")
+        else:
+            text = str(b)
+        if text:
+            self._writer.write(text)
+        return len(b)
+
+    def flush(self):
+        self._writer.flush()
+
+    def isatty(self):
+        return False
+
 class _StreamWriter(io.TextIOBase):
+    encoding = "utf-8"
+    errors = "replace"
+
     def __init__(self, req_id, name):
         self.req_id = req_id
         self.name = name
+        self.buffer = _StreamBuffer(self)
 
     def write(self, s):
         if s:
@@ -124,6 +148,39 @@ class _StreamWriter(io.TextIOBase):
 
     def isatty(self):
         return False
+
+class _DisabledStdin(io.TextIOBase):
+    def read(self, size=-1):
+        raise EOFError("input() is not supported in Ayaz notebooks yet")
+
+    def readline(self, size=-1):
+        raise EOFError("input() is not supported in Ayaz notebooks yet")
+
+    def readlines(self, hint=-1):
+        raise EOFError("input() is not supported in Ayaz notebooks yet")
+
+    def isatty(self):
+        return False
+
+def _preprocess_magics(code):
+    lines = code.splitlines(keepends=True)
+    in_header = True
+    out = []
+    for line in lines:
+        if in_header:
+            stripped = line.lstrip()
+            if not stripped or stripped.startswith("#"):
+                out.append(line)
+                continue
+            if stripped.startswith("%matplotlib") and (
+                len(stripped) == len("%matplotlib") or stripped[len("%matplotlib")].isspace()
+            ):
+                leading = line[: len(line) - len(stripped)]
+                out.append(f"{leading}# {stripped}")
+                continue
+            in_header = False
+        out.append(line)
+    return "".join(out)
 
 _ns = {"__name__": "__main__", "__doc__": None}
 _count = 0
@@ -183,11 +240,13 @@ def _run_cell(req_id, code):
     _count += 1
     _emit({"type": "started", "id": req_id, "execution_count": _count})
     t0 = time.monotonic()
-    old_out, old_err = sys.stdout, sys.stderr
+    old_in, old_out, old_err = sys.stdin, sys.stdout, sys.stderr
+    sys.stdin = _DisabledStdin()
     sys.stdout = _StreamWriter(req_id, "stdout")
     sys.stderr = _StreamWriter(req_id, "stderr")
     status = "ok"
     try:
+        code = _preprocess_magics(code)
         tree = ast.parse(code, filename="<cell>", mode="exec")
         last_expr = None
         if tree.body and isinstance(tree.body[-1], ast.Expr):
@@ -222,6 +281,7 @@ def _run_cell(req_id, code):
                 "traceback": [line.rstrip("\n") for line in tb],
             })
     finally:
+        sys.stdin = old_in
         sys.stdout = old_out
         sys.stderr = old_err
     dt = int((time.monotonic() - t0) * 1000)
@@ -290,9 +350,9 @@ def _resolve_symbol(expr):
     else:
         return None, False
     for part in parts[1:]:
-        if hasattr(obj, part):
-            obj = getattr(obj, part)
-        else:
+        try:
+            obj = inspect.getattr_static(obj, part)
+        except AttributeError:
             return None, False
     return obj, True
 
@@ -349,13 +409,23 @@ def _hover(req_id, code, cursor):
         },
     })
 
+def _find_formatter(tool):
+    exe_dir = os.path.dirname(sys.executable)
+    candidates = [os.path.join(exe_dir, tool)]
+    if sys.platform == "win32":
+        candidates.append(os.path.join(exe_dir, tool + ".exe"))
+    for cand in candidates:
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return shutil.which(tool)
+
 def _format_code(req_id, code):
     # Try ruff or black in the current Python environment / PATH first.
     for tool, args in [
         ("ruff", ["format", "--stdin-filename", "cell.py", "-"]),
         ("black", ["-q", "-"]),
     ]:
-        exe = shutil.which(tool)
+        exe = _find_formatter(tool)
         if exe:
             try:
                 proc = subprocess.run(
@@ -456,6 +526,15 @@ func DiscoverNotebookKernels(root string) []NotebookKernel {
 	for _, venv := range []string{".venv", "venv", ".conda", "env"} {
 		add(fmt.Sprintf("%s (Python)", venv), filepath.Join(root, venv, sub))
 	}
+	if parent := filepath.Dir(root); parent != root {
+		add("../.venv (Python)", filepath.Join(parent, ".venv", sub))
+	}
+	if venv := os.Getenv("VIRTUAL_ENV"); venv != "" {
+		add(fmt.Sprintf("%s (VIRTUAL_ENV)", filepath.Base(venv)), filepath.Join(venv, sub))
+	}
+	if conda := os.Getenv("CONDA_PREFIX"); conda != "" {
+		add(fmt.Sprintf("%s (CONDA_PREFIX)", filepath.Base(conda)), filepath.Join(conda, sub))
+	}
 	for _, bin := range []string{"python3", "python"} {
 		if p, err := exec.LookPath(bin); err == nil {
 			add(bin, p)
@@ -470,9 +549,6 @@ func resolveNotebookPython(kernels []NotebookKernel, requested string) string {
 			if k.ID == requested || k.Path == requested {
 				return k.Path
 			}
-		}
-		if info, err := os.Stat(requested); err == nil && !info.IsDir() {
-			return requested
 		}
 	}
 	if len(kernels) > 0 {
@@ -550,7 +626,7 @@ func startNotebookWorker(pythonPath, workDir string, emit func(notebookFrame)) (
 	w := &notebookWorker{cmd: cmd, stdin: stdin}
 	go func() {
 		sc := bufio.NewScanner(stdout)
-		sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+		sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
 		for sc.Scan() {
 			var f notebookFrame
 			if json.Unmarshal(sc.Bytes(), &f) != nil {
@@ -561,14 +637,22 @@ func startNotebookWorker(pythonPath, workDir string, emit func(notebookFrame)) (
 			}
 			emit(f)
 		}
+		if err := sc.Err(); err != nil {
+			emit(notebookFrame{Type: "kernel_error", Message: fmt.Sprintf("kernel stdout error: %v", err)})
+			emit(notebookFrame{Type: "done", Status: "error"})
+		}
 	}()
 	go func() {
 		sc := bufio.NewScanner(stderr)
+		sc.Buffer(make([]byte, 0, 16*1024), 1*1024*1024)
 		for sc.Scan() {
 			line := sc.Text()
 			if strings.TrimSpace(line) != "" {
 				emit(notebookFrame{Type: "kernel_error", Message: line})
 			}
+		}
+		if err := sc.Err(); err != nil {
+			emit(notebookFrame{Type: "kernel_error", Message: fmt.Sprintf("kernel stderr error: %v", err)})
 		}
 	}()
 	return w, nil
@@ -612,7 +696,9 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 	emit(notebookFrame{Type: "ready", Kernels: kernels, Selected: selected})
 
 	var worker *notebookWorker
+	var workerGen atomic.Uint64
 	defer func() {
+		workerGen.Add(1)
 		if worker != nil {
 			worker.stop()
 		}
@@ -625,7 +711,14 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 		if selected == "" {
 			return nil, fmt.Errorf("no Python interpreter found")
 		}
-		w, err := startNotebookWorker(selected, workDir, emit)
+		gen := workerGen.Add(1)
+		workerEmit := func(f notebookFrame) {
+			if workerGen.Load() != gen {
+				return
+			}
+			emit(f)
+		}
+		w, err := startNotebookWorker(selected, workDir, workerEmit)
 		if err != nil {
 			return nil, err
 		}
@@ -644,6 +737,7 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 				worker.interrupt()
 			}
 		case "restart":
+			workerGen.Add(1)
 			if worker != nil {
 				worker.stop()
 				worker = nil
@@ -656,6 +750,7 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 				continue
 			}
 			selected = next
+			workerGen.Add(1)
 			if worker != nil {
 				worker.stop()
 				worker = nil
@@ -671,6 +766,7 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 				continue
 			}
 			if err := w.send(req); err != nil {
+				workerGen.Add(1)
 				worker.stop()
 				worker = nil
 				emit(notebookFrame{Type: "kernel_error", Message: err.Error()})

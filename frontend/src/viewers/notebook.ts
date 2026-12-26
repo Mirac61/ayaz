@@ -71,12 +71,23 @@ interface CellRuntime {
 }
 
 const md = new MarkdownIt({ html: true, linkify: true });
-// Untrusted notebook HTML: strip scripts, handlers, styles, and form elements.
-const cleanHtml = (html: string) =>
-  DOMPurify.sanitize(html, {
+// Untrusted notebook HTML: strip scripts, handlers, styles, form elements, and external tracking images.
+const cleanHtml = (html: string) => {
+  const safe = DOMPurify.sanitize(html, {
     FORBID_TAGS: ["style", "form", "input", "button", "script"],
-    FORBID_ATTR: ["onerror", "onload", "onclick"],
+    FORBID_ATTR: ["onerror", "onload", "onclick", "style"],
   });
+  const tpl = document.createElement("template");
+  tpl.innerHTML = safe;
+  for (const img of tpl.content.querySelectorAll("img[src]")) {
+    const src = img.getAttribute("src") ?? "";
+    if (/^https?:\/\//i.test(src)) {
+      img.removeAttribute("src");
+      img.setAttribute("alt", img.getAttribute("alt") || "external image blocked");
+    }
+  }
+  return tpl.innerHTML;
+};
 
 const cleanAnsi = (html: string) => DOMPurify.sanitize(html, { ALLOWED_TAGS: ["span"], ALLOWED_ATTR: ["style"] });
 
@@ -250,7 +261,9 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   let doc: NotebookDoc | null = null;
   let mtime = 0;
   let dirty = false;
+  let changeGen = 0;
   let saving = false;
+  const deletedStack: { index: number; cell: NotebookCell }[] = [];
   let selectedIdx = 0;
   let editingIdx: number | null = null;
   let showOutline = false;
@@ -291,7 +304,27 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   const diagWaiters = new Map<string, (items: KernelDiag[]) => void>();
   const hoverWaiters = new Map<string, (h: KernelHover | null) => void>();
   const formatWaiters = new Map<string, (f: { formatted: string; formatter: string; message?: string }) => void>();
-  let varsWaiter: ((list: KernelVar[]) => void) | null = null;
+  const varsWaiters = new Map<string, (list: KernelVar[]) => void>();
+
+  const flushWaiters = () => {
+    for (const fn of completionWaiters.values()) {
+      fn([]);
+    }
+    completionWaiters.clear();
+    for (const fn of diagWaiters.values()) {
+      fn([]);
+    }
+    diagWaiters.clear();
+    for (const fn of hoverWaiters.values()) {
+      fn(null);
+    }
+    hoverWaiters.clear();
+    for (const fn of formatWaiters.values()) {
+      fn({ formatted: "", formatter: "" });
+    }
+    formatWaiters.clear();
+    varsWaiters.clear();
+  };
 
   // Mounted CodeMirror editors for code cells & active markdown editor
   const editors = new Map<string, EditorView>();
@@ -401,6 +434,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   const markDirty = () => {
+    changeGen++;
     if (!dirty) {
       dirty = true;
       renderToolbar();
@@ -417,12 +451,15 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       return;
     }
     saving = true;
+    const savedGen = changeGen;
     renderToolbar();
     try {
       const text = serializeNotebook(doc);
       mtime = await ctx.writeText(text, mtime);
-      dirty = false;
-      notify("Saved notebook");
+      if (changeGen === savedGen) {
+        dirty = false;
+      }
+      notify(dirty ? "Saved (newer edits pending)" : "Saved notebook");
     } catch (err) {
       notify(`Save failed: ${err instanceof Error ? err.message : String(err)}`, true);
     } finally {
@@ -569,16 +606,16 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   const requestVars = () => {
-    if (!sock || sock.readyState !== WebSocket.OPEN) {
+    if (!sock || sock.readyState !== WebSocket.OPEN || kernelState === "busy") {
       return;
     }
     const id = `vars-${++runSeq}`;
-    varsWaiter = (list) => {
+    varsWaiters.set(id, (list) => {
       vars = list;
       if (showVars) {
         renderSide();
       }
-    };
+    });
     sendKernel({ cmd: "vars", id });
   };
 
@@ -690,6 +727,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     if (type === "restarted") {
       activeRuns.clear();
       runQueue.length = 0;
+      flushWaiters();
       for (const rt of runtime.values()) {
         rt.running = false;
         rt.queued = false;
@@ -705,7 +743,11 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     }
     if (type === "vars") {
       const list = Array.isArray(msg.vars) ? (msg.vars as KernelVar[]) : [];
-      varsWaiter?.(list);
+      const fn = typeof msg.id === "string" ? varsWaiters.get(msg.id) : undefined;
+      if (fn) {
+        varsWaiters.delete(msg.id);
+        fn(list);
+      }
       return;
     }
     if (type === "completions") {
@@ -808,6 +850,20 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       runtime.set(cell.id, rt);
       renderCellGutter(cell);
       updateCellOutputDOM(cell);
+      if (msg.status === "error" && runQueue.length > 0) {
+        for (const q of runQueue) {
+          const qrt = runtime.get(q.cellId);
+          if (qrt) {
+            qrt.queued = false;
+          }
+          const qc = findCell(q.cellId);
+          if (qc) {
+            renderCellGutter(qc);
+          }
+        }
+        runQueue.length = 0;
+        notify("Stopped Run All after error", true);
+      }
       kernelState = activeRuns.size > 0 ? "busy" : "idle";
       renderToolbar();
       updateStatus();
@@ -948,6 +1004,10 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       return;
     }
     const [removed] = doc.cells.splice(at, 1);
+    deletedStack.push({ index: at, cell: removed });
+    if (deletedStack.length > 10) {
+      deletedStack.shift();
+    }
     const ed = editors.get(removed.id);
     if (ed) {
       ed.destroy();
@@ -962,6 +1022,25 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       renderSide();
     }
     updateStatus();
+    notify("Cell deleted — press u to undo");
+  };
+
+  const undoDeleteCell = () => {
+    if (!doc || deletedStack.length === 0) {
+      return;
+    }
+    const { index, cell } = deletedStack.pop()!;
+    const at = Math.min(index, doc.cells.length);
+    doc.cells.splice(at, 0, cell);
+    selectedIdx = at;
+    editingIdx = null;
+    markDirty();
+    renderAllCells();
+    if (showOutline) {
+      renderSide();
+    }
+    updateStatus();
+    notify("Restored deleted cell");
   };
 
   const moveCell = (at: number, delta: -1 | 1) => {
@@ -1274,15 +1353,24 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       outBox.hidden = true;
       return;
     }
+    const collapsed = rt?.collapsed ?? cell.metadata.collapsed === true;
     outBox.hidden = false;
-    const toggle = makeButton("nb-out-toggle", rt?.collapsed ? "Show output" : "Hide", "Toggle output visibility", () => {
-      const cur = runtime.get(cell.id) ?? { running: false, queued: false };
-      cur.collapsed = !cur.collapsed;
-      runtime.set(cell.id, cur);
-      updateCellOutputDOM(cell);
-    });
+    const toggle = makeButton(
+      `nb-out-toggle${collapsed ? " nb-out-toggle-collapsed" : ""}`,
+      collapsed ? "Show output" : "Hide",
+      "Toggle output visibility",
+      () => {
+        const cur = runtime.get(cell.id) ?? { running: false, queued: false };
+        const next = !(cur.collapsed ?? cell.metadata.collapsed === true);
+        cur.collapsed = next;
+        runtime.set(cell.id, cur);
+        cell.metadata.collapsed = next;
+        markDirty();
+        updateCellOutputDOM(cell);
+      },
+    );
     const list = el("div", "nb-outputs-list");
-    if (!rt?.collapsed) {
+    if (!collapsed) {
       for (const o of cell.outputs) {
         const shown = o && renderOutput(o);
         if (shown) {
@@ -1623,6 +1711,9 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     } else if (e.key === "r" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       convertCell(selectedIdx, "raw");
+    } else if (e.key === "u" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      undoDeleteCell();
     } else if (e.key === "d" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       if (pendingD) {
@@ -1647,11 +1738,14 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     reload: () => {
       if (!dirty) {
         void draw();
+      } else {
+        notify("File changed on disk — save or reopen to resolve", true);
       }
     },
     dispose: () => {
       disposed = true;
       seq++;
+      flushWaiters();
       if (toastTimer) {
         clearTimeout(toastTimer);
       }

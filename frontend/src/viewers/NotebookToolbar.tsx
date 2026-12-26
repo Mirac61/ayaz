@@ -76,16 +76,18 @@ export function NotebookToolbar(props: NotebookToolbarProps) {
           <Play size={12} fill="currentColor" strokeWidth={0} />
           <span>Run All</span>
         </button>
-        <IconButton
-          icon={<Square size={12} fill="currentColor" strokeWidth={0} />}
-          label="Interrupt running cell"
-          tip="Interrupt running cell"
-          onPress={() => {
-            if (kernelState === "busy") {
-              onInterrupt();
-            }
-          }}
-        />
+        <span className={kernelState === "busy" ? "nb-tb-stop-busy" : "nb-tb-stop-idle"} aria-disabled={kernelState !== "busy"}>
+          <IconButton
+            icon={<Square size={12} fill="currentColor" strokeWidth={0} />}
+            label="Interrupt running cell"
+            tip={kernelState === "busy" ? "Interrupt running cell" : "No cell running"}
+            onPress={() => {
+              if (kernelState === "busy") {
+                onInterrupt();
+              }
+            }}
+          />
+        </span>
         <IconButton
           icon={<RotateCw size={13} strokeWidth={2} />}
           label="Restart kernel"

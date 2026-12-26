@@ -58,6 +58,20 @@
   height: 13px;
 }
 
+.nb-tb-stop-idle .ui-icon {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.nb-tb-stop-idle .ui-icon:hover {
+  background: transparent;
+  color: var(--fg-3);
+}
+
+.nb-tb-stop-busy .ui-icon {
+  color: var(--warning);
+}
+
 .nb-tb-btn {
   display: inline-flex;
   align-items: center;
@@ -632,7 +646,8 @@
 }
 
 .nb-outputs:hover .nb-out-toggle,
-.nb-out-toggle:focus {
+.nb-out-toggle:focus,
+.nb-out-toggle-collapsed {
   opacity: 1;
 }
 

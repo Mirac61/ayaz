@@ -206,3 +206,133 @@ func TestNotebookWorkerCheckHoverAndFormat(t *testing.T) {
 		t.Fatal("timed out waiting for format")
 	}
 }
+
+func TestResolveNotebookPythonRejectsArbitraryPath(t *testing.T) {
+	dir := t.TempDir()
+	evil := filepath.Join(dir, "evil-python")
+	if err := os.WriteFile(evil, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	kernels := []NotebookKernel{
+		{ID: "/usr/bin/python3", Label: "python3", Path: "/usr/bin/python3"},
+	}
+	got := resolveNotebookPython(kernels, evil)
+	if got != "/usr/bin/python3" {
+		t.Fatalf("expected fallback to discovered kernel, got %q", got)
+	}
+	if empty := resolveNotebookPython(nil, evil); empty != "" {
+		t.Fatalf("expected empty string with no kernels, got %q", empty)
+	}
+}
+
+func TestNotebookWorkerInputMagicsAndStaticHover(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not installed")
+	}
+	var mu sync.Mutex
+	var errors []notebookFrame
+	done := make(chan notebookFrame, 8)
+	hoverCh := make(chan *notebookHover, 1)
+
+	w, err := startNotebookWorker(py, t.TempDir(), func(f notebookFrame) {
+		switch f.Type {
+		case "error":
+			mu.Lock()
+			errors = append(errors, f)
+			mu.Unlock()
+		case "done":
+			done <- f
+		case "hover":
+			hoverCh <- f.Hover
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.stop()
+
+	// input() must raise EOFError without corrupting the JSON protocol.
+	if err := w.send(notebookRequest{Cmd: "exec", ID: "in1", Code: "input('name? ')"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case f := <-done:
+		if f.ID != "in1" || f.Status != "error" {
+			t.Fatalf("expected error status for input(), got %+v", f)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for input() cell")
+	}
+	mu.Lock()
+	sawEOF := false
+	for _, e := range errors {
+		if e.ID == "in1" && e.Ename == "EOFError" {
+			sawEOF = true
+		}
+	}
+	mu.Unlock()
+	if !sawEOF {
+		t.Fatalf("expected EOFError for input(), got errors: %+v", errors)
+	}
+
+	// %matplotlib inline must execute cleanly without SyntaxError and keep worker alive.
+	if err := w.send(notebookRequest{Cmd: "exec", ID: "m1", Code: "%matplotlib inline\nval = 123"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case f := <-done:
+		if f.ID != "m1" || f.Status != "ok" {
+			t.Fatalf("expected ok status for %%matplotlib inline cell, got %+v", f)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for matplotlib magic cell")
+	}
+
+	// Hover on a @property must NOT execute its getter.
+	setup := `
+called = False
+class Demo:
+    @property
+    def boom(self):
+        global called
+        called = True
+        raise RuntimeError("getter ran")
+obj = Demo()
+`
+	if err := w.send(notebookRequest{Cmd: "exec", ID: "p1", Code: setup}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case f := <-done:
+		if f.Status != "ok" {
+			t.Fatalf("expected ok status for setup cell, got %+v", f)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for property setup cell")
+	}
+
+	if err := w.send(notebookRequest{Cmd: "hover", ID: "h1", Code: "obj.boom", Cursor: 6}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case h := <-hoverCh:
+		if h == nil || h.Symbol != "obj.boom" || h.Type != "property" {
+			t.Fatalf("unexpected hover result for property: %+v", h)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for property hover")
+	}
+
+	if err := w.send(notebookRequest{Cmd: "exec", ID: "p2", Code: "assert not called"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case f := <-done:
+		if f.Status != "ok" {
+			t.Fatalf("property getter should not have executed on hover: %+v", f)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for property assertion cell")
+	}
+}

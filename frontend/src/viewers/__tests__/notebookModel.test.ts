@@ -89,4 +89,71 @@ describe("notebookModel", () => {
     expect(html).toContain("font-weight:600");
     expect(html).toContain(" ok");
   });
+
+  it("deduplicates missing, empty, and duplicate cell IDs", () => {
+    const doc = parseNotebook(
+      JSON.stringify({
+        cells: [
+          { cell_type: "code", id: "dup", source: ["1"] },
+          { cell_type: "code", id: "dup", source: ["2"] },
+          { cell_type: "code", id: "", source: ["3"] },
+          { cell_type: "code", source: ["4"] },
+        ],
+        metadata: {},
+        nbformat: 4,
+        nbformat_minor: 5,
+      }),
+    )!;
+    const ids = doc.cells.map((c) => c.id);
+    expect(ids[0]).toBe("dup");
+    expect(new Set(ids).size).toBe(4);
+    expect(ids.every((id) => id.length > 0)).toBe(true);
+  });
+
+  it("omits cell id for nbformat 4.0-4.4 and emits it for 4.5+", () => {
+    const v44 = parseNotebook(
+      JSON.stringify({
+        cells: [{ cell_type: "code", id: "abc", source: ["x = 1"] }],
+        metadata: {},
+        nbformat: 4,
+        nbformat_minor: 4,
+      }),
+    )!;
+    const serialized44 = JSON.parse(serializeNotebook(v44));
+    expect("id" in serialized44.cells[0]).toBe(false);
+
+    const v45 = parseNotebook(
+      JSON.stringify({
+        cells: [{ cell_type: "code", id: "abc", source: ["x = 1"] }],
+        metadata: {},
+        nbformat: 4,
+        nbformat_minor: 5,
+      }),
+    )!;
+    const serialized45 = JSON.parse(serializeNotebook(v45));
+    expect(serialized45.cells[0].id).toBe("abc");
+  });
+
+  it("detects tab indentation and defaults ambiguous files to 2 spaces", () => {
+    const tabbed = JSON.stringify({ cells: [], metadata: {}, nbformat: 4, nbformat_minor: 5 }, null, "\t");
+    const tabDoc = parseNotebook(tabbed)!;
+    expect(tabDoc.indent).toBe("\t");
+    expect(serializeNotebook(tabDoc)).toContain('\n\t"cells"');
+
+    const singleLine = JSON.stringify({ cells: [], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    const singleDoc = parseNotebook(singleLine)!;
+    expect(singleDoc.indent).toBe(2);
+    expect(serializeNotebook(singleDoc)).toContain('\n  "cells"');
+  });
+
+  it("handles carriage returns and CRLF in appendStreamOutput", () => {
+    let out = appendStreamOutput([], "stdout", "line1\r\n");
+    out = appendStreamOutput(out, "stdout", "10%");
+    out = appendStreamOutput(out, "stdout", "\r50%");
+    out = appendStreamOutput(out, "stdout", "\r100%\r\n");
+    expect(out).toEqual([{ output_type: "stream", name: "stdout", text: ["line1\n", "100%\n"] }]);
+
+    const singleChunk = appendStreamOutput([], "stdout", "loading...\rdone\n");
+    expect(singleChunk).toEqual([{ output_type: "stream", name: "stdout", text: ["done\n"] }]);
+  });
 });

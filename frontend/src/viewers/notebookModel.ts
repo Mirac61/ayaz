@@ -31,7 +31,7 @@ export interface NotebookDoc {
   metadata: Record<string, unknown>;
   cells: NotebookCell[];
   extra: Record<string, unknown>;
-  indent: number;
+  indent: number | "\t";
 }
 
 export interface OutlineItem {
@@ -77,9 +77,15 @@ export function newCell(cellType: CellType, source = ""): NotebookCell {
   };
 }
 
-function detectIndent(source: string): number {
+function detectIndent(source: string): number | "\t" {
+  if (/\n\t"(?:cells|metadata|nbformat)"/.test(source)) {
+    return "\t";
+  }
   const m = source.match(/\n( +)"(?:cells|metadata|nbformat)"/);
-  return m ? Math.min(4, Math.max(1, m[1].length)) : 1;
+  if (m) {
+    return Math.min(4, Math.max(1, m[1].length));
+  }
+  return 2;
 }
 
 function asRecord(v: unknown): Record<string, unknown> {
@@ -106,6 +112,7 @@ export function parseNotebook(raw: string): NotebookDoc | null {
       extra[k] = v;
     }
   }
+  const seenIds = new Set<string>();
   const cells: NotebookCell[] = root.cells
     .filter((c): c is Record<string, unknown> => !!c && typeof c === "object" && !Array.isArray(c))
     .map((c) => {
@@ -116,8 +123,13 @@ export function parseNotebook(raw: string): NotebookDoc | null {
           cellExtra[k] = v;
         }
       }
+      let id = typeof c.id === "string" && c.id ? c.id : makeCellId();
+      if (seenIds.has(id)) {
+        id = makeCellId();
+      }
+      seenIds.add(id);
       return {
-        id: typeof c.id === "string" && c.id ? c.id : makeCellId(),
+        id,
         cell_type: ct,
         source: fromLines(c.source),
         metadata: asRecord(c.metadata),
@@ -137,13 +149,14 @@ export function parseNotebook(raw: string): NotebookDoc | null {
 }
 
 export function serializeNotebook(doc: NotebookDoc): string {
+  const includeId = doc.nbformat > 4 || doc.nbformat_minor >= 5;
   const out: Record<string, unknown> = {
     ...doc.extra,
     cells: doc.cells.map((c) => {
       const cell: Record<string, unknown> = {
         ...c.extra,
         cell_type: c.cell_type,
-        id: c.id,
+        ...(includeId ? { id: c.id } : {}),
         metadata: c.metadata,
         source: toLines(c.source),
       };
@@ -157,7 +170,7 @@ export function serializeNotebook(doc: NotebookDoc): string {
     nbformat: doc.nbformat,
     nbformat_minor: doc.nbformat_minor,
   };
-  return `${JSON.stringify(out, null, doc.indent || 1)}\n`;
+  return `${JSON.stringify(out, null, doc.indent || 2)}\n`;
 }
 
 export function notebookLanguage(doc: NotebookDoc): string {
@@ -302,13 +315,42 @@ export function ansiToHtml(input: string): string {
   return out;
 }
 
+function appendStreamLines(existing: string[], chunk: string): string[] {
+  if (!chunk) {
+    return existing;
+  }
+  const next = existing.slice();
+  let current = next.length > 0 && !next[next.length - 1].endsWith("\n") ? next.pop()! : "";
+  const normalized = chunk.replace(/\r\n/g, "\n");
+  let start = 0;
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i];
+    if (ch === "\n") {
+      current += normalized.slice(start, i);
+      next.push(`${current}\n`);
+      current = "";
+      start = i + 1;
+    } else if (ch === "\r") {
+      current = "";
+      start = i + 1;
+    }
+  }
+  if (start < normalized.length) {
+    current += normalized.slice(start);
+  }
+  if (current) {
+    next.push(current);
+  }
+  return next;
+}
+
 export function appendStreamOutput(outputs: NotebookOutput[], name: "stdout" | "stderr", chunk: string): NotebookOutput[] {
   const last = outputs[outputs.length - 1];
   if (last && last.output_type === "stream" && last.name === name) {
-    const merged = fromLines(last.text) + chunk;
-    return [...outputs.slice(0, -1), { ...last, text: toLines(merged) }];
+    const existing = Array.isArray(last.text) ? last.text : toLines(typeof last.text === "string" ? last.text : "");
+    return [...outputs.slice(0, -1), { ...last, text: appendStreamLines(existing, chunk) }];
   }
-  return [...outputs, { output_type: "stream", name, text: toLines(chunk) }];
+  return [...outputs, { output_type: "stream", name, text: appendStreamLines([], chunk) }];
 }
 
 export function formatDuration(ms: number): string {
