@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"unicode"
 
@@ -142,13 +143,25 @@ func (s *WorkspaceService) SetTitle(ctx context.Context, title string) {
 // NewWindow opens another window on the welcome screen.
 func (s *WorkspaceService) NewWindow() { NewWindow(application.Get(), "", "/?new") }
 
-// NewWindow opens a window at url with the app's window options; name "" gets Wails' "window-<id>".
+// useFramelessWindow enables a frameless window for local Windows and Linux windows so the app renders its own
+// titlebar controls. macOS uses MacTitleBarHidden with native traffic lights, and remote windows keep their native
+// frame because remote mode hides the custom controls.
+func useFramelessWindow(goos string, remote bool) bool {
+	return goos != "darwin" && !remote
+}
+
+// NewWindow opens a local window at url with the app's window options; name "" gets Wails' "window-<id>".
 func NewWindow(a *application.App, name, url string) *application.WebviewWindow {
+	return newWindow(a, name, url, false)
+}
+
+func newWindow(a *application.App, name, url string, remote bool) *application.WebviewWindow {
 	opts := application.WebviewWindowOptions{
-		Name:   name,
-		Title:  "Ayaz",
-		Width:  1200,
-		Height: 800,
+		Name:      name,
+		Title:     "Ayaz",
+		Width:     1200,
+		Height:    800,
+		Frameless: useFramelessWindow(runtime.GOOS, remote),
 		// Always translucent: the stylesheet's surfaces are opaque until "glass" (or the Toggle transparency command) makes
 		// them see-through, so the mode switches live. Clear until the first paint, which is bg-0 anyway.
 		BackgroundType:   application.BackgroundTypeTranslucent,

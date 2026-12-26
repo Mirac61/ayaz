@@ -94,6 +94,10 @@
   width: calc(var(--sidebar-w) - 10px - 12px);
   justify-content: flex-end;
 }
+.workbench.sidebar-right:has(.win-controls):not(.dock-right) .titlebar-tools,
+.workbench.sidebar-right.dock-right:has(.win-controls):not(:has(> .panel:not([hidden]))) .titlebar-tools {
+  width: auto;
+}
 .titlebar-project-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -202,12 +206,50 @@
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-color: color-mix(in srgb, var(--accent) 25%, transparent);
 }
+.titlebar:has(.win-controls) {
+  padding-right: 0;
+}
 .titlebar-tools {
   flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
   margin-left: auto;
+}
+.titlebar-tools + .win-controls {
+  margin-left: 4px;
+}
+.win-controls {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  margin-left: auto;
+  --wails-draggable: no-drag;
+}
+.win-btn {
+  width: 42px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.win-btn:hover {
+  color: var(--fg-1);
+  background: var(--hover);
+}
+.win-btn.close:hover {
+  color: var(--bg-0);
+  background: var(--error);
 }
 .titlebar-tools .ui-icon {
   width: 24px;

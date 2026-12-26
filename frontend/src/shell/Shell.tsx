@@ -7,6 +7,7 @@ import { Picker, type PickerSource } from "./Picker";
 import { setZoom, zoomLevel } from "./zoom";
 import { Deferred } from "./Deferred";
 import { ago, sky } from "./startPage";
+import { onTitlebarDoubleClick, WindowControls } from "./WindowControls";
 import { resetStatus } from "./status";
 import { MARKET_EVENT } from "./marketWish";
 import { SETTINGS, SETTINGS_EVENT, showSettings } from "./pages";
@@ -329,7 +330,9 @@ export function Shell() {
           }
         }}
       >
-        <div className="titlebar" />
+        <div className="titlebar" onDoubleClick={onTitlebarDoubleClick}>
+          <WindowControls />
+        </div>
         <Deferred onFail={closeMarket}>
           <Marketplace autoFocus onClose={closeMarket} />
         </Deferred>
@@ -350,7 +353,9 @@ export function Shell() {
           <div className="welcome-horizon" aria-hidden="true" />
         </>
       )}
-      <div className="titlebar" />
+      <div className="titlebar" onDoubleClick={onTitlebarDoubleClick}>
+        <WindowControls />
+      </div>
 
       <div className="welcome-scroll">
         <main className="start">
