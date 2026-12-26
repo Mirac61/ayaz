@@ -20,9 +20,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 8px;
-  min-height: 38px;
-  padding: 4px 48px 4px 10px;
+  gap: 0 6px;
+  min-height: 27px; /* matches sidebar header and editor breadcrumb */
+  padding: 0 36px 0 8px;
   border-bottom: 1px solid var(--edge);
   background: var(--bg-1);
   flex-shrink: 0;
@@ -32,28 +32,29 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+  min-height: 27px;
 }
 
 .nb-tb-sep {
   width: 1px;
-  height: 16px;
+  height: 14px;
   background: var(--edge);
-  margin: 0 6px;
+  margin: 0 5px;
   flex-shrink: 0;
 }
 
 .nb-tb-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 8px;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--fg-2);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   cursor: pointer;
   white-space: nowrap;
   transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
@@ -137,14 +138,14 @@
 }
 
 .nb-kernel-select {
-  max-width: 170px;
-  height: 26px;
-  padding: 0 6px;
+  max-width: 160px;
+  height: 22px;
+  padding: 0 4px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--fg-1);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   cursor: pointer;
   outline: none;
 }
