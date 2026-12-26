@@ -1,6 +1,6 @@
 // The only place that imports generated bindings or the Wails runtime (02-architecture, principle 2).
 import type { UIPlugin } from "./uiPlugins";
-import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
+import { Application, Browser, Call, Clipboard, Events, Stream, System, Window } from "@wailsio/runtime";
 import {
   ConfigService,
   GhostService,
@@ -144,7 +144,8 @@ export interface Backend {
   closeWorkspace(ws: string): Promise<void>; // watcher, index, shells, servers (ADR-0014)
   // SVG from the installed plantuml; rejects when it isn't there
   renderPlantUML(source: string): Promise<string>;
-  closeWindow(): Promise<void>; // this window; a no-op in the server build
+  // this window; a no-op in the server build. Remote and container windows ask the local app to close them.
+  closeWindow(): Promise<void>;
   // the window's native backdrop follows the theme; null follows the system; a no-op in the server build
   setAppearance(light: boolean | null): Promise<void>;
   // the window title (folder and file); a no-op in the server build
@@ -201,6 +202,11 @@ export interface Backend {
   uiCatalog(): Promise<{ id: string; name: string; version: string; author: string }[]>;
   installUIPlugin(id: string): Promise<void>;
   removeUIPlugin(id: string): Promise<void>;
+  containerConfigs(ws: string): Promise<string[]>;
+  containerInspect(ws: string, config: string): Promise<{ hash: string; lines: string[]; trusted: boolean }>;
+  containerOpen(ws: string, config: string, hash: string, rebuild: boolean): Promise<string[]>; // returns warnings
+  containerCancel(): Promise<void>;
+  onContainerOutput(fn: (line: string) => void): () => void; // the build's output, line by line
   reloadPlugins(): Promise<void>; // every window reads the plugin folder again
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
@@ -401,7 +407,7 @@ export const backend: Backend = {
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),
   closeWorkspace: (ws) => WorkspaceService.Close(ws),
   renderPlantUML: (source) => WorkspaceService.RenderPlantUML(source),
-  closeWindow: () => WorkspaceService.CloseWindow(),
+  closeWindow: async () => (isRemoteMode() ? System.invoke("ayaz:close-window") : await WorkspaceService.CloseWindow()),
   setAppearance: (light) => WorkspaceService.SetAppearance(light),
   setTitle: (title) => WorkspaceService.SetTitle(title),
   newWindow: () => WorkspaceService.NewWindow(),
@@ -413,12 +419,18 @@ export const backend: Backend = {
       }
     }),
   waitDone: (id) => WorkspaceService.WaitDone(id),
-  onCloseRequest: (ws, fn) =>
-    Events.On("app:close-request", (e: { data: string }) => {
+  onCloseRequest: (ws, fn) => {
+    // the local app of a remote window reaches the page with a DOM event, not through the remote server
+    if (isRemoteMode()) {
+      window.addEventListener("ayaz:close-request", fn);
+      return () => window.removeEventListener("ayaz:close-request", fn);
+    }
+    return Events.On("app:close-request", (e: { data: string }) => {
       if (e.data === ws) {
         fn();
       }
-    }),
+    });
+  },
   keymap: () => ConfigService.Keymap(),
   settings: () => ConfigService.Settings(),
   snippets: () => ConfigService.Snippets(),
@@ -436,6 +448,14 @@ export const backend: Backend = {
   uiCatalog: async () => (await ConfigService.UICatalog()) ?? [],
   installUIPlugin: (id) => ConfigService.InstallUIPlugin(id),
   removeUIPlugin: (id) => ConfigService.RemoveUIPlugin(id),
+  containerConfigs: async (ws) => (await WorkspaceService.ContainerConfigs(ws)) ?? [],
+  containerInspect: async (ws, config) => {
+    const plan = await WorkspaceService.ContainerInspect(ws, config);
+    return { ...plan, lines: plan.lines ?? [] };
+  },
+  containerOpen: async (ws, config, hash, rebuild) => (await WorkspaceService.ContainerOpen(ws, config, hash, rebuild)) ?? [],
+  containerCancel: () => WorkspaceService.ContainerCancel(),
+  onContainerOutput: (fn) => Events.On("container:output", (e: { data: string }) => fn(e.data)),
   reloadPlugins: () => ConfigService.ReloadPlugins(),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),

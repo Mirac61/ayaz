@@ -1,3 +1,4 @@
+import { isRemoteMode } from "../core/nativeBridge";
 import { mdLinks } from "../editor/mdrender";
 import { REVEAL_EVENT, type RevealDetail } from "../editor/breadcrumb";
 import { setDropHandler } from "./dnd";
@@ -118,6 +119,7 @@ import { mainKey, prettyKeys } from "./commandText";
 import { publishCommands } from "./recentCommands";
 import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
+import { containerCommands } from "./commands/container";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
 import { isPluginCommand, pluginCommands, type PluginManifests } from "./commands/plugins";
@@ -1638,6 +1640,7 @@ export function Workbench({
       ...appCommands(c, { quit, saveNow, openDocs, setShowUpdateDialog, setShowWhatsNew, setZen }),
       ...previewCommands(c, { buildDoc, splitPane, previews, previewNext, openLive }),
       ...folderCommands(c, { switchProject }),
+      ...containerCommands(c),
       ...paneCommands(c, { lay, lastSplit, setLayout, splitPane, move, grow, openNext, newDir, goSpace, moveToSpace }),
       ...termCommands(c, {
         setDock,
@@ -2068,6 +2071,20 @@ export function Workbench({
   useEffect(
     () =>
       backend.onCloseRequest(ws.id, () => {
+        // A remote or container window asks for any unsaved text, without a server call (the tunnel may be dead). Its
+        // second close within 4 seconds goes through in the local app and keeps the swaps.
+        if (isRemoteMode()) {
+          const dirty: { path: string }[] = ed.buffers.dirty();
+          const d = ed.anyUnnamedText() ? [...dirty, { path: "[No Name]" }] : dirty;
+          if (!d.length) {
+            saveNow();
+            return void backend.closeWindow();
+          }
+          return notify.fail(`Unsaved changes in "${d[0].path}": click close again to close and keep them`, 4000, {
+            label: "Discard & Close",
+            run: () => discard(d),
+          });
+        }
         const now = Date.now();
         void unbacked().then((d) => {
           if (!aliveRef.current) {

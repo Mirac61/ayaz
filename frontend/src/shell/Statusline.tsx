@@ -2,7 +2,6 @@ import { EditorView } from "@codemirror/view";
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { UpdateInfo } from "../core/backend";
 import type { Binding } from "../core/keymap";
-import { remoteInfo } from "../core/nativeBridge";
 import { isVim, proseOn, settings } from "../core/settings";
 import type { UpdateProgress, UpdateState } from "../core/updater";
 import { copilot } from "../editor/copilot";
@@ -58,7 +57,6 @@ export function Statusline(props: Props) {
   const status = useStatus();
   const fromPlugins = useSyncExternalStore(uiStatus.subscribe, uiStatus.get);
   const cop = useSyncExternalStore(copilot.subscribe, copilot.getInfo);
-  const remote = remoteInfo();
   const go = (id: string, arg?: string) => () => void props.run(id, arg);
   const tip = (text: string, id: string) => {
     const keys = props.bindings.find((b) => b.command === id)?.keys;
@@ -130,11 +128,6 @@ export function Statusline(props: Props) {
               {n}
             </button>
           ))}
-        </span>
-      )}
-      {remote && (
-        <span className="remote-badge" title={`Connected via SSH to ${remote.host || "remote"}`}>
-          SSH {remote.host || "remote"}
         </span>
       )}
       {branchEl}

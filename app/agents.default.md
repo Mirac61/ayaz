@@ -90,6 +90,9 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `find.toggleIgnored`: Toggle ignored files in Find files
 - `find.toggleRegex`: Toggle regex in Search in files
 - `folder.open`: Open folder
+- `container.open`: Dev container: Open this folder
+- `container.rebuild`: Dev container: Rebuild and open
+- `container.cancel`: Dev container: Cancel start
 - `folder.switch`: Switch project (<Space>fp)
 - `git.blame`: Git blame of this line (<Space>gb)
 - `git.branch`: Git switch branch
