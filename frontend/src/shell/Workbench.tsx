@@ -121,6 +121,8 @@ import { folderCommands } from "./commands/folder";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
 import { isPluginCommand, pluginCommands, type PluginManifests } from "./commands/plugins";
+import { uiPluginCommands, uiPluginHost } from "./commands/uiPlugins";
+import { uiPlugins } from "../core/uiPlugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -1662,6 +1664,7 @@ export function Workbench({
       }),
       ...taskCommands(c, { loadTasks, runTask, lastTask }),
       ...paletteCommands(c, { commands, bindingsRef, loadTasks, runTask }),
+      ...uiPluginCommands(c),
     );
     publishCommands(commands.list());
 
@@ -1699,6 +1702,23 @@ export function Workbench({
       );
     };
     const pluginsReady = loadPlugins();
+
+    const ui = uiPlugins(uiPluginHost(c, commands, () => publishCommands(commands.list())));
+    let uiSeq = 0;
+    const loadUIPlugins = () => {
+      const n = ++uiSeq;
+      return backend.uiPlugins().then(
+        (list) => void (gone || n !== uiSeq || ui.set(list)),
+        (e) => {
+          if (!gone && n === uiSeq) {
+            // Fail closed: stop running plugins if the grant list cannot be re-read.
+            ui.set([]);
+          }
+          fail(errText(e));
+        },
+      );
+    };
+    void loadUIPlugins();
 
     if (settingsError()) {
       fail(settingsError(), true, "settings.json");
@@ -1754,6 +1774,9 @@ export function Workbench({
       if (file === "languages" || file === "themes" || file === "icons") {
         return; // App keeps the pack lists, onPacksChanged above follows the languages
       }
+      if (file === "ui") {
+        return void loadUIPlugins();
+      }
       if (file === "plugins") {
         return void loadPlugins();
       }
@@ -1790,6 +1813,7 @@ export function Workbench({
       off();
       gone = true;
       offPlugins();
+      ui.stop();
       offConfig();
       window.removeEventListener("focus", syncCopilot);
     };
