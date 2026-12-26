@@ -29,17 +29,25 @@ function load(): HTMLDivElement {
 function mountSettings(el: HTMLElement): ViewHandle {
   const mine = (page ??= load());
   el.append(mine);
+  let wait: MutationObserver | null = null;
   const tab = () => mine.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  const stopWaiting = () => {
+    wait?.disconnect();
+    wait = null;
+  };
   return {
     // asked for before the page is there: take it once it is
     focus() {
-      if (tab()) {
-        return tab()!.focus();
+      stopWaiting();
+      const target = tab();
+      if (target) {
+        return target.focus();
       }
-      const wait = new MutationObserver(() => {
-        if (tab()) {
-          wait.disconnect();
-          tab()!.focus();
+      wait = new MutationObserver(() => {
+        const ready = tab();
+        if (ready) {
+          stopWaiting();
+          ready.focus();
         }
       });
       wait.observe(mine, { childList: true, subtree: true });
@@ -47,6 +55,7 @@ function mountSettings(el: HTMLElement): ViewHandle {
     status: () => "",
     // a split may have taken the page over meanwhile: only remove it from the own pane
     dispose() {
+      stopWaiting();
       if (mine.parentElement === el) {
         mine.remove();
         // the Themes page may have been previewing an icon pack

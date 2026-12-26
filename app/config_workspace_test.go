@@ -17,4 +17,10 @@ func TestConfigWorkspace(t *testing.T) {
 	if err != nil || b.ID != a.ID {
 		t.Fatalf("Config() = %v, %v, want the workspace %s again", b, err, a.ID)
 	}
+	s.Close(a.ID)
+	c, err := s.Config()
+	if err != nil || c.ID == a.ID {
+		t.Fatalf("Config() after Close = %v, %v, want a new workspace", c, err)
+	}
+	defer s.Close(c.ID)
 }

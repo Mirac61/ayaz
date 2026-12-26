@@ -204,6 +204,11 @@ func (s *WorkspaceService) Close(ws string) {
 	delete(s.indexes, indexKey{ws, false})
 	delete(s.indexes, indexKey{ws, true})
 	s.mu.Unlock()
+	s.configMu.Lock()
+	if s.config != nil && s.config.ID == ws {
+		s.config = nil
+	}
+	s.configMu.Unlock()
 	// The registry goes first: trackServer refuses a server of an unknown workspace, so one that registers after
 	// the stop snapshot below can only have registered before the workspace vanished, and the snapshot sees it.
 	s.reg.Close(ws)
