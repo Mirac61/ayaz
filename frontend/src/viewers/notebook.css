@@ -17,20 +17,20 @@
 
 .nb-toolbar {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   min-height: 38px;
-  padding: 4px 52px 4px 12px;
+  padding: 4px 48px 4px 10px;
   border-bottom: 1px solid var(--edge);
   background: var(--bg-1);
-  overflow-x: auto;
   flex-shrink: 0;
 }
 
 .nb-toolbar-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }
@@ -278,7 +278,7 @@
 .nb-page {
   max-width: 980px;
   margin: 0 auto;
-  padding: 20px 28px 80px;
+  padding: 16px 20px 64px 12px;
 }
 
 .nb-inserter {
@@ -294,7 +294,7 @@
 .nb-inserter::before {
   content: "";
   position: absolute;
-  left: 56px;
+  left: 50px;
   right: 0;
   top: 50%;
   height: 1px;
@@ -385,8 +385,8 @@
 
 .nb-cell-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 8px;
   align-items: start;
 }
 
@@ -603,7 +603,8 @@
 }
 
 .nb-markdown {
-  padding: 8px 12px 8px 58px;
+  margin-left: 50px;
+  padding: 8px 14px;
   line-height: 1.65;
 }
 
