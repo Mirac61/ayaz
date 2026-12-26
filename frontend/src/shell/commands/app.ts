@@ -56,7 +56,7 @@ export function appCommands({ ed, say, fail, setPicker, run }: Ctx, ops: AppOps)
       run: async (a) => {
         const force = bang(a).force;
         try {
-          if (settingsDraft.dirty) {
+          if (!force && settingsDraft.dirty) {
             await settingsDraft.save();
           }
           for (const b of ed.buffers.dirty()) {

@@ -2135,7 +2135,7 @@ export function Workbench({
         return;
       }
       // a field of a page tab (Settings, Marketplace) still lets the chord that closes the tab through
-      const closesPage = ["<D-w>", "<C-w>", "<C-F4>"].includes(k) && !!t?.closest?.(".settings-page, .mk");
+      const closesPage = !!t?.closest?.(".settings-page, .mk") && normal.some((b) => b.command === "tab.close" && b.keys === k);
       if (isEditable && !closesPage) {
         s.reset();
         shadow.reset();

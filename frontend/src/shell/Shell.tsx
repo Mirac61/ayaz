@@ -108,21 +108,25 @@ export function Shell() {
     if (ws !== null) {
       return;
     }
+    let alive = true;
     const toTab = () =>
       void backend.openScratch().then(
         (w) => {
-          if (w) {
+          if (alive && w) {
             show(w);
             setInitial(SETTINGS);
           }
         },
-        (e) => setErr(errText(e)),
+        (e) => alive && setErr(errText(e)),
       );
     window.addEventListener(SETTINGS_EVENT, toTab);
     if (ws === null && new URLSearchParams(location.search).has("settings")) {
       toTab();
     }
-    return () => window.removeEventListener(SETTINGS_EVENT, toTab);
+    return () => {
+      alive = false;
+      window.removeEventListener(SETTINGS_EVENT, toTab);
+    };
   }, [ws]);
 
   const open = (root: string | null) => (root ? backend.openFolder(root) : backend.openFolderDialog());

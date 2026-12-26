@@ -421,7 +421,11 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
           }
           if (count > 0) {
             ed.emit();
-          } else {
+          }
+          if (settingsDraft.dirty) {
+            return fail("Settings still have unsaved changes: see the Settings tab");
+          }
+          if (count === 0) {
             say("All files saved");
           }
         } catch (e) {

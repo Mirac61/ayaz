@@ -136,6 +136,8 @@ afterEach(() => {
   localStorage.removeItem("ayaz.sidebarWidth");
   setThemePacks([]);
   loadSettings("");
+  settingsDraft.dirty = false;
+  settingsDraft.save = async () => true;
 });
 
 // Opens the choice list of a Select and clicks one of its entries.

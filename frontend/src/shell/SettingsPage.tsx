@@ -451,7 +451,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
     try {
       const draft = Object.keys(edits).length ? writeSettings(json, edits) : json;
       parseSettings(draft);
-      setJson(draft);
+      if (draft !== json) {
+        editJson(draft);
+      }
     } catch {
       // a half-typed number stays in the form, not as null in the file
     }

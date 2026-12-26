@@ -541,14 +541,14 @@ export class Editors {
 
   // Drops a file (default: the current one) from the pane's tabs and shows its neighbor. Its buffer stays loaded
   // (with its edits, breakpoints and undo history) until KEEP_CLOSED newer files were closed.
-  async tabClose(path?: string, id = this.active) {
+  async tabClose(path?: string, id = this.active, focus = true, remember = true) {
     const cur = this.currentTab(id);
     const list = this.tabs.get(id),
       target = path ?? cur;
     if (!target || !list || !list.includes(target)) {
       return;
     }
-    const wasActive = id === this.active;
+    const wasActive = focus && id === this.active;
     const i = list.indexOf(target);
     list.splice(i, 1);
     if (id === PANEL && target === cur) {
@@ -562,7 +562,7 @@ export class Editors {
       } else {
         this.hidden.kill(target.slice(TERM.length));
       }
-    } else {
+    } else if (remember) {
       this.pushClosed(target);
     }
     if (target !== cur) {
@@ -1449,7 +1449,7 @@ export class Editors {
     if (path === SETTINGS) {
       for (const other of [...this.tabs.keys()]) {
         if (other !== id && this.tabPaths(other).includes(SETTINGS)) {
-          void this.tabClose(SETTINGS, other);
+          void this.tabClose(SETTINGS, other, false, false);
         }
       }
     }
