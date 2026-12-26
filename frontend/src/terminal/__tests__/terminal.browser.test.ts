@@ -29,6 +29,10 @@ vi.mock("../../core/backend", () => ({
     },
     openURL: () => {},
   },
+  reconnectManager: {
+    getState: () => "connected",
+    onReconnect: () => () => {},
+  },
 }));
 const { openTerminal } = await import("../terminal");
 

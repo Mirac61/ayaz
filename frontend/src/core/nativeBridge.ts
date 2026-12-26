@@ -43,12 +43,7 @@ export function remoteControlURL(w: unknown = typeof window !== "undefined" ? wi
   }
   try {
     const u = new URL(raw);
-    if (
-      u.protocol !== "http:" ||
-      u.hostname !== "127.0.0.1" ||
-      u.pathname !== "/retry" ||
-      !u.searchParams.get("token")
-    ) {
+    if (u.protocol !== "http:" || u.hostname !== "127.0.0.1" || u.pathname !== "/retry" || !u.searchParams.get("token")) {
       return "";
     }
     return u.toString();
