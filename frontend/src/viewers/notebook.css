@@ -146,9 +146,11 @@
   color: var(--fg-1);
   font-size: var(--text-sm);
   cursor: pointer;
+  outline: none;
 }
 
-.nb-kernel-select:hover:not(:disabled) {
+.nb-kernel-select:hover:not(:disabled),
+.nb-kernel-select:focus {
   background: var(--hover);
   border-color: var(--edge);
 }
