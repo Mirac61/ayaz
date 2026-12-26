@@ -157,3 +157,14 @@ func dockerExecHost(ctx context.Context, t *testing.T, args ...string) (string, 
 	out, err := proc.ToolContext(ctx, "docker", args...).Output()
 	return strings.TrimSpace(string(out)), err
 }
+
+func TestWrapHidesNothing(t *testing.T) {
+	rows := wrap("x: " + strings.Repeat("a", 200) + "\u202e")
+	joined := rows[0]
+	for _, r := range rows[1:] {
+		joined += strings.TrimPrefix(r, "    ")
+	}
+	if len(rows) < 3 || joined != "x: "+strings.Repeat("a", 200)+"\ufffd" {
+		t.Fatal(rows)
+	}
+}

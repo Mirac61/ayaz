@@ -118,6 +118,7 @@ import { mainKey, prettyKeys } from "./commandText";
 import { publishCommands } from "./recentCommands";
 import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
+import { containerCommands } from "./commands/container";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
 import { isPluginCommand, pluginCommands } from "./commands/plugins";
@@ -1636,6 +1637,7 @@ export function Workbench({
       ...appCommands(c, { quit, saveNow, openDocs, setShowUpdateDialog, setShowWhatsNew, setZen }),
       ...previewCommands(c, { buildDoc, splitPane, previews, previewNext, openLive }),
       ...folderCommands(c, { switchProject }),
+      ...containerCommands(c),
       ...paneCommands(c, { lay, lastSplit, setLayout, splitPane, move, grow, openNext, newDir, goSpace, moveToSpace }),
       ...termCommands(c, {
         setDock,

@@ -265,6 +265,12 @@ jobs:
           CGO_ENABLED: "0"
         run: go build -tags server,production -o bin/ayaz-server .
 
+      - name: Dev container against real Docker
+        working-directory: .
+        run: |
+          npm install -g @devcontainers/cli@0.93.0
+          AYAZ_DOCKER_TEST="$PWD/bin/ayaz-server" go test ./internal/devcontainer -run Docker -v
+
       - name: Cache Playwright
         uses: actions/cache@v6
         with:

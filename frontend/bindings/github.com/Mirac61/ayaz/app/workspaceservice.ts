@@ -727,3 +727,19 @@ const $$createType31 = $models.Swap.createFrom;
 const $$createType32 = $Create.Array($$createType31);
 const $$createType33 = $models.OpenEvent.createFrom;
 const $$createType34 = $Create.Nullable($$createType33);
+
+export function ContainerCancel(): $CancellablePromise<void> {
+    return $Call.ByID(1959612086);
+}
+
+export function ContainerConfigs(ws: string): $CancellablePromise<any> {
+    return $Call.ByID(3087641203, ws);
+}
+
+export function ContainerInspect(ws: string, config: string): $CancellablePromise<any> {
+    return $Call.ByID(1258242744, ws, config);
+}
+
+export function ContainerOpen(ws: string, config: string, hash: string, rebuild: boolean): $CancellablePromise<any> {
+    return $Call.ByID(3104183668, ws, config, hash, rebuild);
+}

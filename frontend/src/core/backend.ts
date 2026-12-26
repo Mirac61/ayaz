@@ -186,6 +186,11 @@ export interface Backend {
   runPlugin(name: string, text: string): Promise<{ text: string; replace: boolean }>;
   pluginSums(): Promise<Record<string, string | undefined>>; // sha256 of every installed plugin
   removePlugin(name: string): Promise<void>;
+  containerConfigs(ws: string): Promise<string[]>;
+  containerInspect(ws: string, config: string): Promise<{ hash: string; lines: string[]; trusted: boolean }>;
+  containerOpen(ws: string, config: string, hash: string, rebuild: boolean): Promise<string[]>; // returns warnings
+  containerCancel(): Promise<void>;
+  onContainerOutput(fn: (line: string) => void): () => void; // the build's output, line by line
   reloadPlugins(): Promise<void>; // every window reads the plugin folder again
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
@@ -411,6 +416,14 @@ export const backend: Backend = {
   pluginSums: async () => (await ConfigService.PluginSums()) ?? {},
   runPlugin: (name, text) => ConfigService.RunPlugin(name, text),
   removePlugin: (name) => ConfigService.RemovePlugin(name),
+  containerConfigs: async (ws) => (await WorkspaceService.ContainerConfigs(ws)) ?? [],
+  containerInspect: async (ws, config) => {
+    const plan = await WorkspaceService.ContainerInspect(ws, config);
+    return { ...plan, lines: plan.lines ?? [] };
+  },
+  containerOpen: async (ws, config, hash, rebuild) => (await WorkspaceService.ContainerOpen(ws, config, hash, rebuild)) ?? [],
+  containerCancel: () => WorkspaceService.ContainerCancel(),
+  onContainerOutput: (fn) => Events.On("container:output", (e: { data: string }) => fn(e.data)),
   reloadPlugins: () => ConfigService.ReloadPlugins(),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),

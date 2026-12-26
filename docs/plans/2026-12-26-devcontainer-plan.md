@@ -1,6 +1,10 @@
 # Plan: Dev Containers
 
-Status: Offen, wartet auf Miracs Freigabe. Stand 2026-12-26.
+Status: Umgesetzt, wartet auf Review. Stand 2026-12-26.
+
+Abweichungen vom Plan: Kopiert wird über `docker exec -i` als `remoteUser` (nicht `docker cp`), gestartet über
+`devcontainer exec` (damit `remoteEnv` gilt). „Neu bauen“ gibt es nur im lokalen Fenster und verlangt, dass das
+Container-Fenster zu ist. Für einen gestoppten Container gilt das vorhandene Wiederverbinden-Banner.
 
 Ziel: `ayaz container <ordner>` (und ein Befehl in der Palette) startet den Container aus
 `.devcontainer/devcontainer.json` und öffnet ein Ayaz-Fenster, in dem Dateien, Git, LSP, Debugger und Terminals **im

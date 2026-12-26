@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Mirac61/ayaz/internal/proc"
 	"github.com/Mirac61/ayaz/internal/remote"
@@ -124,7 +125,7 @@ func Inspect(ctx context.Context, dir, config string) (Plan, error) {
 	lines := []string{"This project's configuration can run commands on this computer."}
 	for _, key := range []string{"initializeCommand", "mounts", "runArgs", "privileged", "capAdd", "securityOpt", "workspaceMount", "dockerComposeFile", "build", "dockerFile", "image", "features"} {
 		if v, ok := res.Configuration[key]; ok {
-			lines = append(lines, key+": "+string(v))
+			lines = append(lines, wrap(key+": "+string(v))...)
 		}
 	}
 	hash, err := hashFiles(dir, config, res.Configuration)
@@ -132,6 +133,24 @@ func Inspect(ctx context.Context, dir, config string) (Plan, error) {
 		return Plan{}, err
 	}
 	return Plan{Hash: hash, Lines: lines}, nil
+}
+
+// wrap breaks a line into rows short enough to be shown whole: a command must not hide behind "…". Characters that
+// could reorder or hide text are replaced.
+func wrap(line string) []string {
+	const width = 80
+	runes := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return '\ufffd'
+	}, line))
+	var out []string
+	for len(runes) > width {
+		out = append(out, string(runes[:width]))
+		runes = append([]rune("    "), runes[width:]...)
+	}
+	return append(out, string(runes))
 }
 
 // referenced returns the Dockerfiles and Compose files the configuration names; they may lie outside .devcontainer.
