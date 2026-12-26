@@ -70,7 +70,7 @@
 }
 
 :root[data-mac] {
-  --bar: 40px;
+  --bar: 32px; /* matches macOS traffic light vertical center under MacTitleBarHidden */
 }
 
 html,
