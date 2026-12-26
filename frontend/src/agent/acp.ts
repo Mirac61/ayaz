@@ -209,6 +209,7 @@ export class AcpClient {
   initialize(clientInfo = { name: "ayaz", version: "0" }) {
     return this.request<{
       agentCapabilities?: {
+        loadSession?: boolean;
         promptCapabilities?: { image?: boolean };
         sessionCapabilities?: { close?: unknown };
         mcpCapabilities?: { http?: boolean };
@@ -219,6 +220,7 @@ export class AcpClient {
       clientInfo,
     }).then((r) => {
       this.canImage = r?.agentCapabilities?.promptCapabilities?.image === true;
+      this.canLoad = r?.agentCapabilities?.loadSession === true;
       this.canClose = r?.agentCapabilities?.sessionCapabilities?.close != null;
       this.canHttp = r?.agentCapabilities?.mcpCapabilities?.http === true;
       return r;
@@ -227,6 +229,9 @@ export class AcpClient {
 
   // Whether the agent takes images in a prompt (initialize said so); the panel offers the paste only then.
   canImage = false;
+
+  // Whether the agent can take up an earlier session again (initialize said so).
+  canLoad = false;
 
   // Whether the agent ends a session on session/close (initialize said so).
   canClose = false;
@@ -261,19 +266,32 @@ export class AcpClient {
   // A new session with the options the agent offers for it.
   // withMcp false: a side session (the title) needs no MCP servers, and each one would start them again.
   async openSession(cwd: string, withMcp = true): Promise<{ sessionId: string; options: ConfigOption[] }> {
-    const mcp = withMcp ? acpMcpServers(this.mcpServers, this.canHttp) : { servers: [], skipped: [] };
-    if (withMcp) {
-      this.skipped = mcp.skipped;
-    }
-    const r = await this.request<Record<string, any>>("session/new", { cwd, mcpServers: mcp.servers });
+    const mcpServers = withMcp ? this.servers() : [];
+    const r = await this.request<Record<string, any>>("session/new", { cwd, mcpServers });
+    return { sessionId: r.sessionId, options: this.optionsOf(r.sessionId, r) };
+  }
+
+  // Takes up an earlier session. The agent replays its history as session updates before it answers.
+  async loadSession(sessionId: string, cwd: string): Promise<{ sessionId: string; options: ConfigOption[] }> {
+    const r = await this.request<Record<string, any> | null>("session/load", { sessionId, cwd, mcpServers: this.servers() });
+    return { sessionId, options: this.optionsOf(sessionId, r ?? {}) };
+  }
+
+  private servers() {
+    const mcp = acpMcpServers(this.mcpServers, this.canHttp);
+    this.skipped = mcp.skipped;
+    return mcp.servers;
+  }
+
+  private optionsOf(sessionId: string, r: Record<string, any>): ConfigOption[] {
     let options = parseOptions(r.configOptions);
     if (!options.length) {
       options = legacyOptions(r);
       if (options.length) {
-        this.legacy.set(r.sessionId, options);
+        this.legacy.set(sessionId, options);
       }
     }
-    return { sessionId: r.sessionId, options };
+    return options;
   }
 
   // Sets one option; the agent answers with all of them, as they are now.
