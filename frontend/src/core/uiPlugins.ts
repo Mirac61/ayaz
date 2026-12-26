@@ -285,6 +285,10 @@ export function uiPlugins(host: UIHost) {
     return style.display !== "none" && style.visibility !== "hidden";
   };
   const guard = () => {
+    // Disable plugin styles first so a plugin cannot hide a dialog from getComputedStyle.
+    for (const s of styles.values()) {
+      s.disabled = true;
+    }
     const off = [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')].some(isDialogVisible);
     for (const s of styles.values()) {
       s.disabled = off;

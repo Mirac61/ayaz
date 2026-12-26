@@ -83,6 +83,9 @@ func (ConfigService) UIPlugins() ([]UIPlugin, error) {
 
 // AllowUIPlugin allows the version the user was shown; "" takes the consent back.
 func (ConfigService) AllowUIPlugin(id, hash string) error {
+	if !packID.MatchString(id) {
+		return errors.New("not a plugin id")
+	}
 	trustMu.Lock()
 	defer trustMu.Unlock()
 	allowed, err := uiAllowed()

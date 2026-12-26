@@ -67,7 +67,7 @@ func sum(b []byte) string {
 
 // printable keeps a manifest from hiding or reordering the text of the consent question.
 func printable(s string, limit int) bool {
-	return s != "" && len(s) <= limit && !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
+	return strings.TrimSpace(s) != "" && len(s) <= limit && !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
 // ParseManifest checks a plugin.json on its own; id is the folder or catalogue name it has to carry.

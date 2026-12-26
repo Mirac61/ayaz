@@ -83,7 +83,7 @@ func TestExample(t *testing.T) {
 }
 
 func TestManifestText(t *testing.T) {
-	for _, version := range []string{strings.Repeat("1", 33), "1\u202e", "1\n"} {
+	for _, version := range []string{strings.Repeat("1", 33), "1\u202e", "1\n", "   "} {
 		raw, _ := json.Marshal(Manifest{ID: "a", Name: "A", Version: version, Files: map[string]string{"main.js": ""}})
 		if _, err := ParseManifest("a", raw); err == nil {
 			t.Errorf("version %q accepted", version)

@@ -66,3 +66,64 @@ func TestUIPluginInstallAndConsent(t *testing.T) {
 		t.Fatalf("consent survived a changed manifest: %+v", p)
 	}
 }
+
+func TestUIPluginRevokeAndRemove(t *testing.T) {
+	t.Setenv("AYAZ_CONFIG_DIR", t.TempDir())
+	js := "ayaz.toast('hi')"
+	manifest := `{"id":"demo","name":"Demo","version":"1.0.0","files":{"main.js":"` + hexSum(js) + `"}}`
+	dir, err := uiPluginDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pluginDir := filepath.Join(dir, "demo")
+	if err := os.MkdirAll(pluginDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "main.js"), []byte(js), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	c := ConfigService{}
+	if err := c.AllowUIPlugin("../bad", "abc"); err == nil {
+		t.Fatal("invalid plugin id accepted by AllowUIPlugin")
+	}
+	list, err := c.UIPlugins()
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	if err := c.AllowUIPlugin("demo", list[0].Hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AllowUIPlugin("demo", ""); err != nil {
+		t.Fatal(err)
+	}
+	list, err = c.UIPlugins()
+	if err != nil || len(list) != 1 || list[0].Allowed || list[0].JS != "" {
+		t.Fatalf("consent not revoked: %+v (err=%v)", list, err)
+	}
+
+	// Re-allow before removal to verify RemoveUIPlugin also drops the saved grant.
+	if err := c.AllowUIPlugin("demo", list[0].Hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RemoveUIPlugin("demo"); err != nil {
+		t.Fatal(err)
+	}
+	list, err = c.UIPlugins()
+	if err != nil || len(list) != 0 {
+		t.Fatalf("plugin still listed after remove: %+v (err=%v)", list, err)
+	}
+	if _, err := os.Stat(pluginDir); !os.IsNotExist(err) {
+		t.Fatalf("plugin folder still exists: %v", err)
+	}
+	allowed, err := uiAllowed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := allowed["demo"]; ok {
+		t.Fatalf("consent entry survived remove: %+v", allowed)
+	}
+}

@@ -97,3 +97,16 @@ test("rights, commands, status and removal", async () => {
   expect(document.querySelector(".ui-panel")).toBeNull();
   expect(uiStatus.get()).toEqual([]);
 });
+
+test("plugin css cannot hide a dialog from the guard", async () => {
+  run(plugin("", { css: '[role="dialog"] { display: none !important; }' }));
+  const style = () => document.querySelector<HTMLStyleElement>("style[data-ui-plugin]");
+  expect(style()?.disabled).toBe(false);
+
+  const dialog = document.body.appendChild(document.createElement("div"));
+  dialog.setAttribute("role", "dialog");
+  await vi.waitFor(() => expect(style()?.disabled).toBe(true));
+
+  dialog.remove();
+  await vi.waitFor(() => expect(style()?.disabled).toBe(false));
+});
