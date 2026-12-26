@@ -9,6 +9,8 @@ import { markdown } from "@codemirror/lang-markdown";
 import { bracketMatching, indentOnInput, type LanguageSupport } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { vim } from "@replit/codemirror-vim";
+import { isVim } from "../core/settings";
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import { cmTheme } from "../theme/cm-theme";
 import {
@@ -212,6 +214,21 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   let editingIdx: number | null = null;
   let showOutline = false;
   let showVars = false;
+  const OUTLINE_AUTO_KEY = "ayaz.nb.outlineAuto";
+  const getOutlineAuto = () => {
+    try {
+      return localStorage.getItem(OUTLINE_AUTO_KEY) !== "off";
+    } catch {
+      return true;
+    }
+  };
+  const setOutlineAuto = (on: boolean) => {
+    try {
+      localStorage.setItem(OUTLINE_AUTO_KEY, on ? "on" : "off");
+    } catch {
+      /* storage unavailable */
+    }
+  };
   let statusText = "";
   let pendingD = false;
   let dTimer: ReturnType<typeof setTimeout> | null = null;
@@ -276,6 +293,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
           onClearAll: clearAllOutputs,
           onToggleOutline: () => {
             showOutline = !showOutline;
+            setOutlineAuto(showOutline);
             if (showOutline) {
               showVars = false;
             }
@@ -842,6 +860,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       state: EditorState.create({
         doc: cell.source,
         extensions: [
+          ...(isVim() ? [vim(), EditorState.allowMultipleSelections.of(true)] : []),
           cmTheme,
           ...(cell.cell_type === "code" ? [lineNumbers()] : []),
           history(),
@@ -1002,28 +1021,35 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     }
     side.hidden = false;
     if (showOutline) {
-      const title = el("div", "nb-side-title", "Outline");
+      const head = el("div", "nb-side-head");
+      head.append(el("span", "label", "OUTLINE"));
       const list = el("div", "nb-side-list");
       const items = doc ? extractOutline(doc) : [];
       if (items.length === 0) {
         list.append(el("div", "nb-side-empty", "No headings yet"));
       } else {
         for (const item of items) {
-          const btn = el("button", `nb-outline-item nb-outline-l${item.level}`, item.text);
+          const isCurrent = item.index === selectedIdx;
+          const btn = el(
+            "button",
+            `nb-outline-item nb-outline-l${item.level}${isCurrent ? " nb-outline-active" : ""}`,
+            item.text,
+          );
           btn.type = "button";
           btn.addEventListener("click", () => {
             selectCell(item.index, false);
             renderAllCells();
+            renderSide();
           });
           list.append(btn);
         }
       }
-      side.replaceChildren(title, list);
+      side.replaceChildren(head, list);
       return;
     }
-    const titleRow = el("div", "nb-side-title-row");
-    titleRow.append(el("span", "nb-side-title", "Variables"));
-    titleRow.append(makeButton("nb-cell-btn", "↻", "Refresh variables", requestVars));
+    const head = el("div", "nb-side-head");
+    head.append(el("span", "label", "VARIABLES"));
+    head.append(makeButton("nb-cell-btn", "↻", "Refresh variables", requestVars));
     const list = el("div", "nb-side-list");
     if (vars.length === 0) {
       list.append(el("div", "nb-side-empty", kernelState === "off" ? "Run a cell to inspect variables" : "No variables"));
@@ -1036,7 +1062,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       }
       list.append(table);
     }
-    side.replaceChildren(titleRow, list);
+    side.replaceChildren(head, list);
   };
 
   const renderAllCells = () => {
@@ -1206,6 +1232,9 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     dirty = false;
     selectedIdx = Math.min(selectedIdx, Math.max(0, doc.cells.length - 1));
     editingIdx = null;
+    if (getOutlineAuto() && root.clientWidth >= 1150 && !showVars && extractOutline(doc).length > 0) {
+      showOutline = true;
+    }
     renderToolbar();
     renderAllCells();
     renderSide();
