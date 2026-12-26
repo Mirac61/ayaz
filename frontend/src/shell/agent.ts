@@ -336,6 +336,7 @@ export class AgentSession {
     this.terminals.releaseAll();
     this.client = null;
     this.connecting = null;
+    this.replaying = false;
     this.sessionId = "";
   }
 
@@ -405,12 +406,17 @@ export class AgentSession {
       let s: Awaited<ReturnType<typeof c.openSession>> | undefined;
       if (resume && c.canLoad) {
         this.replaying = true;
-        // a session the agent no longer has: a new one, said below
-        s = await c.loadSession(resume, this.root).catch(() => undefined);
+        try {
+          // a session the agent no longer has: a new one, said below
+          s = await c.loadSession(resume, this.root).catch(() => undefined);
+        } finally {
+          if (this.client === c) {
+            this.replaying = false;
+          }
+        }
         if (this.client !== c) {
           return;
         }
-        this.replaying = false;
       }
       if (!s) {
         s = await c.openSession(this.root);

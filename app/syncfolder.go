@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // Settings sync: settings.json, keymap.json and snippets.json may live in a folder that something else carries between
@@ -120,10 +121,6 @@ func copyIfMissing(from, to string) error {
 			_ = os.Remove(tmpPath)
 		}
 	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return err
-	}
 	if _, err := tmp.Write(b); err != nil {
 		_ = tmp.Close()
 		return err
@@ -139,9 +136,19 @@ func copyIfMissing(from, to string) error {
 		if errors.Is(err, fs.ErrExist) {
 			return nil
 		}
+		if errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EPERM) {
+			f, oerr := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+			if errors.Is(oerr, fs.ErrExist) {
+				return nil
+			}
+			if oerr != nil {
+				return oerr
+			}
+			_, werr := f.Write(b)
+			return errors.Join(werr, f.Sync(), f.Close())
+		}
 		return err
 	}
-	_ = os.Remove(tmpPath)
 	cleanup = false
-	return nil
+	return os.Remove(tmpPath)
 }

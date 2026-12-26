@@ -442,6 +442,27 @@ test("autoSave writes settled files only, and skips new, held and conflicting on
   expect(isDirty(c)).toBe(true);
 });
 
+test("autoSave retries after a transient save error", async () => {
+  const { files, disk } = fakeFiles({ "a.txt": "a" });
+  const origWrite = files.writeText;
+  let failOnce = true;
+  files.writeText = async (path, content, expected) => {
+    if (failOnce) {
+      failOnce = false;
+      throw new Error("connection lost");
+    }
+    return origWrite(path, content, expected);
+  };
+  const bufs = new Buffers(files, async (_p, doc) => EditorState.create({ doc }));
+  const b = await bufs.open("a.txt");
+  b.state = edit(b.state, "x");
+  expect(await bufs.autoSave(() => false, true)).toBe(0);
+  await expect(bufs.autoSave(() => false, true)).rejects.toThrow("connection lost");
+  expect(await bufs.autoSave(() => false, true)).toBe(1);
+  expect(disk.get("a.txt")?.content).toBe("xa");
+  expect(isDirty(b)).toBe(false);
+});
+
 test("a save started while another is writing does not read as changed on disk", async () => {
   const { bufs, disk } = make({ "a.txt": "a" });
   const b = await bufs.open("a.txt");

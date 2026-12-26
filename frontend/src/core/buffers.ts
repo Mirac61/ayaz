@@ -163,7 +163,10 @@ export class Buffers {
         this.autoFailed.delete(b);
         saved++;
       } catch (e) {
-        this.autoFailed.set(b, { doc, mtime: b.mtime });
+        // Only suppress unchanged disk-conflict errors; transient failures (e.g. remote disconnect) retry next cycle.
+        if (/changed on disk/i.test(e instanceof Error ? e.message : String(e))) {
+          this.autoFailed.set(b, { doc, mtime: b.mtime });
+        }
         failed = e;
       }
     }
