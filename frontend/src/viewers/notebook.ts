@@ -186,6 +186,11 @@ function renderOutput(o: NotebookOutput): HTMLElement | null {
   if (data["image/svg+xml"]) {
     return renderImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(fromLines(data["image/svg+xml"]))}`);
   }
+  if (data["text/markdown"]) {
+    const box = el("div", "nb-output nb-html");
+    box.innerHTML = cleanHtml(md.render(fromLines(data["text/markdown"])));
+    return box;
+  }
   if (data["text/html"]) {
     const box = el("div", "nb-output nb-html");
     box.innerHTML = cleanHtml(fromLines(data["text/html"]));
@@ -263,7 +268,18 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   let dirty = false;
   let changeGen = 0;
   let saving = false;
-  const deletedStack: { index: number; cell: NotebookCell }[] = [];
+  type UndoEntry =
+    | { kind: "delete"; index: number; cell: NotebookCell }
+    | { kind: "clearAll"; saved: { id: string; outputs: NotebookOutput[]; execution_count: number | null }[] }
+    | { kind: "convert"; id: string; cell_type: CellType; outputs: NotebookOutput[]; execution_count: number | null };
+  const undoStack: UndoEntry[] = [];
+  let clipboardCell: NotebookCell | null = null;
+  const pushUndo = (entry: UndoEntry) => {
+    undoStack.push(entry);
+    if (undoStack.length > 20) {
+      undoStack.shift();
+    }
+  };
   let selectedIdx = 0;
   let editingIdx: number | null = null;
   let showOutline = false;
@@ -941,18 +957,20 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     if (!doc) {
       return;
     }
-    let changed = false;
+    const saved: { id: string; outputs: NotebookOutput[]; execution_count: number | null }[] = [];
     for (const c of doc.cells) {
       if (c.outputs.length > 0 || c.execution_count !== null) {
+        saved.push({ id: c.id, outputs: [...c.outputs], execution_count: c.execution_count });
         c.outputs = [];
         c.execution_count = null;
         runtime.delete(c.id);
-        changed = true;
       }
     }
-    if (changed) {
+    if (saved.length > 0) {
+      pushUndo({ kind: "clearAll", saved });
       markDirty();
       renderAllCells();
+      notify("Cleared all outputs — press u to undo");
     }
   };
 
@@ -1004,10 +1022,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       return;
     }
     const [removed] = doc.cells.splice(at, 1);
-    deletedStack.push({ index: at, cell: removed });
-    if (deletedStack.length > 10) {
-      deletedStack.shift();
-    }
+    pushUndo({ kind: "delete", index: at, cell: removed });
     const ed = editors.get(removed.id);
     if (ed) {
       ed.destroy();
@@ -1025,14 +1040,82 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     notify("Cell deleted — press u to undo");
   };
 
-  const undoDeleteCell = () => {
-    if (!doc || deletedStack.length === 0) {
+  const undoAction = () => {
+    if (!doc || undoStack.length === 0) {
       return;
     }
-    const { index, cell } = deletedStack.pop()!;
-    const at = Math.min(index, doc.cells.length);
-    doc.cells.splice(at, 0, cell);
-    selectedIdx = at;
+    const entry = undoStack.pop()!;
+    if (entry.kind === "delete") {
+      const at = Math.min(entry.index, doc.cells.length);
+      doc.cells.splice(at, 0, entry.cell);
+      selectedIdx = at;
+      editingIdx = null;
+      notify("Restored deleted cell");
+    } else if (entry.kind === "clearAll") {
+      for (const s of entry.saved) {
+        const c = doc.cells.find((x) => x.id === s.id);
+        if (c) {
+          c.outputs = s.outputs;
+          c.execution_count = s.execution_count;
+        }
+      }
+      notify("Restored cleared outputs");
+    } else {
+      const c = doc.cells.find((x) => x.id === entry.id);
+      if (c) {
+        const ed = editors.get(c.id);
+        if (ed) {
+          ed.destroy();
+          editors.delete(c.id);
+        }
+        c.cell_type = entry.cell_type;
+        c.outputs = entry.outputs;
+        c.execution_count = entry.execution_count;
+      }
+      notify("Reverted cell type change");
+    }
+    markDirty();
+    renderAllCells();
+    if (showOutline) {
+      renderSide();
+    }
+    updateStatus();
+  };
+
+  const copyCellAt = (at: number) => {
+    if (!doc || at < 0 || at >= doc.cells.length) {
+      return;
+    }
+    const orig = doc.cells[at];
+    clipboardCell = {
+      ...orig,
+      metadata: { ...orig.metadata },
+      outputs: [...orig.outputs],
+      extra: { ...orig.extra },
+    };
+    notify("Copied cell");
+  };
+
+  const cutCellAt = (at: number) => {
+    if (!doc || at < 0 || at >= doc.cells.length) {
+      return;
+    }
+    copyCellAt(at);
+    deleteCell(at);
+    notify("Cut cell — press v to paste or u to undo");
+  };
+
+  const pasteCellAfter = (at: number) => {
+    if (!doc || !clipboardCell) {
+      return;
+    }
+    const copy = newCell(clipboardCell.cell_type, clipboardCell.source);
+    copy.metadata = { ...clipboardCell.metadata };
+    copy.outputs = [...clipboardCell.outputs];
+    copy.execution_count = clipboardCell.execution_count;
+    const target = Math.min(doc.cells.length, Math.max(0, at + 1));
+    doc.cells.splice(target, 0, copy);
+    selectedIdx = target;
     editingIdx = null;
     markDirty();
     renderAllCells();
@@ -1040,7 +1123,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       renderSide();
     }
     updateStatus();
-    notify("Restored deleted cell");
+    notify("Pasted cell");
   };
 
   const moveCell = (at: number, delta: -1 | 1) => {
@@ -1090,6 +1173,13 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     if (cell.cell_type === type) {
       return;
     }
+    pushUndo({
+      kind: "convert",
+      id: cell.id,
+      cell_type: cell.cell_type,
+      outputs: [...cell.outputs],
+      execution_count: cell.execution_count,
+    });
     const ed = editors.get(cell.id);
     if (ed) {
       ed.destroy();
@@ -1102,6 +1192,16 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     }
     markDirty();
     renderAllCells();
+    if (showOutline) {
+      renderSide();
+    }
+  };
+
+  const updateSelectionDOM = () => {
+    main.querySelectorAll(".nb-cell-selected").forEach((n) => n.classList.remove("nb-cell-selected"));
+    const node = main.querySelector<HTMLElement>(`[data-cell-idx="${selectedIdx}"]`);
+    node?.classList.add("nb-cell-selected");
+    node?.scrollIntoView({ block: "nearest" });
     if (showOutline) {
       renderSide();
     }
@@ -1714,11 +1814,20 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     } else if ((e.key === "j" || e.key === "ArrowDown") && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       selectCell(selectedIdx + 1, false);
-      renderAllCells();
+      updateSelectionDOM();
     } else if ((e.key === "k" || e.key === "ArrowUp") && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       selectCell(selectedIdx - 1, false);
-      renderAllCells();
+      updateSelectionDOM();
+    } else if (e.key === "c" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      copyCellAt(selectedIdx);
+    } else if (e.key === "x" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      cutCellAt(selectedIdx);
+    } else if (e.key === "v" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      pasteCellAfter(selectedIdx);
     } else if (e.key === "a" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       insertCell(selectedIdx, "code", false);
@@ -1736,7 +1845,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       convertCell(selectedIdx, "raw");
     } else if (e.key === "u" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      undoDeleteCell();
+      undoAction();
     } else if (e.key === "d" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       if (pendingD) {
@@ -1758,6 +1867,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   return {
     focus: () => root.focus(),
     status: () => statusText,
+    isDirty: () => dirty,
     reload: () => {
       if (!dirty) {
         void draw();

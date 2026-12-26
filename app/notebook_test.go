@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -334,5 +335,99 @@ obj = Demo()
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for property assertion cell")
+	}
+}
+
+func TestNotebookWorkerMagicsTimeAndShell(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not installed")
+	}
+	var mu sync.Mutex
+	var streams []notebookFrame
+	done := make(chan notebookFrame, 4)
+
+	w, err := startNotebookWorker(py, t.TempDir(), func(f notebookFrame) {
+		switch f.Type {
+		case "stream":
+			mu.Lock()
+			streams = append(streams, f)
+			mu.Unlock()
+		case "done":
+			done <- f
+		}
+	})
+	if err != nil {
+		t.Fatalf("startNotebookWorker: %v", err)
+	}
+	defer w.stop()
+
+	// %%time prints Wall time:
+	if err := w.send(notebookRequest{Cmd: "exec", ID: "t1", Code: "%%time\nx = sum(range(100))"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case f := <-done:
+		if f.ID != "t1" || f.Status != "ok" {
+			t.Fatalf("expected ok status for %%%%time cell, got %+v", f)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for cell-time magic")
+	}
+
+	// !echo hello streams hello
+	if err := w.send(notebookRequest{Cmd: "exec", ID: "s1", Code: "!echo hello"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case f := <-done:
+		if f.ID != "s1" || f.Status != "ok" {
+			t.Fatalf("expected ok status for !echo cell, got %+v", f)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for !echo cell")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	var sawWallTime, sawHello bool
+	for _, f := range streams {
+		if f.ID == "t1" && f.Name == "stdout" && strings.Contains(f.Text, "Wall time:") {
+			sawWallTime = true
+		}
+		if f.ID == "s1" && f.Name == "stdout" && strings.Contains(f.Text, "hello") {
+			sawHello = true
+		}
+	}
+	if !sawWallTime {
+		t.Fatalf("expected stdout containing 'Wall time:' for %%%%time, got streams: %+v", streams)
+	}
+	if !sawHello {
+		t.Fatalf("expected stdout containing 'hello' for !echo hello, got streams: %+v", streams)
+	}
+}
+
+func TestNotebookStatelessHelperCheck(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not installed")
+	}
+	frameCh := make(chan notebookFrame, 1)
+	go runStatelessNotebookHelper(
+		py,
+		t.TempDir(),
+		notebookRequest{Cmd: "check", ID: "sc1", Code: "def broken(:\n  pass"},
+		func(f notebookFrame) { frameCh <- f },
+	)
+	select {
+	case f := <-frameCh:
+		if f.Type != "diagnostics" || f.ID != "sc1" {
+			t.Fatalf("unexpected frame from stateless check: %+v", f)
+		}
+		if len(f.Diagnostics) != 1 || f.Diagnostics[0].Line != 1 || f.Diagnostics[0].Severity != "error" {
+			t.Fatalf("expected 1 syntax error diagnostic on line 1, got %+v", f.Diagnostics)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for stateless check")
 	}
 }

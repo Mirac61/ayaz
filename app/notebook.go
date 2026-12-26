@@ -2,6 +2,8 @@ package app
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,7 +14,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
+	"github.com/Mirac61/ayaz/internal/proc"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -165,25 +169,106 @@ class _DisabledStdin(io.TextIOBase):
 def _preprocess_magics(code):
     lines = code.splitlines(keepends=True)
     in_header = True
+    cell_time = False
     out = []
     for line in lines:
+        stripped = line.lstrip()
+        leading = line[: len(line) - len(stripped)]
         if in_header:
-            stripped = line.lstrip()
             if not stripped or stripped.startswith("#"):
                 out.append(line)
+                continue
+            if stripped.startswith("%%time") and (
+                len(stripped) == len("%%time") or stripped[len("%%time")].isspace()
+            ):
+                cell_time = True
+                eol = "\n" if line.endswith("\n") else ""
+                out.append(f"{leading}# %%time{eol}")
                 continue
             if stripped.startswith("%matplotlib") and (
                 len(stripped) == len("%matplotlib") or stripped[len("%matplotlib")].isspace()
             ):
-                leading = line[: len(line) - len(stripped)]
                 out.append(f"{leading}# {stripped}")
                 continue
             in_header = False
+        if stripped.startswith("%timeit") and (
+            len(stripped) == len("%timeit") or stripped[len("%timeit")].isspace()
+        ):
+            arg = stripped[len("%timeit"):].strip()
+            eol = "\n" if line.endswith("\n") else ""
+            if arg:
+                out.append(f"{leading}_ayaz_timeit({arg!r}){eol}")
+            else:
+                out.append(f"{leading}# %timeit{eol}")
+            continue
+        if stripped.startswith("%time") and (
+            len(stripped) == len("%time") or stripped[len("%time")].isspace()
+        ):
+            arg = stripped[len("%time"):].strip()
+            eol = "\n" if line.endswith("\n") else ""
+            if arg:
+                out.append(f"{leading}_ayaz_time({arg!r}){eol}")
+            else:
+                out.append(f"{leading}# %time{eol}")
+            continue
+        if stripped.startswith("!") and not stripped.startswith("!="):
+            cmd = stripped[1:].strip()
+            eol = "\n" if line.endswith("\n") else ""
+            if cmd:
+                out.append(f"{leading}_ayaz_shell({cmd!r}){eol}")
+            else:
+                out.append(f"{leading}# !{eol}")
+            continue
         out.append(line)
-    return "".join(out)
+    return "".join(out), cell_time
 
 _ns = {"__name__": "__main__", "__doc__": None}
 _count = 0
+
+def _ayaz_shell(cmd):
+    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    if proc.stdout:
+        sys.stdout.write(proc.stdout)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+
+def _ayaz_time(src):
+    t0 = time.monotonic()
+    try:
+        tree = ast.parse(src, filename="<time>", mode="exec")
+        last_expr = None
+        if tree.body and isinstance(tree.body[-1], ast.Expr):
+            last_expr = ast.Expression(tree.body.pop().value)
+        if tree.body:
+            exec(compile(tree, "<time>", "exec"), _ns)
+        if last_expr is not None:
+            res = eval(compile(last_expr, "<time>", "eval"), _ns)
+            if res is not None:
+                print(repr(res))
+    finally:
+        elapsed_ms = (time.monotonic() - t0) * 1000.0
+        print(f"Wall time: {elapsed_ms:.2f} ms")
+
+def _ayaz_timeit(src):
+    compiled = compile(src, "<timeit>", "eval")
+    max_loops = 100
+    budget = 1.0
+    times = []
+    total = 0.0
+    for _ in range(max_loops):
+        t0 = time.perf_counter()
+        eval(compiled, _ns)
+        dt = time.perf_counter() - t0
+        times.append(dt)
+        total += dt
+        if total >= budget:
+            break
+    mean_ms = (sum(times) / len(times)) * 1000.0 if times else 0.0
+    print(f"{mean_ms:.4f} ms per loop (mean of {len(times)} loops)")
+
+_ns["_ayaz_shell"] = _ayaz_shell
+_ns["_ayaz_time"] = _ayaz_time
+_ns["_ayaz_timeit"] = _ayaz_timeit
 
 def _rich_data(val):
     data = {"text/plain": repr(val)}
@@ -245,8 +330,9 @@ def _run_cell(req_id, code):
     sys.stdout = _StreamWriter(req_id, "stdout")
     sys.stderr = _StreamWriter(req_id, "stderr")
     status = "ok"
+    cell_time = False
     try:
-        code = _preprocess_magics(code)
+        code, cell_time = _preprocess_magics(code)
         tree = ast.parse(code, filename="<cell>", mode="exec")
         last_expr = None
         if tree.body and isinstance(tree.body[-1], ast.Expr):
@@ -281,6 +367,12 @@ def _run_cell(req_id, code):
                 "traceback": [line.rstrip("\n") for line in tb],
             })
     finally:
+        if cell_time:
+            elapsed_ms = (time.monotonic() - t0) * 1000.0
+            try:
+                sys.stdout.write(f"Wall time: {elapsed_ms:.2f} ms\n")
+            except Exception:
+                pass
         sys.stdin = old_in
         sys.stdout = old_out
         sys.stderr = old_err
@@ -488,6 +580,113 @@ while True:
         _format_code(req_id, req.get("code", ""))
 `
 
+// Lightweight stateless driver for check/format while the main kernel is busy or not yet started.
+const notebookStatelessDriver = `
+import ast
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+def _check(req_id, code):
+    diags = []
+    try:
+        ast.parse(code, filename="<cell>", mode="exec")
+    except SyntaxError as exc:
+        line = max(1, int(exc.lineno or 1))
+        col = max(1, int(exc.offset or 1))
+        end_line = max(line, int(getattr(exc, "end_lineno", None) or line))
+        end_col = max(col + 1, int(getattr(exc, "end_offset", None) or (col + 1)))
+        diags.append({
+            "line": line,
+            "col": col,
+            "end_line": end_line,
+            "end_col": end_col,
+            "severity": "error",
+            "message": exc.msg or "Syntax error",
+        })
+    return {"type": "diagnostics", "id": req_id, "diagnostics": diags}
+
+def _find_formatter(tool):
+    exe_dir = os.path.dirname(sys.executable)
+    candidates = [os.path.join(exe_dir, tool)]
+    if sys.platform == "win32":
+        candidates.append(os.path.join(exe_dir, tool + ".exe"))
+    for cand in candidates:
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return shutil.which(tool)
+
+def _format_code(req_id, code):
+    for tool, args in [
+        ("ruff", ["format", "--stdin-filename", "cell.py", "-"]),
+        ("black", ["-q", "-"]),
+    ]:
+        exe = _find_formatter(tool)
+        if exe:
+            try:
+                proc = subprocess.run(
+                    [exe] + args,
+                    input=code,
+                    text=True,
+                    capture_output=True,
+                    timeout=3,
+                )
+                if proc.returncode == 0:
+                    return {"type": "formatted", "id": req_id, "formatted": proc.stdout, "formatter": tool}
+            except Exception:
+                pass
+    try:
+        ast.parse(code, filename="<cell>", mode="exec")
+    except SyntaxError as exc:
+        return {"type": "formatted", "id": req_id, "formatted": "", "formatter": "", "message": f"Syntax error on line {exc.lineno}: {exc.msg}"}
+    cleaned_lines = [line.rstrip() for line in code.replace("\r\n", "\n").split("\n")]
+    while cleaned_lines and cleaned_lines[-1] == "":
+        cleaned_lines.pop()
+    formatted = "\n".join(cleaned_lines)
+    return {"type": "formatted", "id": req_id, "formatted": formatted, "formatter": "builtin"}
+
+req = json.loads(sys.stdin.read())
+cmd = req.get("cmd")
+req_id = req.get("id", "")
+code = req.get("code", "")
+if cmd == "check":
+    out = _check(req_id, code)
+elif cmd == "format":
+    out = _format_code(req_id, code)
+else:
+    out = {"type": "kernel_error", "id": req_id, "message": f"unsupported stateless cmd: {cmd}"}
+sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
+sys.stdout.flush()
+`
+
+func runStatelessNotebookHelper(pythonPath, workDir string, req notebookRequest, emit func(notebookFrame)) {
+	payload, err := json.Marshal(req)
+	if err != nil {
+		emit(notebookFrame{Type: "kernel_error", ID: req.ID, Message: err.Error()})
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, pythonPath, "-u", "-c", notebookStatelessDriver)
+	proc.SetHideWindow(cmd)
+	cmd.Dir = workDir
+	cmd.Env = append(os.Environ(), "PYTHONUNBUFFERED=1", "PYTHONDONTWRITEBYTECODE=1")
+	cmd.Stdin = bytes.NewReader(payload)
+	out, err := cmd.Output()
+	if err != nil {
+		emit(notebookFrame{Type: "kernel_error", ID: req.ID, Message: err.Error()})
+		return
+	}
+	var f notebookFrame
+	if err := json.Unmarshal(bytes.TrimSpace(out), &f); err != nil {
+		emit(notebookFrame{Type: "kernel_error", ID: req.ID, Message: err.Error()})
+		return
+	}
+	emit(f)
+}
+
 // DiscoverNotebookKernels finds Python interpreters in the workspace and on PATH.
 func DiscoverNotebookKernels(root string) []NotebookKernel {
 	seen := map[string]bool{}
@@ -559,6 +758,7 @@ func resolveNotebookPython(kernels []NotebookKernel, requested string) string {
 
 type notebookWorker struct {
 	cmd   *exec.Cmd
+	group *proc.Group
 	stdin io.WriteCloser
 	mu    sync.Mutex
 }
@@ -582,27 +782,43 @@ func (w *notebookWorker) interrupt() {
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
+	if runtime.GOOS != "windows" {
+		if pg, err := os.FindProcess(-cmd.Process.Pid); err == nil {
+			if err := pg.Signal(os.Interrupt); err == nil {
+				return
+			}
+		}
+	}
 	_ = cmd.Process.Signal(os.Interrupt)
 }
 
 func (w *notebookWorker) stop() {
 	w.mu.Lock()
 	cmd := w.cmd
+	group := w.group
 	stdin := w.stdin
 	w.cmd = nil
+	w.group = nil
 	w.stdin = nil
 	w.mu.Unlock()
 	if stdin != nil {
 		_ = stdin.Close()
 	}
 	if cmd != nil && cmd.Process != nil {
-		_ = cmd.Process.Kill()
-		_, _ = cmd.Process.Wait()
+		proc.End(cmd, 500*time.Millisecond)
+		if runtime.GOOS == "windows" && group != nil {
+			_ = group.Kill()
+		}
+	}
+	if group != nil {
+		group.Release()
 	}
 }
 
 func startNotebookWorker(pythonPath, workDir string, emit func(notebookFrame)) (*notebookWorker, error) {
 	cmd := exec.Command(pythonPath, "-u", "-c", notebookPythonDriver)
+	proc.SetHideWindow(cmd)
+	proc.SetGroup(cmd)
 	cmd.Dir = workDir
 	cmd.Env = append(os.Environ(), "PYTHONUNBUFFERED=1", "PYTHONDONTWRITEBYTECODE=1")
 	stdin, err := cmd.StdinPipe()
@@ -623,7 +839,7 @@ func startNotebookWorker(pythonPath, workDir string, emit func(notebookFrame)) (
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	w := &notebookWorker{cmd: cmd, stdin: stdin}
+	w := &notebookWorker{cmd: cmd, group: proc.NewGroup(cmd), stdin: stdin}
 	go func() {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
@@ -697,8 +913,10 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 
 	var worker *notebookWorker
 	var workerGen atomic.Uint64
+	var busy atomic.Bool
 	defer func() {
 		workerGen.Add(1)
+		busy.Store(false)
 		if worker != nil {
 			worker.stop()
 		}
@@ -715,6 +933,9 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 		workerEmit := func(f notebookFrame) {
 			if workerGen.Load() != gen {
 				return
+			}
+			if f.Type == "done" {
+				busy.Store(false)
 			}
 			emit(f)
 		}
@@ -738,6 +959,7 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 			}
 		case "restart":
 			workerGen.Add(1)
+			busy.Store(false)
 			if worker != nil {
 				worker.stop()
 				worker = nil
@@ -751,12 +973,29 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 			}
 			selected = next
 			workerGen.Add(1)
+			busy.Store(false)
 			if worker != nil {
 				worker.stop()
 				worker = nil
 			}
 			emit(notebookFrame{Type: "ready", Kernels: kernels, Selected: selected})
-		case "exec", "vars", "complete", "check", "hover", "format":
+		case "check", "format":
+			if busy.Load() || worker == nil {
+				if selected == "" {
+					emit(notebookFrame{Type: "kernel_error", Message: "no Python interpreter found"})
+					continue
+				}
+				go runStatelessNotebookHelper(selected, workDir, req, emit)
+				continue
+			}
+			if err := worker.send(req); err != nil {
+				workerGen.Add(1)
+				busy.Store(false)
+				worker.stop()
+				worker = nil
+				emit(notebookFrame{Type: "kernel_error", Message: err.Error()})
+			}
+		case "exec", "vars", "complete", "hover":
 			w, err := ensureWorker()
 			if err != nil {
 				emit(notebookFrame{Type: "kernel_error", Message: err.Error()})
@@ -765,8 +1004,12 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 				}
 				continue
 			}
+			if req.Cmd == "exec" {
+				busy.Store(true)
+			}
 			if err := w.send(req); err != nil {
 				workerGen.Add(1)
+				busy.Store(false)
 				worker.stop()
 				worker = nil
 				emit(notebookFrame{Type: "kernel_error", Message: err.Error()})

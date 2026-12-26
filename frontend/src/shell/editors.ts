@@ -536,6 +536,11 @@ export class Editors {
     return true;
   }
 
+  private confirmCloseViewer(id: number): boolean {
+    const p = this.panes.get(id);
+    return !p?.viewer?.isDirty?.() || window.confirm("This file has unsaved changes. Close anyway?");
+  }
+
   // Drops a file (default: the current one) from the pane's tabs and shows its neighbor. Its buffer stays loaded
   // (with its edits, breakpoints and undo history) until KEEP_CLOSED newer files were closed.
   async tabClose(path?: string, id = this.active) {
@@ -543,6 +548,9 @@ export class Editors {
     const list = this.tabs.get(id),
       target = path ?? cur;
     if (!target || !list || !list.includes(target)) {
+      return;
+    }
+    if (target === cur && !this.confirmCloseViewer(id)) {
       return;
     }
     const wasActive = id === this.active;
@@ -815,7 +823,9 @@ export class Editors {
     x.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.onPaneClose(id);
+      if (this.confirmCloseViewer(id)) {
+        this.onPaneClose(id);
+      }
     });
     el.replaceChildren(label, x);
   }
@@ -1019,7 +1029,9 @@ export class Editors {
       x.tabIndex = -1;
       x.addEventListener("mousedown", (e) => {
         e.preventDefault();
-        this.onPaneClose(id);
+        if (this.confirmCloseViewer(id)) {
+          this.onPaneClose(id);
+        }
       });
       bar.append(x);
     }

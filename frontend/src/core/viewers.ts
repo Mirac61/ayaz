@@ -10,6 +10,7 @@ export interface ViewHandle {
   reload?(): void; // the file changed on disk
   background?(color?: string): string; // the color behind the content, "" for none; a color sets it
   props?(toggle?: boolean): boolean; // shows or hides the props field, says whether it is open
+  isDirty?(): boolean; // true if the viewer holds unsaved edits in memory
 }
 
 export interface ViewContext {
