@@ -276,6 +276,13 @@ export function SaveSettings(was: string, text: string): $CancellablePromise<voi
 }
 
 /**
+ * SetSyncFolder moves the three settings files' home to path, "" back to this computer.
+ */
+export function SetSyncFolder(path: string): $CancellablePromise<void> {
+    return $Call.ByID(3533843067, path);
+}
+
+/**
  * Settings returns settings.json as text, "" if there is none. The frontend parses and checks it.
  */
 export function Settings(): $CancellablePromise<string> {
@@ -295,6 +302,13 @@ export function ShowMarketplace(): $CancellablePromise<void> {
  */
 export function Snippets(): $CancellablePromise<string> {
     return $Call.ByID(2530698798);
+}
+
+/**
+ * SyncFolder returns the chosen folder, "" when settings stay on this computer.
+ */
+export function SyncFolder(): $CancellablePromise<string> {
+    return $Call.ByID(3348971699);
 }
 
 /**

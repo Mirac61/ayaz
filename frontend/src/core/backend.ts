@@ -191,6 +191,8 @@ export interface Backend {
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
+  syncFolder(): Promise<string>; // where the settings files are synced through, "" for this computer only
+  setSyncFolder(path: string): Promise<void>;
   // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
   attachment(name: string, data: Bytes): Promise<string>; // a string is base64 text, a Blob or bytes go as a binary upload
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
@@ -449,6 +451,8 @@ export const backend: Backend = {
   hasTool: (name) => ConfigService.HasTool(name),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
+  syncFolder: () => ConfigService.SyncFolder(),
+  setSyncFolder: (path) => ConfigService.SetSyncFolder(path),
   // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
   attachment: async (name, data) => {
     if (typeof data === "string") {

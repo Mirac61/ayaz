@@ -174,6 +174,8 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `qf.replace`: Replace quickfix matches (:Replace text)
 - `qf.replaceNow`: Replace quickfix matches without preview
 - `settings.open`: Open settings (:settings)
+- `settings.syncFolder`: Settings: sync through a folder… (MCP tokens in settings.json go along)
+- `settings.syncOff`: Settings: stop syncing and use this computer's own files
 - `tab.alternate`: Switch to the alternate file (<C-^>)
 - `tab.close`: Close tab (:bd)
 - `tab.next`: Next tab (gt)
