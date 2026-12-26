@@ -31,6 +31,8 @@ const mount = async (whichKey: string) => {
     expect(el).not.toBeNull();
     return el!;
   });
+  // The box slides in from 4px above; measure where it comes to rest.
+  await Promise.all(box.getAnimations().map((a) => a.finished));
   return { host, box };
 };
 

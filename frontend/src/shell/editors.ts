@@ -48,12 +48,16 @@ import "../viewers/component";
 import "../viewers/html";
 import "../viewers/image";
 import "../viewers/diagram";
+import "../viewers/notebook";
 import { diagramKind } from "../core/diagram";
 import "../viewers/pdf";
 import "../viewers/market";
+import "../viewers/settings";
 import { MARKET } from "./marketWish";
+import { PAGES, SETTINGS, isPage } from "./pages";
 import { backend } from "../core/backend";
 import { notify } from "../core/notifications";
+import { runExAlias } from "../editor/vim/setup";
 import { Jumps, type Spot } from "./jumps";
 import { historyRoute, viewPath } from "../editor/vim/setup";
 import {
@@ -376,7 +380,8 @@ export class Editors {
     const fromPane = from === undefined ? undefined : this.panes.get(from);
     if (fromPane?.buf) {
       this.show(id, fromPane.buf);
-    } else if (fromPane?.viewer) {
+    } else if (fromPane?.viewer && fromPane.title !== SETTINGS) {
+      // Settings is one page per window: a split starts empty instead of pulling it out of its pane
       this.showViewer(id, fromPane.title!);
     } else {
       this.watchMode(id);
@@ -535,16 +540,24 @@ export class Editors {
     return true;
   }
 
+  private confirmCloseViewer(id: number): boolean {
+    const p = this.panes.get(id);
+    return !p?.viewer?.isDirty?.() || window.confirm("This file has unsaved changes. Close anyway?");
+  }
+
   // Drops a file (default: the current one) from the pane's tabs and shows its neighbor. Its buffer stays loaded
   // (with its edits, breakpoints and undo history) until KEEP_CLOSED newer files were closed.
-  async tabClose(path?: string, id = this.active) {
+  async tabClose(path?: string, id = this.active, focus = true, remember = true) {
     const cur = this.currentTab(id);
     const list = this.tabs.get(id),
       target = path ?? cur;
     if (!target || !list || !list.includes(target)) {
       return;
     }
-    const wasActive = id === this.active;
+    if (target === cur && !this.confirmCloseViewer(id)) {
+      return;
+    }
+    const wasActive = focus && id === this.active;
     const i = list.indexOf(target);
     list.splice(i, 1);
     if (id === PANEL && target === cur) {
@@ -558,7 +571,7 @@ export class Editors {
       } else {
         this.hidden.kill(target.slice(TERM.length));
       }
-    } else {
+    } else if (remember) {
       this.pushClosed(target);
     }
     if (target !== cur) {
@@ -661,7 +674,7 @@ export class Editors {
     }
     if (
       (!isPrev && (path.includes("://") || path.startsWith("/"))) ||
-      (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))
+      (!/\.(md|svg|html|htm|ipynb)$/i.test(clean) && !diagramKind(clean))
     ) {
       return void btn?.remove();
     }
@@ -767,8 +780,8 @@ export class Editors {
     if (path.startsWith(BROWSER)) {
       return path.slice(BROWSER.length);
     }
-    if (path === MARKET) {
-      return "Marketplace";
+    if (isPage(path)) {
+      return PAGES[path];
     }
     return path.slice(path.lastIndexOf("/") + 1);
   }
@@ -814,7 +827,9 @@ export class Editors {
     x.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.onPaneClose(id);
+      if (this.confirmCloseViewer(id)) {
+        this.onPaneClose(id);
+      }
     });
     el.replaceChildren(label, x);
   }
@@ -897,7 +912,7 @@ export class Editors {
         compared.set(d.real, d.stage ? "RESULT" : "WORKING");
       }
     }
-    const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER) && t !== MARKET));
+    const dirs = tabDirs(shown.filter((t) => !isTermTab(t) && !t.startsWith(BROWSER) && !isPage(t)));
     // many tabs scroll in their own row, the + stays
     let strip = bar.querySelector<HTMLElement>(":scope > .tab-strip");
     if (!strip) {
@@ -915,7 +930,7 @@ export class Editors {
         const isLive = path.startsWith(COMPONENT);
         const isPreview = path.startsWith(PREVIEW) || isLive;
         const active = path === cur,
-          slash = term || web || isPreview || path === MARKET || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
+          slash = term || web || isPreview || isPage(path) || path.startsWith("rev://") ? -1 : path.lastIndexOf("/");
         const t = document.createElement("button");
         t.type = "button";
         t.className = active ? "tab active" : "tab";
@@ -960,8 +975,8 @@ export class Editors {
             Object.assign(document.createElement("span"), { className: "dir", textContent: dirs.get(path) }),
             path.slice(slash + 1),
           );
-        } else if (path === MARKET) {
-          name.textContent = "Marketplace";
+        } else if (isPage(path)) {
+          name.textContent = PAGES[path];
         } else {
           name.textContent = term
             ? path.slice(TERM.length)
@@ -1018,7 +1033,9 @@ export class Editors {
       x.tabIndex = -1;
       x.addEventListener("mousedown", (e) => {
         e.preventDefault();
-        this.onPaneClose(id);
+        if (this.confirmCloseViewer(id)) {
+          this.onPaneClose(id);
+        }
       });
       bar.append(x);
     }
@@ -1189,6 +1206,13 @@ export class Editors {
 
   // Runs a line like "w" or "%s/a/b/" in the active editor, as Vim's command line would.
   ex(line: string) {
+    // Settings has no editor of its own here: the lines that are commands still work (:w, :qa, :wq)
+    if (this.currentTab(this.active) === SETTINGS) {
+      if (!runExAlias(line)) {
+        notify.fail(`Not in Settings: :${line}`);
+      }
+      return;
+    }
     runEx(this.panes.get(this.active)?.view, line);
   }
 
@@ -1340,8 +1364,8 @@ export class Editors {
       const keepsMount =
         path.startsWith(BROWSER) ||
         path.startsWith(COMPONENT) ||
-        path === MARKET ||
-        ["image", "pdf"].includes(viewerFor(path)!.id);
+        isPage(path) ||
+        ["image", "pdf", "notebook"].includes(viewerFor(path)!.id);
       if (here?.viewer && here.title === path && keepsMount) {
         if (focus) {
           this.focus(id);
@@ -1390,6 +1414,9 @@ export class Editors {
       }
     }
     if (this.panes.get(id)!.viewer || this.isTerm(id)) {
+      if (this.panes.get(id)?.viewer?.isDirty?.() && !this.confirmCloseViewer(id)) {
+        return null;
+      }
       this.replace(id, undefined, true);
     } // back to an editor
     rememberAlternate();
@@ -1437,7 +1464,19 @@ export class Editors {
   }
 
   showViewer(id: number, path: string, focus = true) {
-    const el = this.panes.get(id)!.el;
+    // one page per window: it moves, so no other pane keeps a tab that would stay empty
+    if (path === SETTINGS) {
+      for (const other of [...this.tabs.keys()]) {
+        if (other !== id && this.tabPaths(other).includes(SETTINGS)) {
+          void this.tabClose(SETTINGS, other, false, false);
+        }
+      }
+    }
+    const existing = this.panes.get(id);
+    if (existing?.viewer && existing.title !== path && existing.viewer.isDirty?.() && !this.confirmCloseViewer(id)) {
+      return;
+    }
+    const el = existing!.el;
     this.detach(id, false, this.isTerm(id));
     const p: Pane = { el, buf: null, mode: "view", title: path };
     this.panes.set(id, p);
@@ -1454,12 +1493,17 @@ export class Editors {
       onNavigate: (address) => this.browserNavigated(id, address),
       startPreview: (file) => this.files.previewStart(file),
       saveNew: (dir, name, data) => this.saveNew(dir, name, data),
+      readText: async (file) => {
+        const f = await this.files.readText(file);
+        return { content: f.content, mtime: f.mtime };
+      },
+      writeText: (file, content, expectedMtime) => this.files.writeText(file, content, expectedMtime),
     });
     if (!this.watched.has(el)) {
       this.watched.add(el);
       el.addEventListener("focusin", () => this.setActive(id));
     }
-    if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW) && !path.startsWith(COMPONENT) && path !== MARKET) {
+    if (!path.startsWith(BROWSER) && !path.startsWith(PREVIEW) && !path.startsWith(COMPONENT) && !isPage(path)) {
       this.touch(path);
     } // an address isn't a recent file
     this.addTab(id, path);
@@ -1646,12 +1690,21 @@ export class Editors {
 
   // The marketplace tab: the pane that shows it already, so a wish to filter it lands where the focus goes.
   showMarket() {
+    return this.showPage(MARKET);
+  }
+
+  showSettings() {
+    return this.showPage(SETTINGS);
+  }
+
+  private showPage(page: string) {
     // a visible one first
-    const at = this.findPaneWithPath(MARKET) ?? [...this.panes.keys()].find((id) => this.tabPaths(id).includes(MARKET));
+    const at = this.findPaneWithPath(page) ?? [...this.panes.keys()].find((id) => this.tabPaths(id).includes(page));
     if (at !== undefined) {
-      this.reveal(at); // or the wish would land in a workspace that isn't shown
+      // or it would open in a workspace that isn't shown
+      this.reveal(at);
     }
-    return this.open(MARKET, at);
+    return this.open(page, at);
   }
 
   // Session restore: the pane's tabs before its file opens (which adds to them).
@@ -2181,7 +2234,7 @@ export class Editors {
     const viewerPath = (title?: string) =>
       title?.startsWith(PREVIEW)
         ? title.slice(PREVIEW.length)
-        : title?.startsWith(BROWSER) || title === MARKET
+        : title?.startsWith(BROWSER) || isPage(title ?? "")
           ? null
           : (title ?? "");
     for (const p of this.panes.values()) {

@@ -1,5 +1,6 @@
 // The only place that imports generated bindings or the Wails runtime (02-architecture, principle 2).
-import { Application, Browser, Call, Clipboard, Events, Stream, Window } from "@wailsio/runtime";
+import type { UIPlugin } from "./uiPlugins";
+import { Application, Browser, Call, Clipboard, Events, Stream, System, Window } from "@wailsio/runtime";
 import {
   ConfigService,
   GhostService,
@@ -8,7 +9,7 @@ import {
   WorkspaceService,
 } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
-import { hasNativeBridge, isRemoteMode } from "./nativeBridge";
+import { hasNativeBridge, isRemoteMode, remoteControlURL } from "./nativeBridge";
 import { ReconnectManager } from "./reconnect";
 import { mediaPicture } from "./media";
 import { fsUploadUrl, upload, type Bytes } from "./upload";
@@ -64,7 +65,7 @@ export type {
 
 // A batch of changes on disk. Paths are workspace-relative, files or folders; rescan: events were lost, check everything.
 // A file in the config folder the app watches.
-export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json" | "languages" | "plugins" | "themes" | "icons";
+export type ConfigFile = "settings.json" | "keymap.json" | "snippets.json" | "languages" | "plugins" | "ui" | "themes" | "icons";
 
 export interface BranchInfo {
   name: string;
@@ -139,11 +140,17 @@ export interface Backend {
   openFolder(root: string): Promise<Info | null>;
   openScratch(): Promise<Info | null>; // the notes folder next to settings.json
   folderSummary(root: string): Promise<Summary>; // branch and changes of a folder that is not open
+  recentRemoteFolders?(): Promise<{ host: string; root: string; name: string; at: number }[]>;
+  forgetRemoteFolder?(host: string, root: string): Promise<void>;
+  openRemoteFolder?(host: string, root: string): Promise<void>;
+  homeDir?(): Promise<string>;
+  subDirs?(dir: string): Promise<string[]>;
   clone(repoURL: string): Promise<Info | null>;
   closeWorkspace(ws: string): Promise<void>; // watcher, index, shells, servers (ADR-0014)
   // SVG from the installed plantuml; rejects when it isn't there
   renderPlantUML(source: string): Promise<string>;
-  closeWindow(): Promise<void>; // this window; a no-op in the server build
+  // this window; a no-op in the server build. Remote and container windows ask the local app to close them.
+  closeWindow(): Promise<void>;
   // the window's native backdrop follows the theme; null follows the system; a no-op in the server build
   setAppearance(light: boolean | null): Promise<void>;
   // the window title (folder and file); a no-op in the server build
@@ -170,6 +177,7 @@ export interface Backend {
   installPack(kind: "themes" | "icons", id: string): Promise<void>;
   // Plugins install only the confirmed file: the sha256 from the confirmation must still name the catalogue's file.
   installPlugin(id: string, sha256: string): Promise<void>;
+  pluginReadme(id: string): Promise<string>;
   // Language packs carry shell commands: preview returns them all, install writes exactly the previewed file.
   installedLanguages(): Promise<InstalledLanguage[]>;
   previewLanguagePack(id: string): Promise<LanguagePreview>;
@@ -185,17 +193,38 @@ export interface Backend {
   // Hands text to one plugin; replace says whether its answer takes the text's place or is a message.
   runPlugin(name: string, text: string): Promise<{ text: string; replace: boolean }>;
   pluginSums(): Promise<Record<string, string | undefined>>; // sha256 of every installed plugin
+  // The commands each plugin offers; runPluginIn also lets it read the folder, once allowPluginRead said so.
+  pluginManifests(): Promise<Record<string, { commands: { id: string; title: string }[] | null } | undefined>>;
+  runPluginIn(
+    ws: string,
+    name: string,
+    command: string,
+    text: string,
+  ): Promise<{ text: string; replace: boolean; needsRead: boolean; sum: string }>;
+  allowPluginRead(ws: string, sum: string): Promise<void>;
   removePlugin(name: string): Promise<void>;
+  containerConfigs(ws: string): Promise<string[]>;
+  containerInspect(ws: string, config: string): Promise<{ hash: string; lines: string[]; trusted: boolean }>;
+  containerOpen(ws: string, config: string, hash: string, rebuild: boolean): Promise<string[]>; // returns warnings
+  containerCancel(): Promise<void>;
+  onContainerOutput(fn: (line: string) => void): () => void; // the build's output, line by line
+  uiPlugins(): Promise<UIPlugin[]>;
+  allowUIPlugin(id: string, hash: string): Promise<void>; // hash "" takes the consent back
+  uiCatalog(): Promise<{ id: string; name: string; version: string; author: string }[]>;
+  installUIPlugin(id: string): Promise<void>;
+  removeUIPlugin(id: string): Promise<void>;
   reloadPlugins(): Promise<void>; // every window reads the plugin folder again
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
+  syncFolder(): Promise<string>; // where the settings files are synced through, "" for this computer only
+  setSyncFolder(path: string): Promise<void>;
   // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
   attachment(name: string, data: Bytes): Promise<string>; // a string is base64 text, a Blob or bytes go as a binary upload
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
   readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
-  openSettings(): Promise<void>; // a new window on the config folder, settings.json open
-  showMarketplace(): Promise<void>; // an editor window comes to the front with the marketplace open
+  // the config folder as a workspace no window owns, for the Settings tab
+  configWorkspace(): Promise<Info>;
   background(): Promise<string>; // the start page's own picture as a URL (a data URL without /media/), "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
   removeBackground(): Promise<void>;
@@ -233,6 +262,11 @@ export interface Backend {
   copy(text: string): Promise<void>; // to the system clipboard
   zoom(level: number): Promise<void>; // this window's page zoom, 1 = 100 %; fails in the server build
   platform(): Promise<string>; // OS and Linux distro, e.g. "darwin", "windows", "linux-arch", "linux-debian"
+  minimiseWindow(): Promise<void>;
+  toggleMaximiseWindow(): Promise<void>;
+  isMaximisedWindow(): Promise<boolean>;
+  requestCloseWindow(): Promise<void>;
+  onWindowMaximised(fn: (maximised: boolean) => void): () => void;
   checkUpdate(): Promise<UpdateInfo | null>;
   downloadAndInstallUpdate(): Promise<void>;
   restartApp(): Promise<void>;
@@ -338,6 +372,13 @@ export interface Files {
 // its agent (one Claude CLI with its MCP servers), terminals and language servers ran on until then.
 export const reconnectManager = new ReconnectManager({
   ping: () => PingService.Ping(),
+  onRetry: () => {
+    const ctrl = remoteControlURL();
+    if (ctrl) {
+      return fetch(ctrl, { method: "POST" }).catch(() => {});
+    }
+    return undefined;
+  },
 });
 
 function assertWritable(): void {
@@ -381,10 +422,18 @@ export const backend: Backend = {
   openFolder: (root) => WorkspaceService.Open(root),
   openScratch: () => WorkspaceService.Scratch(),
   folderSummary: (root) => WorkspaceService.FolderSummary(root),
+  recentRemoteFolders: async () =>
+    ((await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.RecentRemoteFolders")) as
+      { host: string; root: string; name: string; at: number }[] | null) ?? [],
+  forgetRemoteFolder: (host, root) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.ForgetRemoteFolder", host, root),
+  openRemoteFolder: (host, root) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.OpenRemoteFolder", host, root),
+  homeDir: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.HomeDir") as Promise<string>,
+  subDirs: async (dir) =>
+    ((await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.SubDirs", dir)) as string[] | null) ?? [],
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),
   closeWorkspace: (ws) => WorkspaceService.Close(ws),
   renderPlantUML: (source) => WorkspaceService.RenderPlantUML(source),
-  closeWindow: () => WorkspaceService.CloseWindow(),
+  closeWindow: async () => (isRemoteMode() ? System.invoke("ayaz:close-window") : await WorkspaceService.CloseWindow()),
   setAppearance: (light) => WorkspaceService.SetAppearance(light),
   setTitle: (title) => WorkspaceService.SetTitle(title),
   newWindow: () => WorkspaceService.NewWindow(),
@@ -396,12 +445,18 @@ export const backend: Backend = {
       }
     }),
   waitDone: (id) => WorkspaceService.WaitDone(id),
-  onCloseRequest: (ws, fn) =>
-    Events.On("app:close-request", (e: { data: string }) => {
+  onCloseRequest: (ws, fn) => {
+    // the local app of a remote window reaches the page with a DOM event, not through the remote server
+    if (isRemoteMode()) {
+      window.addEventListener("ayaz:close-request", fn);
+      return () => window.removeEventListener("ayaz:close-request", fn);
+    }
+    return Events.On("app:close-request", (e: { data: string }) => {
       if (e.data === ws) {
         fn();
       }
-    }),
+    });
+  },
   keymap: () => ConfigService.Keymap(),
   settings: () => ConfigService.Settings(),
   snippets: () => ConfigService.Snippets(),
@@ -410,7 +465,23 @@ export const backend: Backend = {
   plugins: async () => (await ConfigService.Plugins()) ?? [],
   pluginSums: async () => (await ConfigService.PluginSums()) ?? {},
   runPlugin: (name, text) => ConfigService.RunPlugin(name, text),
+  pluginManifests: async () => (await ConfigService.PluginManifests()) ?? {},
+  runPluginIn: (ws, name, command, text) => WorkspaceService.RunPlugin(ws, name, command, text),
+  allowPluginRead: (ws, sum) => WorkspaceService.AllowPluginRead(ws, sum),
   removePlugin: (name) => ConfigService.RemovePlugin(name),
+  containerConfigs: async (ws) => (await WorkspaceService.ContainerConfigs(ws)) ?? [],
+  containerInspect: async (ws, config) => {
+    const plan = await WorkspaceService.ContainerInspect(ws, config);
+    return { ...plan, lines: plan.lines ?? [] };
+  },
+  containerOpen: async (ws, config, hash, rebuild) => (await WorkspaceService.ContainerOpen(ws, config, hash, rebuild)) ?? [],
+  containerCancel: () => WorkspaceService.ContainerCancel(),
+  onContainerOutput: (fn) => Events.On("container:output", (e: { data: string }) => fn(e.data)),
+  uiPlugins: async () => (await ConfigService.UIPlugins()) ?? [],
+  allowUIPlugin: (id, hash) => ConfigService.AllowUIPlugin(id, hash),
+  uiCatalog: async () => (await ConfigService.UICatalog()) ?? [],
+  installUIPlugin: (id) => ConfigService.InstallUIPlugin(id),
+  removeUIPlugin: (id) => ConfigService.RemoveUIPlugin(id),
   reloadPlugins: () => ConfigService.ReloadPlugins(),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
   removeIconPack: (id) => ConfigService.RemoveIconPack(id),
@@ -426,6 +497,7 @@ export const backend: Backend = {
   },
   installPack: (kind, id) => ConfigService.InstallPack(kind, id),
   installPlugin: (id, sha256) => ConfigService.InstallPlugin(id, sha256),
+  pluginReadme: (id) => ConfigService.PluginReadme(id),
   installedLanguages: async () => (await ConfigService.InstalledLanguages()) ?? [],
   previewLanguagePack: async (id) => {
     const p = await ConfigService.PreviewLanguagePack(id);
@@ -447,6 +519,8 @@ export const backend: Backend = {
   hasTool: (name) => ConfigService.HasTool(name),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
+  syncFolder: () => ConfigService.SyncFolder(),
+  setSyncFolder: (path) => ConfigService.SetSyncFolder(path),
   // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
   attachment: async (name, data) => {
     if (typeof data === "string") {
@@ -456,8 +530,7 @@ export const backend: Backend = {
   },
   // a dropped image, read as base64 so the panel can show it and send it as an image block
   readBase64: (path) => ConfigService.ReadBase64(path),
-  openSettings: () => ConfigService.OpenSettings(),
-  showMarketplace: () => ConfigService.ShowMarketplace(),
+  configWorkspace: () => WorkspaceService.Config().then((i) => i!),
   background: () => mediaPicture("/media/background", () => ConfigService.Background()),
   chooseBackground: () => ConfigService.ChooseBackground(),
   removeBackground: () => ConfigService.RemoveBackground(),
@@ -475,6 +548,29 @@ export const backend: Backend = {
   copy: (text) => Clipboard.SetText(text),
   zoom: (level) => Window.SetZoom(level),
   platform: () => WorkspaceService.Platform(),
+  minimiseWindow: () => (isRemoteMode() ? Promise.resolve() : Window.Minimise()),
+  toggleMaximiseWindow: () => (isRemoteMode() ? Promise.resolve() : Window.ToggleMaximise()),
+  isMaximisedWindow: () => (isRemoteMode() ? Promise.resolve(false) : Window.IsMaximised()),
+  requestCloseWindow: async () => {
+    if (isRemoteMode()) {
+      System.invoke("ayaz:close-window");
+      return;
+    }
+    await Window.Close();
+  },
+  onWindowMaximised: (fn) => {
+    if (isRemoteMode()) {
+      return () => {};
+    }
+    const offMax = Events.On("common:WindowMaximise", () => fn(true));
+    const offUnmax = Events.On("common:WindowUnMaximise", () => fn(false));
+    const offRestore = Events.On("common:WindowRestore", () => fn(false));
+    return () => {
+      offMax();
+      offUnmax();
+      offRestore();
+    };
+  },
   checkUpdate: async () => (await UpdateService.Check()) ?? null,
   downloadAndInstallUpdate: () => UpdateService.DownloadAndInstall(),
   restartApp: () => UpdateService.Restart(),

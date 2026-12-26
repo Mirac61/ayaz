@@ -62,6 +62,8 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `debug.variables`: Debug: variables of the stopped program (<Space>dv)
 - `editor.toggleVim`: Toggle Vim mode (modal / standard)
 - `extensions.open`: Open marketplace (<Space>x)
+- `plugins.ui`: Plugins: Manage UI plugins (allow, stop, remove)
+- `plugins.ui.install`: Plugins: Install a UI plugin from the catalogue
 - `file.copyAbsPath`: Copy absolute path
 - `file.copyPath`: Copy relative path
 - `file.copyPathLine`: Copy relative path:line of the cursor
@@ -88,6 +90,9 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `find.toggleIgnored`: Toggle ignored files in Find files
 - `find.toggleRegex`: Toggle regex in Search in files
 - `folder.open`: Open folder
+- `container.open`: Dev container: Open this folder
+- `container.rebuild`: Dev container: Rebuild and open
+- `container.cancel`: Dev container: Cancel start
 - `folder.switch`: Switch project (<Space>fp)
 - `git.blame`: Git blame of this line (<Space>gb)
 - `git.branch`: Git switch branch
@@ -136,6 +141,7 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `link.browser`: Open link in browser (gx)
 - `link.file`: Go to linked file (gf)
 - `lsp.codeAction`: Refactor / code actions
+- `lsp.definition`: Go to definition (gd)
 - `lsp.diagnostics`: Diagnostics in the folder
 - `lsp.format`: Format document
 - `lsp.hover`: Hover info (K)
@@ -174,6 +180,8 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `qf.replace`: Replace quickfix matches (:Replace text)
 - `qf.replaceNow`: Replace quickfix matches without preview
 - `settings.open`: Open settings (:settings)
+- `settings.syncFolder`: Settings: sync through a folder… (MCP tokens in settings.json go along)
+- `settings.syncOff`: Settings: stop syncing and use this computer's own files
 - `tab.alternate`: Switch to the alternate file (<C-^>)
 - `tab.close`: Close tab (:bd)
 - `tab.next`: Next tab (gt)

@@ -139,6 +139,42 @@ export class Buffers {
     }
     return d;
   }
+  // "autoSave": writes the dirty files and returns how many. With settled, only those whose text is still what the
+  // previous call saw, so nothing is written mid-typing. New files wait for :w (they may never be meant to exist), and
+  // held paths too (an agent's unreviewed edit). A file changed on disk is left for :w! or :e!.
+  private seen = new WeakMap<Buffer, Text>();
+  private autoFailed = new WeakMap<Buffer, { doc: Text; mtime: number }>();
+  async autoSave(held: (path: string) => boolean, settled: boolean): Promise<number> {
+    let saved = 0;
+    let failed: unknown;
+    for (const b of this.dirty()) {
+      const doc = b.state.doc;
+      const typing = settled && this.seen.get(b) !== doc;
+      this.seen.set(b, doc);
+      const prevFail = this.autoFailed.get(b);
+      if (prevFail && prevFail.doc === doc && prevFail.mtime === b.mtime) {
+        continue;
+      }
+      if (typing || b.pendingCreate || b.path.startsWith("/") || isVirtual(b.path) || held(b.path)) {
+        continue;
+      }
+      try {
+        await this.save(b);
+        this.autoFailed.delete(b);
+        saved++;
+      } catch (e) {
+        // Only suppress unchanged disk-conflict errors; transient failures (e.g. remote disconnect) retry next cycle.
+        if (/changed on disk/i.test(e instanceof Error ? e.message : String(e))) {
+          this.autoFailed.set(b, { doc, mtime: b.mtime });
+        }
+        failed = e;
+      }
+    }
+    if (failed) {
+      throw failed;
+    }
+    return saved;
+  }
   // Forgets a buffer whose file was renamed or trashed.
   drop(path: string) {
     this.m.delete(path);
@@ -322,7 +358,16 @@ export class Buffers {
   }
 
   // Writes the buffer. Without force, a file changed on disk since reading rejects ("file changed on disk").
-  async save(b: Buffer, force = false): Promise<void> {
+  // One write at a time per buffer: a second one would still carry the old mtime and read as "changed on disk".
+  save(b: Buffer, force = false): Promise<void> {
+    const next = (this.saving.get(b) ?? Promise.resolve()).catch(() => {}).then(() => this.write(b, force));
+    this.saving.set(b, next);
+    return next;
+  }
+
+  private saving = new WeakMap<Buffer, Promise<void>>();
+
+  private async write(b: Buffer, force: boolean): Promise<void> {
     if (isVirtual(b.path)) {
       throw new Error(`Cannot save virtual buffer: ${b.path}`);
     }

@@ -43,13 +43,27 @@ const { backend, files } = vi.hoisted(() => {
   };
   const off = () => () => {};
   const backend: Record<string, unknown> = { files: () => files };
-  for (const name of ["setTitle", "setAppearance", "copy", "closeWindow", "waitDone", "restartApp", "downloadAndInstallUpdate"]) {
+  for (const name of [
+    "setTitle",
+    "setAppearance",
+    "copy",
+    "closeWindow",
+    "minimiseWindow",
+    "toggleMaximiseWindow",
+    "requestCloseWindow",
+    "waitDone",
+    "restartApp",
+    "downloadAndInstallUpdate",
+  ]) {
     backend[name] = async () => {};
   }
+  backend.isMaximisedWindow = async () => false;
   for (const name of ["keymap", "snippets"]) {
     backend[name] = async () => "";
   }
   backend.plugins = async () => [];
+  backend.pluginManifests = async () => ({});
+  backend.uiPlugins = async () => [];
   backend.installedLanguages = async () => [];
   backend.settings = async () => '{"onboarded": true, "vim": false}';
   backend.folderSummary = async () => ({ repo: false });
@@ -68,6 +82,7 @@ const { backend, files } = vi.hoisted(() => {
     "onOpen",
     "onMarkdownDropped",
     "onCloseRequest",
+    "onWindowMaximised",
     "onUpdateAvailable",
     "onUpdateProgress",
     "onUpdateReady",

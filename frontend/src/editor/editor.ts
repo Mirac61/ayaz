@@ -11,7 +11,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, codeFolding, indentOnInput, indentUnit } from "@codemirror/language";
+import { bracketMatching, codeFolding, foldGutter, indentOnInput, indentUnit } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { CodeMirror, getCM, vim } from "@replit/codemirror-vim";
@@ -27,6 +27,7 @@ import { ghost } from "./ghost";
 import { fimGhost } from "./ghostFim";
 import { snippetCompletion } from "./snippets";
 import { stickyScroll } from "./sticky";
+import { minimap } from "./minimap";
 import { extOf } from "../lang/ext";
 import { loadLanguage } from "../lang/registry";
 import { mdHybrid, mdImages, mdlive } from "./mdlive";
@@ -139,6 +140,8 @@ export const editorExtensions = (): Extension[] => [
   changeList,
   breakpointGutter,
   gitGutter,
+  // arrows beside foldable lines; the closed ones always show, the open ones while the pointer is on the gutter
+  foldGutter({ openText: "⌄", closedText: "›" }),
   highlightActiveLineGutter(),
   highlightActiveLine(),
   highlightSpecialChars(),
@@ -161,6 +164,7 @@ export const editorExtensions = (): Extension[] => [
   keymap.of([...closeBracketsKeymap, ...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
   cmTheme,
   stickyScroll,
+  minimap,
   inlineBlame,
   conflictMarks,
   diffMarksField,

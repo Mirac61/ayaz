@@ -11,7 +11,7 @@ void backend
   .then((p) => p && setPlatform(p))
   .catch(() => {});
 
-// The top bar grows on macOS to center on the traffic lights (tokens.css --bar).
+// Adjust the top bar height on macOS to center on the traffic lights (tokens.css --bar).
 if (isMac) {
   document.documentElement.dataset.mac = "";
 }

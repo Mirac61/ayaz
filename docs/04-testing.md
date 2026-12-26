@@ -7,6 +7,7 @@ Updated 2026-12-13
 | Layer | Command | Runs in CI | What it covers |
 |---|---|---|---|
 | Go | `go test -race ./...` | yes | `internal/*` and `app/` |
+| Dev container | `AYAZ_DOCKER_TEST=<server-bin> go test ./internal/devcontainer -run Docker -v` | yes | real Docker + `@devcontainers/cli` (tunnel, `remoteEnv`, `forwardPorts`, clean stop) |
 | Linux installer | `bash build/linux/install-test.sh` | yes | user-scope install/uninstall and the self-extracting `.run` |
 | Frontend, Node | `bun run --cwd frontend test` | yes | pure logic (`*.test.ts`), no DOM |
 | Frontend, browser | `bun run --cwd frontend test:browser` | yes | anything with a real `EditorView`, xterm or pdf.js (`*.browser.test.ts`, WebKit) |
@@ -181,7 +182,7 @@ Eleven jobs in `ci.yml` run side by side for every pull request, whatever its ba
 6. **Frontend Browser Tests:** `bun install --frozen-lockfile`, Playwright WebKit, `bun run test:browser`
 7. **Frontend E2E:** build frontend and server, Playwright WebKit, the smoke specs (`editor`, `tree`, `search`, `git`); traces are uploaded on failure
 8. **Linux installer:** `bash build/linux/install-test.sh`, the user-scope install and the self-extracting `.run`, plus `scripts/review-gate-test.sh` for the merge gate
-9. **Process tests (Windows):** `go test ./internal/proc ./internal/acp` and the PTY environment test (`go test -run StartEnvWindows ./internal/pty`)
+9. **Go tests (Windows):** `go test` for proc, acp, dap, fsserve, index, lsp, search, watch, workspace and plugins, and the PTY environment test (`go test -run StartEnvWindows ./internal/pty`)
 10. **Build & process tests (Windows ARM64):** production build, process tests and the PTY environment test
 11. **Build & tests (Linux ARM64):** production build and `go test -race ./...`
 

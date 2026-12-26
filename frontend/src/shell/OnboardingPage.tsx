@@ -16,6 +16,7 @@ import {
 } from "../core/settings";
 import { resolveTheme, synVar, themeVars } from "../theme/themes";
 import { AyazLogo } from "./AyazLogo";
+import { onTitlebarDoubleClick, WindowControls } from "./WindowControls";
 import { FONT_SIZE, initialSetup, SETUP_FONTS, SETUP_THEMES, type SetupChoice } from "./onboarding";
 import "./onboardingPage.css";
 
@@ -106,7 +107,7 @@ export function OnboardingPage({ finish, later, restoreFocus }: Props) {
             }
           }}
         >
-          <header className="setup-band">
+          <header className="setup-band" onDoubleClick={onTitlebarDoubleClick}>
             <span className="setup-band-title">
               <AyazLogo size={14} />
               Welcome
@@ -119,6 +120,7 @@ export function OnboardingPage({ finish, later, restoreFocus }: Props) {
                 Finish setup <kbd>{MOD}↵</kbd>
               </button>
             </span>
+            <WindowControls />
           </header>
 
           <div className="setup-scroll">

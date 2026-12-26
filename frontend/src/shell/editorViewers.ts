@@ -17,7 +17,7 @@ export function toggleTarget(path: string, hasViewer: boolean): RenderToggle {
     // same check as :browse, so INDEX.HTML toggles too
     return hasViewer ? { to: "source", path } : { to: "viewer", path: PREVIEW + path };
   }
-  if (!path.endsWith(".svg") && !diagramKind(path)) {
+  if (!/\.(svg|ipynb)$/.test(path) && !diagramKind(path)) {
     return { to: "reading" };
   }
   return hasViewer ? { to: "source", path } : { to: "viewer", path };
@@ -47,19 +47,26 @@ export interface MountHooks {
   startPreview: (path: string) => Promise<string>;
   onHeight?: (px: number) => void;
   saveNew: (dir: string, name: string, data: Bytes) => Promise<string>;
+  readText?: (path: string) => Promise<{ content: string; mtime: number }>;
+  writeText?: (path: string, content: string, expectedMtime: number) => Promise<number>;
 }
 
-// Mounts the viewer for path (PDF, image, HTML, browser, diagram) into body.
+// Mounts the viewer for path (PDF, image, HTML, browser, diagram, notebook) into body.
 export function mountViewer(body: HTMLElement, path: string, hooks: MountHooks): ViewHandle {
   const cleanPath = path.startsWith(PREVIEW) ? path.slice(PREVIEW.length) : path;
   return viewerFor(path)!.mount(body, {
     url: path.startsWith(BROWSER) ? path.slice(BROWSER.length) : fsUrl(hooks.wsId, cleanPath),
+    path: cleanPath,
+    wsId: hooks.wsId,
     onStatus: hooks.onStatus,
     onNavigate: hooks.onNavigate,
     openURL: (u) => browsable(u) && void backend.openURL(u),
     startPreview: () => hooks.startPreview(path.slice(COMPONENT.length)),
     onHeight: hooks.onHeight,
     getContent: () => hooks.buffers.get(cleanPath)?.state.doc.toString() ?? null,
+    readText: hooks.readText ? () => hooks.readText!(cleanPath) : undefined,
+    writeText: hooks.writeText ? (content, expectedMtime) => hooks.writeText!(cleanPath, content, expectedMtime) : undefined,
+    stream: (name) => backend.stream(name),
     saveNew: (name, data) => hooks.saveNew(cleanPath.slice(0, cleanPath.lastIndexOf("/") + 1), name, data),
     state: hooks.states.get(path),
     remember: (s) => hooks.states.set(path, s),

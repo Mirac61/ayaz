@@ -2,6 +2,7 @@ export type ConnectionState = "connected" | "reconnecting" | "disconnected";
 
 export interface ReconnectOptions {
   ping: () => Promise<unknown>;
+  onRetry?: () => Promise<unknown> | void;
   maxDurationMs?: number;
   initialBackoffMs?: number;
   maxBackoffMs?: number;
@@ -21,9 +22,11 @@ export class ReconnectManager {
   private readonly initialBackoffMs: number;
   private readonly maxBackoffMs: number;
   private readonly ping: () => Promise<unknown>;
+  private readonly onRetry?: () => Promise<unknown> | void;
 
   constructor(opts: ReconnectOptions) {
     this.ping = opts.ping;
+    this.onRetry = opts.onRetry;
     this.maxDurationMs = opts.maxDurationMs ?? 60_000;
     this.initialBackoffMs = opts.initialBackoffMs ?? 500;
     this.maxBackoffMs = opts.maxBackoffMs ?? 10_000;
@@ -60,6 +63,7 @@ export class ReconnectManager {
 
   retryNow(): void {
     this.clearTimer();
+    void this.onRetry?.();
     this.startReconnecting();
   }
 

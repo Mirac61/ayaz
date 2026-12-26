@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-const { openDialogMock, pingMock, revealMock } = vi.hoisted(() => ({
+const { openDialogMock, pingMock, revealMock, invokeMock } = vi.hoisted(() => ({
+  invokeMock: vi.fn(),
   openDialogMock: vi.fn(async () => ({ root: "/should/not/be/called" })),
   pingMock: vi.fn(async () => "pong"),
   revealMock: vi.fn(async () => {}),
@@ -23,6 +24,7 @@ vi.mock("@wailsio/runtime", () => ({
   Clipboard: {},
   Events: {},
   Stream: {},
+  System: { invoke: invokeMock },
   Window: {},
 }));
 
@@ -49,6 +51,19 @@ describe("backend remote mode", () => {
     const res = await backend.openFolderDialog();
     expect(res).toEqual({ root: "/should/not/be/called" });
     expect(openDialogMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("a remote window closes through the local app: DOM event in, raw message out", async () => {
+    const win = Object.assign(new EventTarget(), { location: { search: "?remote=1&host=vm&folder=/proj" } });
+    vi.stubGlobal("window", win);
+    const asked = vi.fn();
+    const off = backend.onCloseRequest("ws", asked);
+    win.dispatchEvent(new Event("ayaz:close-request"));
+    off();
+    win.dispatchEvent(new Event("ayaz:close-request"));
+    expect(asked).toHaveBeenCalledTimes(1);
+    await backend.closeWindow();
+    expect(invokeMock).toHaveBeenCalledWith("ayaz:close-window");
   });
 
   test("stream ignores clean or client-initiated closes and notifies on abnormal close", () => {

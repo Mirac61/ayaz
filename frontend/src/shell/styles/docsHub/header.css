@@ -12,6 +12,13 @@
   padding: 0 12px;
   gap: 12px;
   flex: none;
+  --wails-draggable: drag;
+}
+.docs-header :where(button, input) {
+  --wails-draggable: no-drag;
+}
+.docs-header:has(.win-controls) {
+  padding-right: 0;
 }
 
 /* macOS native traffic light clearance without shifting the centered search */
@@ -167,7 +174,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  height: 100%;
   justify-self: end;
+}
+.docs-header-actions .win-controls {
+  margin-left: 4px;
 }
 
 .docs-tool-btn {

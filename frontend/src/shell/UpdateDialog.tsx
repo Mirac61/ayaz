@@ -98,7 +98,13 @@ export function UpdateDialog({ onClose }: { onClose(): void }) {
   const current = info?.currentVersion || "0.5.0";
 
   return (
-    <div className="picker-backdrop update-dialog-backdrop" onClick={state !== "downloading" ? onClose : undefined}>
+    <div
+      className="picker-backdrop update-dialog-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Ayaz Update Available"
+      onClick={state !== "downloading" ? onClose : undefined}
+    >
       <div className="update-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="update-dialog-header">
           <div className="update-dialog-title-row">

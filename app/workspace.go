@@ -21,21 +21,26 @@ import (
 
 // WorkspaceService is the frontend's door to files. Every call names its workspace ID, Go checks it against the registry.
 type WorkspaceService struct {
+	configMu sync.Mutex
+	// Config's answer
+	config *Info
+
 	reg  *workspace.Registry
 	args []string
 	// emitted, when set, gets the events instead of the app: tests listen to them without a running Wails app.
 	emitted func(name string, data any)
 
-	mu       sync.Mutex
-	indexes  map[indexKey]*lazyIndex
-	terms    map[*pty.Session]string       // running shells → workspace ("" for spike views), hung up on Close and quit
-	servers  map[closer]string             // running language servers and debug adapters → workspace, stopped on Close and quit
-	watches  map[string]context.CancelFunc // workspace → its watcher
-	windows  map[uint]string               // window ID → its workspace (ADR-0014)
-	closing  map[uint]bool                 // windows the frontend allowed to close (nothing unsaved)
-	startup  map[uint]*startOpen           // new window → the file it opens with (`ayaz file`), see open.go
-	waits    map[int]*wait                 // `ayaz --wait` calls still waiting for their file to close
-	nextWait int
+	mu          sync.Mutex
+	indexes     map[indexKey]*lazyIndex
+	terms       map[*pty.Session]string       // running shells → workspace ("" for spike views), hung up on Close and quit
+	ptySessions map[string]*ptyEntry          // persistent shells keyed by ptyId for reattach across disconnects
+	servers     map[closer]string             // running language servers and debug adapters → workspace, stopped on Close and quit
+	watches     map[string]context.CancelFunc // workspace → its watcher
+	windows     map[uint]string               // window ID → its workspace (ADR-0014)
+	closing     map[uint]bool                 // windows the frontend allowed to close (nothing unsaved)
+	startup     map[uint]*startOpen           // new window → the file it opens with (`ayaz file`), see open.go
+	waits       map[int]*wait                 // `ayaz --wait` calls still waiting for their file to close
+	nextWait    int
 
 	previews preview.Servers // Live Preview, one per workspace and project root
 
@@ -68,7 +73,7 @@ type Info struct {
 func NewWorkspaceService(args []string) *WorkspaceService {
 	return &WorkspaceService{
 		reg: workspace.NewRegistry(), args: args, indexes: map[indexKey]*lazyIndex{},
-		terms: map[*pty.Session]string{}, servers: map[closer]string{}, watches: map[string]context.CancelFunc{},
+		terms: map[*pty.Session]string{}, ptySessions: map[string]*ptyEntry{}, servers: map[closer]string{}, watches: map[string]context.CancelFunc{},
 		windows: map[uint]string{}, closing: map[uint]bool{}, startup: map[uint]*startOpen{}, waits: map[int]*wait{},
 	}
 }
@@ -152,6 +157,40 @@ func (s *WorkspaceService) Clone(ctx context.Context, repoURL string) (*Info, er
 	return s.Open(ctx, targetDir)
 }
 
+// Config is the config folder as a workspace, for the Settings tab. No window owns it (an open with ctx would rebind
+// the calling window's close to it), so all windows share it and it lasts as long as the app.
+func (s *WorkspaceService) Config() (*Info, error) {
+	s.configMu.Lock()
+	dir, err := ConfigService{}.Folder()
+	if err != nil {
+		s.configMu.Unlock()
+		return nil, err
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	if s.config != nil && s.config.Root == dir {
+		cur := s.config
+		s.configMu.Unlock()
+		return cur, nil
+	}
+	next, err := s.Open(context.Background(), dir)
+	if err != nil {
+		s.configMu.Unlock()
+		return nil, err
+	}
+	old := s.config
+	s.config = next
+	s.configMu.Unlock()
+	if old != nil {
+		s.Close(old.ID)
+	}
+	return next, nil
+}
+
 // Open registers the folder as a workspace of the calling window and starts watching it.
 func (s *WorkspaceService) Open(ctx context.Context, root string) (*Info, error) {
 	w, err := s.reg.Open(root)
@@ -184,6 +223,11 @@ func (s *WorkspaceService) Close(ws string) {
 	delete(s.indexes, indexKey{ws, false})
 	delete(s.indexes, indexKey{ws, true})
 	s.mu.Unlock()
+	s.configMu.Lock()
+	if s.config != nil && s.config.ID == ws {
+		s.config = nil
+	}
+	s.configMu.Unlock()
 	// The registry goes first: trackServer refuses a server of an unknown workspace, so one that registers after
 	// the stop snapshot below can only have registered before the workspace vanished, and the snapshot sees it.
 	s.reg.Close(ws)

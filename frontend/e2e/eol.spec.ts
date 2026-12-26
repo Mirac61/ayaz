@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 // The fixtures live in a folder (one tree row) and are removed again: the tree is virtualized, so extra rows in the
 // shared workspace root would push other specs' files out of view.
-const dir = join(e2eWorkspace, "eolspec");
+// sorts after src/: other tests expect src/ as the first row of the tree
+const dir = join(e2eWorkspace, "zz-eol");
 test.beforeEach(() => mkdirSync(dir, { recursive: true }));
 test.afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -20,9 +21,9 @@ test("CRLF survives :w, binary is refused", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
   await expect(page.locator(".titlebar .tab.active")).toContainText("README.md");
-  await page.keyboard.type(":e eolspec/crlf.txt");
+  await page.keyboard.type(":e zz-eol/crlf.txt");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".titlebar .tab.active")).toHaveAttribute("title", "eolspec/crlf.txt");
+  await expect(page.locator(".titlebar .tab.active")).toHaveAttribute("title", "zz-eol/crlf.txt");
   // the file card
   await page.keyboard.press("Control+g");
   await expect(page.locator(".filecard")).toContainText("CRLF");
@@ -36,7 +37,7 @@ test("CRLF survives :w, binary is refused", async ({ page }) => {
   expect(saved).toContain("x");
   expect(saved.replace(/\r\n/g, "")).not.toMatch(/\n/); // no bare LF left
 
-  await page.keyboard.type(":e eolspec/blob.dat");
+  await page.keyboard.type(":e zz-eol/blob.dat");
   await page.keyboard.press("Enter");
   await expect(page.locator(".notification-toast", { hasText: "not a text file" })).toBeVisible();
 });
@@ -48,9 +49,9 @@ test(".editorconfig sets the indent", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "README.md" }).click();
   await expect(page.locator(".titlebar .tab.active")).toContainText("README.md");
-  await page.keyboard.type(":e eolspec/ec.txt");
+  await page.keyboard.type(":e zz-eol/ec.txt");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".titlebar .tab.active")).toHaveAttribute("title", "eolspec/ec.txt");
+  await expect(page.locator(".titlebar .tab.active")).toHaveAttribute("title", "zz-eol/ec.txt");
   await page.keyboard.type("i");
   await page.keyboard.press("Control+t"); // vim insert mode: indent the line by one level
   await expect(page.locator(".cm-line").first()).toHaveText("   x");

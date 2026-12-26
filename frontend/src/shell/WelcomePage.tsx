@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { FileSearch, FolderOpen, GitBranch, SquareTerminal, TextSearch } from "lucide-react";
 import { backend } from "../core/backend";
+import { isRemoteMode } from "../core/nativeBridge";
+import { notify } from "../core/notifications";
 import { AyazLogo } from "./AyazLogo";
-import { recentFolders, recentRemoteFolders } from "./folders";
+import { recentFolders, recentRemoteFolders, type RemoteRecent } from "./folders";
 import { KeyBinding } from "./KeyBinding";
 import { ago, branchText } from "./startPage";
 import "./welcomePage.css";
@@ -28,8 +30,25 @@ export function WelcomePage({ name, root, branch, changes, files, covered, keys,
   const others = recentFolders()
     .filter((f) => f.root !== root)
     .slice(0, 4);
-  const remotes = recentRemoteFolders().slice(0, 4);
+  const [remotes, setRemotes] = useState<RemoteRecent[]>(() => recentRemoteFolders().slice(0, 4));
   const [detail, setDetail] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (isRemoteMode() || !backend.recentRemoteFolders) {
+      return;
+    }
+    let live = true;
+    backend.recentRemoteFolders().then(
+      (list) => {
+        if (live) {
+          setRemotes(list.slice(0, 4));
+        }
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     for (const f of others) {
@@ -121,12 +140,24 @@ export function WelcomePage({ name, root, branch, changes, files, covered, keys,
           <section className="hub-section">
             <div className="label">Recent remote projects</div>
             {remotes.map((f) => (
-              <div key={`${f.host}:${f.root}`} className="hub-row hub-project" title={`${f.host}:${f.root}`}>
+              <button
+                key={`${f.host}:${f.root}`}
+                type="button"
+                className="hub-row hub-project"
+                tabIndex={-1}
+                title={`${f.host}:${f.root}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  void backend
+                    .openRemoteFolder?.(f.host, f.root)
+                    .catch((e) => notify.fail(e instanceof Error ? e.message : String(e)))
+                }
+              >
                 <span className="hub-what">
                   {f.host}: {f.name}
                 </span>
                 <span className="hub-meta">{[f.root, ago(f.at)].filter(Boolean).join(" · ")}</span>
-              </div>
+              </button>
             ))}
           </section>
         )}
