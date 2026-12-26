@@ -33,6 +33,7 @@ export interface FormValues {
   themeDark: string;
   sidebar: "left" | "right";
   newPane: Settings["newPane"];
+  autoSave: Settings["autoSave"];
   paneGap: string;
   workspaceLayouts: Settings["workspaceLayouts"]; // one per workspace
   gitHistory: boolean;
@@ -77,6 +78,7 @@ export function fromSettings(s: Settings): FormValues {
     themeDark: s.themeDark,
     sidebar: s.sidebar,
     newPane: s.newPane,
+    autoSave: s.autoSave,
     paneGap: String(s.paneGap),
     workspaceLayouts: Array.from({ length: 5 }, (_, i) => s.workspaceLayouts[i] ?? "editor"),
     gitHistory: s.gitHistory,
@@ -149,6 +151,7 @@ export function toChanges(f: FormValues): Record<string, unknown | undefined> {
     themeLight: f.themeLight === DEFAULTS.themeLight ? undefined : f.themeLight,
     themeDark: f.themeDark === DEFAULTS.themeDark ? undefined : f.themeDark,
     sidebar: f.sidebar === DEFAULTS.sidebar ? undefined : f.sidebar,
+    autoSave: f.autoSave === DEFAULTS.autoSave ? undefined : f.autoSave,
     newPane: f.newPane === DEFAULTS.newPane ? undefined : f.newPane,
     paneGap: Number(f.paneGap) === DEFAULTS.paneGap ? undefined : Number(f.paneGap),
     workspaceLayouts: f.workspaceLayouts.every((l) => l === "editor") ? undefined : f.workspaceLayouts,
