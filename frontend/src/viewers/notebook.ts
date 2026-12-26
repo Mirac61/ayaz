@@ -116,10 +116,21 @@ function makeButton(
 }
 
 function renderImage(src: string) {
+  const wrap = el("div", "nb-image-wrap");
   const img = el("img", "nb-image");
   img.src = src;
   img.alt = "cell output";
-  return img;
+  const toggle = el("button", "nb-image-toggle", "Original");
+  toggle.type = "button";
+  toggle.title = "Toggle dark-mode chart adaptation";
+  toggle.setAttribute("aria-label", "Toggle dark-mode chart adaptation");
+  toggle.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const raw = img.classList.toggle("nb-image-raw");
+    toggle.textContent = raw ? "Adapt" : "Original";
+  });
+  wrap.append(img, toggle);
+  return wrap;
 }
 
 function renderOutput(o: NotebookOutput): HTMLElement | null {
@@ -205,6 +216,15 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   const root = el("div", "notebook-viewer");
   root.tabIndex = 0;
   host.append(root);
+
+  // Follow Ayaz's light/dark theme color-scheme so plots adapt cleanly in dark mode without modifying the file.
+  const syncScheme = () => {
+    const scheme = getComputedStyle(document.documentElement).colorScheme;
+    root.dataset.nbScheme = scheme === "light" ? "light" : "dark";
+  };
+  syncScheme();
+  const schemeObserver = new MutationObserver(syncScheme);
+  schemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
 
   let doc: NotebookDoc | null = null;
   let mtime = 0;
@@ -1346,6 +1366,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       editors.clear();
       sock?.close();
       sock = null;
+      schemeObserver.disconnect();
       queueMicrotask(() => toolbarUnmount());
       root.remove();
     },
