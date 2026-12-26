@@ -1106,7 +1106,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
       </div>
 
       <footer className="settings-foot">
-        <span className={dirty && problem ? "set-state bad" : dirty ? "set-state dirty" : "set-state"}>
+        <span className={dirty && problem ? "set-state bad" : dirty ? "set-state unsaved" : "set-state"}>
           {footer || (problem ? "" : "No unsaved changes")}
         </span>
         <kbd>{isMac ? "⌘S" : "Ctrl+S"}</kbd>

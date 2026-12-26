@@ -102,8 +102,11 @@ const ruler = ViewPlugin.fromClass(
       const { doc } = view.state;
       const ticks: HTMLElement[] = [];
       view.state.field(field).between(0, doc.length, (from, _to, mark) => {
+        const cls = String(mark.spec.class ?? "");
         const tick = document.createElement("div");
-        tick.className = String(mark.spec.class).replace(/cm-docHighlight/g, "cm-docHighlight-tick");
+        tick.className = cls.includes("cm-docHighlight-write")
+          ? "cm-docHighlight-tick cm-docHighlight-tick-write"
+          : "cm-docHighlight-tick";
         tick.style.top = `${((doc.lineAt(from).number - 1) / doc.lines) * 100}%`;
         ticks.push(tick);
       });

@@ -468,7 +468,7 @@ ul.settings-group {
   white-space: nowrap;
   color: var(--fg-4);
 }
-.set-state.dirty {
+.set-state.unsaved {
   color: var(--warning);
 }
 .set-state.bad {
