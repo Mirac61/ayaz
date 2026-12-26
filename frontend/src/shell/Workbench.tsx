@@ -66,6 +66,7 @@ import {
   AgentLooking,
   WhenBlank,
   fileTabMenuItems,
+  listenMenuCommands,
   nativeActivation,
   previewKindForPath,
   restoreSwap,
@@ -1909,6 +1910,17 @@ export function Workbench({
     document.addEventListener(REVEAL_EVENT, on);
     return () => document.removeEventListener(REVEAL_EVENT, on);
   }, [ws.id]);
+
+  // Native application menu bar items (app/menu.go) send command IDs to the focused editor window.
+  useEffect(
+    () =>
+      listenMenuCommands(
+        window,
+        (id) => commands.run(id),
+        (err) => fail(errText(err)),
+      ),
+    [commands],
+  );
 
   // Finder or Dock files dropped on the tree were copied (Go): the cursor goes to the first, failures are said. A big
   // copy shows its percentage in the status line until then.
