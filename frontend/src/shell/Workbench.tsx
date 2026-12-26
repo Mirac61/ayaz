@@ -1704,11 +1704,14 @@ export function Workbench({
     const pluginsReady = loadPlugins();
 
     const ui = uiPlugins(uiPluginHost(c, commands, () => publishCommands(commands.list())));
-    const loadUIPlugins = () =>
-      backend.uiPlugins().then(
-        (list) => void (gone || ui.set(list)),
+    let uiSeq = 0;
+    const loadUIPlugins = () => {
+      const n = ++uiSeq;
+      return backend.uiPlugins().then(
+        (list) => void (gone || n !== uiSeq || ui.set(list)),
         (e) => fail(errText(e)),
       );
+    };
     void loadUIPlugins();
 
     if (settingsError()) {

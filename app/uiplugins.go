@@ -138,10 +138,11 @@ func (c ConfigService) InstallUIPlugin(id string) error {
 		return errors.New("not in the catalogue: " + id)
 	}
 	entry := list[i].Manifest
-	base, ok := strings.CutSuffix(entry.URL, uiplugins.ManifestName)
+	base, ok := strings.CutSuffix(entry.URL, "/"+uiplugins.ManifestName)
 	if !ok {
 		return errors.New("the catalogue must name a plugin.json")
 	}
+	base += "/"
 	raw, err := downloadPackFile(entry, "ui", id)
 	if err != nil {
 		return err
