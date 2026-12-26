@@ -39,14 +39,17 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
   const ops = {
     selected: false,
     editable: true,
-    canUseLsp: true,
+    hasLsp: true,
     cut: noop,
     copy: noop,
     paste: noop,
     selectAll: noop,
     refactor: noop,
     rename: noop,
+    definition: noop,
     references: noop,
+    callers: noop,
+    callees: noop,
     format: noop,
   };
   const macItems = editorMenuItems(ops, true);
@@ -58,14 +61,17 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
     ["Select all", "⌘A"],
     ["Refactor…", "⌘."],
     ["Rename symbol", "F2"],
+    ["Go to definition", "F12"],
     ["Find references", "⇧F12"],
+    ["Show callers", "Space ci"],
+    ["Show called functions", "Space co"],
     ["Format document", "⇧⌥F"],
   ]);
   expect(macItems[0].disabled).toBe(true);
   expect(macItems[1].disabled).toBe(true);
   expect(macItems[2].disabled).toBe(false);
 
-  const linuxItems = editorMenuItems({ ...ops, selected: true, canUseLsp: false }, false);
+  const linuxItems = editorMenuItems({ ...ops, selected: true, hasLsp: false }, false);
   expect(linuxItems.map((it) => it.hint)).toEqual([
     "Ctrl+X",
     "Ctrl+C",
@@ -73,8 +79,21 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
     "Ctrl+A",
     "Ctrl+.",
     "F2",
+    "F12",
     "Shift+F12",
+    "Space ci",
+    "Space co",
     "Shift+Alt+F",
   ]);
   expect(linuxItems.find((it) => it.label === "Refactor…")?.disabled).toBe(true);
+  expect(linuxItems.find((it) => it.label === "Go to definition")?.disabled).toBe(true);
+
+  const readOnlyLsp = editorMenuItems({ ...ops, editable: false, hasLsp: true }, true);
+  expect(readOnlyLsp.find((it) => it.label === "Refactor…")?.disabled).toBe(true);
+  expect(readOnlyLsp.find((it) => it.label === "Rename symbol")?.disabled).toBe(true);
+  expect(readOnlyLsp.find((it) => it.label === "Format document")?.disabled).toBe(true);
+  expect(readOnlyLsp.find((it) => it.label === "Go to definition")?.disabled).toBe(false);
+  expect(readOnlyLsp.find((it) => it.label === "Find references")?.disabled).toBe(false);
+  expect(readOnlyLsp.find((it) => it.label === "Show callers")?.disabled).toBe(false);
+  expect(readOnlyLsp.find((it) => it.label === "Show called functions")?.disabled).toBe(false);
 });

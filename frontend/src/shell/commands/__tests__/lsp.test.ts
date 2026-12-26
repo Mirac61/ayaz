@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 
 afterEach(() => vi.restoreAllMocks());
-import { canRename, codeActions, references, runCommand, showHover } from "../../../editor/lsp";
+import { jumpToDefinition } from "@codemirror/lsp-client";
+import { canRename, codeActions, hasLsp, references, runCommand, showHover } from "../../../editor/lsp";
 import type { Ctx } from "../context";
 import { lspCommands } from "../lsp";
 import { copilot } from "../../../editor/copilot";
@@ -10,9 +11,15 @@ import { backend } from "../../../core/backend";
 import { fileUri } from "../../../editor/lsp";
 import type { PickerSource } from "../../Picker";
 
+vi.mock("@codemirror/lsp-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@codemirror/lsp-client")>()),
+  jumpToDefinition: vi.fn(),
+}));
+
 vi.mock("../../../editor/lsp", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../editor/lsp")>()),
   showHover: vi.fn(),
+  hasLsp: vi.fn(),
   canRename: vi.fn().mockResolvedValue(true),
   codeActions: vi.fn(),
   references: vi.fn(),
@@ -68,6 +75,33 @@ test("lsp.hover reports missing info neutrally", async () => {
 
   expect(info).toHaveBeenCalledWith("No hover info here");
   expect(say).not.toHaveBeenCalled();
+  expect(fail).not.toHaveBeenCalled();
+});
+
+test("lsp.definition reports missing server and failed jumpToDefinition", async () => {
+  const fail = vi.fn();
+  const c = {
+    ws: { id: "w" },
+    ed: { activeView: () => ({}), current: () => ({ path: "src/a.go" }) },
+    fail,
+  } as unknown as Ctx;
+  const cmd = lspCommands(c, {} as unknown as Parameters<typeof lspCommands>[1]).find((x) => x.id === "lsp.definition")!;
+
+  vi.mocked(hasLsp).mockReturnValueOnce(false);
+  await cmd.run("");
+  expect(fail).toHaveBeenCalledTimes(1);
+  expect(jumpToDefinition).not.toHaveBeenCalled();
+
+  fail.mockClear();
+  vi.mocked(hasLsp).mockReturnValueOnce(true);
+  vi.mocked(jumpToDefinition).mockReturnValueOnce(false);
+  await cmd.run("");
+  expect(fail).toHaveBeenCalledWith("Definition lookup is not available here");
+
+  fail.mockClear();
+  vi.mocked(hasLsp).mockReturnValueOnce(true);
+  vi.mocked(jumpToDefinition).mockReturnValueOnce(true);
+  await cmd.run("");
   expect(fail).not.toHaveBeenCalled();
 });
 

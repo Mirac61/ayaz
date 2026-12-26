@@ -796,11 +796,76 @@ test("occurrences of the symbol under the cursor get marked after a rest and cle
   expect(el.querySelector(".cm-docHighlight")).toBeNull(); // not before the rest
   await expect.poll(() => el.querySelectorAll(".cm-docHighlight").length).toBe(2);
   expect(el.querySelectorAll(".cm-docHighlight-write").length).toBe(1);
+  expect(el.querySelectorAll(".cm-docHighlight-tick").length).toBe(1); // deduplicated per line, write wins
+  expect(el.querySelectorAll(".cm-docHighlight-tick-write").length).toBe(1);
   view.dispatch({ selection: { anchor: 6 } });
   expect(el.querySelector(".cm-docHighlight")).toBeNull(); // moving clears at once
+  expect(el.querySelector(".cm-docHighlight-tick")).toBeNull();
   view.dispatch({ selection: { anchor: 1 }, changes: { from: 7, insert: " " } });
   await new Promise((r) => setTimeout(r, 100));
   expect(asked).toBe(1); // nothing is asked per key
+});
+
+test("highlight ruler deduplicates per line with write taking precedence and caps tick count", async () => {
+  const handlers = new Set<(m: string) => void>();
+  const reply = (o: object) => queueMicrotask(() => handlers.forEach((h) => h(JSON.stringify({ jsonrpc: "2.0", ...o }))));
+  let mode: "dedupe" | "cap" = "dedupe";
+  const transport: Transport = {
+    send(raw) {
+      const m = JSON.parse(raw);
+      if (m.method === "initialize") {
+        reply({ id: m.id, result: { capabilities: { textDocumentSync: 1, documentHighlightProvider: true } } });
+      } else if (m.method === "textDocument/documentHighlight") {
+        if (mode === "dedupe") {
+          reply({
+            id: m.id,
+            result: [
+              // line 0: read before write -> write must still win
+              { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, kind: 2 },
+              { range: { start: { line: 0, character: 6 }, end: { line: 0, character: 9 } }, kind: 3 },
+              // line 2: read only
+              { range: { start: { line: 2, character: 0 }, end: { line: 2, character: 3 } }, kind: 2 },
+            ],
+          });
+        } else {
+          reply({
+            id: m.id,
+            result: Array.from({ length: 250 }, (_, line) => ({
+              range: { start: { line, character: 0 }, end: { line, character: 3 } },
+              kind: 2,
+            })),
+          });
+        }
+      }
+    },
+    subscribe: (h) => void handlers.add(h),
+    unsubscribe: (h) => void handlers.delete(h),
+  };
+  const client = new LSPClient({ rootUri: "file:///r", extensions: [{ clientCapabilities: CAPABILITIES }] }).connect(transport);
+  await client.initializing;
+  const el = document.createElement("div");
+  document.body.append(el);
+  view = new EditorView({
+    parent: el,
+    state: EditorState.create({
+      doc: "foo + foo = 1\nbar\nfoo",
+      extensions: [editorExtensions(), client.plugin("file:///r/a.go", "go"), documentHighlight],
+    }),
+  });
+  view.dispatch({ selection: { anchor: 1 } });
+  await expect.poll(() => el.querySelectorAll(".cm-docHighlight").length).toBe(3);
+  expect(el.querySelectorAll(".cm-docHighlight-tick").length).toBe(2);
+  expect(el.querySelectorAll(".cm-docHighlight-tick-write").length).toBe(1);
+
+  mode = "cap";
+  view.setState(
+    EditorState.create({
+      doc: "foo\n".repeat(250),
+      extensions: [editorExtensions(), client.plugin("file:///r/a.go", "go"), documentHighlight],
+    }),
+  );
+  view.dispatch({ selection: { anchor: 1 } });
+  await expect.poll(() => el.querySelectorAll(".cm-docHighlight-tick").length).toBe(200);
 });
 
 // A server with a call hierarchy: `run` is called from two places in b.go and calls `helper` in c.go.

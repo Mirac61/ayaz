@@ -8,9 +8,12 @@ import { OnboardingPage } from "./OnboardingPage";
 import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowLeftToLine,
+  ArrowRightFromLine,
   Bot,
   ClipboardPaste,
   Copy,
+  Crosshair,
   FilePlus,
   FolderOpen,
   FolderPlus,
@@ -190,32 +193,45 @@ export function editorMenuItems(
   ops: {
     selected: boolean;
     editable: boolean;
-    canUseLsp: boolean;
+    hasLsp: boolean;
     cut: () => void;
     copy: () => void;
     paste: () => void;
     selectAll: () => void;
     refactor: () => void;
     rename: () => void;
+    definition: () => void;
     references: () => void;
+    callers: () => void;
+    callees: () => void;
     format: () => void;
   },
   mac = isMac,
 ): MenuItem[] {
   const mod = mac ? "⌘" : "Ctrl+";
+  const canEditLsp = ops.editable && ops.hasLsp;
   return [
     { label: "Cut", icon: <Scissors />, hint: `${mod}X`, disabled: !ops.editable || !ops.selected, run: ops.cut },
     { label: "Copy", icon: <Copy />, hint: `${mod}C`, disabled: !ops.selected, run: ops.copy },
     { label: "Paste", icon: <ClipboardPaste />, hint: `${mod}V`, disabled: !ops.editable, run: ops.paste },
     { label: "Select all", icon: <SquareDashedText />, hint: `${mod}A`, sep: true, run: ops.selectAll },
-    { label: "Refactor…", icon: <WandSparkles />, hint: `${mod}.`, sep: true, disabled: !ops.canUseLsp, run: ops.refactor },
-    { label: "Rename symbol", icon: <Pencil />, hint: "F2", disabled: !ops.canUseLsp, run: ops.rename },
+    { label: "Refactor…", icon: <WandSparkles />, hint: `${mod}.`, sep: true, disabled: !canEditLsp, run: ops.refactor },
+    { label: "Rename symbol", icon: <Pencil />, hint: "F2", disabled: !canEditLsp, run: ops.rename },
+    { label: "Go to definition", icon: <Crosshair />, hint: "F12", disabled: !ops.hasLsp, run: ops.definition },
     {
       label: "Find references",
       icon: <SearchCode />,
       hint: mac ? "⇧F12" : "Shift+F12",
-      disabled: !ops.canUseLsp,
+      disabled: !ops.hasLsp,
       run: ops.references,
+    },
+    { label: "Show callers", icon: <ArrowLeftToLine />, hint: "Space ci", disabled: !ops.hasLsp, run: ops.callers },
+    {
+      label: "Show called functions",
+      icon: <ArrowRightFromLine />,
+      hint: "Space co",
+      disabled: !ops.hasLsp,
+      run: ops.callees,
     },
     {
       label: "Format document",
@@ -1181,13 +1197,12 @@ export function Workbench({
       const { from, to } = view.state.selection.main;
       const selected = from !== to;
       const editable = !view.state.facet(EditorState.readOnly);
-      const canUseLsp = editable && hasLsp(view);
       setEditorMenu({
         ...at,
         items: editorMenuItems({
           selected,
           editable,
-          canUseLsp,
+          hasLsp: hasLsp(view),
           cut: () => {
             const origin = clipboardOrigin(ed, view);
             if (!origin) {
@@ -1232,7 +1247,10 @@ export function Workbench({
           selectAll: () => view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }),
           refactor: () => void run("lsp.codeAction"),
           rename: () => void run("lsp.rename"),
+          definition: () => void run("lsp.definition"),
           references: () => void run("lsp.references"),
+          callers: () => void run("lsp.incomingCalls"),
+          callees: () => void run("lsp.outgoingCalls"),
           format: () => void run("lsp.format"),
         }),
       });
