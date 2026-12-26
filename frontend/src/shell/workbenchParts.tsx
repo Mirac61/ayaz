@@ -32,6 +32,22 @@ export async function restoreSwap(ed: Editors, path: string, text: string) {
 // A native button turns Space into a click itself; the key sequencer must not swallow it.
 export const nativeActivation = (target: Element | null, key: string) => key === "<Space>" && !!target?.closest?.("button");
 
+// Subscribes to native application menu bar command dispatches (app/menu.go).
+export function listenMenuCommands(
+  target: Pick<EventTarget, "addEventListener" | "removeEventListener">,
+  run: (id: string) => unknown,
+  onError: (err: unknown) => void,
+): () => void {
+  const on = (e: Event) => {
+    const id = (e as CustomEvent<unknown>).detail;
+    if (typeof id === "string" && id) {
+      void new Promise((done) => done(run(id))).catch(onError);
+    }
+  };
+  target.addEventListener("ayaz:command", on);
+  return () => target.removeEventListener("ayaz:command", on);
+}
+
 // The agent panel follows the cursor; subscribing here keeps Workbench itself out of the per-keystroke updates.
 export function AgentLooking({ children }: { children(looking: string, selected: string): ReactNode }) {
   const s = useStatus();
@@ -59,7 +75,7 @@ export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath?: () =
       run: ops.closeOthers,
     },
   ];
-  // a tab that is not a file (the Marketplace) has no path to copy or reveal
+  // a tab that is not a file (Marketplace, Settings) has no path to copy or reveal
   if (ops.copyPath) {
     items.push({
       label: "Copy relative path",

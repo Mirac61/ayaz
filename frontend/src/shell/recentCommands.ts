@@ -22,7 +22,7 @@ export function rememberCommand(title: string) {
   }
 }
 
-// The registered commands live in the workbench; the settings window is another window and reads them from here.
+// The registered commands live in the workbench; Settings can show without one (start page) and reads them from here.
 const ALL = "ayaz.commands";
 
 export type CommandInfo = { id: string; title: string };

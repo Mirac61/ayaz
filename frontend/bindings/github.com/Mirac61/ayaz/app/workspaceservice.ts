@@ -62,6 +62,15 @@ export function CloseWindow(): $CancellablePromise<void> {
     return $Call.ByID(2829396127);
 }
 
+/**
+ * Config opens the config folder as a workspace no window owns, for the Settings tab.
+ */
+export function Config(): $CancellablePromise<$models.Info | null> {
+    return $Call.ByID(2869601811).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function Copy(ws: string, $from: string, to: string): $CancellablePromise<void> {
     return $Call.ByID(327107288, ws, $from, to);
 }
@@ -730,6 +739,22 @@ const $$createType31 = $models.Swap.createFrom;
 const $$createType32 = $Create.Array($$createType31);
 const $$createType33 = $models.OpenEvent.createFrom;
 const $$createType34 = $Create.Nullable($$createType33);
+
+export function ContainerCancel(): $CancellablePromise<void> {
+    return $Call.ByID(1959612086);
+}
+
+export function ContainerConfigs(ws: string): $CancellablePromise<any> {
+    return $Call.ByID(3087641203, ws);
+}
+
+export function ContainerInspect(ws: string, config: string): $CancellablePromise<any> {
+    return $Call.ByID(1258242744, ws, config);
+}
+
+export function ContainerOpen(ws: string, config: string, hash: string, rebuild: boolean): $CancellablePromise<any> {
+    return $Call.ByID(3104183668, ws, config, hash, rebuild);
+}
 
 /**
  * RunPlugin runs one plugin command on text.

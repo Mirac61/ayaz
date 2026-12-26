@@ -97,10 +97,27 @@ const ruler = ViewPlugin.fromClass(
     update(u: ViewUpdate) {
       if (u.startState.field(field) !== u.state.field(field)) {
         this.draw(u.view);
+      } else if (u.geometryChanged) {
+        this.place(u.view);
+      }
+    }
+
+    place(view: EditorView) {
+      const top = view.scrollDOM.offsetTop;
+      const height = view.scrollDOM.clientHeight;
+      if (height > 0) {
+        this.dom.style.top = `${top}px`;
+        this.dom.style.height = `${height}px`;
+        this.dom.style.bottom = "auto";
+      } else {
+        this.dom.style.top = "0";
+        this.dom.style.height = "";
+        this.dom.style.bottom = "0";
       }
     }
 
     draw(view: EditorView) {
+      this.place(view);
       const { doc } = view.state;
       const byLine = new Map<number, boolean>(); // line number -> write wins over read
       view.state.field(field).between(0, doc.length, (from, _to, mark) => {

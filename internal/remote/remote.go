@@ -63,7 +63,19 @@ type Session struct {
 	closed         atomic.Bool
 	closeOnce      sync.Once
 	closeCh        chan struct{}
+	retryCh        chan struct{}
 	doneCh         chan struct{}
+}
+
+// RetryReconnect wakes the supervisor after a reconnect window expires and starts a fresh tunnel rebuild immediately.
+func (s *Session) RetryReconnect() {
+	if s == nil || s.closed.Load() || s.retryCh == nil {
+		return
+	}
+	select {
+	case s.retryCh <- struct{}{}:
+	default:
+	}
 }
 
 // Close stops the underlying SSH process and any reconnect loop.
@@ -114,34 +126,68 @@ func (s *Session) supervise() {
 			deadline = time.Now().Add(s.reconnectWin)
 		}
 		var ok bool
-		ok, backoff = s.reconnect(deadline, backoff)
-		if !ok {
-			if msg := cmdStderr.String(); msg != "" {
-				log.Printf("remote: ssh tunnel to %s stopped (%v): %s", s.host, err, msg)
-			} else {
-				log.Printf("remote: ssh tunnel to %s stopped: %v", s.host, err)
+		ok, backoff = s.reconnect(deadline, backoff, false)
+		for !ok {
+			if s.closed.Load() || s.ctx.Err() != nil {
+				return
 			}
-			return
+			if msg := cmdStderr.String(); msg != "" {
+				log.Printf("remote: ssh tunnel to %s paused (%v): %s", s.host, err, msg)
+			} else {
+				log.Printf("remote: ssh tunnel to %s paused: %v", s.host, err)
+			}
+			if s.retryCh == nil {
+				return
+			}
+			select {
+			case <-s.retryCh:
+				deadline = time.Now().Add(s.reconnectWin)
+				backoff = s.initialBackoff
+				ok, backoff = s.reconnect(deadline, backoff, true)
+			case <-s.closeCh:
+				return
+			case <-s.ctx.Done():
+				return
+			}
 		}
+		s.drainRetry()
 		connStart = time.Now()
 	}
 }
 
-func (s *Session) reconnect(deadline time.Time, backoff time.Duration) (bool, time.Duration) {
+func (s *Session) drainRetry() {
+	if s.retryCh == nil {
+		return
+	}
+	for {
+		select {
+		case <-s.retryCh:
+		default:
+			return
+		}
+	}
+}
+
+func (s *Session) reconnect(deadline time.Time, backoff time.Duration, immediate bool) (bool, time.Duration) {
+	s.drainRetry()
+	first := true
 	for time.Now().Before(deadline) {
 		if s.closed.Load() || s.ctx.Err() != nil {
 			return false, backoff
 		}
-		timer := time.NewTimer(backoff)
-		select {
-		case <-timer.C:
-		case <-s.closeCh:
-			timer.Stop()
-			return false, backoff
-		case <-s.ctx.Done():
-			timer.Stop()
-			return false, backoff
+		if !immediate || !first {
+			timer := time.NewTimer(backoff)
+			select {
+			case <-timer.C:
+			case <-s.closeCh:
+				timer.Stop()
+				return false, backoff
+			case <-s.ctx.Done():
+				timer.Stop()
+				return false, backoff
+			}
 		}
+		first = false
 		if s.closed.Load() || s.ctx.Err() != nil {
 			return false, backoff
 		}
@@ -239,6 +285,11 @@ func DetectArch(ctx context.Context, host string) (goos, goarch string, err erro
 	if err != nil {
 		return "", "", err
 	}
+	return ArchFromUname(out)
+}
+
+// ArchFromUname maps the output of `uname -sm` to the Go OS/arch of a released server.
+func ArchFromUname(out string) (goos, goarch string, err error) {
 	fields := strings.Fields(out)
 	if len(fields) < 2 {
 		return "", "", fmt.Errorf("unexpected uname -sm output: %q", strings.TrimSpace(out))
@@ -302,36 +353,7 @@ func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (s
 		return remotePath, nil
 	}
 
-	base := cfg.ReleaseBaseURL
-	if base == "" {
-		base = fmt.Sprintf("%s/v%s", defaultReleaseBase, cfg.Version)
-	}
-	base = strings.TrimRight(base, "/")
-	archiveName := fmt.Sprintf("ayaz-server-%s-%s.tar.gz", goos, goarch)
-	archiveURL := base + "/" + archiveName
-	shaURL := archiveURL + ".sha256"
-
-	client := cfg.HTTPClient
-	if client == nil {
-		client = http.DefaultClient
-	}
-
-	expectedHex, err := fetchSHA256(ctx, client, shaURL)
-	if err != nil {
-		return "", err
-	}
-	archiveBytes, err := fetchBytes(ctx, client, archiveURL)
-	if err != nil {
-		return "", err
-	}
-
-	sum := sha256.Sum256(archiveBytes)
-	actualHex := hex.EncodeToString(sum[:])
-	if !strings.EqualFold(actualHex, expectedHex) {
-		return "", fmt.Errorf("sha256 mismatch for %s: got %s, want %s", archiveName, actualHex, expectedHex)
-	}
-
-	binBytes, err := extractServerBinary(archiveBytes)
+	binBytes, err := DownloadServer(ctx, goos, goarch, cfg)
 	if err != nil {
 		return "", err
 	}
@@ -365,6 +387,43 @@ func EnsureServer(ctx context.Context, host, goos, goarch string, cfg Config) (s
 		return "", fmt.Errorf("scp failed: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return remotePath, nil
+}
+
+// DownloadServer fetches the released server binary of cfg.Version and checks it against its sha256.
+func DownloadServer(ctx context.Context, goos, goarch string, cfg Config) ([]byte, error) {
+	if err := validateVersion(cfg.Version); err != nil {
+		return nil, err
+	}
+	base := cfg.ReleaseBaseURL
+	if base == "" {
+		base = fmt.Sprintf("%s/v%s", defaultReleaseBase, cfg.Version)
+	}
+	base = strings.TrimRight(base, "/")
+	archiveName := fmt.Sprintf("ayaz-server-%s-%s.tar.gz", goos, goarch)
+	archiveURL := base + "/" + archiveName
+	shaURL := archiveURL + ".sha256"
+
+	client := cfg.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+
+	expectedHex, err := fetchSHA256(ctx, client, shaURL)
+	if err != nil {
+		return nil, err
+	}
+	archiveBytes, err := fetchBytes(ctx, client, archiveURL)
+	if err != nil {
+		return nil, err
+	}
+
+	sum := sha256.Sum256(archiveBytes)
+	actualHex := hex.EncodeToString(sum[:])
+	if !strings.EqualFold(actualHex, expectedHex) {
+		return nil, fmt.Errorf("sha256 mismatch for %s: got %s, want %s", archiveName, actualHex, expectedHex)
+	}
+
+	return extractServerBinary(archiveBytes)
 }
 
 // Start connects to the remote host, ensures the server binary is present,
@@ -495,6 +554,7 @@ func Start(ctx context.Context, cfg Config) (*Session, error) {
 			cmd:            cmd,
 			cmdStderr:      &stderrBuf,
 			closeCh:        make(chan struct{}),
+			retryCh:        make(chan struct{}, 1),
 			doneCh:         make(chan struct{}),
 		}
 		go sess.supervise()

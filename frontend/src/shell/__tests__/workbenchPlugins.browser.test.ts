@@ -9,6 +9,7 @@ import { Workbench } from "../Workbench";
 import { Commands } from "../../core/commands";
 import { isMac } from "../../core/keymap";
 import { MARKET_EVENT } from "../marketWish";
+import { settingsDraft } from "../pages";
 
 const { backend } = vi.hoisted(() => {
   const listed: Record<string, { name: string; dir: boolean }[]> = {
@@ -52,8 +53,8 @@ const { backend } = vi.hoisted(() => {
       waitDone: vi.fn(async () => {}),
       takeOpen: vi.fn(async () => null),
       // slower than keymap(), so a keymap read that does not wait for the plugins rejects the binding
-      openSettings: vi.fn(async () => {}),
       plugins: vi.fn(() => new Promise<string[]>((done) => setTimeout(() => done(["x"]), 50))),
+      uiPlugins: vi.fn(async () => []),
       pluginManifests: vi.fn(async function (this: { plugins(): Promise<string[]> }) {
         return Object.fromEntries((await this.plugins()).map((n) => [n, { commands: null }]));
       }),
@@ -174,7 +175,6 @@ test("a key of a removed plugin says so, and Open marketplace opens the tab", as
   const open = registered.mock.calls.flat().find((c) => c.id === "extensions.open")!;
   await open.run();
   await marketTab(host);
-  expect(backend.openSettings).not.toHaveBeenCalled();
 });
 
 test("Cmd/Ctrl+Shift+X opens the marketplace tab", async () => {
@@ -207,6 +207,27 @@ test("the pack hint's button opens the marketplace on the language of the file",
   hint()![2]!.run();
   await marketTab(host);
   await vi.waitFor(() => expect(marketRows(host)).toEqual(["languages/python"]));
+});
+
+test("closing the window asks once about unsaved Settings", async () => {
+  const fail = vi.spyOn(notify, "fail");
+  backend.closeWindow.mockClear();
+  backend.onCloseRequest.mockClear();
+  await tree(mount());
+  const [, close] = backend.onCloseRequest.mock.calls[backend.onCloseRequest.mock.calls.length - 1] as unknown as [
+    string,
+    () => void,
+  ];
+  settingsDraft.dirty = true;
+  try {
+    close();
+    await vi.waitFor(() => expect(fail.mock.calls.flat().join()).toContain('Unsaved changes in "Settings"'));
+    expect(backend.closeWindow).not.toHaveBeenCalled();
+    close();
+    await vi.waitFor(() => expect(backend.closeWindow).toHaveBeenCalledTimes(1));
+  } finally {
+    settingsDraft.dirty = false;
+  }
 });
 
 test("a manifest that takes long does not hold up keymap.json, and its commands arrive later", async () => {
