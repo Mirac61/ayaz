@@ -2,12 +2,14 @@ package devcontainer
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,5 +168,45 @@ func TestWrapHidesNothing(t *testing.T) {
 	}
 	if len(rows) < 3 || joined != "x: "+strings.Repeat("a", 200)+"\ufffd" {
 		t.Fatal(rows)
+	}
+}
+
+func TestReferencedAndHashEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	cfg := ".devcontainer/devcontainer.json"
+	write(t, filepath.Join(dir, cfg), "{}")
+
+	// "dockerFile": null must not add "" (which would make hashFiles read the directory)
+	parsedNull := map[string]json.RawMessage{"dockerFile": json.RawMessage("null")}
+	if got := referenced(parsedNull); len(got) != 0 {
+		t.Fatalf("expected no refs for null dockerFile, got %v", got)
+	}
+	if _, err := hashFiles(dir, cfg, parsedNull); err != nil {
+		t.Fatalf("hashFiles failed on null dockerFile: %v", err)
+	}
+
+	// absolute ref paths must be hashed at their real location
+	absFile := filepath.Join(t.TempDir(), "compose.yml")
+	write(t, absFile, "services: {a: {}}")
+	parsedAbs := map[string]json.RawMessage{"dockerComposeFile": json.RawMessage(`"` + filepath.ToSlash(absFile) + `"`)}
+	h1, err := hashFiles(dir, cfg, parsedAbs)
+	if err != nil {
+		t.Fatalf("hashFiles abs first: %v", err)
+	}
+	write(t, absFile, "services: {b: {}}")
+	h2, err := hashFiles(dir, cfg, parsedAbs)
+	if err != nil {
+		t.Fatalf("hashFiles abs second: %v", err)
+	}
+	if h1 == h2 {
+		t.Fatal("changing an absolute referenced file did not change the hash")
+	}
+}
+
+func TestParseForwardPorts(t *testing.T) {
+	got := parseForwardPorts([]any{float64(3000), "8080", "db:5432"})
+	want := []string{"localhost:3000", "localhost:8080", "db:5432"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

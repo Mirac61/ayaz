@@ -172,7 +172,7 @@ func referenced(c map[string]json.RawMessage) []string {
 	if json.Unmarshal(c["build"], &build) == nil && build.Dockerfile != "" {
 		out = append(out, build.Dockerfile)
 	}
-	if json.Unmarshal(c["dockerFile"], &one) == nil && c["dockerFile"] != nil {
+	if json.Unmarshal(c["dockerFile"], &one) == nil && one != "" {
 		out = append(out, one)
 	}
 	return out
@@ -193,7 +193,11 @@ func hashFiles(dir, config string, parsed map[string]json.RawMessage) (string, e
 		return "", err
 	}
 	for _, ref := range referenced(parsed) {
-		files = append(files, filepath.Join(dir, filepath.Dir(filepath.FromSlash(config)), ref))
+		if filepath.IsAbs(ref) {
+			files = append(files, ref)
+		} else {
+			files = append(files, filepath.Join(dir, filepath.Dir(filepath.FromSlash(config)), ref))
+		}
 	}
 	slices.Sort(files)
 	h := sha256.New()
@@ -255,6 +259,24 @@ func (s *Session) Close() error {
 	return nil
 }
 
+// parseForwardPorts normalizes "forwardPorts" entries: numbers, numeric strings, or "service:port".
+func parseForwardPorts(entries []any) []string {
+	var out []string
+	for _, p := range entries {
+		switch v := p.(type) {
+		case float64:
+			out = append(out, "localhost:"+strconv.Itoa(int(v)))
+		case string:
+			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+				out = append(out, "localhost:"+strconv.Itoa(n))
+			} else {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
 // forwardPorts reads "forwardPorts": numbers, or "service:port" for another Compose service.
 func forwardPorts(ctx context.Context, o Options) []string {
 	raw, err := cli(ctx, nil, append([]string{"read-configuration"}, base(o.Dir, o.Config)...)...)
@@ -266,16 +288,7 @@ func forwardPorts(ctx context.Context, o Options) []string {
 	if err != nil || json.Unmarshal(raw, &res) != nil {
 		return nil
 	}
-	var out []string
-	for _, p := range res.Configuration.ForwardPorts {
-		switch v := p.(type) {
-		case float64:
-			out = append(out, "localhost:"+strconv.Itoa(int(v)))
-		case string:
-			out = append(out, v)
-		}
-	}
-	return out
+	return parseForwardPorts(res.Configuration.ForwardPorts)
 }
 
 // forward opens each port on this computer's loopback; one that is taken is reported, not fatal.
@@ -307,6 +320,13 @@ func dockerExec(ctx context.Context, stdin io.Reader, args ...string) (string, e
 	return strings.TrimSpace(out.String()), nil
 }
 
+func userArgs(user string) []string {
+	if user == "" {
+		return nil
+	}
+	return []string{"-u", user}
+}
+
 // install puts the server into the remote user's cache. Piped through `docker exec` as that user: `docker cp` would
 // make it root's and fails on tmpfs.
 func install(ctx context.Context, up upResult, o Options) (string, error) {
@@ -314,7 +334,7 @@ func install(ctx context.Context, up upResult, o Options) (string, error) {
 	if strings.ContainsAny(version, "/ ") || version == "" {
 		return "", fmt.Errorf("invalid version %q", version)
 	}
-	run := []string{"-u", up.User, up.ContainerID, "sh", "-c"}
+	run := append(userArgs(up.User), up.ContainerID, "sh", "-c")
 	if o.Binary == "" {
 		path, err := dockerExec(ctx, nil, append(run, `p="$HOME/.cache/ayaz/server-$1"; if [ -x "$p" ]; then echo "$p"; fi`, "sh", version)...)
 		if err != nil || path != "" {
@@ -373,6 +393,7 @@ func Start(ctx context.Context, o Options) (*Session, error) {
 	// the session outlives ctx, which only bounds the start
 	life, cancel := context.WithCancel(context.Background())
 	stop := context.AfterFunc(ctx, cancel)
+	defer stop()
 	// `devcontainer exec` gives the server the configuration's remoteEnv, so it finds the tools Features installed
 	cmd := proc.ToolContext(life, "devcontainer", append(append([]string{"exec"}, base(o.Dir, o.Config)...), "sh", "-c", serve, bin, up.Folder)...)
 	stdin, err := cmd.StdinPipe()
@@ -423,7 +444,7 @@ func Start(ctx context.Context, o Options) (*Session, error) {
 		return fail(fmt.Errorf("the server in the container did not start: %w %s", err, tail.String()))
 	}
 	proxy := func(target string) []string {
-		return []string{"exec", "-i", "-u", up.User, up.ContainerID, bin, "proxy", target}
+		return append(append([]string{"exec", "-i"}, userArgs(up.User)...), up.ContainerID, bin, "proxy", target)
 	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -433,6 +454,5 @@ func Start(ctx context.Context, o Options) (*Session, error) {
 	go tunnel(life, l, proxy("127.0.0.1:"+strconv.Itoa(port)))
 	s.LocalURL = fmt.Sprintf("http://%s/?token=%s", l.Addr(), token)
 	s.forward(life, forwardPorts(ctx, o), proxy)
-	stop()
 	return s, nil
 }

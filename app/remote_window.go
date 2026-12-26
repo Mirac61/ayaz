@@ -130,6 +130,7 @@ func OpenRemoteWindow(a *application.App, sess io.Closer, baseURL, host, folder 
 		}
 	})
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		remoteGates.Delete(win.ID())
 		CloseRemoteSession(sess)
 	})
 	return win
