@@ -176,6 +176,10 @@ func Describe(ctx context.Context, dir, name string) Manifest {
 	if err != nil {
 		return Manifest{}
 	}
+	return describe(ctx, name, code, sum)
+}
+
+func describe(ctx context.Context, name string, code []byte, sum string) Manifest {
 	if m, ok := manifests.Load(sum); ok {
 		return m.(Manifest)
 	}
@@ -210,7 +214,7 @@ func Run(ctx context.Context, dir, name, command, input string, project *Project
 		args = append(args, command)
 	}
 	var files fs.FS
-	if project != nil && Describe(ctx, dir, name).Read {
+	if project != nil && describe(ctx, name, code, sum).Read {
 		// the hash is of the bytes that run, so an updated file asks again
 		if !project.Allowed(sum) {
 			return Result{NeedsRead: true, Sum: sum}, nil

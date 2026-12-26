@@ -59,7 +59,7 @@ test("reconnects after brief connection drop and continues typing and saving", a
   const e2eToken = process.env.AYAZ_SERVER_TOKEN || "e2e-server-token";
   await context.addCookies([
     {
-      name: "ayaz_token",
+      name: `ayaz_token_${proxy.port}`,
       value: e2eToken,
       domain: "127.0.0.1",
       path: "/",

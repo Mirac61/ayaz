@@ -302,7 +302,9 @@ func (ConfigService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 	if err != nil {
 		log.Printf("watch config: %v", err)
 	}
+	syncMu.Lock()
 	syncCtx = ctx
+	syncMu.Unlock()
 	if synced := syncFolder(dir); synced != "" {
 		watchSync(synced)
 	}
@@ -314,20 +316,37 @@ func (ConfigService) ServiceStartup(ctx context.Context, _ application.ServiceOp
 }
 
 var (
+	syncMu   sync.Mutex
 	syncCtx  context.Context
 	stopSync context.CancelFunc
 )
 
+// stopSyncWatch cancels the active sync-folder watcher, if any.
+func stopSyncWatch() {
+	syncMu.Lock()
+	cancel := stopSync
+	stopSync = nil
+	syncMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 // watchSync watches the sync folder instead of the one watched before. One that is not there is left alone.
 func watchSync(dir string) {
-	if syncCtx == nil {
+	syncMu.Lock()
+	parent := syncCtx
+	prev := stopSync
+	if parent == nil {
+		syncMu.Unlock()
 		return
 	}
-	if stopSync != nil {
-		stopSync()
+	ctx, cancel := context.WithCancel(parent)
+	stopSync = cancel
+	syncMu.Unlock()
+	if prev != nil {
+		prev()
 	}
-	var ctx context.Context
-	ctx, stopSync = context.WithCancel(syncCtx)
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return
 	}

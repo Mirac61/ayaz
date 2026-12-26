@@ -29,10 +29,9 @@ export function createPtyStream(opts: PtyStreamOptions): PtyStreamController {
     started = false;
     sock.onopen = () => {
       if (disposed) {
-        // Closed while disconnected: reattach with minimal config and send frameClose (2) so Go ends the persistent PTY.
+        // Closed while disconnected: ask Go to close the persistent PTY only if it is still running.
         if (ptyId && sock.readyState === WebSocket.OPEN) {
-          sock.send(JSON.stringify({ cols: 1, rows: 1, ws: opts.ws ?? "", ptyId }));
-          sock.send(new Uint8Array([2]));
+          sock.send(JSON.stringify({ closeOnly: true, ws: opts.ws ?? "", ptyId }));
         }
         sock.close();
         return;

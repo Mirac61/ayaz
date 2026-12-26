@@ -162,12 +162,18 @@ func (s *WorkspaceService) Clone(ctx context.Context, repoURL string) (*Info, er
 func (s *WorkspaceService) Config() (*Info, error) {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
-	if s.config != nil {
-		return s.config, nil
-	}
 	dir, err := ConfigService{}.Folder()
 	if err != nil {
 		return nil, err
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	if s.config != nil && s.config.Root == dir {
+		return s.config, nil
 	}
 	s.config, err = s.Open(context.Background(), dir)
 	return s.config, err

@@ -73,6 +73,8 @@ type termConfig struct {
 	Env map[string]*string `json:"env"`
 	// After the shell's last output, send its exit code as the OSC 777 sequence "ayaz-exit;<code>" (the agent's commands).
 	ExitReport bool `json:"exitReport"`
+	// CloseOnly asks the server to close an existing persistent PTY without spawning a new shell if it is already gone.
+	CloseOnly bool `json:"closeOnly"`
 }
 
 // HandleTerminal serves one shell per "pty" stream connection.
@@ -82,7 +84,22 @@ func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 	defer serverIdleTracker.Dec()
 	defer c.Close()
 	var cfg termConfig
-	if err := c.ReceiveJSON(&cfg); err != nil || cfg.Cols == 0 || cfg.Rows == 0 {
+	if err := c.ReceiveJSON(&cfg); err != nil {
+		return
+	}
+	if cfg.CloseOnly {
+		if cfg.PtyID == "" || len(cfg.PtyID) > 128 {
+			return
+		}
+		if cfg.WS != "" {
+			if _, err := s.reg.Get(cfg.WS); err != nil {
+				return
+			}
+		}
+		s.closePersistentTerminal(cfg.PtyID, cfg.WS)
+		return
+	}
+	if cfg.Cols == 0 || cfg.Rows == 0 {
 		return
 	}
 	if cfg.WindowMs == 0 {
@@ -255,6 +272,36 @@ func (s *WorkspaceService) pumpPty(entry *ptyEntry, window time.Duration, maxByt
 	if send != nil && entry.exitReport {
 		_ = send([]byte(exitReport(exitCode)))
 	}
+	if closeConn != nil {
+		closeConn()
+	}
+	s.removePty(entry)
+	entry.sess.Close()
+}
+
+func (s *WorkspaceService) closePersistentTerminal(ptyID, ws string) {
+	s.mu.Lock()
+	entry, ok := s.ptySessions[ptyID]
+	s.mu.Unlock()
+	if !ok {
+		return
+	}
+	entry.mu.Lock()
+	if entry.closed || entry.ws != ws {
+		entry.mu.Unlock()
+		return
+	}
+	entry.explicitly = true
+	entry.closed = true
+	if entry.detachTmr != nil {
+		entry.detachTmr.Stop()
+		entry.detachTmr = nil
+	}
+	closeConn := entry.closeConn
+	entry.send = nil
+	entry.closeConn = nil
+	entry.mu.Unlock()
+
 	if closeConn != nil {
 		closeConn()
 	}

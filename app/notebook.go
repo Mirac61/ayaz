@@ -97,6 +97,7 @@ import inspect
 import io
 import json
 import os
+import re
 import rlcompleter
 import shutil
 import signal
@@ -226,7 +227,7 @@ _ns = {"__name__": "__main__", "__doc__": None}
 _count = 0
 
 def _ayaz_shell(cmd):
-    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if proc.stdout:
         sys.stdout.write(proc.stdout)
     if proc.stderr:
@@ -409,6 +410,12 @@ def _complete(req_id, code, cursor):
                 break
             if cand not in items:
                 items.append(cand)
+        if "." not in token and len(items) < 64:
+            for cand in re.findall(r"\b" + re.escape(token) + r"[A-Za-z0-9_]*", code):
+                if cand != token and cand not in items:
+                    items.append(cand)
+                    if len(items) >= 64:
+                        break
     _emit({"type": "completions", "id": req_id, "items": items})
 
 def _check(req_id, code):
@@ -671,6 +678,9 @@ func runStatelessNotebookHelper(pythonPath, workDir string, req notebookRequest,
 	defer cancel()
 	cmd := exec.CommandContext(ctx, pythonPath, "-u", "-c", notebookStatelessDriver)
 	proc.SetHideWindow(cmd)
+	proc.SetGroup(cmd)
+	cmd.Cancel = func() error { return proc.Kill(cmd) }
+	cmd.WaitDelay = 500 * time.Millisecond
 	cmd.Dir = workDir
 	cmd.Env = append(os.Environ(), "PYTHONUNBUFFERED=1", "PYTHONDONTWRITEBYTECODE=1")
 	cmd.Stdin = bytes.NewReader(payload)
@@ -840,6 +850,9 @@ func startNotebookWorker(pythonPath, workDir string, emit func(notebookFrame)) (
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		_ = stderr.Close()
 		return nil, err
 	}
 	w := &notebookWorker{cmd: cmd, group: proc.NewGroup(cmd), stdin: stdin}
@@ -897,8 +910,8 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 	}
 	workDir := ws.Root
 	if open.Path != "" {
-		dir := filepath.Dir(filepath.Join(ws.Root, filepath.FromSlash(open.Path)))
-		if rel, err := filepath.Rel(ws.Root, dir); err == nil && !strings.HasPrefix(rel, "..") {
+		if resolved, err := ws.Resolve(open.Path); err == nil && resolved != ws.Root {
+			dir := filepath.Dir(resolved)
 			if info, err := os.Stat(dir); err == nil && info.IsDir() {
 				workDir = dir
 			}
@@ -968,6 +981,7 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 		}
 		gen := workerGen.Add(1)
 		workerEmit := func(f notebookFrame) {
+			var exited *notebookWorker
 			workerMu.Lock()
 			if workerGen.Load() != gen {
 				workerMu.Unlock()
@@ -977,9 +991,13 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 				busy.Store(false)
 			}
 			if f.Type == "worker_exited" {
+				exited = worker
 				worker = nil
 			}
 			workerMu.Unlock()
+			if exited != nil {
+				go exited.stop()
+			}
 			emitForGen(gen, f)
 		}
 		w, err := startNotebookWorker(selected, workDir, workerEmit)

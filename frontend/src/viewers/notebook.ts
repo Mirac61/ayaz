@@ -76,16 +76,19 @@ const md = new MarkdownIt({ html: true, linkify: true });
 // Untrusted notebook HTML: strip scripts, handlers, styles, form elements, and external tracking images.
 const cleanHtml = (html: string) => {
   const safe = DOMPurify.sanitize(html, {
-    FORBID_TAGS: ["style", "form", "input", "button", "script"],
-    FORBID_ATTR: ["onerror", "onload", "onclick", "style"],
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ["style", "form", "input", "button", "script", "svg", "math"],
+    FORBID_ATTR: ["onerror", "onload", "onclick", "style", "srcset"],
   });
   const tpl = document.createElement("template");
   tpl.innerHTML = safe;
-  for (const img of tpl.content.querySelectorAll("img[src]")) {
-    const src = img.getAttribute("src") ?? "";
+  for (const el of tpl.content.querySelectorAll("img[src], source[src]")) {
+    const src = el.getAttribute("src") ?? "";
     if (/^(?:https?:)?\/\//i.test(src)) {
-      img.removeAttribute("src");
-      img.setAttribute("alt", img.getAttribute("alt") || "external image blocked");
+      el.removeAttribute("src");
+      if (el.tagName === "IMG") {
+        el.setAttribute("alt", el.getAttribute("alt") || "external image blocked");
+      }
     }
   }
   return tpl.innerHTML;
@@ -744,7 +747,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       return;
     }
     const rt = runtime.get(cell.id) ?? { running: false, queued: false };
-    const outBox = main.querySelector<HTMLElement>(`[data-outputs-id="${cell.id}"]`);
+    const outBox = main.querySelector<HTMLElement>(`[data-outputs-id="${CSS.escape(cell.id)}"]`);
     if (outBox && !outBox.hidden && outBox.offsetHeight > 0) {
       rt.lastHeight = outBox.offsetHeight;
     }
@@ -1449,7 +1452,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
               selectedIdx = idx;
               editingIdx = idx;
               main.querySelectorAll(".nb-cell-selected").forEach((n) => n.classList.remove("nb-cell-selected"));
-              main.querySelector(`[data-cell-id="${cell.id}"]`)?.classList.add("nb-cell-selected");
+              main.querySelector(`[data-cell-id="${CSS.escape(cell.id)}"]`)?.classList.add("nb-cell-selected");
             },
             blur: () => {
               if (cell.cell_type !== "markdown") {
@@ -1463,7 +1466,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
                 if (idx < 0 || editingIdx !== idx) {
                   return;
                 }
-                const cardEl = main.querySelector(`[data-cell-id="${cell.id}"]`);
+                const cardEl = main.querySelector(`[data-cell-id="${CSS.escape(cell.id)}"]`);
                 if (cardEl && cardEl.contains(document.activeElement)) {
                   return;
                 }
@@ -1479,7 +1482,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   const renderCellGutter = (cell: NotebookCell) => {
-    const gutter = main.querySelector<HTMLElement>(`[data-gutter-id="${cell.id}"]`);
+    const gutter = main.querySelector<HTMLElement>(`[data-gutter-id="${CSS.escape(cell.id)}"]`);
     if (!gutter) {
       return;
     }
@@ -1490,7 +1493,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       countEl.textContent = `[${label}]`;
       countEl.classList.toggle("nb-count-running", !!rt?.running);
     }
-    const metaEl = main.querySelector<HTMLElement>(`[data-meta-id="${cell.id}"]`);
+    const metaEl = main.querySelector<HTMLElement>(`[data-meta-id="${CSS.escape(cell.id)}"]`);
     if (metaEl) {
       if (rt?.running) {
         metaEl.textContent = "running…";
@@ -1506,7 +1509,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   const updateCellOutputDOM = (cell: NotebookCell) => {
-    const outBox = main.querySelector<HTMLElement>(`[data-outputs-id="${cell.id}"]`);
+    const outBox = main.querySelector<HTMLElement>(`[data-outputs-id="${CSS.escape(cell.id)}"]`);
     if (!outBox) {
       return;
     }
@@ -1922,6 +1925,10 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     isDirty: () => dirty,
     reload: () => {
       if (!dirty) {
+        for (const ed of editors.values()) {
+          ed.destroy();
+        }
+        editors.clear();
         void draw();
       } else {
         notify("File changed on disk — save or reopen to resolve", true);

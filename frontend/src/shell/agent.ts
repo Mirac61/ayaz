@@ -397,6 +397,9 @@ export class AgentSession {
       };
       this.client = c;
       await c.initialize();
+      if (this.client !== c) {
+        return;
+      }
       c.mcpServers = settings().agent.mcpServers;
       const resume = this.resumeId;
       let s: Awaited<ReturnType<typeof c.openSession>> | undefined;
@@ -404,10 +407,16 @@ export class AgentSession {
         this.replaying = true;
         // a session the agent no longer has: a new one, said below
         s = await c.loadSession(resume, this.root).catch(() => undefined);
+        if (this.client !== c) {
+          return;
+        }
         this.replaying = false;
       }
       if (!s) {
         s = await c.openSession(this.root);
+        if (this.client !== c) {
+          return;
+        }
         if (resume) {
           this.say("The agent could not take up this conversation: it doesn't know the earlier questions");
         }
@@ -422,7 +431,11 @@ export class AgentSession {
       this.opts = s.options;
       this.hadPlan = !!this.planOption();
       if (this.wantPlan && this.planOption() && !this.planOption()!.current) {
-        this.opts = await c.setOption(s.sessionId, this.planOption()!.id, this.planOption()!.plan);
+        const opts = await c.setOption(s.sessionId, this.planOption()!.id, this.planOption()!.plan);
+        if (this.client !== c) {
+          return;
+        }
+        this.opts = opts;
       }
       this.show();
     })();

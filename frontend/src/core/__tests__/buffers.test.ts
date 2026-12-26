@@ -433,6 +433,8 @@ test("autoSave writes settled files only, and skips new, held and conflicting on
   const held = (p: string) => p === "held.txt";
   expect(await bufs.autoSave(held, true)).toBe(0); // first look: may still be typing
   await expect(bufs.autoSave(held, true)).rejects.toThrow("changed on disk");
+  // The unchanged conflicting buffer is skipped on subsequent autoSave calls instead of failing repeatedly.
+  expect(await bufs.autoSave(held, true)).toBe(0);
   expect(disk.get("a.txt")?.content).toBe("xa");
   expect(disk.get("held.txt")?.content).toBe("h");
   expect(disk.get("conflict.txt")?.content).toBe("theirs");
