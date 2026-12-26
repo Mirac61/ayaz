@@ -6,6 +6,7 @@ import "../../theme/tokens.css";
 import { backend } from "../../core/backend";
 import { isMac } from "../../core/keymap";
 import { MARKET_EVENT } from "../marketWish";
+import { SETTINGS_EVENT } from "../pages";
 import { Shell } from "../Shell";
 
 let cleanup = () => {};
@@ -58,12 +59,13 @@ test("without a folder the marketplace opens by shortcut, by x and by Get more, 
   window.dispatchEvent(new Event(MARKET_EVENT));
   await find(host, ".mk-search");
   // the window's chords work on this page too
-  const settings = vi.spyOn(backend, "openSettings").mockResolvedValue();
+  const settings = vi.fn();
+  window.addEventListener(SETTINGS_EVENT, settings, { once: true });
   await userEvent.keyboard(isMac ? "{Meta>},{/Meta}" : "{Control>},{/Control}");
   expect(settings).toHaveBeenCalled();
 });
 
-test("a window the Settings window's Get more opened starts on the marketplace", async () => {
+test("a window the Marketplace menu item opened starts on the marketplace", async () => {
   const was = location.href;
   history.replaceState(null, "", "?new&market");
   try {

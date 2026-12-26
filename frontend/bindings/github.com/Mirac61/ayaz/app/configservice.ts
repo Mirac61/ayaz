@@ -151,13 +151,6 @@ export function Keymap(): $CancellablePromise<string> {
 }
 
 /**
- * OpenSettings opens a window on the config folder with settings.json (Cmd+,), or brings the open one to the front.
- */
-export function OpenSettings(): $CancellablePromise<void> {
-    return $Call.ByID(4252645001);
-}
-
-/**
  * PackCatalog reads index.json from the ayaz-packs repository.
  */
 export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
@@ -287,6 +280,14 @@ export function SetSyncFolder(path: string): $CancellablePromise<void> {
  */
 export function Settings(): $CancellablePromise<string> {
     return $Call.ByID(1218625897);
+}
+
+/**
+ * ShowSettings brings an editor window to the front with the settings tab open, for the menu item.
+ * Without one, a new window starts on it.
+ */
+export function ShowSettings(): $CancellablePromise<void> {
+    return $Call.ByID(4020358912);
 }
 
 /**

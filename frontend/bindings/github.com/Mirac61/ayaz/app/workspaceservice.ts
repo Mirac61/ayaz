@@ -62,6 +62,15 @@ export function CloseWindow(): $CancellablePromise<void> {
     return $Call.ByID(2829396127);
 }
 
+/**
+ * Config opens the config folder as a workspace no window owns, for the Settings tab.
+ */
+export function Config(): $CancellablePromise<$models.Info | null> {
+    return $Call.ByID(2869601811).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function Copy(ws: string, $from: string, to: string): $CancellablePromise<void> {
     return $Call.ByID(327107288, ws, $from, to);
 }

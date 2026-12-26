@@ -52,7 +52,8 @@ import { hasLsp, installCommand, installHint, retryServer, setLspMessages } from
 import { firstMissing, warnMissing } from "./lspMissing";
 import { onPacksChanged } from "../lang/packs";
 import { offerPack } from "./packHint";
-import { MARKET, MARKET_EVENT, wishMarket } from "./marketWish";
+import { MARKET_EVENT, wishMarket } from "./marketWish";
+import { SETTINGS_EVENT, isPage, settingsDraft } from "./pages";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
@@ -153,7 +154,7 @@ const GIT_GAP = 300; // ms between two `git status` runs while files keep changi
 
 // One workspace: tree on the left, editor panes in splits, status line. Every action is a command (ADR-0010).
 // onSwitch opens another folder in this window: a root from the recent list, or null for the folder dialog.
-// initial: a file to open in pane 1 after the session is back (settings.json in the settings window).
+// initial: a file to open in pane 1 after the session is back.
 // The editor, document and selection a clipboard command started from: async clipboard work must not land in
 // another tab, pane or changed document.
 export interface ClipboardOrigin {
@@ -306,11 +307,16 @@ export function Workbench({
     }
   }, [path]);
   const showMarket = () => void ed.showMarket().catch((e) => notify.fail(errText(e)));
-  // the Settings window's "Get more"
+  // Settings' "Get more" and the app menu
   useEffect(() => {
     const show = () => showMarket();
+    const settingsPage = () => void ed.showSettings().catch((e) => notify.fail(errText(e)));
     window.addEventListener(MARKET_EVENT, show);
-    return () => window.removeEventListener(MARKET_EVENT, show);
+    window.addEventListener(SETTINGS_EVENT, settingsPage);
+    return () => {
+      window.removeEventListener(MARKET_EVENT, show);
+      window.removeEventListener(SETTINGS_EVENT, settingsPage);
+    };
   }, [ed]);
   useEffect(() => installMarkJump((path, line, col) => void ed.openAt(path, line + 1, col)), [ed]);
   // null: no panel terminal; "hidden": it runs but isn't shown (Cmd+J toggles, like VS Code).
@@ -695,8 +701,8 @@ export function Workbench({
     restoring.current++;
     try {
       if (path) {
-        // a marketplace tab restored beside the code must not take the focus when its page arrives
-        await ed.open(path, id, false, path !== MARKET).catch(() => {});
+        // a marketplace or settings tab restored beside the code must not take the focus when its page arrives
+        await ed.open(path, id, false, !isPage(path)).catch(() => {});
         const b = ed.buffers.get(path);
         if (b && !b.mtime && !b.state.doc.length) {
           await ed.moved(path, null);
@@ -736,11 +742,14 @@ export function Workbench({
     return ed.anyUnnamedText() ? [...d, { path: "[No Name]" }] : d;
   };
 
+  // What stops a close of the window. Not a folder switch: the Settings draft stays through it.
+  const unsaved = async () => [...(await unbacked()), ...(settingsDraft.dirty ? [{ path: "Settings" }] : [])];
+
   // "Discard & Close" for text no swap holds. [No Name] alone must not take the other files' swaps with it.
   const discard = (d: { path: string }[]) =>
     void quitRef.current(
       true,
-      d.every((b) => b.path === "[No Name]"),
+      d.every((b) => b.path === "[No Name]" || b.path === "Settings"),
     );
 
   // Another folder in this window (null: the folder dialog).
@@ -942,15 +951,19 @@ export function Workbench({
   useEffect(() => {
     // Closes the window (ADR-0014: one workspace per window); the app quits after the last one.
     const quit = async (force: boolean, keepSwaps = false) => {
-      const d = force ? [] : await unbacked();
+      const d = force ? [] : await unsaved();
       if (!aliveRef.current) {
         return;
       }
       if (d.length) {
-        return notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
-          label: "Discard & Close",
-          run: () => discard(d),
-        });
+        return notify.fail(
+          `Unsaved changes in "${d.map((b) => b.path).join('", "')}": click close again or :qa! to discard`,
+          5500,
+          {
+            label: "Discard & Close",
+            run: () => discard(d),
+          },
+        );
       }
       if (force && !keepSwaps) {
         await ed.buffers.discardSwaps().catch(() => {});
@@ -1148,10 +1161,10 @@ export function Workbench({
             }
           }
         };
-        // the Marketplace tab is not a file: copying its market:// path or revealing it goes nowhere
+        // a page tab is not a file: copying its path or revealing it goes nowhere
         items.push(
           ...fileTabMenuItems(
-            path === MARKET
+            isPage(path)
               ? { closeOthers }
               : {
                   closeOthers,
@@ -2097,7 +2110,7 @@ export function Workbench({
           });
         }
         const now = Date.now();
-        void unbacked().then((d) => {
+        void unsaved().then((d) => {
           if (!aliveRef.current) {
             return;
           }
@@ -2111,7 +2124,7 @@ export function Workbench({
           }
           lastCloseAttempt.current = now;
 
-          notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
+          notify.fail(`Unsaved changes in "${d.map((b) => b.path).join('", "')}": click close again or :qa! to discard`, 5500, {
             label: "Discard & Close",
             run: () => discard(d),
           });
@@ -2215,7 +2228,9 @@ export function Workbench({
         shadow.reset();
         return;
       }
-      if (isEditable) {
+      // a field of a page tab (Settings, Marketplace) still lets the chord that closes the tab through
+      const closesPage = !!t?.closest?.(".settings-page, .mk") && normal.some((b) => b.command === "tab.close" && b.keys === k);
+      if (isEditable && !closesPage) {
         s.reset();
         shadow.reset();
         return;

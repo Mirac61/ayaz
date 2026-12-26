@@ -122,7 +122,7 @@ Everything is a command with an ID. The leader key is `Space`; `⌘K` (`Alt+K` o
 
 ## Configure
 
-Three JSON files, created on first start with comments that explain the format. `Cmd+,` (Linux and Windows: `Ctrl+,`) opens them in a settings window; a saved file applies without a restart.
+Three JSON files, created on first start with comments that explain the format. `Cmd+,` (Linux and Windows: `Ctrl+,`) opens them in a Settings tab; a saved file applies without a restart.
 
 | File | Controls | Defaults |
 |---|---|---|
