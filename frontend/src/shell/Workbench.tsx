@@ -120,7 +120,7 @@ import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
-import { isPluginCommand, pluginCommands } from "./commands/plugins";
+import { isPluginCommand, pluginCommands, type PluginManifests } from "./commands/plugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -1669,15 +1669,31 @@ export function Workbench({
     let offPlugins = () => {};
     let gone = false;
     let asked = 0;
+    const registerPlugins = (manifests: PluginManifests) => {
+      offPlugins();
+      offPlugins = commands.register(...pluginCommands(c, manifests));
+      publishCommands(commands.list());
+    };
+    // The names first: they are quick. The manifests run every plugin once, so keymap.json does not wait for them; it is
+    // read again when they bring commands of their own.
     const loadPlugins = () => {
       const mine = ++asked;
+      const current = () => !gone && mine === asked;
       return backend.plugins().then(
         (names) => {
-          if (!gone && mine === asked) {
-            offPlugins();
-            offPlugins = commands.register(...pluginCommands(c, names));
-            publishCommands(commands.list());
+          if (!current()) {
+            return;
           }
+          registerPlugins(Object.fromEntries(names.map((n) => [n, { commands: null }])));
+          void backend.pluginManifests().then(
+            (manifests) => {
+              if (current() && Object.values(manifests).some((m) => m?.commands?.length)) {
+                registerPlugins(manifests);
+                void loadKeymap();
+              }
+            },
+            (e) => fail(errText(e)),
+          );
         },
         (e) => fail(errText(e)),
       );

@@ -47,6 +47,7 @@ const { backend } = vi.hoisted(() => {
       waitDone: vi.fn(async () => {}),
       takeOpen: vi.fn(async () => null),
       plugins: vi.fn(async () => []),
+      pluginManifests: vi.fn(async () => ({})),
       onLspStatus: vi.fn(off),
       onConfigChanged: vi.fn(off),
       onFsChanged: vi.fn(off),
