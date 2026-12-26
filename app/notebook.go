@@ -766,6 +766,9 @@ type notebookWorker struct {
 func (w *notebookWorker) send(req notebookRequest) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.stdin == nil {
+		return io.ErrClosedPipe
+	}
 	b, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -929,6 +932,21 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 		}
 	}()
 
+	getWorker := func() *notebookWorker {
+		workerMu.Lock()
+		defer workerMu.Unlock()
+		return worker
+	}
+	clearWorker := func(target *notebookWorker) *notebookWorker {
+		workerMu.Lock()
+		defer workerMu.Unlock()
+		w := worker
+		if target == nil || w == target {
+			worker = nil
+		}
+		return w
+	}
+
 	ensureWorker := func() (*notebookWorker, error) {
 		workerMu.Lock()
 		if worker != nil {
@@ -942,16 +960,19 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 		}
 		gen := workerGen.Add(1)
 		workerEmit := func(f notebookFrame) {
-			if workerGen.Load() != gen {
+			workerMu.Lock()
+			stale := workerGen.Load() != gen
+			if !stale {
+				if f.Type == "done" || f.Type == "worker_exited" {
+					busy.Store(false)
+				}
+				if f.Type == "worker_exited" {
+					worker = nil
+				}
+			}
+			workerMu.Unlock()
+			if stale {
 				return
-			}
-			if f.Type == "done" || f.Type == "worker_exited" {
-				busy.Store(false)
-			}
-			if f.Type == "worker_exited" {
-				workerMu.Lock()
-				worker = nil
-				workerMu.Unlock()
 			}
 			emit(f)
 		}
@@ -972,15 +993,14 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 		}
 		switch req.Cmd {
 		case "interrupt":
-			if worker != nil {
-				worker.interrupt()
+			if w := getWorker(); w != nil {
+				w.interrupt()
 			}
 		case "restart":
 			workerGen.Add(1)
 			busy.Store(false)
-			if worker != nil {
-				worker.stop()
-				worker = nil
+			if w := clearWorker(nil); w != nil {
+				w.stop()
 			}
 			emit(notebookFrame{Type: "restarted"})
 		case "select":
@@ -992,13 +1012,13 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 			selected = next
 			workerGen.Add(1)
 			busy.Store(false)
-			if worker != nil {
-				worker.stop()
-				worker = nil
+			if w := clearWorker(nil); w != nil {
+				w.stop()
 			}
 			emit(notebookFrame{Type: "ready", Kernels: kernels, Selected: selected})
 		case "check", "format":
-			if busy.Load() || worker == nil {
+			w := getWorker()
+			if busy.Load() || w == nil {
 				if selected == "" {
 					emit(notebookFrame{Type: "kernel_error", Message: "no Python interpreter found"})
 					continue
@@ -1006,11 +1026,11 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 				go runStatelessNotebookHelper(selected, workDir, req, emit)
 				continue
 			}
-			if err := worker.send(req); err != nil {
+			if err := w.send(req); err != nil {
 				workerGen.Add(1)
 				busy.Store(false)
-				worker.stop()
-				worker = nil
+				clearWorker(w)
+				w.stop()
 				emit(notebookFrame{Type: "kernel_error", Message: err.Error()})
 			}
 		case "exec", "vars", "complete", "hover":
@@ -1028,8 +1048,8 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 			if err := w.send(req); err != nil {
 				workerGen.Add(1)
 				busy.Store(false)
-				worker.stop()
-				worker = nil
+				clearWorker(w)
+				w.stop()
 				emit(notebookFrame{Type: "kernel_error", Message: err.Error()})
 				if req.Cmd == "exec" {
 					emit(notebookFrame{Type: "done", ID: req.ID, Status: "error"})

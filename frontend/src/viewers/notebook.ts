@@ -765,11 +765,24 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   const handleKernelFrame = (msg: Record<string, any>) => {
     const type = msg.type;
     if (type === "ready") {
+      const hadActive = activeRuns.size > 0;
+      if (hadActive) {
+        activeRuns.clear();
+        flushWaiters();
+        for (const rt of runtime.values()) {
+          rt.running = false;
+        }
+        vars = [];
+      }
       kernels = Array.isArray(msg.kernels) ? msg.kernels : [];
       selectedKernel = typeof msg.selected === "string" ? msg.selected : "";
       kernelState = kernels.length > 0 ? "idle" : "error";
       kernelMessage = kernels.length > 0 ? "" : "No Python interpreter found";
       renderToolbar();
+      if (hadActive) {
+        renderSide();
+        renderAllCells();
+      }
       updateStatus();
       if (runQueue.length > 0 && activeRuns.size === 0) {
         pumpQueue();
