@@ -2,12 +2,21 @@ package app
 
 import (
 	"crypto/subtle"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 )
 
 const serverTokenCookie = "ayaz_token"
+
+// cookieName carries the port: cookies ignore ports, so two remote windows on 127.0.0.1 would overwrite each other's.
+func cookieName(r *http.Request) string {
+	if _, port, err := net.SplitHostPort(r.Host); err == nil {
+		return serverTokenCookie + "_" + port
+	}
+	return serverTokenCookie
+}
 
 var serverToken string
 
@@ -48,7 +57,7 @@ func guardWithToken(token string, next http.Handler) http.Handler {
 				return
 			}
 			http.SetCookie(w, &http.Cookie{
-				Name:     serverTokenCookie,
+				Name:     cookieName(r),
 				Value:    token,
 				Path:     "/",
 				HttpOnly: true,
@@ -61,7 +70,7 @@ func guardWithToken(token string, next http.Handler) http.Handler {
 			http.Redirect(w, r, u.RequestURI(), http.StatusFound)
 			return
 		}
-		c, err := r.Cookie(serverTokenCookie)
+		c, err := r.Cookie(cookieName(r))
 		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return

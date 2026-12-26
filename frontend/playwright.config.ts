@@ -46,7 +46,7 @@ export default defineConfig({
     storageState: {
       cookies: [
         {
-          name: "ayaz_token",
+          name: "ayaz_token_34115",
           value: e2eToken,
           domain: "127.0.0.1",
           path: "/",

@@ -138,6 +138,50 @@ test.describe("hot exit", () => {
     }
   });
 
+  // A remote or container window: the local app asks the page before it closes, the page answers with a raw message.
+  test("a remote window asks before it closes with unsaved text", async ({ page }) => {
+    const file = join(e2eWorkspace, "remote-close.txt");
+    writeFileSync(file, "one\n");
+    await page.addInitScript(() => {
+      const w = window as unknown as { sent: string[]; chrome: unknown };
+      w.sent = [];
+      w.chrome = { webview: { postMessage: (m: string) => w.sent.push(m) } };
+    });
+    const closes = () =>
+      page.evaluate(() => (window as unknown as { sent: string[] }).sent.filter((m) => m === "ayaz:close-window").length);
+    const askClose = () => page.evaluate(() => window.dispatchEvent(new Event("ayaz:close-request")));
+    // [No Name] has no swap: it has to ask as well
+    await page.goto("/?remote=1&host=vm&folder=/proj");
+    await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+    await page.keyboard.press("Control+l");
+    await page.keyboard.type("iscratch");
+    await expect(page.locator(".cm-content")).toContainText("scratch");
+    await askClose();
+    const unnamed = page.locator(".notification-toast", { hasText: 'Unsaved changes in "[No Name]"' });
+    await expect(unnamed).toBeVisible();
+    expect(await closes()).toBe(0);
+    await unnamed.getByRole("button", { name: "Discard & Close" }).click();
+    await expect.poll(closes).toBe(1);
+
+    await page.goto("/?remote=1&host=vm&folder=/proj");
+    await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "remote-close.txt" }).click();
+    await expect(page.locator(".cm-content")).toContainText("one");
+
+    await askClose(); // clean: closes at once
+    await expect.poll(closes).toBe(1);
+
+    await page.keyboard.type("x");
+    await expect(page.locator(".titlebar .dirty")).toBeVisible();
+    await askClose();
+    const toast = page.locator(".notification-toast", { hasText: 'Unsaved changes in "remote-close.txt"' });
+    await expect(toast).toBeVisible();
+    expect(await closes()).toBe(1);
+
+    await toast.getByRole("button", { name: "Discard & Close" }).click();
+    await expect.poll(closes).toBe(2);
+    rmSync(file);
+  });
+
   test("hot exit: Discard & Close for [No Name] keeps the other files' swaps", async ({ page }) => {
     writeFileSync(join(e2eWorkspace, "swap-n.txt"), "disk\n");
     await page.goto("/");

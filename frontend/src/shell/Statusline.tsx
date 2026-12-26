@@ -133,8 +133,15 @@ export function Statusline(props: Props) {
         </span>
       )}
       {remote && (
-        <span className="remote-badge" title={`Connected via SSH to ${remote.host || "remote"}`}>
-          SSH {remote.host || "remote"}
+        <span
+          className="remote-badge"
+          title={
+            remote.container
+              ? `Connected to container ${remote.host || "remote"}`
+              : `Connected via SSH to ${remote.host || "remote"}`
+          }
+        >
+          {remote.container ? "Container" : "SSH"} {remote.host || "remote"}
         </span>
       )}
       {branchEl}

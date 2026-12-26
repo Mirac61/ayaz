@@ -74,7 +74,7 @@ func (s *WorkspaceService) ShouldQuit() bool {
 	for _, win := range a.Window.GetAll() {
 		s.mu.Lock()
 		ws, hooked := s.windows[win.ID()]
-		closing := s.closing[win.ID()]
+		closing := s.closing[win.ID()] || remoteClosing(win.ID())
 		s.mu.Unlock()
 		if closing {
 			continue
