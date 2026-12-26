@@ -6,8 +6,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"github.com/Mirac61/ayaz/app"
+	"github.com/Mirac61/ayaz/internal/devcontainer"
 	"github.com/Mirac61/ayaz/internal/fsserve"
 	"github.com/Mirac61/ayaz/internal/remote"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -24,6 +26,14 @@ func main() {
 		}
 	}
 	updater.HandleHelperMode()
+
+	// inside a dev container: the other end of the tunnel. Its stdout carries bytes only.
+	if len(os.Args) == 3 && os.Args[1] == "proxy" {
+		if err := devcontainer.Proxy(os.Args[2], os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	if len(os.Args) > 1 && os.Args[1] == "remote" {
 		if len(os.Args) < 3 {
@@ -50,6 +60,37 @@ func main() {
 			},
 		})
 		app.OpenRemoteWindow(a, sess, sess.LocalURL, host, folder)
+		if err := a.Run(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	if len(os.Args) > 1 && os.Args[1] == "container" {
+		folder, rebuild := ".", false
+		for _, arg := range os.Args[2:] {
+			if arg == "--rebuild" {
+				rebuild = true
+			} else {
+				folder = arg
+			}
+		}
+		sess, err := app.ContainerCLI(folder, rebuild)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer app.CloseRemoteSession(sess)
+		for _, w := range sess.Warnings {
+			log.Print(w)
+		}
+		a := application.New(application.Options{
+			Name:        "Ayaz",
+			Description: "Keyboard-first code editor",
+			Mac: application.MacOptions{
+				ApplicationShouldTerminateAfterLastWindowClosed: true,
+			},
+		})
+		app.OpenRemoteWindow(a, sess, sess.LocalURL+"&kind=container", filepath.Base(folder), sess.Folder)
 		if err := a.Run(); err != nil {
 			log.Fatal(err)
 		}
