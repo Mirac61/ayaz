@@ -329,8 +329,8 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
           showVars,
           dirty,
           saving,
-          onAddCode: () => insertCell(doc ? selectedIdx + 1 : 0, "code", true),
-          onAddMarkdown: () => insertCell(doc ? selectedIdx + 1 : 0, "markdown", true),
+          onAddCode: () => insertCell(toolbarInsertIndex(), "code", true),
+          onAddMarkdown: () => insertCell(toolbarInsertIndex(), "markdown", true),
           onRunAll: runAll,
           onInterrupt: () => sendKernel({ cmd: "interrupt" }),
           onRestart: () => sendKernel({ cmd: "restart" }),
@@ -898,6 +898,30 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       markDirty();
       renderAllCells();
     }
+  };
+
+  // Inserts after the selected cell when it is on screen; otherwise after the last visible cell in view.
+  const toolbarInsertIndex = (): number => {
+    if (!doc || doc.cells.length === 0) {
+      return 0;
+    }
+    const viewRect = main.getBoundingClientRect();
+    const selEl = main.querySelector<HTMLElement>(`[data-cell-idx="${selectedIdx}"]`);
+    if (selEl) {
+      const r = selEl.getBoundingClientRect();
+      if (r.bottom > viewRect.top && r.top < viewRect.bottom) {
+        return selectedIdx + 1;
+      }
+    }
+    let lastVisible = selectedIdx;
+    const nodes = main.querySelectorAll<HTMLElement>("[data-cell-idx]");
+    for (const node of nodes) {
+      const r = node.getBoundingClientRect();
+      if (r.top < viewRect.bottom && r.bottom > viewRect.top) {
+        lastVisible = Number(node.dataset.cellIdx ?? lastVisible);
+      }
+    }
+    return Math.min(doc.cells.length, lastVisible + 1);
   };
 
   const insertCell = (at: number, type: CellType, edit = true) => {
