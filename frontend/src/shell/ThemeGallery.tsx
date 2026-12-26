@@ -156,6 +156,10 @@ export function ThemeGallery({
   // The preview follows the tab: Icon packs shows the pack the list has selected, Themes the one settings.json names,
   // so selecting a pack here never changes the themes preview. It runs again after anything else applied a pack.
   useEffect(() => {
+    // the page stays mounted when its tab closes: a preview must not reach the window from there
+    if (!panel.current?.isConnected) {
+      return;
+    }
     applyIconPack(kind === "icons" ? isel : iconPack);
   }, [kind, isel, iconPack, ipacks, iconPackInUse]);
 

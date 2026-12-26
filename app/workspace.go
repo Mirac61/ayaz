@@ -21,6 +21,10 @@ import (
 
 // WorkspaceService is the frontend's door to files. Every call names its workspace ID, Go checks it against the registry.
 type WorkspaceService struct {
+	configMu sync.Mutex
+	// Config's answer
+	config *Info
+
 	reg  *workspace.Registry
 	args []string
 	// emitted, when set, gets the events instead of the app: tests listen to them without a running Wails app.
@@ -150,6 +154,22 @@ func (s *WorkspaceService) Clone(ctx context.Context, repoURL string) (*Info, er
 	}
 
 	return s.Open(ctx, targetDir)
+}
+
+// Config is the config folder as a workspace, for the Settings tab. No window owns it (an open with ctx would rebind
+// the calling window's close to it), so all windows share it and it lasts as long as the app.
+func (s *WorkspaceService) Config() (*Info, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	if s.config != nil {
+		return s.config, nil
+	}
+	dir, err := ConfigService{}.Folder()
+	if err != nil {
+		return nil, err
+	}
+	s.config, err = s.Open(context.Background(), dir)
+	return s.config, err
 }
 
 // Open registers the folder as a workspace of the calling window and starts watching it.

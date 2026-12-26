@@ -292,18 +292,6 @@ func (ConfigService) ReadBase64(path string) (string, error) {
 	return base64.StdEncoding.EncodeToString(b), nil
 }
 
-// OpenSettings opens a window on the config folder with settings.json (Cmd+,), or brings the open one to the front.
-func (ConfigService) OpenSettings() {
-	a := application.Get()
-	if w, ok := a.Window.GetByName("settings"); ok {
-		w.UnMinimise()
-		w.Show()
-		w.Focus()
-		return
-	}
-	NewWindow(a, "settings", "/?settings")
-}
-
 // ServiceStartup watches the config folder, so a saved settings.json, keymap.json or snippets.json applies without a restart.
 func (ConfigService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	dir, err := configDir()

@@ -9,6 +9,7 @@ import { Deferred } from "./Deferred";
 import { ago, sky } from "./startPage";
 import { resetStatus } from "./status";
 import { MARKET_EVENT } from "./marketWish";
+import { SETTINGS, SETTINGS_EVENT, showSettings } from "./pages";
 import { availableThemes, setThemeOverride, settings, themeName } from "../core/settings";
 // The start page (.welcome, .start) is styled here, so it must not wait for the lazy Workbench chunk.
 import "./shell.css";
@@ -19,8 +20,6 @@ const Workbench = lazy(() => import("./Workbench").then((m) => ({ default: m.Wor
 const Marketplace = lazy(() => import("./Marketplace").then((m) => ({ default: m.Marketplace })));
 
 const DocsHub = lazy(() => import("./DocsHub").then((m) => ({ default: m.DocsHub })));
-// Only the settings window shows it, so the editor windows do not load it.
-const SettingsPage = lazy(() => import("./SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 const SKY = sky();
 const RECENT = 5; // listed on the start page and opened by 1-5; "r" lists all of them
@@ -31,7 +30,6 @@ const folderOf = (root: string) => shorten(root).split(/[/\\]/).slice(0, -1).sli
 
 // Opens the folder from the command line (first window only), otherwise shows the start page.
 export function Shell() {
-  const settingsWindow = new URLSearchParams(location.search).has("settings");
   const [ws, setWs] = useState<Info | null | undefined>(undefined);
   const [err, setErr] = useState("");
   const [picker, setPicker] = useState<PickerSource | null>(null);
@@ -49,7 +47,9 @@ export function Shell() {
   // Without a folder there are no tabs: the marketplace takes the start page's place.
   const [showMarket, setShowMarket] = useState(() => new URLSearchParams(location.search).has("market"));
   useEffect(() => {
-    const show = () => setShowMarket(true);
+    const show = () => {
+      setShowMarket(true);
+    };
     window.addEventListener(MARKET_EVENT, show);
     return () => window.removeEventListener(MARKET_EVENT, show);
   }, []);
@@ -85,9 +85,6 @@ export function Shell() {
       setErr(errText(e));
       setWs(null);
     };
-    if (settingsWindow) {
-      return void backend.configFolder().then(backend.openFolder).then(setWs, failed);
-    }
     // Without a folder on the command line the last one opens again; a folder that is gone falls back to the start page.
     const last = recentFolders()[0]?.root;
     const restore = () =>
@@ -104,7 +101,29 @@ export function Shell() {
       .initialWorkspace()
       .then((w) => w ?? restore())
       .then(show, failed);
-  }, [settingsWindow]);
+  }, []);
+
+  // Settings is a tab: without a folder it opens in an empty editor, which also guards its unsaved edits on close.
+  useEffect(() => {
+    if (ws !== null) {
+      return;
+    }
+    const toTab = () =>
+      void backend.openScratch().then(
+        (w) => {
+          if (w) {
+            show(w);
+            setInitial(SETTINGS);
+          }
+        },
+        (e) => setErr(errText(e)),
+      );
+    window.addEventListener(SETTINGS_EVENT, toTab);
+    if (ws === null && new URLSearchParams(location.search).has("settings")) {
+      toTab();
+    }
+    return () => window.removeEventListener(SETTINGS_EVENT, toTab);
+  }, [ws]);
 
   const open = (root: string | null) => (root ? backend.openFolder(root) : backend.openFolderDialog());
   const pick = (root: string | null) =>
@@ -163,13 +182,6 @@ export function Shell() {
     return null;
   }
   if (ws) {
-    if (settingsWindow) {
-      return (
-        <Deferred onFail={() => void backend.closeWindow()}>
-          <SettingsPage ws={ws} />
-        </Deferred>
-      );
-    }
     return (
       <Deferred onFail={() => void backend.closeWindow()} what="editor">
         <Workbench key={ws.id} ws={ws} onSwitch={switchTo} initial={initial} reopened={reopened.current === ws.id} />
@@ -237,7 +249,7 @@ export function Shell() {
     { key: "t", label: "Theme", title: theme, run: openThemePicker },
     { key: "x", label: "Marketplace", run: () => setShowMarket(true) },
     { key: "b", label: "Background", title: picture ? "own picture" : "night sky", run: openBackgroundPicker },
-    { key: ",", label: "Settings", run: () => void backend.openSettings() },
+    { key: ",", label: "Settings", run: showSettings },
     { key: "?", label: "Docs", run: () => setShowDocs(true) },
   ];
   const singleKeys: Record<string, () => void> = {
@@ -258,7 +270,7 @@ export function Shell() {
     }
     const cmd = isMac ? e.metaKey : e.ctrlKey;
     if (cmd && e.key === ",") {
-      return void backend.openSettings();
+      return showSettings();
     }
     if (cmd && e.shiftKey && e.key.toLowerCase() === "x") {
       e.preventDefault();

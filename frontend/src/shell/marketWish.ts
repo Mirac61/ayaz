@@ -29,5 +29,5 @@ export function onMarketWish(fn: (w: MarketWish) => void) {
   return () => void listeners.delete(fn);
 }
 
-// Go sends this to one editor window for the Settings window's "Get more" (app/marketplace.go).
+// Sent by Settings' "Get more" and, to one window, by the app menu (app/marketplace.go).
 export const MARKET_EVENT = "ayaz:marketplace";

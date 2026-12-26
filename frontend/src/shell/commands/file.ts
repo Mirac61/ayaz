@@ -9,6 +9,7 @@ import { browsable, resolveLink } from "../../editor/mdlive";
 import { fileIcon, folderIcon } from "../../theme/icons";
 import { setTreeDropHandler } from "../dnd";
 import { bang, errText, inTree, type Ctx } from "./context";
+import { SETTINGS, settingsDraft } from "../pages";
 
 // "5 min ago" for the history picker.
 function ago(t: number): string {
@@ -32,6 +33,10 @@ const tail = (p: string) => (p.length > 40 ? "…" + p.slice(-39) : p);
 
 export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt, closePane, showFileCard }: Ctx): Command[] {
   const save = async (force: boolean) => {
+    // the Settings tab saves itself: it is no buffer
+    if (ed.currentTab(ed.active) === SETTINGS) {
+      return settingsDraft.save();
+    }
     const paneId = ed.active;
     const b = ed.current();
     if (!b) {
@@ -405,6 +410,9 @@ export function fileCommands({ ws, files, ed, tree, say, fail, setPicker, prompt
       run: async (a) => {
         const force = bang(a).force;
         try {
+          if (settingsDraft.dirty && !(await settingsDraft.save())) {
+            return fail("Settings could not be saved: see the Settings tab");
+          }
           let count = 0;
           for (const b of ed.buffers.dirty()) {
             await ed.buffers.save(b, force);

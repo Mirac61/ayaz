@@ -259,7 +259,8 @@ export function keysFor(all: Binding[], where: "editor" | "terminal" | "other", 
 // so the capture handler must let the bare brackets through to the viewer instead of swallowing them. The image
 // viewer only owns them while it edits: in view mode the page has no use for them and the sequences must still start.
 export const viewerOwnsKey = (target: Element | null, key: string): boolean =>
-  (key === "[" || key === "]") && !!target?.closest?.('.image-viewer[data-editing="true"], .pdf-edit');
+  ((key === "[" || key === "]") && !!target?.closest?.('.image-viewer[data-editing="true"], .pdf-edit')) ||
+  ((key === "<D-s>" || key === "<C-s>") && !!target?.closest?.(".settings-page"));
 
 // The bindings of a keymapPreset ("vscode"; anything else, "default" too, has none). "<D-" is Cmd on macOS, Ctrl elsewhere.
 export function presetKeymap(name: string, mac = isMac): Binding[] {

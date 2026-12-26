@@ -6,9 +6,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { AppWindow, Bot, Braces, Command, FileText, Hash, Keyboard, Palette, PenLine, Server } from "lucide-react";
 import { backend, type Info } from "../core/backend";
 import { isMac, parseUserKeymap } from "../core/keymap";
 import {
@@ -36,46 +36,48 @@ import {
   WHICH_KEY_LAYOUTS,
   type FormValues,
 } from "../core/settingsForm";
+import { MARKET_EVENT } from "./marketWish";
+import { settingsDraft } from "./pages";
 import { writeSettings } from "../core/settingsJsonc";
 import { copilot } from "../editor/copilot";
-import { AyazLogo } from "./AyazLogo";
-import { CopilotDialog, startCopilotSignIn } from "./CopilotDialog";
+import { startCopilotSignIn } from "./CopilotDialog";
 import { errText } from "./commands/context";
 import { MdPreview, PREVIEW } from "./MdPreview";
-import { Handle } from "./parts";
-import { SIDEBAR_W, clampSidebar, useSidebarWidth } from "./sidebarWidth";
 import { ThemeGallery } from "./ThemeGallery";
 import { CommandList, knownCommands } from "./commandList";
 import { CodeEditor, Num, Row, Select, Switch, Text } from "./settingsControls";
 import "./shell.css"; // the band, its file cell and the tools cell
 import "./settingsPage.css";
 
-// The settings window (Cmd+,): one page per category in the sidebar, plus the raw files for everything the form leaves
+// Settings (Cmd+,), a tab of the window: one page per category in the sidebar, plus the raw files for everything the form leaves
 // alone. The form pages save settings.json; writeSettings rewrites only the edited values, so the comments stay.
 
 const FILE = "settings.json";
 const KEYMAP = "keymap.json";
 
 const SECTIONS = [
-  { id: "editor", title: "Editor", hint: "Text, indentation, saving and the package manager." },
-  { id: "server", title: "Language server", hint: "What the server shows while you type." },
-  { id: "window", title: "Window", hint: "Theme, layout and translucency." },
-  { id: "themes", title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
-  { id: "markdown", title: "Markdown", hint: "How Markdown files open and look." },
-  { id: "editing", title: "Editing", hint: "Modal or modeless typing." },
-  { id: "agent", title: "Agent", hint: "How the coding agent signs in." },
+  { id: "editor", icon: FileText, title: "Editor", hint: "Text, indentation, saving and the package manager." },
+  { id: "server", icon: Server, title: "Language server", hint: "What the server shows while you type." },
+  { id: "window", icon: AppWindow, title: "Window", hint: "Theme, layout and translucency." },
+  { id: "themes", icon: Palette, title: "Themes", hint: "Themes and icon packs, with the app as a preview." },
+  { id: "markdown", icon: Hash, title: "Markdown", hint: "How Markdown files open and look." },
+  { id: "editing", icon: PenLine, title: "Editing", hint: "Modal or modeless typing." },
+  { id: "agent", icon: Bot, title: "Agent", hint: "How the coding agent signs in." },
   {
     id: "commands",
+    icon: Command,
     title: "Commands",
     hint: `Every command with its keys, and the : lines. ${isMac ? "⌘K" : "Alt+K"} works like Space.`,
   },
   {
     id: "keymaps",
+    icon: Keyboard,
     title: "Keymaps",
     hint: "keymap.json as it is on disk: your bindings on top of the built-in keys, one entry per keys and command.",
   },
   {
     id: "json",
+    icon: Braces,
     title: "JSON file",
     hint: "settings.json as it is on disk. Comments and trailing commas are allowed; everything the form covers can be set here too.",
   },
@@ -94,6 +96,7 @@ const MD_ROWS: readonly [MdElement, string, string][] = [
   ["tables", "Tables", "Hybrid draws a table; Editor keeps the pipes."],
   ["images", "Images", "Hybrid shows the picture instead of its path."],
 ];
+// ws is the config folder.
 export function SettingsPage({ ws }: { ws: Info }) {
   const files = useMemo(() => backend.files(ws.id), [ws.id]);
   const [text, setText] = useState(""); // the file as it is on disk
@@ -200,7 +203,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
   }, [panel, form.ghostProvider, ws.id, ws.root]);
-  const [sidebarW, setSidebarW] = useSidebarWidth(); // the same width as the file tree, dragged the same way
 
   // Only the keys this session moved are written; a switch that is back where it was leaves its line alone.
   const changes = useMemo(() => toChanges(form), [form]);
@@ -295,9 +297,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
     [load, loadKeymap],
   );
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (): Promise<boolean> => {
     if (busy) {
-      return;
+      return false;
     }
     let next: string;
     try {
@@ -309,7 +311,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
       }
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
-      return;
+      return false;
     }
     setBusy(true);
     setProblem("");
@@ -323,8 +325,12 @@ export function SettingsPage({ ws }: { ws: Info }) {
         apply(next, stamp);
       }
       setNote("Saved");
+      // now, not with the next render: :wq asks right away. The other file may still hold a draft.
+      settingsDraft.dirty = raw === KEYMAP ? settingsDirtyRef.current : keymapDirtyRef.current;
+      return true;
     } catch (e) {
       setProblem(`${errText(e)}. Revert to load the file from disk.`);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -428,47 +434,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
   };
   const setGlass = (on: boolean) => applyFields({ glass: on }, ["glass"]);
 
-  // The window closes on Cmd+W and on its close button. Go asks this page first (bindWindow hooks the window for the
-  // workspace files() opens), so without an answer here the settings window could never be closed. Unsaved edits get
-  // one more try before they go, like the workbench's second close.
-  const lastClose = useRef(0);
-  const requestClose = useCallback(() => {
-    if (!dirtyRef.current) {
-      void backend.closeWindow();
-      return;
-    }
-    const now = Date.now();
-    if (now - lastClose.current < 4000) {
-      void backend.closeWindow();
-      return;
-    }
-    lastClose.current = now;
-    setProblem("Unsaved changes. Close again to discard them.");
-  }, []);
-  const closeRef = useRef(requestClose);
-  closeRef.current = requestClose;
-
-  useEffect(() => backend.onCloseRequest(ws.id, () => closeRef.current()), [ws.id]);
-
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey && !e.ctrlKey) {
-        return;
-      }
-      const key = e.key.toLowerCase();
-      if (key === "w") {
-        e.preventDefault();
-        closeRef.current();
-      } else if (key === "s") {
-        e.preventDefault();
-        void saveRef.current();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  settingsDraft.dirty = dirtyRef.current;
+  settingsDraft.save = save;
 
   useEffect(() => {
     if (note !== "Saved") {
@@ -480,12 +447,13 @@ export function SettingsPage({ ws }: { ws: Info }) {
 
   // Leaving the form for the raw file carries unsaved form edits over as JSON; a valid draft comes back into the form.
   const openJson = () => {
+    // a draft of the JSON page stays, the form's edits go on top of it
     try {
-      const draft = Object.keys(edits).length ? writeSettings(text, edits) : text;
+      const draft = Object.keys(edits).length ? writeSettings(json, edits) : json;
       parseSettings(draft);
       setJson(draft);
     } catch {
-      setJson(text); // a half-typed number stays in the form, not as null in the file
+      // a half-typed number stays in the form, not as null in the file
     }
   };
 
@@ -518,22 +486,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
     tabs[next].focus();
   };
 
-  // Esc closes the Themes page; a dialog or a text field keeps it for itself.
-  const panelRef = useRef(panel);
-  panelRef.current = panel;
-  useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (e.key === "Escape" && !e.repeat && !e.defaultPrevented && !typing && panelRef.current === "themes") {
-        if (!document.querySelector('dialog[open], [role="alertdialog"]')) {
-          closeRef.current();
-        }
-      }
-    };
-    window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
-  }, []);
-
   const revert = () => {
     setNote("");
     if (raw === KEYMAP) {
@@ -551,27 +503,32 @@ export function SettingsPage({ ws }: { ws: Info }) {
   const section = SECTIONS.find((s) => s.id === panel) ?? SECTIONS[0];
 
   return (
-    <div className="settings-page" style={{ "--sidebar-w": `${sidebarW}px` } as CSSProperties}>
-      <header className="titlebar settings-bar">
-        <div className="titlebar-left">
-          <span className="settings-title">
-            <AyazLogo size={12} variant="frost" className="titlebar-project-logo" />
-            Settings
-          </span>
-        </div>
-        <span className="titlebar-file">
-          <span className="file" title={at}>
-            <span className="dir">{shorten(ws.root)}/</span>
-            <span className="name">{shown}</span>
-            {dirty && <span className="dirty" />}
-          </span>
+    <div
+      className="settings-page"
+      // WebKit does not focus a clicked button: the page holds the focus, so Cmd+S reaches it
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          void save();
+        }
+      }}
+    >
+      <header className="settings-bar">
+        <span className="settings-path" title={at}>
+          <span className="dir">{shorten(ws.root)}/</span>
+          <span className="name">{shown}</span>
+          {dirty && <span className="dirty" />}
         </span>
-        <span className="titlebar-tools settings-actions">
+        <span className={dirty && problem ? "set-state bad" : dirty ? "set-state unsaved" : "set-state"}>
+          {footer || (problem ? "" : "No unsaved changes")}
+        </span>
+        <span className="settings-actions">
           <button type="button" className="settings-btn" onClick={revert} disabled={busy || !loaded}>
             Revert
           </button>
           <button type="button" className="settings-btn save" onClick={() => void save()} disabled={busy || !dirty}>
-            Save
+            Save <kbd>{isMac ? "⌘S" : "Ctrl+S"}</kbd>
           </button>
         </span>
       </header>
@@ -586,6 +543,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
         >
           {SECTIONS.map((s) => (
             <Fragment key={s.id}>
+              {(s.id === "editing" || s.id === "commands") && <div className="settings-nav-sep" aria-hidden="true" />}
               <button
                 type="button"
                 role="tab"
@@ -595,22 +553,12 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 tabIndex={panel === s.id ? 0 : -1}
                 onClick={() => select(s.id)}
               >
+                <s.icon />
                 {s.title}
               </button>
             </Fragment>
           ))}
         </nav>
-
-        <div className="settings-edge" onDoubleClick={() => setSidebarW(SIDEBAR_W)}>
-          <Handle
-            dir="row"
-            style={{ left: "calc(var(--sidebar-w) - 3px)", top: 0, bottom: 0 }}
-            onDrag={(e) => {
-              const box = (e.currentTarget as HTMLElement).closest(".settings-main")!.getBoundingClientRect();
-              setSidebarW(clampSidebar(e.clientX - box.left));
-            }}
-          />
-        </div>
 
         <section
           className={raw ? "settings-pane raw" : panel === "themes" ? "settings-pane gallery" : "settings-pane"}
@@ -618,7 +566,8 @@ export function SettingsPage({ ws }: { ws: Info }) {
           role="tabpanel"
           aria-labelledby={`settings-tab-${panel}`}
         >
-          <div className="settings-sheet">
+          {/* hidden until the file is read: the load would overwrite what was typed before */}
+          <div className="settings-sheet" hidden={!loaded}>
             {problem && (
               <div className="settings-banner" role="alert">
                 {problem}
@@ -795,7 +744,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 iconPack={form.iconPack}
                 onPickIconPack={pickIconPack}
                 onPickThemeAndIcons={pickThemeAndIcons}
-                onGetMore={() => void backend.showMarketplace().catch((e) => setProblem(errText(e)))}
+                onGetMore={() => void window.dispatchEvent(new Event(MARKET_EVENT))}
               />
             )}
 
@@ -1067,14 +1016,6 @@ export function SettingsPage({ ws }: { ws: Info }) {
           </div>
         </section>
       </div>
-
-      <footer className="settings-foot">
-        <span className={dirty && problem ? "set-state bad" : "set-state"}>
-          {footer || (problem ? "" : "No unsaved changes")}
-        </span>
-        <kbd>{isMac ? "⌘S" : "Ctrl+S"}</kbd>
-      </footer>
-      <CopilotDialog onFail={setCopilotNote} />
     </div>
   );
 }

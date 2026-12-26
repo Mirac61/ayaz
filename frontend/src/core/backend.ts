@@ -194,8 +194,8 @@ export interface Backend {
   attachment(name: string, data: Bytes): Promise<string>; // a string is base64 text, a Blob or bytes go as a binary upload
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
   readBase64(path: string): Promise<string>; // writes the docs (name → Markdown) to <config>/docs
-  openSettings(): Promise<void>; // a new window on the config folder, settings.json open
-  showMarketplace(): Promise<void>; // an editor window comes to the front with the marketplace open
+  // the config folder as a workspace no window owns, for the Settings tab
+  configWorkspace(): Promise<Info>;
   background(): Promise<string>; // the start page's own picture as a URL (a data URL without /media/), "" without one
   chooseBackground(): Promise<boolean>; // false: the dialog was cancelled
   removeBackground(): Promise<void>;
@@ -456,8 +456,7 @@ export const backend: Backend = {
   },
   // a dropped image, read as base64 so the panel can show it and send it as an image block
   readBase64: (path) => ConfigService.ReadBase64(path),
-  openSettings: () => ConfigService.OpenSettings(),
-  showMarketplace: () => ConfigService.ShowMarketplace(),
+  configWorkspace: () => WorkspaceService.Config().then((i) => i!),
   background: () => mediaPicture("/media/background", () => ConfigService.Background()),
   chooseBackground: () => ConfigService.ChooseBackground(),
   removeBackground: () => ConfigService.RemoveBackground(),

@@ -6,9 +6,10 @@ import type { Info } from "../../core/backend";
 import { loadSettings, settings, setThemePacks } from "../../core/settings";
 import "../../theme/tokens.css";
 import "../shell.css";
-import { backend } from "../../core/backend";
 import { parseUserKeymap } from "../../core/keymap";
 import { knownCommands } from "../commandList";
+import { MARKET_EVENT } from "../marketWish";
+import { settingsDraft } from "../pages";
 import { SettingsPage } from "../SettingsPage";
 
 // A settings.json file with a comment in it, so a save can be checked for keeping it.
@@ -25,11 +26,9 @@ const iconPacks = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 const removeIconPack = vi.hoisted(() => vi.fn(async () => {}));
 const packCatalog = vi.hoisted(() => vi.fn(async () => ({ version: 1, themes: [], icons: [], languages: [], plugins: [] })));
 const onPackProgress = vi.hoisted(() => vi.fn(() => () => {}));
-const closeWindow = vi.hoisted(() => vi.fn(async () => {}));
 const plugins = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
 const removePlugin = vi.hoisted(() => vi.fn(async (_name: string) => {}));
 const reloadPlugins = vi.hoisted(() => vi.fn(async () => {}));
-const closeHook = vi.hoisted(() => ({ ask: () => {} })); // the listener Go's app:close-request would call
 const configHook = vi.hoisted(() => ({ fire: (_file: string) => {} })); // the listener for a save in another window
 const ghostKeySet = vi.hoisted(() => vi.fn(async () => {}));
 const ghostKeyHas = vi.hoisted(() => vi.fn(async () => false));
@@ -42,11 +41,6 @@ vi.mock("../../core/backend", () => ({
       configHook.fire = fn;
       return () => {};
     },
-    onCloseRequest: (_ws: string, fn: () => void) => {
-      closeHook.ask = fn;
-      return () => {};
-    },
-    closeWindow,
     setAppearance: async () => {},
     setTitle: async () => {},
     themePacks,
@@ -70,7 +64,6 @@ vi.mock("../../core/backend", () => ({
     pluginSums: async () => ({}),
     removePlugin,
     reloadPlugins,
-    showMarketplace: async () => {},
   },
 }));
 
@@ -121,14 +114,12 @@ beforeEach(() => {
   removeIconPack.mockReset().mockResolvedValue(undefined);
   packCatalog.mockReset().mockResolvedValue({ version: 1, themes: [], icons: [], languages: [], plugins: [] });
   onPackProgress.mockReset().mockReturnValue(() => {});
-  closeWindow.mockClear();
   ghostKeySet.mockClear();
   ghostKeyHas.mockClear();
   ghostKeyClear.mockClear();
   plugins.mockReset().mockResolvedValue([]);
   removePlugin.mockReset().mockResolvedValue(undefined);
   reloadPlugins.mockClear();
-  closeHook.ask = () => {};
   configHook.fire = () => {};
 });
 
@@ -418,43 +409,6 @@ test("a raw JSON draft blocks the instant theme write instead of being thrown aw
   expect(writeText).not.toHaveBeenCalled();
 });
 
-test("a close request closes a clean window", async () => {
-  const host = mount();
-  await find(host, 'input[aria-label="Font size"]', "font size");
-
-  closeHook.ask();
-
-  await vi.waitFor(() => expect(closeWindow).toHaveBeenCalledTimes(1));
-});
-
-test("unsaved changes ask once before the window closes", async () => {
-  const host = mount();
-  (await find<HTMLButtonElement>(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch")).click();
-  await vi.waitFor(() => expect(host.querySelector(".dirty"), "dirty mark").not.toBeNull());
-
-  closeHook.ask();
-
-  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
-  expect(banner.textContent).toContain("Close again");
-  expect(closeWindow).not.toHaveBeenCalled();
-
-  closeHook.ask();
-  await vi.waitFor(() => expect(closeWindow).toHaveBeenCalledTimes(1));
-});
-
-test("the category sidebar takes the file tree's width and a double click resets it", async () => {
-  localStorage.setItem("ayaz.sidebarWidth", "400");
-  const host = mount();
-
-  const nav = await find<HTMLElement>(host, ".settings-nav", "categories");
-  await vi.waitFor(() => expect(nav.getBoundingClientRect().width).toBe(400));
-
-  await userEvent.dblClick(await find<HTMLElement>(host, ".settings-edge .resize", "edge"));
-
-  await vi.waitFor(() => expect(nav.getBoundingClientRect().width).toBe(248));
-  expect(localStorage.getItem("ayaz.sidebarWidth")).toBe("248");
-});
-
 test("opening the JSON page is not an edit: the file shows as it is and Save stays off", async () => {
   const host = mount();
   (await category(host, "JSON file")).click();
@@ -488,7 +442,7 @@ test("the keymap page shows keymap.json in the editor and saves its own file", a
 
   const content = await find<HTMLElement>(host, ".settings-editor .cm-content", "keymap editor");
   expect(content.textContent).toContain("file.save");
-  expect((await find<HTMLElement>(host, ".titlebar-file .name", "band file")).textContent).toBe("keymap.json");
+  expect((await find<HTMLElement>(host, ".settings-path .name", "band file")).textContent).toBe("keymap.json");
   const save = host.querySelector<HTMLButtonElement>(".settings-actions .save")!;
   expect(save.disabled).toBe(true);
 
@@ -518,22 +472,6 @@ test("invalid keymap structure is rejected before writing keymap.json", async ()
   const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
   await vi.waitFor(() => expect(banner.textContent).toContain("keymap.json"));
   expect(writeText).not.toHaveBeenCalled();
-});
-
-test("unsaved JSON edits still guard window close after switching to a form category", async () => {
-  const host = mount();
-  (await category(host, "JSON file")).click();
-  await find(host, ".settings-editor .cm-content", "json editor");
-
-  await type(host, " ");
-  (await category(host, "Editor")).click();
-  await find(host, 'input[aria-label="Font size"]', "font size");
-
-  closeHook.ask();
-
-  const banner = await find<HTMLElement>(host, ".settings-banner", "problem banner");
-  expect(banner.textContent).toContain("Close again");
-  expect(closeWindow).not.toHaveBeenCalled();
 });
 
 test("Revert restores unsaved form changes from disk", async () => {
@@ -958,46 +896,34 @@ test("the categories work with the arrow keys alone", async () => {
   expect(document.activeElement).toBe(await category(host, "Commands"));
 });
 
-test("Esc leaves the window open in a dialog, a text field, when handled and when held", async () => {
-  const host = mount();
-  await userEvent.click(await category(host, "Themes"));
-  await find(host, ".tg-more", "Get more");
-
-  const esc = (target: EventTarget, init: KeyboardEventInit = {}) =>
-    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init }));
-  esc(document.body, { repeat: true });
-  const field = host.appendChild(document.createElement("input"));
-  esc(field);
-  const ask = host.appendChild(document.createElement("div"));
-  ask.setAttribute("role", "alertdialog");
-  esc(document.body);
-  ask.remove();
-  const handled = (e: Event) => e.preventDefault();
-  // not a text field: only the page's own "handled" check can hold the window open here
-  const row = host.appendChild(document.createElement("div"));
-  row.addEventListener("keydown", handled);
-  esc(row);
-  expect(closeWindow).not.toHaveBeenCalled();
-  esc(document.body);
-  expect(closeWindow).toHaveBeenCalledTimes(1);
-});
-
 test("a binding to a removed plugin does not invalidate keymap.json", () => {
   expect(parseUserKeymap('[{ "keys": "<Space>zz", "command": "plugin.gone" }]', knownCommands())).toHaveLength(1);
 });
 
-test("Get more asks for the marketplace, and Esc still closes from the Themes page only", async () => {
-  const show = vi.spyOn(backend, "showMarketplace").mockResolvedValue();
+test("Get more asks for the marketplace", async () => {
+  const asked = vi.fn();
+  window.addEventListener(MARKET_EVENT, asked, { once: true });
   const host = mount();
   await userEvent.click(await category(host, "Themes"));
   await userEvent.click(await find(host, ".tg-more", "Get more"));
-  expect(show).toHaveBeenCalledTimes(1);
+  expect(asked).toHaveBeenCalledTimes(1);
   expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).not.toContain("Plugins");
+});
 
-  await userEvent.click(await category(host, "Editor"));
-  await userEvent.keyboard("{Escape}");
-  expect(closeWindow).not.toHaveBeenCalled();
-  await userEvent.click(await category(host, "Themes"));
-  await userEvent.keyboard("{Escape}");
-  await vi.waitFor(() => expect(closeWindow).toHaveBeenCalled());
+test("unsaved edits are flagged for the window's close, in a form and in the JSON page", async () => {
+  const host = mount();
+  await find(host, 'input[aria-label="Font size"]', "font size");
+  expect(settingsDraft.dirty).toBe(false);
+  (await category(host, "JSON file")).click();
+  await find(host, ".settings-editor .cm-content", "json editor");
+  await type(host, " ");
+  (await category(host, "Editor")).click();
+  await vi.waitFor(() => expect(settingsDraft.dirty).toBe(true));
+});
+
+test("Cmd/Ctrl+S in the page saves it", async () => {
+  const host = mount();
+  await userEvent.click(await find(host, '[role="switch"][aria-label="Wrap long lines"]', "wrap switch"));
+  await userEvent.keyboard("{ControlOrMeta>}s{/ControlOrMeta}");
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
 });
