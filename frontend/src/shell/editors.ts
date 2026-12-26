@@ -1362,7 +1362,10 @@ export class Editors {
       // An HTML preview refreshes by remounting on purpose, so it stays out.
       const here = this.panes.get(id);
       const keepsMount =
-        path.startsWith(BROWSER) || path.startsWith(COMPONENT) || isPage(path) || ["image", "pdf"].includes(viewerFor(path)!.id);
+        path.startsWith(BROWSER) ||
+        path.startsWith(COMPONENT) ||
+        isPage(path) ||
+        ["image", "pdf", "notebook"].includes(viewerFor(path)!.id);
       if (here?.viewer && here.title === path && keepsMount) {
         if (focus) {
           this.focus(id);
@@ -1411,6 +1414,9 @@ export class Editors {
       }
     }
     if (this.panes.get(id)!.viewer || this.isTerm(id)) {
+      if (this.panes.get(id)?.viewer?.isDirty?.() && !this.confirmCloseViewer(id)) {
+        return null;
+      }
       this.replace(id, undefined, true);
     } // back to an editor
     rememberAlternate();
@@ -1466,7 +1472,11 @@ export class Editors {
         }
       }
     }
-    const el = this.panes.get(id)!.el;
+    const existing = this.panes.get(id);
+    if (existing?.viewer && existing.title !== path && existing.viewer.isDirty?.() && !this.confirmCloseViewer(id)) {
+      return;
+    }
+    const el = existing!.el;
     this.detach(id, false, this.isTerm(id));
     const p: Pane = { el, buf: null, mode: "view", title: path };
     this.panes.set(id, p);

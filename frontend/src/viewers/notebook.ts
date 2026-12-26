@@ -83,7 +83,7 @@ const cleanHtml = (html: string) => {
   tpl.innerHTML = safe;
   for (const img of tpl.content.querySelectorAll("img[src]")) {
     const src = img.getAttribute("src") ?? "";
-    if (/^https?:\/\//i.test(src)) {
+    if (/^(?:https?:)?\/\//i.test(src)) {
       img.removeAttribute("src");
       img.setAttribute("alt", img.getAttribute("alt") || "external image blocked");
     }
@@ -95,9 +95,10 @@ const cleanAnsi = (html: string) => DOMPurify.sanitize(html, { ALLOWED_TAGS: ["s
 
 // Renders Markdown with KaTeX math ($inline$ and $$display$$), skipping fenced/inline code spans.
 function renderMarkdownWithMath(source: string): string {
+  const nonce = Math.random().toString(36).slice(2, 10);
   const mathTokens: { key: string; html: string }[] = [];
   const stash = (expr: string, displayMode: boolean) => {
-    const key = `@@AYAZMATH${mathTokens.length}@@`;
+    const key = `AYAZMATH${nonce}_${mathTokens.length}_END`;
     mathTokens.push({
       key,
       html: katex.renderToString(expr.trim(), { displayMode, throwOnError: false, output: "html" }),
@@ -105,9 +106,10 @@ function renderMarkdownWithMath(source: string): string {
     return key;
   };
   const codeTokens: { key: string; raw: string }[] = [];
+  const codeRe = new RegExp(`AYAZCODE${nonce}_(\\d+)_END`, "g");
   const masked = source
     .replace(/```[\s\S]*?```|`[^`\n]+`/g, (m) => {
-      const key = `@@AYAZCODE${codeTokens.length}@@`;
+      const key = `AYAZCODE${nonce}_${codeTokens.length}_END`;
       codeTokens.push({ key, raw: m });
       return key;
     })
@@ -116,7 +118,7 @@ function renderMarkdownWithMath(source: string): string {
       /(^|[^\\$])\$([^\s$][^$\n]*?[^\s$]|[^\s$])\$(?!\d)/g,
       (_, pre: string, expr: string) => `${pre}${stash(expr, false)}`,
     )
-    .replace(/@@AYAZCODE(\d+)@@/g, (_, i: string) => codeTokens[Number(i)].raw);
+    .replace(codeRe, (m, i: string) => codeTokens[Number(i)]?.raw ?? m);
 
   let html = cleanHtml(md.render(masked));
   for (const tok of mathTokens) {
@@ -549,7 +551,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   const requestDiagnostics = (code: string): Promise<KernelDiag[]> => {
-    if (!sock || sock.readyState !== WebSocket.OPEN || kernelState === "busy") {
+    if (!sock || sock.readyState !== WebSocket.OPEN) {
       return Promise.resolve([]);
     }
     const id = `chk-${++runSeq}`;
@@ -585,7 +587,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   };
 
   const requestFormat = (code: string): Promise<{ formatted: string; formatter: string; message?: string } | null> => {
-    if (!sock || sock.readyState !== WebSocket.OPEN || kernelState === "busy") {
+    if (!sock || sock.readyState !== WebSocket.OPEN) {
       return Promise.resolve(null);
     }
     const id = `fmt-${++runSeq}`;
@@ -774,7 +776,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       }
       return;
     }
-    if (type === "restarted") {
+    if (type === "restarted" || type === "worker_exited") {
       activeRuns.clear();
       runQueue.length = 0;
       flushWaiters();
@@ -783,8 +785,11 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
         rt.queued = false;
       }
       vars = [];
-      kernelState = "idle";
-      notify("Kernel restarted");
+      kernelState = type === "worker_exited" && msg.status === "error" ? "error" : "idle";
+      notify(
+        type === "worker_exited" ? "Kernel exited — next Run starts a fresh kernel" : "Kernel restarted",
+        type === "worker_exited",
+      );
       renderToolbar();
       renderSide();
       renderAllCells();

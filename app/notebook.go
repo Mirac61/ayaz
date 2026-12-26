@@ -855,8 +855,10 @@ func startNotebookWorker(pythonPath, workDir string, emit func(notebookFrame)) (
 		}
 		if err := sc.Err(); err != nil {
 			emit(notebookFrame{Type: "kernel_error", Message: fmt.Sprintf("kernel stdout error: %v", err)})
-			emit(notebookFrame{Type: "done", Status: "error"})
+			emit(notebookFrame{Type: "worker_exited", Status: "error"})
+			return
 		}
+		emit(notebookFrame{Type: "worker_exited"})
 	}()
 	go func() {
 		sc := bufio.NewScanner(stderr)
@@ -911,21 +913,30 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 	selected := resolveNotebookPython(kernels, open.Python)
 	emit(notebookFrame{Type: "ready", Kernels: kernels, Selected: selected})
 
+	var workerMu sync.Mutex
 	var worker *notebookWorker
 	var workerGen atomic.Uint64
 	var busy atomic.Bool
 	defer func() {
 		workerGen.Add(1)
 		busy.Store(false)
-		if worker != nil {
-			worker.stop()
+		workerMu.Lock()
+		w := worker
+		worker = nil
+		workerMu.Unlock()
+		if w != nil {
+			w.stop()
 		}
 	}()
 
 	ensureWorker := func() (*notebookWorker, error) {
+		workerMu.Lock()
 		if worker != nil {
-			return worker, nil
+			w := worker
+			workerMu.Unlock()
+			return w, nil
 		}
+		workerMu.Unlock()
 		if selected == "" {
 			return nil, fmt.Errorf("no Python interpreter found")
 		}
@@ -934,8 +945,13 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 			if workerGen.Load() != gen {
 				return
 			}
-			if f.Type == "done" {
+			if f.Type == "done" || f.Type == "worker_exited" {
 				busy.Store(false)
+			}
+			if f.Type == "worker_exited" {
+				workerMu.Lock()
+				worker = nil
+				workerMu.Unlock()
 			}
 			emit(f)
 		}
@@ -943,8 +959,10 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 		if err != nil {
 			return nil, err
 		}
+		workerMu.Lock()
 		worker = w
-		return worker, nil
+		workerMu.Unlock()
+		return w, nil
 	}
 
 	for {
