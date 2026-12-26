@@ -2,6 +2,7 @@
 import { createElement, type ReactNode } from "react";
 import { ArrowUpDown, Pencil, Sparkles, SquareFunction, Variable, WandSparkles, Wrench } from "lucide-react";
 import { nextDiagnostic, previousDiagnostic } from "@codemirror/lint";
+import { jumpToDefinition } from "@codemirror/lsp-client";
 import type { EditorView } from "@codemirror/view";
 import { backend } from "../../core/backend";
 import type { Command } from "../../core/commands";
@@ -371,6 +372,17 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
         if (filled.length) {
           setPicker(q.picker());
         }
+      },
+    },
+    {
+      id: "lsp.definition",
+      title: "Go to definition (gd)",
+      run() {
+        const v = ed.activeView();
+        if (!v || !hasLsp(v)) {
+          return fail(noServer(ws.id, ed.current()?.path));
+        }
+        jumpToDefinition(v);
       },
     },
     {

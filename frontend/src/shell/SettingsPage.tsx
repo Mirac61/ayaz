@@ -1,4 +1,17 @@
 import {
+  Bot,
+  Code2,
+  Cpu,
+  FileJson,
+  FileText,
+  Keyboard,
+  Palette,
+  PanelTop,
+  SlidersHorizontal,
+  Terminal,
+  type LucideIcon,
+} from "lucide-react";
+import {
   Fragment,
   useCallback,
   useEffect,
@@ -82,6 +95,19 @@ const SECTIONS = [
   },
 ] as const;
 type Panel = (typeof SECTIONS)[number]["id"];
+
+const SECTION_ICONS: Record<Panel, LucideIcon> = {
+  editor: Code2,
+  server: Cpu,
+  window: PanelTop,
+  themes: Palette,
+  markdown: FileText,
+  editing: SlidersHorizontal,
+  agent: Bot,
+  commands: Terminal,
+  keymaps: Keyboard,
+  json: FileJson,
+};
 
 const shorten = (root: string) => root.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
 
@@ -585,21 +611,25 @@ export function SettingsPage({ ws }: { ws: Info }) {
           aria-orientation="vertical"
           onKeyDown={onTabKey}
         >
-          {SECTIONS.map((s) => (
-            <Fragment key={s.id}>
-              <button
-                type="button"
-                role="tab"
-                id={`settings-tab-${s.id}`}
-                aria-selected={panel === s.id}
-                aria-controls="settings-panel"
-                tabIndex={panel === s.id ? 0 : -1}
-                onClick={() => select(s.id)}
-              >
-                {s.title}
-              </button>
-            </Fragment>
-          ))}
+          {SECTIONS.map((s) => {
+            const Icon = SECTION_ICONS[s.id];
+            return (
+              <Fragment key={s.id}>
+                <button
+                  type="button"
+                  role="tab"
+                  id={`settings-tab-${s.id}`}
+                  aria-selected={panel === s.id}
+                  aria-controls="settings-panel"
+                  tabIndex={panel === s.id ? 0 : -1}
+                  onClick={() => select(s.id)}
+                >
+                  <Icon className="settings-nav-icon" size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{s.title}</span>
+                </button>
+              </Fragment>
+            );
+          })}
         </nav>
 
         <div className="settings-edge" onDoubleClick={() => setSidebarW(SIDEBAR_W)}>
@@ -1076,7 +1106,7 @@ export function SettingsPage({ ws }: { ws: Info }) {
       </div>
 
       <footer className="settings-foot">
-        <span className={dirty && problem ? "set-state bad" : "set-state"}>
+        <span className={dirty && problem ? "set-state bad" : dirty ? "set-state dirty" : "set-state"}>
           {footer || (problem ? "" : "No unsaved changes")}
         </span>
         <kbd>{isMac ? "⌘S" : "Ctrl+S"}</kbd>

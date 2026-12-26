@@ -46,7 +46,10 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
     selectAll: noop,
     refactor: noop,
     rename: noop,
+    definition: noop,
     references: noop,
+    callers: noop,
+    callees: noop,
     format: noop,
   };
   const macItems = editorMenuItems(ops, true);
@@ -58,7 +61,10 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
     ["Select all", "⌘A"],
     ["Refactor…", "⌘."],
     ["Rename symbol", "F2"],
+    ["Go to definition", "F12"],
     ["Find references", "⇧F12"],
+    ["Show callers", "Space ci"],
+    ["Show called functions", "Space co"],
     ["Format document", "⇧⌥F"],
   ]);
   expect(macItems[0].disabled).toBe(true);
@@ -73,7 +79,10 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
     "Ctrl+A",
     "Ctrl+.",
     "F2",
+    "F12",
     "Shift+F12",
+    "Space ci",
+    "Space co",
     "Shift+Alt+F",
   ]);
   expect(linuxItems.find((it) => it.label === "Refactor…")?.disabled).toBe(true);

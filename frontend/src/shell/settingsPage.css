@@ -6,19 +6,45 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-0);
+  background: var(--bg-1);
   color: var(--fg-1);
 }
 
-/* The left cell of the band: the logo and the window's name, where the workbench shows the project. */
+/* The settings header mirrors the workbench titlebar: bottom hairline and vertical divider aligned to --sidebar-w. */
+.settings-bar {
+  box-shadow: inset 0 -1px 0 var(--edge);
+}
+.settings-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sidebar-w, 248px) - 1px);
+  width: 1px;
+  background: var(--edge);
+  pointer-events: none;
+}
+
+/* The left cell of the band: the logo and the window's name, stopping at the sidebar hairline like .titlebar-project. */
+.settings-bar .titlebar-left {
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: calc(var(--sidebar-w, 248px) - 14px - 12px);
+  min-width: 0;
+}
+:root[data-mac] .settings-bar .titlebar-left {
+  width: calc(var(--sidebar-w, 248px) - 80px - 12px);
+}
 .settings-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 28px;
-  font: 600 12.5px var(--font-ui);
-  color: var(--fg-1);
+  height: 22px;
+  padding: 0 6px;
+  font: 500 var(--text-sm) var(--font-ui);
+  color: var(--fg-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -26,13 +52,19 @@
 
 /* The path cell: the folder gives way first, settings.json stays whole; the dot means unsaved edits. */
 .settings-bar .titlebar-file {
-  justify-content: flex-end;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 8px;
+  font: var(--text-sm) var(--font-mono);
 }
 
 /* The tools cell holds the two actions, as the workbench holds its icons. */
 .settings-actions {
   gap: 6px;
-  padding-right: 10px;
+  padding-right: 4px;
 }
 .settings-btn {
   height: var(--row-sm);
@@ -54,15 +86,19 @@
   color: var(--fg-1);
 }
 .settings-btn.save {
-  background: var(--fg-1);
-  border-color: var(--fg-1);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--bg-0);
   font-weight: 600;
 }
 .settings-btn.save:hover:not(:disabled) {
-  background: var(--fg-2);
-  border-color: var(--fg-2);
+  background: color-mix(in srgb, var(--accent) 88%, var(--fg-1));
+  border-color: color-mix(in srgb, var(--accent) 88%, var(--fg-1));
   color: var(--bg-0);
+}
+.settings-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
 }
 .settings-btn:disabled {
   opacity: 0.4;
@@ -86,8 +122,8 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 14px 8px;
+  gap: 2px;
+  padding: 10px 6px;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--edge);
   overflow-y: auto;
@@ -96,6 +132,9 @@
 .settings-nav button {
   position: relative;
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   height: var(--row);
   padding: 0 10px;
   text-align: left;
@@ -109,23 +148,35 @@
     background-color var(--t-fast) var(--ease),
     color var(--t-fast) var(--ease);
 }
+.settings-nav-icon {
+  flex: none;
+  color: var(--fg-4);
+  transition: color var(--t-fast) var(--ease);
+}
 .settings-nav button:hover {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--accent) 5%, var(--hover));
   color: var(--fg-1);
 }
-/* The active category takes a full-box highlight and the ice line on the left, as the sidebar tabs take their colour. */
+.settings-nav button:hover .settings-nav-icon {
+  color: var(--fg-2);
+}
+/* The active category takes the tree's subtle ice highlight and a hairline on the left. */
 .settings-nav button[aria-selected="true"] {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--accent) 10%, var(--hover));
   color: var(--fg-1);
   font-weight: 500;
+}
+.settings-nav button[aria-selected="true"] .settings-nav-icon {
+  color: var(--accent);
 }
 .settings-nav button[aria-selected="true"]::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 5px;
-  bottom: 5px;
+  top: 6px;
+  bottom: 6px;
   width: 2px;
+  border-radius: 1px;
   background: var(--accent);
 }
 .settings-nav button:focus-visible {
@@ -137,11 +188,12 @@
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: 26px 26px 40px;
+  padding: 24px 28px 40px;
   box-sizing: border-box;
+  background: var(--bg-1);
 }
 .settings-sheet {
-  width: min(680px, 100%);
+  width: min(700px, 100%);
   margin: 0 auto;
 }
 /* The Themes page needs the width for the list and the preview next to it, and the height so the preview grows with
@@ -159,25 +211,31 @@
   flex-direction: column;
 }
 
+.settings-head {
+  padding-bottom: 14px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--edge);
+}
 .settings-head h1 {
   margin: 0;
-  font: 500 15px var(--font-ui);
+  font: 600 15px / 1.3 var(--font-ui);
   color: var(--fg-1);
 }
 .settings-head p {
-  margin: 3px 0 22px;
-  font: var(--text-sm) / 1.6 var(--font-ui);
+  margin: 4px 0 0;
+  font: var(--text-sm) / 1.5 var(--font-ui);
   color: var(--fg-4);
 }
 
 .settings-banner {
-  margin: 0 0 20px;
+  margin: 0 0 18px;
   padding: 10px 12px;
+  background: color-mix(in srgb, var(--error) 8%, var(--bg-2));
   border: 1px solid var(--edge);
   border-left: 2px solid var(--error);
   border-radius: var(--radius-sm);
   color: var(--fg-2);
-  font: var(--text-sm) / 1.6 var(--font-ui);
+  font: var(--text-sm) / 1.5 var(--font-ui);
   user-select: text;
   overflow-wrap: anywhere;
 }
@@ -190,7 +248,7 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 9px 0;
+  padding: 11px 0;
 }
 .settings-group .set-row + .set-row {
   border-top: 1px solid var(--edge);
@@ -334,7 +392,9 @@
 }
 .settings-pane.raw .settings-head {
   flex: none;
-  padding: 22px 26px 16px;
+  padding: 20px 28px 14px;
+  margin-bottom: 0;
+  border-bottom: 0;
 }
 .settings-pane.raw .settings-head p {
   margin-bottom: 0;
@@ -394,9 +454,10 @@ ul.settings-group {
   gap: 10px;
   height: var(--row);
   padding: 0 14px;
+  background: var(--bg-1);
   border-top: 1px solid var(--edge);
-  font: var(--text-sm) var(--font-ui);
-  color: var(--fg-4);
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg-3);
   user-select: none;
 }
 .set-state {
@@ -405,6 +466,10 @@ ul.settings-group {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--fg-4);
+}
+.set-state.dirty {
+  color: var(--warning);
 }
 .set-state.bad {
   color: var(--error);
@@ -428,6 +493,10 @@ ul.settings-group {
   border-radius: var(--radius-sm);
   font: var(--text-sm) var(--font-mono);
   outline: none;
+  transition: border-color var(--t-fast) var(--ease);
+}
+.set-control input[type="password"]:hover {
+  border-color: var(--edge-overlay);
 }
 .set-control input[type="password"]:focus-visible {
   border-color: var(--accent);
@@ -441,13 +510,23 @@ ul.settings-group {
   border-radius: var(--radius-sm);
   font: var(--text-sm) var(--font-ui);
   cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
 .set-button:hover:not(:disabled) {
+  background: var(--hover);
   color: var(--fg-1);
   border-color: var(--edge-overlay);
 }
+.set-button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
 .set-button:disabled {
   color: var(--fg-4);
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -472,6 +551,7 @@ ul.settings-group {
   font: var(--text-sm) var(--font-ui);
   text-align: left;
   cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease);
 }
 .set-select > button:hover {
   border-color: var(--edge-overlay);
@@ -511,13 +591,19 @@ ul.settings-group {
   font: var(--text-sm) var(--font-ui);
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
 .set-select-list li.cursor {
   background: var(--bg-3);
   color: var(--fg-1);
 }
+.set-select-list li[aria-selected="true"] {
+  color: var(--accent);
+}
 .set-select-list li svg {
   width: 14px;
   height: 14px;
-  color: var(--fg-3);
+  color: var(--accent);
 }

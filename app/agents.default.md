@@ -136,6 +136,7 @@ You are in the config folder of the Ayaz editor. To change how the editor behave
 - `link.browser`: Open link in browser (gx)
 - `link.file`: Go to linked file (gf)
 - `lsp.codeAction`: Refactor / code actions
+- `lsp.definition`: Go to definition (gd)
 - `lsp.diagnostics`: Diagnostics in the folder
 - `lsp.format`: Format document
 - `lsp.hover`: Hover info (K)

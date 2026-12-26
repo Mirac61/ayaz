@@ -796,8 +796,11 @@ test("occurrences of the symbol under the cursor get marked after a rest and cle
   expect(el.querySelector(".cm-docHighlight")).toBeNull(); // not before the rest
   await expect.poll(() => el.querySelectorAll(".cm-docHighlight").length).toBe(2);
   expect(el.querySelectorAll(".cm-docHighlight-write").length).toBe(1);
+  expect(el.querySelectorAll(".cm-docHighlight-tick").length).toBe(2); // and on the scrollbar
+  expect(el.querySelectorAll(".cm-docHighlight-tick-write").length).toBe(1);
   view.dispatch({ selection: { anchor: 6 } });
   expect(el.querySelector(".cm-docHighlight")).toBeNull(); // moving clears at once
+  expect(el.querySelector(".cm-docHighlight-tick")).toBeNull();
   view.dispatch({ selection: { anchor: 1 }, changes: { from: 7, insert: " " } });
   await new Promise((r) => setTimeout(r, 100));
   expect(asked).toBe(1); // nothing is asked per key

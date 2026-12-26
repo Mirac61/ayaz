@@ -7,9 +7,12 @@ import { OnboardingPage } from "./OnboardingPage";
 import { needsOnboarding, postponeOnboarding } from "./startPage";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowLeftToLine,
+  ArrowRightFromLine,
   Bot,
   ClipboardPaste,
   Copy,
+  Crosshair,
   FilePlus,
   FolderOpen,
   FolderPlus,
@@ -191,7 +194,10 @@ export function editorMenuItems(
     selectAll: () => void;
     refactor: () => void;
     rename: () => void;
+    definition: () => void;
     references: () => void;
+    callers: () => void;
+    callees: () => void;
     format: () => void;
   },
   mac = isMac,
@@ -204,12 +210,21 @@ export function editorMenuItems(
     { label: "Select all", icon: <SquareDashedText />, hint: `${mod}A`, sep: true, run: ops.selectAll },
     { label: "Refactor…", icon: <WandSparkles />, hint: `${mod}.`, sep: true, disabled: !ops.canUseLsp, run: ops.refactor },
     { label: "Rename symbol", icon: <Pencil />, hint: "F2", disabled: !ops.canUseLsp, run: ops.rename },
+    { label: "Go to definition", icon: <Crosshair />, hint: "F12", disabled: !ops.canUseLsp, run: ops.definition },
     {
       label: "Find references",
       icon: <SearchCode />,
       hint: mac ? "⇧F12" : "Shift+F12",
       disabled: !ops.canUseLsp,
       run: ops.references,
+    },
+    { label: "Show callers", icon: <ArrowLeftToLine />, hint: "Space ci", disabled: !ops.canUseLsp, run: ops.callers },
+    {
+      label: "Show called functions",
+      icon: <ArrowRightFromLine />,
+      hint: "Space co",
+      disabled: !ops.canUseLsp,
+      run: ops.callees,
     },
     {
       label: "Format document",
@@ -1214,7 +1229,10 @@ export function Workbench({
           selectAll: () => view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }),
           refactor: () => void run("lsp.codeAction"),
           rename: () => void run("lsp.rename"),
+          definition: () => void run("lsp.definition"),
           references: () => void run("lsp.references"),
+          callers: () => void run("lsp.incomingCalls"),
+          callees: () => void run("lsp.outgoingCalls"),
           format: () => void run("lsp.format"),
         }),
       });
