@@ -310,9 +310,12 @@
 
 .nb-inserter {
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 14px;
+  gap: 8px;
+  height: 24px;
+  margin: 4px 0;
+  padding-left: 50px;
   opacity: 0;
   position: relative;
   transition: opacity var(--t) var(--ease);
@@ -325,7 +328,7 @@
   right: 0;
   top: 50%;
   height: 1px;
-  background: var(--edge);
+  background: var(--bg-3);
 }
 
 .nb-inserter:hover,
@@ -336,19 +339,20 @@
 .nb-ins-btn {
   position: relative;
   z-index: 1;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--bg-3);
   border-radius: var(--radius-sm);
-  background: var(--bg-1);
-  color: var(--fg-3);
-  font-size: 10px;
+  background: var(--bg-2);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
   line-height: 1;
-  padding: 2px 9px;
+  padding: 4px 10px;
   cursor: pointer;
 }
 
 .nb-ins-btn:hover {
-  color: var(--accent);
+  color: var(--fg-1);
   border-color: var(--accent);
+  background: var(--hover);
 }
 
 /* Sharp angular layout matching Ayaz (--radius: 0): markdown stays editorial, code uses one crisp card */
@@ -485,6 +489,26 @@
 
 .nb-cell-selected .nb-cell-frame {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
+}
+
+/* Visually separate Markdown edit boxes from Code cells at a glance */
+.nb-cell-markdown .nb-cell-frame {
+  background: var(--bg-1);
+  border-style: dashed;
+  border-color: var(--bg-3);
+}
+
+.nb-cell-markdown .nb-editor .cm-scroller {
+  font-family: var(--font-ui);
+}
+
+.nb-cell-markdown .nb-count {
+  padding: 2px 5px;
+  border: 1px solid var(--bg-3);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .nb-editor {
