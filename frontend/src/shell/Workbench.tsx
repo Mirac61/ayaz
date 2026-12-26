@@ -1709,7 +1709,13 @@ export function Workbench({
       const n = ++uiSeq;
       return backend.uiPlugins().then(
         (list) => void (gone || n !== uiSeq || ui.set(list)),
-        (e) => fail(errText(e)),
+        (e) => {
+          if (!gone && n === uiSeq) {
+            // Fail closed: stop running plugins if the grant list cannot be re-read.
+            ui.set([]);
+          }
+          fail(errText(e));
+        },
       );
     };
     void loadUIPlugins();

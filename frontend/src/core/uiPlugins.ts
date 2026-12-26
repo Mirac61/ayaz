@@ -277,8 +277,15 @@ export function uiPlugins(host: UIHost) {
   const running = new Map<string, { hash: string; stop(): void }>();
   const styles = new Map<string, HTMLStyleElement>();
   // A plugin's style sheet must not be able to restyle what asks the user something, so it is off while a dialog is open.
+  const isDialogVisible = (el: Element) => {
+    if (el.closest("[hidden]")) {
+      return false;
+    }
+    const style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden";
+  };
   const guard = () => {
-    const off = !!document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]');
+    const off = [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')].some(isDialogVisible);
     for (const s of styles.values()) {
       s.disabled = off;
     }
@@ -288,7 +295,12 @@ export function uiPlugins(host: UIHost) {
       guard();
     }
   });
-  watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "role"] });
+  watch.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["open", "role", "hidden", "style", "class"],
+  });
 
   const set = (list: UIPlugin[]) => {
     const wanted = new Map(list.filter((p) => p.allowed && !p.error).map((p) => [p.id, p]));

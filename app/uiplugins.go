@@ -170,9 +170,13 @@ func (c ConfigService) InstallUIPlugin(id string) error {
 }
 
 // RemoveUIPlugin deletes an installed UI plugin and the consent for it.
+// Consent is revoked first so a partial failure never leaves an orphaned grant behind.
 func (c ConfigService) RemoveUIPlugin(id string) error {
 	if !packID.MatchString(id) {
 		return errors.New("not a plugin id")
+	}
+	if err := c.AllowUIPlugin(id, ""); err != nil {
+		return err
 	}
 	dir, err := uiPluginDir()
 	if err != nil {
@@ -181,5 +185,6 @@ func (c ConfigService) RemoveUIPlugin(id string) error {
 	if err := removeTree(filepath.Join(dir, id)); err != nil {
 		return err
 	}
-	return c.AllowUIPlugin(id, "")
+	configChanged("ui")
+	return nil
 }

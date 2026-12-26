@@ -65,15 +65,21 @@ export function uiPluginCommands({ fail, setPicker }: Ctx): Command[] {
     setPicker({
       title: "UI plugins",
       footer: "Enter allows or stops",
-      query: async (q) =>
-        (await backend.uiPlugins())
-          .map((p) => ({
-            label: p.error ? `${p.id}: ${p.error}` : `${p.name} ${p.version}`,
-            hint: p.error ? "error" : p.allowed ? "running, Enter stops it" : "not allowed",
-            action: { label: "Remove", run: () => backend.removeUIPlugin(p.id).catch(report) },
-            run: () => void (p.error ? null : p.allowed ? backend.allowUIPlugin(p.id, "").catch(report) : ask(p)),
-          }))
-          .filter(match(q)),
+      query: async (q) => {
+        try {
+          return (await backend.uiPlugins())
+            .map((p) => ({
+              label: p.error ? `${p.id}: ${p.error}` : `${p.name} ${p.version}`,
+              hint: p.error ? "error" : p.allowed ? "running, Enter stops it" : "not allowed",
+              action: { label: "Remove", run: () => backend.removeUIPlugin(p.id).catch(report) },
+              run: () => void (p.error ? null : p.allowed ? backend.allowUIPlugin(p.id, "").catch(report) : ask(p)),
+            }))
+            .filter(match(q));
+        } catch (e) {
+          report(e);
+          return [];
+        }
+      },
       pick: (it) => (it as unknown as { run(): void }).run(),
     });
   const add = () => {

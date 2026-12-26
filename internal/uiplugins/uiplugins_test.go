@@ -89,4 +89,8 @@ func TestManifestText(t *testing.T) {
 			t.Errorf("version %q accepted", version)
 		}
 	}
+	huge, _ := json.Marshal(Manifest{ID: "a", Name: "A", Version: "1", Description: strings.Repeat("x", maxManifest), Files: map[string]string{"main.js": ""}})
+	if _, err := ParseManifest("a", huge); err == nil {
+		t.Error("oversize manifest accepted")
+	}
 }

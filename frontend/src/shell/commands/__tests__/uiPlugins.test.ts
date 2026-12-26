@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { backend } from "../../../core/backend";
+import { Commands } from "../../../core/commands";
 import type { PickerSource } from "../../Picker";
 import type { Ctx } from "../context";
 import { uiPluginCommands } from "../uiPlugins";
@@ -13,25 +14,34 @@ test("allow asks with the rights first, stop takes consent back, no catalogue is
   const catalogue = vi.spyOn(backend, "uiCatalog").mockRejectedValue(new Error("offline"));
   let picker: PickerSource | null = null;
   const fail = vi.fn();
-  const [manage, install] = uiPluginCommands({ fail, setPicker: (s: PickerSource) => (picker = s) } as unknown as Ctx);
+  const commands = new Commands();
+  for (const cmd of uiPluginCommands({ fail, setPicker: (s: PickerSource) => (picker = s) } as unknown as Ctx)) {
+    commands.register(cmd);
+  }
   const open = () => picker as unknown as PickerSource;
   const first = async () => (await open().query("", "" as never))[0];
 
-  void manage.run();
+  await commands.run("plugins.ui");
   open().pick(await first(), 0 as never);
   expect(open().title).toBe("Allow to read the open file, restyle the app? Plugin A 1");
   open().pick(await first(), 0 as never);
   expect(allow).toHaveBeenCalledWith("a", "h");
 
   list.mockResolvedValue([{ ...p, allowed: true } as never]);
-  void manage.run();
+  await commands.run("plugins.ui");
   open().pick(await first(), 0 as never);
   expect(allow).toHaveBeenLastCalledWith("a", "");
   expect(catalogue).not.toHaveBeenCalled();
 
-  void install.run();
+  await commands.run("plugins.ui.install");
   await open().query("a", "" as never);
   await open().query("ab", "" as never);
   expect(catalogue).toHaveBeenCalledTimes(1);
   expect(fail).toHaveBeenCalledWith("offline");
+
+  fail.mockClear();
+  list.mockRejectedValueOnce(new Error("corrupt ui-allowed.json"));
+  await commands.run("plugins.ui");
+  expect(await open().query("", "" as never)).toEqual([]);
+  expect(fail).toHaveBeenCalledWith("corrupt ui-allowed.json");
 });

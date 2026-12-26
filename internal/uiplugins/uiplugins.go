@@ -72,6 +72,9 @@ func printable(s string, limit int) bool {
 
 // ParseManifest checks a plugin.json on its own; id is the folder or catalogue name it has to carry.
 func ParseManifest(id string, b []byte) (Manifest, error) {
+	if len(b) > maxManifest {
+		return Manifest{}, fmt.Errorf("plugin.json is larger than %d bytes", maxManifest)
+	}
 	var m Manifest
 	if err := json.Unmarshal(b, &m); err != nil {
 		return m, fmt.Errorf("plugin.json: %w", err)
