@@ -520,6 +520,47 @@
   background: color-mix(in srgb, var(--bg-0) 45%, var(--bg-1));
 }
 
+.nb-skeleton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--fg-1) 3%, var(--bg-1));
+}
+
+.nb-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--fg-1) 6%, transparent) 50%,
+    transparent 100%
+  );
+  animation: nb-shimmer 1.25s linear infinite;
+}
+
+.nb-skeleton-label {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg-4);
+}
+
+@keyframes nb-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 .nb-out-toggle {
   position: absolute;
   top: 6px;

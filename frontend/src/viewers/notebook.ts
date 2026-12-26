@@ -46,6 +46,7 @@ interface CellRuntime {
   durationMs?: number;
   error?: boolean;
   collapsed?: boolean;
+  lastHeight?: number;
 }
 
 const md = new MarkdownIt({ html: true, linkify: true });
@@ -427,6 +428,10 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       return;
     }
     const rt = runtime.get(cell.id) ?? { running: false, queued: false };
+    const outBox = main.querySelector<HTMLElement>(`[data-outputs-id="${cell.id}"]`);
+    if (outBox && !outBox.hidden && outBox.offsetHeight > 0) {
+      rt.lastHeight = outBox.offsetHeight;
+    }
     rt.queued = false;
     rt.running = true;
     rt.error = false;
@@ -547,6 +552,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       rt.error = msg.status === "error";
       runtime.set(cell.id, rt);
       renderCellGutter(cell);
+      updateCellOutputDOM(cell);
       kernelState = activeRuns.size > 0 ? "busy" : "idle";
       renderToolbar();
       updateStatus();
@@ -889,6 +895,15 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     }
     const rt = runtime.get(cell.id);
     if (cell.outputs.length === 0) {
+      if (rt?.running) {
+        const skel = el("div", "nb-skeleton");
+        const h = rt.lastHeight ? Math.max(44, Math.min(rt.lastHeight, 440)) : 40;
+        skel.style.height = `${h}px`;
+        skel.append(el("span", "nb-skeleton-label", "Running…"));
+        outBox.hidden = false;
+        outBox.replaceChildren(skel);
+        return;
+      }
       outBox.replaceChildren();
       outBox.hidden = true;
       return;
