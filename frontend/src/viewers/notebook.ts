@@ -1,6 +1,8 @@
 // Interactive Jupyter notebook editor/viewer: CodeMirror 6 cells, live Python kernel execution,
 // rich outputs with ANSI colors, markdown rendering, outline, variable inspector, and nbformat v4 saving.
 import DOMPurify from "dompurify";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 import MarkdownIt from "markdown-it";
 import { autocompletion, type CompletionContext } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -90,6 +92,38 @@ const cleanHtml = (html: string) => {
 };
 
 const cleanAnsi = (html: string) => DOMPurify.sanitize(html, { ALLOWED_TAGS: ["span"], ALLOWED_ATTR: ["style"] });
+
+// Renders Markdown with KaTeX math ($inline$ and $$display$$), skipping fenced/inline code spans.
+function renderMarkdownWithMath(source: string): string {
+  const mathTokens: { key: string; html: string }[] = [];
+  const stash = (expr: string, displayMode: boolean) => {
+    const key = `@@AYAZMATH${mathTokens.length}@@`;
+    mathTokens.push({
+      key,
+      html: katex.renderToString(expr.trim(), { displayMode, throwOnError: false, output: "html" }),
+    });
+    return key;
+  };
+  const codeTokens: { key: string; raw: string }[] = [];
+  const masked = source
+    .replace(/```[\s\S]*?```|`[^`\n]+`/g, (m) => {
+      const key = `@@AYAZCODE${codeTokens.length}@@`;
+      codeTokens.push({ key, raw: m });
+      return key;
+    })
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr: string) => stash(expr, true))
+    .replace(
+      /(^|[^\\$])\$([^\s$][^$\n]*?[^\s$]|[^\s$])\$(?!\d)/g,
+      (_, pre: string, expr: string) => `${pre}${stash(expr, false)}`,
+    )
+    .replace(/@@AYAZCODE(\d+)@@/g, (_, i: string) => codeTokens[Number(i)].raw);
+
+  let html = cleanHtml(md.render(masked));
+  for (const tok of mathTokens) {
+    html = html.replace(tok.key, () => tok.html);
+  }
+  return html;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, content = "") {
   const node = document.createElement(tag);
@@ -188,7 +222,7 @@ function renderOutput(o: NotebookOutput): HTMLElement | null {
   }
   if (data["text/markdown"]) {
     const box = el("div", "nb-output nb-html");
-    box.innerHTML = cleanHtml(md.render(fromLines(data["text/markdown"])));
+    box.innerHTML = renderMarkdownWithMath(fromLines(data["text/markdown"]));
     return box;
   }
   if (data["text/html"]) {
@@ -221,7 +255,7 @@ export function renderNotebook(source: string): HTMLElement | null {
   for (const c of doc.cells) {
     if (c.cell_type === "markdown") {
       const box = el("div", "nb-markdown");
-      box.innerHTML = cleanHtml(md.render(c.source));
+      box.innerHTML = renderMarkdownWithMath(c.source);
       page.append(box);
     } else {
       const cell = el("div", "nb-cell");
@@ -1660,7 +1694,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       if (cell.cell_type === "markdown" && !isEditing) {
         const mdBox = el("div", "nb-markdown");
         mdBox.innerHTML = cell.source.trim()
-          ? cleanHtml(md.render(cell.source))
+          ? renderMarkdownWithMath(cell.source)
           : '<span class="nb-placeholder">Click to edit markdown…</span>';
         mdBox.addEventListener("click", (e) => {
           if ((e.target as Element).closest("a[href]")) {

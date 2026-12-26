@@ -104,3 +104,20 @@ test("mounts interactive notebook with CodeMirror cells, outline, and save", asy
   handle.dispose();
   host.remove();
 });
+
+test("renders inline and display KaTeX math while leaving code untouched", () => {
+  const page = renderNotebook(
+    JSON.stringify({
+      cells: [
+        {
+          cell_type: "markdown",
+          source: ["Inline $E = mc^2$ and code `$not_math$`\n\n$$\\int_0^1 x^2 \\, dx = \\frac{1}{3}$$\n"],
+        },
+      ],
+    }),
+  )!;
+  document.body.append(page);
+  expect(page.querySelectorAll(".katex").length).toBe(2);
+  expect(page.querySelector("code")?.textContent).toBe("$not_math$");
+  page.remove();
+});
