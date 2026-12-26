@@ -3,10 +3,20 @@
 package app
 
 import (
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+// Wails' accelerator.String() formats the Cmd modifier using the host OS (Cmd on darwin, Ctrl elsewhere).
+func hostAccel(a string) string {
+	if runtime.GOOS != "darwin" {
+		return strings.ReplaceAll(a, "Cmd+", "Ctrl+")
+	}
+	return a
+}
 
 func makeTestMenu(goos string) *application.Menu {
 	menu := application.NewMenu()
@@ -74,8 +84,8 @@ func TestBuildAppMenuCrossPlatform(t *testing.T) {
 				if appSub.FindByLabel("Settings…") == nil || appSub.FindByLabel("Marketplace…") == nil {
 					t.Error("expected Settings… and Marketplace… in macOS App menu")
 				}
-				if closeItem := menu.FindByLabel("Close"); closeItem == nil || closeItem.GetAccelerator() != "Cmd+Shift+W" {
-					t.Errorf("expected Close accelerator to be Cmd+Shift+W, got %q", closeItem.GetAccelerator())
+				if closeItem := menu.FindByLabel("Close"); closeItem == nil || closeItem.GetAccelerator() != hostAccel("Cmd+Shift+W") {
+					t.Errorf("expected Close accelerator to be %q, got %q", hostAccel("Cmd+Shift+W"), closeItem.GetAccelerator())
 				}
 			} else {
 				if file.FindByLabel("Settings…") == nil || file.FindByLabel("Marketplace…") == nil {
@@ -133,8 +143,8 @@ func TestBuildAppMenuCrossPlatform(t *testing.T) {
 					t.Errorf("missing menu item %q", label)
 					continue
 				}
-				if got := item.GetAccelerator(); got != want {
-					t.Errorf("accelerator for %q on %s: got %q, want %q", label, goos, got, want)
+				if got := item.GetAccelerator(); got != hostAccel(want) {
+					t.Errorf("accelerator for %q on %s: got %q, want %q", label, goos, got, hostAccel(want))
 				}
 			}
 		})
