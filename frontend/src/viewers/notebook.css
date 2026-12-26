@@ -208,6 +208,10 @@
   background: var(--bg-sidebar);
 }
 
+.nb-side[hidden] {
+  display: none;
+}
+
 .nb-side-head {
   display: flex;
   align-items: center;
