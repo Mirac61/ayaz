@@ -84,6 +84,7 @@ export interface Settings extends FileSettings {
   inlayHints: boolean; // parameter names and types from the language server, inline
   semanticTokens: boolean; // the language server's token types colour the code over the syntax highlighting
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
+  minimap: boolean; // the file at a glance on the right edge of the editor
   autoSave: (typeof AUTO_SAVE)[number]; // writes changed files without :w, never formatting them
   saveBeforeRun: boolean; // tasks and tests write unsaved files first (Vim's 'autowrite')
   prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
@@ -151,6 +152,7 @@ export const DEFAULTS: Settings = {
   inlayHints: false,
   semanticTokens: true,
   stickyScroll: true,
+  minimap: false,
   autoSave: "off",
   saveBeforeRun: true,
   prose: false,
@@ -287,6 +289,7 @@ export function parseSettings(json: string): Settings {
     inlayHints,
     semanticTokens,
     stickyScroll,
+    minimap,
     autoSave,
     saveBeforeRun,
     prose,
@@ -336,6 +339,7 @@ export function parseSettings(json: string): Settings {
     ligatures,
     semanticTokens,
     stickyScroll,
+    minimap,
     saveBeforeRun,
     prose,
     breadcrumb,
@@ -586,6 +590,7 @@ export function parseSettings(json: string): Settings {
     ...(inlayHints !== undefined && { inlayHints }),
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
+    ...(minimap !== undefined && { minimap: minimap as boolean }),
     ...(autoSave !== undefined && { autoSave: autoSave as Settings["autoSave"] }), // checked above
     ...(saveBeforeRun !== undefined && { saveBeforeRun: saveBeforeRun as boolean }),
     ...(prose !== undefined && { prose: prose as boolean }),
