@@ -76,7 +76,7 @@ test("mounts interactive notebook with CodeMirror cells, outline, and save", asy
   expect(host.querySelector(".nb-outline-item")?.textContent).toBe("Intro");
 
   // Add a code cell
-  const addCodeBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "+ Code")!;
+  const addCodeBtn = [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Add code cell (b)")!;
   addCodeBtn.click();
   expect(host.querySelectorAll(".nb-cell").length).toBe(3);
   expect(handle.status()).toContain("modified");

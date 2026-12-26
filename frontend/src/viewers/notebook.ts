@@ -8,7 +8,7 @@ import { python } from "@codemirror/lang-python";
 import { markdown } from "@codemirror/lang-markdown";
 import { bracketMatching, indentOnInput, type LanguageSupport } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import { cmTheme } from "../theme/cm-theme";
 import {
@@ -65,11 +65,46 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, content 
   return node;
 }
 
-function makeButton(cls: string, label: string, title: string, onClick: () => void): HTMLButtonElement {
-  const btn = el("button", cls, label);
+const ICONS = {
+  play: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 4l15 8-15 8V4z"/></svg>',
+  stop: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>',
+  restart:
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  plus: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  clear:
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+  up: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
+  down: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  copy: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  trash:
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+  outline:
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+  vars: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>',
+  save: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>',
+  eyeOff:
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"/><path d="M1 1l22 22"/></svg>',
+} as const;
+
+function makeButton(
+  cls: string,
+  label: string,
+  title: string,
+  onClick: () => void,
+  icon?: keyof typeof ICONS,
+): HTMLButtonElement {
+  const btn = el("button", cls);
   btn.type = "button";
   btn.title = title;
   btn.setAttribute("aria-label", title);
+  if (icon) {
+    const ic = el("span", "nb-icon");
+    ic.innerHTML = ICONS[icon];
+    btn.append(ic);
+  }
+  if (label) {
+    btn.append(el("span", "nb-btn-label", label));
+  }
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
     onClick();
@@ -744,6 +779,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
         doc: cell.source,
         extensions: [
           cmTheme,
+          ...(cell.cell_type === "code" ? [lineNumbers()] : []),
           history(),
           bracketMatching(),
           indentOnInput(),
@@ -911,31 +947,56 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
 
     const left = el("div", "nb-toolbar-group");
     left.append(
-      makeButton("nb-tb-btn", "+ Code", "Add code cell (b)", () => insertCell(doc ? selectedIdx + 1 : 0, "code", true)),
-      makeButton("nb-tb-btn", "+ Markdown", "Add markdown cell", () => insertCell(doc ? selectedIdx + 1 : 0, "markdown", true)),
-      makeButton("nb-tb-btn nb-tb-primary", "▶ Run All", "Run all code cells", runAll),
+      makeButton("nb-tb-btn", "Code", "Add code cell (b)", () => insertCell(doc ? selectedIdx + 1 : 0, "code", true), "plus"),
+      makeButton(
+        "nb-tb-btn",
+        "Markdown",
+        "Add markdown cell",
+        () => insertCell(doc ? selectedIdx + 1 : 0, "markdown", true),
+        "plus",
+      ),
+      el("span", "nb-tb-sep"),
+      makeButton("nb-tb-btn nb-tb-primary", "Run All", "Run all code cells", runAll, "play"),
     );
-    const interruptBtn = makeButton("nb-tb-btn", "■ Interrupt", "Interrupt running cell", () => {
-      sendKernel({ cmd: "interrupt" });
-    });
+    const interruptBtn = makeButton(
+      "nb-tb-btn",
+      "Stop",
+      "Interrupt running cell",
+      () => {
+        sendKernel({ cmd: "interrupt" });
+      },
+      "stop",
+    );
     interruptBtn.disabled = kernelState !== "busy";
     left.append(
       interruptBtn,
-      makeButton("nb-tb-btn", "↻ Restart", "Restart kernel", () => {
-        sendKernel({ cmd: "restart" });
-      }),
-      makeButton("nb-tb-btn", "Clear", "Clear all outputs", clearAllOutputs),
+      makeButton(
+        "nb-tb-btn",
+        "Restart",
+        "Restart kernel",
+        () => {
+          sendKernel({ cmd: "restart" });
+        },
+        "restart",
+      ),
+      makeButton("nb-tb-btn", "Clear", "Clear all outputs", clearAllOutputs, "clear"),
     );
 
     const right = el("div", "nb-toolbar-group");
-    const outlineBtn = makeButton(`nb-tb-btn${showOutline ? " nb-tb-active" : ""}`, "Outline", "Toggle markdown outline", () => {
-      showOutline = !showOutline;
-      if (showOutline) {
-        showVars = false;
-      }
-      renderToolbar();
-      renderSide();
-    });
+    const outlineBtn = makeButton(
+      `nb-tb-btn${showOutline ? " nb-tb-active" : ""}`,
+      "Outline",
+      "Toggle markdown outline",
+      () => {
+        showOutline = !showOutline;
+        if (showOutline) {
+          showVars = false;
+        }
+        renderToolbar();
+        renderSide();
+      },
+      "outline",
+    );
     const varsBtn = makeButton(
       `nb-tb-btn${showVars ? " nb-tb-active" : ""}`,
       "Variables",
@@ -949,15 +1010,17 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
         renderToolbar();
         renderSide();
       },
+      "vars",
     );
     const saveBtn = makeButton(
       `nb-tb-btn${dirty ? " nb-tb-dirty" : ""}`,
-      saving ? "Saving…" : dirty ? "Save ●" : "Saved",
+      saving ? "Saving…" : dirty ? "Save" : "Saved",
       "Save notebook (Cmd/Ctrl+S)",
       () => void saveNotebook(),
+      "save",
     );
     saveBtn.disabled = saving || !dirty;
-    right.append(outlineBtn, varsBtn, saveBtn, dot, select);
+    right.append(outlineBtn, varsBtn, saveBtn, el("span", "nb-tb-sep"), dot, select);
     toolbar.replaceChildren(left, right);
   };
 
@@ -1038,32 +1101,38 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
 
       const actions = el("div", "nb-cell-actions");
       if (cell.cell_type === "code") {
-        actions.append(makeButton("nb-cell-btn", "▶", "Run cell (Shift+Enter)", () => runCellAt(idx, "stay")));
+        actions.append(makeButton("nb-cell-btn", "", "Run cell (Shift+Enter)", () => runCellAt(idx, "stay"), "play"));
       }
       actions.append(
-        makeButton("nb-cell-btn", "↑", "Move cell up", () => moveCell(idx, -1)),
-        makeButton("nb-cell-btn", "↓", "Move cell down", () => moveCell(idx, 1)),
+        makeButton("nb-cell-btn", "", "Move cell up", () => moveCell(idx, -1), "up"),
+        makeButton("nb-cell-btn", "", "Move cell down", () => moveCell(idx, 1), "down"),
         makeButton(
           "nb-cell-btn",
           cell.cell_type === "markdown" ? "Code" : "MD",
           cell.cell_type === "markdown" ? "Convert to code (y)" : "Convert to markdown (m)",
           () => convertCell(idx, cell.cell_type === "markdown" ? "code" : "markdown"),
         ),
-        makeButton("nb-cell-btn", "⧉", "Duplicate cell", () => duplicateCell(idx)),
+        makeButton("nb-cell-btn", "", "Duplicate cell", () => duplicateCell(idx), "copy"),
       );
       if (cell.cell_type === "code" && cell.outputs.length > 0) {
         actions.append(
-          makeButton("nb-cell-btn", "⊘", "Clear cell output", () => {
-            cell.outputs = [];
-            cell.execution_count = null;
-            runtime.delete(cell.id);
-            markDirty();
-            updateCellOutputDOM(cell);
-            renderCellGutter(cell);
-          }),
+          makeButton(
+            "nb-cell-btn",
+            "",
+            "Clear cell output",
+            () => {
+              cell.outputs = [];
+              cell.execution_count = null;
+              runtime.delete(cell.id);
+              markDirty();
+              updateCellOutputDOM(cell);
+              renderCellGutter(cell);
+            },
+            "eyeOff",
+          ),
         );
       }
-      actions.append(makeButton("nb-cell-btn nb-cell-del", "×", "Delete cell (dd)", () => deleteCell(idx)));
+      actions.append(makeButton("nb-cell-btn nb-cell-del", "", "Delete cell (dd)", () => deleteCell(idx), "trash"));
       card.append(actions);
 
       if (cell.cell_type === "markdown" && !isEditing) {
@@ -1083,7 +1152,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
         const gutter = el("div", "nb-gutter");
         gutter.dataset.gutterId = cell.id;
         if (cell.cell_type === "code") {
-          const runBtn = makeButton("nb-run-btn", "▶", "Run cell (Shift+Enter)", () => runCellAt(idx, "stay"));
+          const runBtn = makeButton("nb-run-btn", "", "Run cell (Shift+Enter)", () => runCellAt(idx, "stay"), "play");
           const rt = runtime.get(cell.id);
           const count = el(
             "div",
@@ -1101,6 +1170,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
           gutter.append(el("div", "nb-count", cell.cell_type === "markdown" ? "MD" : "RAW"));
         }
 
+        const frame = el("div", "nb-cell-frame");
         const editorHost = el("div", "nb-editor");
         let ed = editors.get(cell.id);
         if (!ed) {
@@ -1108,14 +1178,14 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
           editors.set(cell.id, ed);
         }
         editorHost.append(ed.dom);
-        row.append(gutter, editorHost);
-        card.append(row);
-
+        frame.append(editorHost);
         if (cell.cell_type === "code") {
           const outBox = el("div", "nb-outputs");
           outBox.dataset.outputsId = cell.id;
-          card.append(outBox);
+          frame.append(outBox);
         }
+        row.append(gutter, frame);
+        card.append(row);
       }
 
       page.append(card);
