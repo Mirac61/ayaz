@@ -13,8 +13,8 @@ test("open, edit, save, and conflict on external change", async ({ page }) => {
   await expect(tree.getByRole("treeitem", { name: "README.md" })).toBeVisible();
   await expect(tree).toBeFocused();
 
-  await page.keyboard.press("j"); // src/ → README.md
-  await page.keyboard.press("Enter");
+  // by name, not by j: parallel tests add folders between src/ and README.md
+  await tree.getByRole("treeitem", { name: "README.md" }).click();
   const content = page.locator(".cm-content");
   await expect(content).toContainText("# E2E workspace");
   await expect(page.locator(".titlebar .tab.active")).toContainText("README.md");
