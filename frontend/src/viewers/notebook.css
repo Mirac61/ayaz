@@ -711,7 +711,7 @@
 .nb-image-toggle {
   position: absolute;
   top: 6px;
-  right: 6px;
+  left: 6px;
   display: none;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
