@@ -669,6 +669,9 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row label="Sticky scroll" hint="The enclosing function stays on top of the editor.">
                   <Switch label="Sticky scroll" on={form.stickyScroll} onChange={(v) => set("stickyScroll", v)} />
                 </Row>
+                <Row label="Minimap" hint="The whole file at the right edge; a click jumps there.">
+                  <Switch label="Minimap" on={form.minimap} onChange={(v) => set("minimap", v)} />
+                </Row>
                 <Row label="Breadcrumb" hint="The path and the enclosing functions above the editor. Every part is a link.">
                   <Switch label="Breadcrumb" on={form.breadcrumb} onChange={(v) => set("breadcrumb", v)} />
                 </Row>
