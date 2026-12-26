@@ -69,6 +69,9 @@ func cli(ctx context.Context, log io.Writer, args ...string) ([]byte, error) {
 	if log != nil {
 		cmd.Stderr = io.MultiWriter(tail, log)
 	}
+	// cancelling ends everything the CLI started: docker build and initializeCommand are its children
+	proc.SetGroup(cmd)
+	cmd.Cancel = func() error { return proc.Kill(cmd) }
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -138,7 +141,7 @@ func Inspect(ctx context.Context, dir, config string) (Plan, error) {
 // wrap breaks a line into rows short enough to be shown whole: a command must not hide behind "…". Characters that
 // could reorder or hide text are replaced.
 func wrap(line string) []string {
-	const width = 80
+	const width = 60
 	runes := []rune(strings.Map(func(r rune) rune {
 		if unicode.IsPrint(r) {
 			return r
@@ -201,7 +204,7 @@ func hashFiles(dir, config string, parsed map[string]json.RawMessage) (string, e
 		} else if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(h, "%q %d\n", f, len(data))
+		_, _ = fmt.Fprintf(h, "%q %d\n", f, len(data))
 		h.Write(data)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
@@ -341,8 +344,9 @@ func install(ctx context.Context, up upResult, o Options) (string, error) {
 	return dockerExec(ctx, bytes.NewReader(binary), append([]string{"-i"}, append(run, script, "sh", version)...)...)
 }
 
+// A new container has no settings: without the first line every window would open on the first-start page.
 // The server ends when its stdin does: killing the local `docker exec` would leave it running in the container.
-const serve = `exec 3<&0; "$0" --workspace "$1" & p=$!; (cat <&3 >/dev/null; kill $p) >/dev/null 2>&1 & wait $p`
+const serve = `c="${XDG_CONFIG_HOME:-$HOME/.config}/ayaz"; [ -f "$c/settings.json" ] || { mkdir -p "$c" && echo '{"onboarded":true}' >"$c/settings.json"; }; exec 3<&0; "$0" --workspace "$1" & p=$!; (cat <&3 >/dev/null; kill $p) >/dev/null 2>&1 & wait $p`
 
 // Start brings the container up and runs the server in it. The caller has the user's consent for o's Plan.
 func Start(ctx context.Context, o Options) (*Session, error) {

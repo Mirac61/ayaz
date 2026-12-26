@@ -90,7 +90,8 @@ func main() {
 				ApplicationShouldTerminateAfterLastWindowClosed: true,
 			},
 		})
-		app.OpenRemoteWindow(a, sess, sess.LocalURL+"&kind=container", filepath.Base(folder), sess.Folder)
+		abs, _ := filepath.Abs(folder)
+		app.OpenRemoteWindow(a, sess, sess.LocalURL+"&kind=container", filepath.Base(abs), sess.Folder)
 		if err := a.Run(); err != nil {
 			log.Fatal(err)
 		}

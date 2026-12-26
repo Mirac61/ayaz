@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 
@@ -27,7 +28,8 @@ func ContainerCLI(folder string, rebuild bool) (*devcontainer.Session, error) {
 	}
 	// shortcut: the first configuration; the palette offers a choice
 	config := configs[0]
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 	plan, err := devcontainer.Inspect(ctx, dir, config)
 	if err != nil {
 		return nil, err

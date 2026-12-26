@@ -13,7 +13,7 @@ export function containerCommands({ ws, fail, setPicker }: Ctx): Command[] {
     fail(errText(e));
   };
   const start = async (config: string, hash: string, rebuild: boolean) => {
-    const progress = (text: string) => notify.add({ text, kind: "info", duration: 0, key: TOAST });
+    const progress = (text: string) => notify.add({ text, kind: "info", duration: 0, key: TOAST, quiet: true });
     progress("Starting the dev container… (Dev container: Cancel start)");
     const off = backend.onContainerOutput((line) => progress(`Dev container: ${line.slice(0, 160)}`));
     try {
