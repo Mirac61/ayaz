@@ -160,7 +160,7 @@ func (s *Session) reconnect(deadline time.Time, backoff time.Duration, immediate
 		if s.closed.Load() || s.ctx.Err() != nil {
 			return false, backoff
 		}
-		if !(immediate && first) {
+		if !immediate || !first {
 			timer := time.NewTimer(backoff)
 			select {
 			case <-timer.C:

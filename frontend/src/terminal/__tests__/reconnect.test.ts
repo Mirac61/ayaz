@@ -63,4 +63,39 @@ describe("createPtyStream", () => {
 
     ctrl.dispose();
   });
+
+  it("ignores send() during onOpen until the config frame has been sent", () => {
+    const sockets: WebSocket[] = [];
+    let ctrl!: ReturnType<typeof createPtyStream>;
+    const sentDuringOpen: unknown[] = [];
+
+    ctrl = createPtyStream({
+      ptyId: "pty-order-1",
+      stream: () => {
+        const s = makeMockSocket();
+        sockets.push(s);
+        return s;
+      },
+      reconnectManager: {
+        getState: () => "connected",
+        onReconnect: () => () => {},
+      },
+      onOpen: (sock) => {
+        ctrl.send(new Uint8Array([1, 2]));
+        sentDuringOpen.push(...(sock.send as ReturnType<typeof vi.fn>).mock.calls);
+        sock.send(JSON.stringify({ cols: 80, rows: 24 }));
+      },
+      onMessage: vi.fn(),
+      onExit: vi.fn(),
+    });
+
+    sockets[0].onopen?.(new Event("open"));
+    expect(sentDuringOpen).toHaveLength(0);
+    expect(sockets[0].send).toHaveBeenCalledTimes(1);
+    expect(sockets[0].send).toHaveBeenCalledWith(JSON.stringify({ cols: 80, rows: 24 }));
+
+    ctrl.send(new Uint8Array([0, 65]));
+    expect(sockets[0].send).toHaveBeenCalledTimes(2);
+    ctrl.dispose();
+  });
 });

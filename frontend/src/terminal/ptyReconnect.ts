@@ -30,8 +30,8 @@ export function createPtyStream(opts: PtyStreamOptions): PtyStreamController {
       if (disposed) {
         return;
       }
-      started = true;
       opts.onOpen(sock, ptyId);
+      started = true;
     };
     sock.onmessage = opts.onMessage;
     sock.onclose = () => {
