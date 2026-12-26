@@ -131,6 +131,17 @@ function installPatterns() {
   } as typeof open;
 }
 
+// An ex line without an editor to run it in (the Settings tab): only the aliases for commands. False: it is none.
+export function runExAlias(line: string): boolean {
+  const [, name = "", arg = ""] = /^\s*([a-z]*)(.*)$/i.exec(line) ?? [];
+  const found = EX.find(([full, prefix]) => full.startsWith(name) && name.startsWith(prefix));
+  if (!found) {
+    return false;
+  }
+  run(found[2], arg.trim());
+  return true;
+}
+
 // Runs a command by ID (core/commands). Vim's maps and ex commands are global, so the latest workbench's runner wins.
 export type Run = (id: string, arg?: string) => void;
 let run: Run = () => {};

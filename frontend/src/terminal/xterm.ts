@@ -6,11 +6,12 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
-import { backend } from "../core/backend";
+import { backend, reconnectManager } from "../core/backend";
 import { isMac } from "../core/keymap";
 import { terminalTheme, terminalTransparent } from "../theme/themes";
 import { fileLinks } from "./links";
 import { parseOsc7 } from "./osc";
+import { createPtyStream } from "./ptyReconnect";
 import { termFontSize, type TermHandle, type TermMode, type TermOptions } from "./terminal";
 
 const enc = new TextEncoder();
@@ -166,55 +167,103 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
     return !!m;
   });
 
-  const ws = backend.stream("pty");
-  // Go reads the config as the first frame (onopen below); keys or a resize before it would end the shell.
+  let disposed = false;
   let started = false;
-  const live = () => started && ws.readyState === WebSocket.OPEN;
   // the focus is there before the stream: keys typed until then wait, they are not dropped
   let typed = "";
-  const input = (data: string) => {
-    if (!started) {
-      typed += data;
-    } else if (live()) {
-      ws.send(frame(0, enc.encode(data)));
-    }
-  };
-  term.onData(input);
-  term.onResize(({ cols, rows }) => live() && ws.send(frame(1, enc.encode(JSON.stringify({ cols, rows })))));
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
-  ws.onmessage = (ev) => {
-    term.write(new Uint8Array(ev.data as ArrayBuffer), () => {
-      if (opts.onLiveOutput && !disposed) {
-        if (liveTimer) {
-          clearTimeout(liveTimer);
-        }
-        liveTimer = setTimeout(() => {
-          if (!disposed && opts.onLiveOutput) {
-            opts.onLiveOutput(bufferText(term));
-          }
-        }, 150);
+  let currentWs: WebSocket | undefined;
+  let resolveReady: (() => void) | undefined;
+  let rejectReady: ((err: Error) => void) | undefined;
+  const ready = new Promise<void>((resolve, reject) => {
+    resolveReady = resolve;
+    rejectReady = reject;
+  });
+
+  // Go reads the config as the first frame (onOpen below); keys or a resize before it would end the shell.
+  const persistent = !opts.cmd && !opts.onExitCode;
+  const ptyStream = createPtyStream({
+    stream: (name) => {
+      const sock = backend.stream(name);
+      currentWs = sock;
+      sock.onerror = () => {
+        rejectReady?.(new Error("pty stream failed"));
+        resolveReady = undefined;
+        rejectReady = undefined;
+      };
+      return sock;
+    },
+    reconnectManager,
+    ws: opts.ws,
+    ptyId: persistent ? undefined : "",
+    onOpen: (sock, ptyId) => {
+      fit.fit();
+      sock.send(
+        JSON.stringify({
+          cols: term.cols,
+          rows: term.rows,
+          ws: opts.ws ?? "",
+          ptyId,
+          cmd: opts.cmd ?? "",
+          dir: opts.dir ?? "",
+          env: opts.env,
+          exitReport: !!opts.onExitCode,
+          windowMs: opts.windowMs ?? 0,
+          maxBytes: opts.maxBytes ?? 0,
+        }),
+      );
+      started = true;
+      if (typed) {
+        const pending = typed;
+        typed = "";
+        sock.send(frame(0, enc.encode(pending)));
       }
-    });
-  };
-  let disposed = false;
-  ws.onclose = () => {
-    if (disposed) {
-      return;
-    }
-    // After the write callback, the last output is in the buffer too.
-    term.write("\r\n[process exited]\r\n", () => {
+      resolveReady?.();
+      resolveReady = undefined;
+      rejectReady = undefined;
+    },
+    onMessage: (ev) => {
+      term.write(new Uint8Array(ev.data as ArrayBuffer), () => {
+        if (opts.onLiveOutput && !disposed) {
+          if (liveTimer) {
+            clearTimeout(liveTimer);
+          }
+          liveTimer = setTimeout(() => {
+            if (!disposed && opts.onLiveOutput) {
+              opts.onLiveOutput(bufferText(term));
+            }
+          }, 150);
+        }
+      });
+    },
+    onExit: () => {
       if (disposed) {
         return;
       }
-      // a live report still pending would arrive after the final one
-      clearTimeout(liveTimer);
-      if (opts.onOutput) {
-        opts.onOutput(bufferText(term));
-      }
-      opts.onExitCode?.(exitCode);
-      opts.onExit?.();
-    });
+      // After the write callback, the last output is in the buffer too.
+      term.write("\r\n[process exited]\r\n", () => {
+        if (disposed) {
+          return;
+        }
+        // a live report still pending would arrive after the final one
+        clearTimeout(liveTimer);
+        if (opts.onOutput) {
+          opts.onOutput(bufferText(term));
+        }
+        opts.onExitCode?.(exitCode);
+        opts.onExit?.();
+      });
+    },
+  });
+  const input = (data: string) => {
+    if (!started) {
+      typed += data;
+    } else {
+      ptyStream.send(frame(0, enc.encode(data)));
+    }
   };
+  term.onData(input);
+  term.onResize(({ cols, rows }) => ptyStream.send(frame(1, enc.encode(JSON.stringify({ cols, rows })))));
 
   // Panes resize on splits and when the panel shows; a hidden element has no size to fit to.
   const ro = new ResizeObserver(() => el.clientWidth && el.clientHeight && fit.fit());
@@ -317,31 +366,6 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
     box.onblur = () => box.remove();
   };
 
-  const ready = new Promise<void>((resolve, reject) => {
-    ws.onopen = () => {
-      fit.fit();
-      ws.send(
-        JSON.stringify({
-          cols: term.cols,
-          rows: term.rows,
-          ws: opts.ws ?? "",
-          cmd: opts.cmd ?? "",
-          dir: opts.dir ?? "",
-          env: opts.env,
-          exitReport: !!opts.onExitCode,
-          windowMs: opts.windowMs ?? 0,
-          maxBytes: opts.maxBytes ?? 0,
-        }),
-      );
-      started = true;
-      if (typed) {
-        input(typed);
-      }
-      resolve();
-    };
-    ws.onerror = () => reject(new Error("pty stream failed"));
-  });
-
   const paint = () => {
     term.options.allowTransparency = terminalTransparent();
     term.options.theme = terminalTheme();
@@ -350,7 +374,9 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
 
   return {
     term,
-    ws,
+    get ws() {
+      return currentWs!;
+    },
     ready,
     input,
     text: () => bufferText(term),
@@ -372,7 +398,8 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
       }
       ro.disconnect();
       document.removeEventListener("ayaz:theme", paint);
-      ws.close(); // Go hangs up the shell's process group
+      ptyStream.send(frame(2, new Uint8Array(0))); // tell Go this is an explicit close, not a tunnel drop
+      ptyStream.dispose(); // Go hangs up the shell's process group
       term.dispose();
       delete el.dataset.term;
       delete el.dataset.mode;

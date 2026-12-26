@@ -21,6 +21,7 @@ import { toggleDiagText } from "../diagText";
 import { setZoom, zoomLevel, ZOOM_STEP } from "../zoom";
 import { matchBuffer } from "./find";
 import type { Ctx } from "./context";
+import { showSettings } from "../pages";
 
 const TABS_KEY = "ayaz.tabs";
 const SKIN_HINTS: Record<Skin, string> = {
@@ -336,7 +337,7 @@ export function viewCommands({ ed, say, fail, setPicker }: Ctx): Command[] {
       },
     },
     { id: "window.new", title: "New window", run: () => backend.newWindow() },
-    { id: "settings.open", title: "Open settings (:settings)", run: () => backend.openSettings() },
+    { id: "settings.open", title: "Open settings (:settings)", run: showSettings },
     {
       id: "extensions.open",
       title: "Open marketplace",

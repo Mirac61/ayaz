@@ -15,6 +15,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as git$0 from "../internal/git/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as plugins$0 from "../internal/plugins/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as index$0 from "../internal/index/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -57,6 +60,15 @@ export function Close(ws: string): $CancellablePromise<void> {
  */
 export function CloseWindow(): $CancellablePromise<void> {
     return $Call.ByID(2829396127);
+}
+
+/**
+ * Config opens the config folder as a workspace no window owns, for the Settings tab.
+ */
+export function Config(): $CancellablePromise<$models.Info | null> {
+    return $Call.ByID(2869601811).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function Copy(ws: string, $from: string, to: string): $CancellablePromise<void> {
@@ -727,3 +739,33 @@ const $$createType31 = $models.Swap.createFrom;
 const $$createType32 = $Create.Array($$createType31);
 const $$createType33 = $models.OpenEvent.createFrom;
 const $$createType34 = $Create.Nullable($$createType33);
+
+export function ContainerCancel(): $CancellablePromise<void> {
+    return $Call.ByID(1959612086);
+}
+
+export function ContainerConfigs(ws: string): $CancellablePromise<any> {
+    return $Call.ByID(3087641203, ws);
+}
+
+export function ContainerInspect(ws: string, config: string): $CancellablePromise<any> {
+    return $Call.ByID(1258242744, ws, config);
+}
+
+export function ContainerOpen(ws: string, config: string, hash: string, rebuild: boolean): $CancellablePromise<any> {
+    return $Call.ByID(3104183668, ws, config, hash, rebuild);
+}
+
+/**
+ * RunPlugin runs one plugin command on text.
+ */
+export function RunPlugin(ws: string, name: string, command: string, text: string): $CancellablePromise<plugins$0.Result> {
+    return $Call.ByID(3042239177, ws, name, command, text);
+}
+
+/**
+ * AllowPluginRead remembers that this plugin file may read the workspace's folder.
+ */
+export function AllowPluginRead(ws: string, sum: string): $CancellablePromise<void> {
+    return $Call.ByID(727236817, ws, sum);
+}

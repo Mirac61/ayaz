@@ -320,6 +320,7 @@ test("file.save captures paneId and buffer before formatting so tab switches do 
     ed: {
       active: 2,
       current: () => current,
+      currentTab: () => undefined,
       format: async (force: boolean, paneId: number, target: Buffer) => {
         log.push(`format force=${force} pane=${paneId} buf=${target.path}`);
         current = bufB;
@@ -356,6 +357,7 @@ test(":wq closes the pane it saved, not the one active when the save finishes", 
         return active;
       },
       current: () => b,
+      currentTab: () => undefined,
       format: async () => {
         active = 2; // the user clicks the other split while the formatter runs
         return "none";

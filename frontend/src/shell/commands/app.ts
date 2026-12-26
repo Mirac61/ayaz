@@ -4,6 +4,7 @@ import type { Command } from "../../core/commands";
 import { notify, type ToastKind } from "../../core/notifications";
 import { updaterStore } from "../../core/updater";
 import { bang, errText, type Ctx } from "./context";
+import { settingsDraft } from "../pages";
 
 // The window state these commands change lives in the Workbench.
 export interface AppOps {
@@ -55,6 +56,9 @@ export function appCommands({ ed, say, fail, setPicker, run }: Ctx, ops: AppOps)
       run: async (a) => {
         const force = bang(a).force;
         try {
+          if (!force && settingsDraft.dirty) {
+            await settingsDraft.save();
+          }
           for (const b of ed.buffers.dirty()) {
             await ed.buffers.save(b, force);
             say(`"${b.path}" written`);
@@ -65,6 +69,9 @@ export function appCommands({ ed, say, fail, setPicker, run }: Ctx, ops: AppOps)
         }
         if (!force && ed.anyUnnamedText()) {
           return fail("Unsaved text in [No Name] (add ! to discard)");
+        }
+        if (!force && settingsDraft.dirty) {
+          return fail("Unsaved changes in Settings (add ! to discard)");
         }
         saveNow();
         await backend.closeWindow();
