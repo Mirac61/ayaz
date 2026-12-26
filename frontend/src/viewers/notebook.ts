@@ -276,9 +276,12 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     }
   };
 
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
   const sendKernel = (payload: Record<string, unknown>) => {
     if (sock && sock.readyState === WebSocket.OPEN) {
-      sock.send(JSON.stringify(payload));
+      sock.send(enc.encode(JSON.stringify(payload)));
       return true;
     }
     return false;
@@ -328,22 +331,29 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       renderToolbar();
       return;
     }
-    sock.addEventListener("open", () => {
+    sock.onopen = () => {
       sendKernel({ ws: ctx.wsId, path: ctx.path ?? "", python: selectedKernel });
-    });
-    sock.addEventListener("message", (ev) => {
-      if (typeof ev.data !== "string") {
+    };
+    sock.onmessage = (ev) => {
+      let text = "";
+      if (typeof ev.data === "string") {
+        text = ev.data;
+      } else if (ev.data instanceof ArrayBuffer) {
+        text = dec.decode(ev.data);
+      } else if (ArrayBuffer.isView(ev.data)) {
+        text = dec.decode(ev.data);
+      } else {
         return;
       }
       let msg: Record<string, any>;
       try {
-        msg = JSON.parse(ev.data);
+        msg = JSON.parse(text);
       } catch {
         return;
       }
       handleKernelFrame(msg);
-    });
-    sock.addEventListener("close", () => {
+    };
+    sock.onclose = () => {
       sock = null;
       kernelState = "off";
       activeRuns.clear();
@@ -356,7 +366,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
         renderToolbar();
         updateStatus();
       }
-    });
+    };
   };
 
   const findCell = (id: string) => doc?.cells.find((c) => c.id === id) ?? null;
