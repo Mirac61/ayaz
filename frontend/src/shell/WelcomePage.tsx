@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { FileSearch, FolderOpen, GitBranch, SquareTerminal, TextSearch } from "lucide-react";
 import { backend } from "../core/backend";
 import { isRemoteMode } from "../core/nativeBridge";
+import { notify } from "../core/notifications";
 import { AyazLogo } from "./AyazLogo";
 import { recentFolders, recentRemoteFolders, type RemoteRecent } from "./folders";
 import { KeyBinding } from "./KeyBinding";
@@ -38,7 +39,7 @@ export function WelcomePage({ name, root, branch, changes, files, covered, keys,
     let live = true;
     backend.recentRemoteFolders().then(
       (list) => {
-        if (live && list.length > 0) {
+        if (live) {
           setRemotes(list.slice(0, 4));
         }
       },
@@ -146,7 +147,11 @@ export function WelcomePage({ name, root, branch, changes, files, covered, keys,
                 tabIndex={-1}
                 title={`${f.host}:${f.root}`}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => void backend.openRemoteFolder?.(f.host, f.root)}
+                onClick={() =>
+                  void backend
+                    .openRemoteFolder?.(f.host, f.root)
+                    .catch((e) => notify.fail(e instanceof Error ? e.message : String(e)))
+                }
               >
                 <span className="hub-what">
                   {f.host}: {f.name}

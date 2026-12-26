@@ -30,4 +30,9 @@ func TestSubDirs(t *testing.T) {
 	if _, err := s.SubDirs("relative"); err == nil {
 		t.Fatal("expected error for relative path")
 	}
+	// Empty HOME must not silently resolve ~/foo to /foo.
+	t.Setenv("HOME", "")
+	if _, err := s.SubDirs("~/foo"); err == nil {
+		t.Fatal("expected error for ~ when HOME is empty")
+	}
 }

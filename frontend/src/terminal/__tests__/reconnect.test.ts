@@ -98,4 +98,43 @@ describe("createPtyStream", () => {
     expect(sockets[0].send).toHaveBeenCalledTimes(2);
     ctrl.dispose();
   });
+
+  it("sends minimal config and frameClose on reconnect when disposed while disconnected", () => {
+    const sockets: WebSocket[] = [];
+    let onReconnectCb: (() => void) | undefined;
+    const onOpen = vi.fn();
+
+    const ctrl = createPtyStream({
+      ptyId: "pty-close-1",
+      ws: "ws-1",
+      stream: () => {
+        const s = makeMockSocket();
+        sockets.push(s);
+        return s;
+      },
+      reconnectManager: {
+        getState: () => "reconnecting",
+        onReconnect: (fn) => {
+          onReconnectCb = fn;
+          return () => {
+            onReconnectCb = undefined;
+          };
+        },
+      },
+      onOpen,
+      onMessage: vi.fn(),
+      onExit: vi.fn(),
+    });
+
+    ctrl.dispose();
+    expect(onReconnectCb).toBeDefined();
+
+    onReconnectCb?.();
+    expect(sockets).toHaveLength(2);
+    sockets[1].onopen?.(new Event("open"));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(sockets[1].send).toHaveBeenNthCalledWith(1, JSON.stringify({ cols: 1, rows: 1, ws: "ws-1", ptyId: "pty-close-1" }));
+    expect(sockets[1].send).toHaveBeenNthCalledWith(2, new Uint8Array([2]));
+    expect(sockets[1].close).toHaveBeenCalledTimes(1);
+  });
 });

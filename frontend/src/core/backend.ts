@@ -138,12 +138,12 @@ export interface Backend {
   openFolderDialog(): Promise<Info | null>;
   openFolder(root: string): Promise<Info | null>;
   openScratch(): Promise<Info | null>; // the notes folder next to settings.json
-  folderSummary(root: string): Promise<Summary>;
+  folderSummary(root: string): Promise<Summary>; // branch and changes of a folder that is not open
   recentRemoteFolders?(): Promise<{ host: string; root: string; name: string; at: number }[]>;
   forgetRemoteFolder?(host: string, root: string): Promise<void>;
   openRemoteFolder?(host: string, root: string): Promise<void>;
   homeDir?(): Promise<string>;
-  subDirs?(dir: string): Promise<string[]>; // branch and changes of a folder that is not open
+  subDirs?(dir: string): Promise<string[]>;
   clone(repoURL: string): Promise<Info | null>;
   closeWorkspace(ws: string): Promise<void>; // watcher, index, shells, servers (ADR-0014)
   // SVG from the installed plantuml; rejects when it isn't there

@@ -150,11 +150,26 @@ func (s *Session) supervise() {
 				return
 			}
 		}
+		s.drainRetry()
 		connStart = time.Now()
 	}
 }
 
+func (s *Session) drainRetry() {
+	if s.retryCh == nil {
+		return
+	}
+	for {
+		select {
+		case <-s.retryCh:
+		default:
+			return
+		}
+	}
+}
+
 func (s *Session) reconnect(deadline time.Time, backoff time.Duration, immediate bool) (bool, time.Duration) {
+	s.drainRetry()
 	first := true
 	for time.Now().Before(deadline) {
 		if s.closed.Load() || s.ctx.Err() != nil {

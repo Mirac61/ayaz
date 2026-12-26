@@ -32,4 +32,10 @@ func TestRemoteFoldersPersistence(t *testing.T) {
 	if len(list) != 1 || list[0].Host != "vm2" {
 		t.Fatalf("unexpected list after forget: %+v", list)
 	}
+	if err := RememberRemoteFolder("-bad", "/srv/x"); err == nil {
+		t.Fatal("expected error for invalid host starting with '-'")
+	}
+	if err := s.OpenRemoteFolder("user@a:bad", "/srv/x"); err == nil {
+		t.Fatal("expected error for invalid host containing ':'")
+	}
 }

@@ -178,6 +178,7 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
   });
 
   // Go reads the config as the first frame (onOpen below); keys or a resize before it would end the shell.
+  const persistent = !opts.cmd && !opts.onExitCode;
   const ptyStream = createPtyStream({
     stream: (name) => {
       const sock = backend.stream(name);
@@ -190,6 +191,8 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
       return sock;
     },
     reconnectManager,
+    ws: opts.ws,
+    ptyId: persistent ? undefined : "",
     onOpen: (sock, ptyId) => {
       fit.fit();
       sock.send(

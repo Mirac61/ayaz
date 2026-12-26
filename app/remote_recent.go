@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
@@ -62,20 +63,47 @@ func loadRemoteFoldersLocked(p string) []RemoteFolder {
 }
 
 func saveRemoteFoldersLocked(p string, list []RemoteFolder) error {
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+	dir := filepath.Dir(p)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	b, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, b, 0o600)
+	tmp, err := os.CreateTemp(dir, ".remote-folders-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, p); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	return nil
 }
 
 // RememberRemoteFolder records a remote folder in the local history file so the Start Hub lists it across origins.
 func RememberRemoteFolder(host, root string) error {
 	if host == "" || root == "" {
 		return nil
+	}
+	if _, _, err := remote.ParseTarget(host + ":" + root); err != nil {
+		return err
 	}
 	p, err := remoteFoldersPath()
 	if err != nil {
@@ -136,6 +164,9 @@ func (s *WorkspaceService) ForgetRemoteFolder(host, root string) error {
 // OpenRemoteFolder starts an SSH tunnel to host:root and opens a native remote window.
 func (s *WorkspaceService) OpenRemoteFolder(host, root string) error {
 	target := host + ":" + root
+	if _, _, err := remote.ParseTarget(target); err != nil {
+		return err
+	}
 	sess, err := remote.Start(context.Background(), remote.Config{
 		Target:  target,
 		Version: AppVersion,
@@ -146,6 +177,8 @@ func (s *WorkspaceService) OpenRemoteFolder(host, root string) error {
 	_ = RememberRemoteFolder(host, root)
 	if a := application.Get(); a != nil {
 		OpenRemoteWindow(a, sess, sess.LocalURL, host, root)
+		return nil
 	}
-	return nil
+	CloseRemoteSession(sess)
+	return errors.New("application is not running")
 }

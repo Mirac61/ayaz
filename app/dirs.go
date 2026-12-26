@@ -19,7 +19,11 @@ func (s *WorkspaceService) HomeDir() string {
 // for the folder switcher to browse. Links to folders count; files and unreadable entries do not.
 func (s *WorkspaceService) SubDirs(dir string) ([]string, error) {
 	if dir == "~" || strings.HasPrefix(dir, "~/") {
-		dir = filepath.Join(s.HomeDir(), dir[1:])
+		home := s.HomeDir()
+		if home == "" {
+			return nil, os.ErrNotExist
+		}
+		dir = filepath.Join(home, dir[1:])
 	}
 	if !filepath.IsAbs(dir) {
 		return nil, os.ErrInvalid
@@ -38,10 +42,10 @@ func (s *WorkspaceService) SubDirs(dir string) ([]string, error) {
 				out = append(out, p)
 			}
 		}
-		if len(out) >= maxDirsListed {
-			break
-		}
 	}
 	sort.Strings(out)
+	if len(out) > maxDirsListed {
+		out = out[:maxDirsListed]
+	}
 	return out, nil
 }

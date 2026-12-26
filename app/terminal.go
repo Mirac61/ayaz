@@ -96,7 +96,7 @@ func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 			return
 		}
 	}
-	if cfg.PtyID != "" {
+	if cfg.PtyID != "" && cfg.Cmd == "" && !cfg.ExitReport && len(cfg.PtyID) <= 128 {
 		s.servePersistentTerminal(c, cfg)
 		return
 	}
@@ -153,10 +153,14 @@ func (s *WorkspaceService) getOrStartPty(cfg termConfig) (*ptyEntry, bool, error
 	}
 	if existing, ok := s.ptySessions[cfg.PtyID]; ok {
 		existing.mu.Lock()
-		alive := !existing.closed && existing.ws == cfg.WS
+		closed := existing.closed
+		sameWS := existing.ws == cfg.WS
 		existing.mu.Unlock()
-		if alive {
+		if !closed {
 			s.mu.Unlock()
+			if !sameWS {
+				return nil, false, os.ErrPermission
+			}
 			return existing, true, nil
 		}
 	}
@@ -185,6 +189,20 @@ func (s *WorkspaceService) getOrStartPty(cfg termConfig) (*ptyEntry, bool, error
 	s.mu.Lock()
 	if s.ptySessions == nil {
 		s.ptySessions = map[string]*ptyEntry{}
+	}
+	if existing, ok := s.ptySessions[cfg.PtyID]; ok {
+		existing.mu.Lock()
+		closed := existing.closed
+		sameWS := existing.ws == cfg.WS
+		existing.mu.Unlock()
+		if !closed {
+			s.mu.Unlock()
+			sess.Close()
+			if !sameWS {
+				return nil, false, os.ErrPermission
+			}
+			return existing, true, nil
+		}
 	}
 	s.ptySessions[cfg.PtyID] = entry
 	s.terms[sess] = cfg.WS
@@ -276,7 +294,16 @@ func (s *WorkspaceService) servePersistentTerminal(c *application.StreamConn, cf
 	entry.mu.Unlock()
 
 	if len(replay) > 0 {
-		_ = c.Send(replay)
+		if err := c.Send(replay); err != nil {
+			entry.mu.Lock()
+			entry.replay = append(replay, entry.replay...)
+			if len(entry.replay) > ptyReplayMaxBytes {
+				entry.replay = entry.replay[len(entry.replay)-ptyReplayMaxBytes:]
+			}
+			entry.mu.Unlock()
+			entry.sendMu.Unlock()
+			return
+		}
 	}
 	entry.sendMu.Unlock()
 

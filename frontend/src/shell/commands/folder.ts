@@ -26,24 +26,47 @@ function parentDir(dir: string): string {
   return clean.slice(0, i);
 }
 
-export function folderCommands({ ws, setPicker, fail }: Ctx, ops: FolderOps): Command[] {
+export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[] {
   const { switchProject } = ops;
 
-  const openRemotePicker = async (startDir?: string) => {
+  const openRemotePicker = (startDir?: string) => {
     let dir = startDir || ws.root || "/";
-    if (!startDir && backend.homeDir && !dir.startsWith("/")) {
+    let homeDir = "";
+    let homeLoaded = false;
+    const ensureHome = async () => {
+      if (homeLoaded || !backend.homeDir) {
+        return homeDir;
+      }
+      homeLoaded = true;
       try {
-        dir = (await backend.homeDir()) || dir;
+        homeDir = (await backend.homeDir()) || "";
       } catch {
         /* keep fallback */
       }
-    }
+      if (!startDir && !dir.startsWith("/") && homeDir) {
+        dir = homeDir;
+      }
+      return homeDir;
+    };
+    const expandHome = (p: string) => {
+      if (p === "~") {
+        return homeDir || p;
+      }
+      if (p.startsWith("~/") && homeDir) {
+        return `${homeDir.replace(/\/+$/, "")}${p.slice(1)}`;
+      }
+      return p;
+    };
+    let cachedDir: string | null = null;
+    let cachedEntries: string[] = [];
+    let cachedError = "";
     const host = remoteInfo()?.host || "remote";
     setPicker({
       title: `Open remote folder (${host})`,
       placeholder: dir,
       footer: "Enter browse or open · type /path or ~/path to jump",
       async query(q) {
+        await ensureHome();
         const trimmed = q.trim();
         let activeDir = dir;
         let filter = "";
@@ -62,19 +85,27 @@ export function folderCommands({ ws, setPicker, fail }: Ctx, ops: FolderOps): Co
         } else {
           filter = trimmed.toLowerCase();
         }
-        let entries: string[] = [];
-        try {
-          entries = (await backend.subDirs?.(activeDir)) ?? [];
-        } catch (e) {
-          fail(e instanceof Error ? e.message : String(e));
+        const resolvedDir = expandHome(activeDir);
+        if (cachedDir !== resolvedDir) {
+          cachedDir = resolvedDir;
+          cachedError = "";
+          try {
+            cachedEntries = (await backend.subDirs?.(resolvedDir)) ?? [];
+          } catch (e) {
+            cachedEntries = [];
+            cachedError = e instanceof Error ? e.message : String(e);
+          }
         }
         const items: { label: string; hint?: string; root?: string; browse?: string; icon?: ReturnType<typeof folderIcon> }[] = [
-          { label: `Open ${activeDir.replace(HOME_RE, "~")}`, hint: "current", root: activeDir, icon: folderIcon(true) },
+          { label: `Open ${resolvedDir.replace(HOME_RE, "~")}`, hint: "current", root: resolvedDir, icon: folderIcon(true) },
         ];
-        if (activeDir !== "/" && activeDir !== "~") {
-          items.push({ label: "..", hint: "parent", browse: parentDir(activeDir), icon: folderIcon(false) });
+        if (resolvedDir !== "/" && resolvedDir !== "~") {
+          items.push({ label: "..", hint: "parent", browse: parentDir(resolvedDir), icon: folderIcon(false) });
         }
-        for (const p of entries) {
+        if (cachedError) {
+          items.push({ label: cachedError, hint: "error", icon: folderIcon(false) });
+        }
+        for (const p of cachedEntries) {
           const name = p.slice(p.lastIndexOf("/") + 1);
           if (filter && !name.toLowerCase().includes(filter)) {
             continue;

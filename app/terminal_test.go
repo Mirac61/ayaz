@@ -238,6 +238,14 @@ func TestPersistentPtyReattachAndReplay(t *testing.T) {
 	if !reattached || second != first {
 		t.Fatal("second attach should reuse the existing shell entry")
 	}
+	// A different workspace must not be able to hijack or overwrite another workspace's ptyId.
+	otherWS, err := s.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.getOrStartPty(termConfig{Cols: 80, Rows: 24, WS: otherWS.ID, PtyID: "pty-persist-1"}); err == nil {
+		t.Fatal("expected error when another workspace reuses an active ptyId")
+	}
 	first.mu.Lock()
 	first.appendReplay([]byte("hello "))
 	first.appendReplay([]byte("world"))
