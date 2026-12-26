@@ -7,9 +7,11 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { python } from "@codemirror/lang-python";
 import { markdown } from "@codemirror/lang-markdown";
 import { bracketMatching, indentOnInput, type LanguageSupport } from "@codemirror/language";
+import { linter, type Diagnostic } from "@codemirror/lint";
 import { EditorState } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { EditorView, hoverTooltip, keymap, lineNumbers } from "@codemirror/view";
 import { vim } from "@replit/codemirror-vim";
+import { ghost, ghostSource, type GhostProvider } from "../editor/ghost";
 import { isVim } from "../core/settings";
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
 import { cmTheme } from "../theme/cm-theme";
@@ -40,6 +42,23 @@ interface KernelVar {
   name: string;
   type: string;
   repr: string;
+}
+
+interface KernelHover {
+  symbol: string;
+  type: string;
+  signature?: string;
+  summary?: string;
+  doc?: string;
+}
+
+interface KernelDiag {
+  line: number;
+  col: number;
+  end_line: number;
+  end_col: number;
+  severity: "error" | "warning" | "info";
+  message: string;
 }
 
 interface CellRuntime {
@@ -87,6 +106,8 @@ const ICONS = {
   save: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>',
   eyeOff:
     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"/><path d="M1 1l22 22"/></svg>',
+  format:
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h13"/></svg>',
 } as const;
 
 function makeButton(
@@ -267,6 +288,9 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
   const activeRuns = new Map<string, string>(); // reqId -> cellId
   const runtime = new Map<string, CellRuntime>();
   const completionWaiters = new Map<string, (items: string[]) => void>();
+  const diagWaiters = new Map<string, (items: KernelDiag[]) => void>();
+  const hoverWaiters = new Map<string, (h: KernelHover | null) => void>();
+  const formatWaiters = new Map<string, (f: { formatted: string; formatter: string; message?: string }) => void>();
   let varsWaiter: ((list: KernelVar[]) => void) | null = null;
 
   // Mounted CodeMirror editors for code cells & active markdown editor
@@ -437,6 +461,113 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
     });
   };
 
+  const requestDiagnostics = (code: string): Promise<KernelDiag[]> => {
+    if (!sock || sock.readyState !== WebSocket.OPEN || kernelState === "busy") {
+      return Promise.resolve([]);
+    }
+    const id = `chk-${++runSeq}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        diagWaiters.delete(id);
+        resolve([]);
+      }, 800);
+      diagWaiters.set(id, (items) => {
+        clearTimeout(timer);
+        resolve(items);
+      });
+      sendKernel({ cmd: "check", id, code });
+    });
+  };
+
+  const requestHover = (code: string, cursor: number): Promise<KernelHover | null> => {
+    if (!sock || sock.readyState !== WebSocket.OPEN || kernelState === "busy") {
+      return Promise.resolve(null);
+    }
+    const id = `hov-${++runSeq}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        hoverWaiters.delete(id);
+        resolve(null);
+      }, 800);
+      hoverWaiters.set(id, (h) => {
+        clearTimeout(timer);
+        resolve(h);
+      });
+      sendKernel({ cmd: "hover", id, code, cursor });
+    });
+  };
+
+  const requestFormat = (code: string): Promise<{ formatted: string; formatter: string; message?: string } | null> => {
+    if (!sock || sock.readyState !== WebSocket.OPEN || kernelState === "busy") {
+      return Promise.resolve(null);
+    }
+    const id = `fmt-${++runSeq}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        formatWaiters.delete(id);
+        resolve(null);
+      }, 4000);
+      formatWaiters.set(id, (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      });
+      sendKernel({ cmd: "format", id, code });
+    });
+  };
+
+  const formatCell = async (cell: NotebookCell) => {
+    if (cell.cell_type !== "code") {
+      return;
+    }
+    const res = await requestFormat(cell.source);
+    if (!res) {
+      notify("Formatter unavailable (run a cell or select a kernel)", true);
+      return;
+    }
+    if (!res.formatter) {
+      notify(res.message || "Could not format cell", true);
+      return;
+    }
+    const ed = editors.get(cell.id);
+    if (ed && res.formatted !== cell.source) {
+      ed.dispatch({ changes: { from: 0, to: ed.state.doc.length, insert: res.formatted } });
+      notify(`Formatted (${res.formatter})`);
+    } else {
+      notify(`Already formatted (${res.formatter})`);
+    }
+  };
+
+  const gotoDefinition = (symbol: string) => {
+    if (!doc || !symbol) {
+      return false;
+    }
+    const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const patterns = [new RegExp(`^\\s*(?:def|class)\\s+${escaped}\\b`, "m"), new RegExp(`^\\s*${escaped}\\s*[:=](?!=)`, "m")];
+    for (const pat of patterns) {
+      for (let i = 0; i < doc.cells.length; i++) {
+        const c = doc.cells[i];
+        if (c.cell_type !== "code") {
+          continue;
+        }
+        const m = pat.exec(c.source);
+        if (m) {
+          selectedIdx = i;
+          editingIdx = i;
+          renderAllCells();
+          const ed = editors.get(c.id);
+          if (ed) {
+            const pos = Math.min(m.index, ed.state.doc.length);
+            ed.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+            ed.focus();
+          }
+          return true;
+        }
+      }
+    }
+    notify(`No definition for "${symbol}" in this notebook`);
+    return false;
+  };
+
   const requestVars = () => {
     if (!sock || sock.readyState !== WebSocket.OPEN) {
       return;
@@ -582,6 +713,34 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       if (fn) {
         completionWaiters.delete(msg.id);
         fn(Array.isArray(msg.items) ? msg.items : []);
+      }
+      return;
+    }
+    if (type === "diagnostics") {
+      const fn = diagWaiters.get(msg.id);
+      if (fn) {
+        diagWaiters.delete(msg.id);
+        fn(Array.isArray(msg.diagnostics) ? msg.diagnostics : []);
+      }
+      return;
+    }
+    if (type === "hover") {
+      const fn = hoverWaiters.get(msg.id);
+      if (fn) {
+        hoverWaiters.delete(msg.id);
+        fn(msg.hover ?? null);
+      }
+      return;
+    }
+    if (type === "formatted") {
+      const fn = formatWaiters.get(msg.id);
+      if (fn) {
+        formatWaiters.delete(msg.id);
+        fn({
+          formatted: typeof msg.formatted === "string" ? msg.formatted : "",
+          formatter: typeof msg.formatter === "string" ? msg.formatter : "",
+          message: typeof msg.message === "string" ? msg.message : undefined,
+        });
       }
       return;
     }
@@ -876,6 +1035,68 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       };
     };
 
+    const ghostProvider: GhostProvider = {
+      async suggest(textDoc, pos, signal) {
+        const line = textDoc.lineAt(pos);
+        const before = line.text.slice(0, pos - line.from);
+        const m = before.match(/[A-Za-z_][A-Za-z0-9_.]*$/);
+        if (!m || m[0].length < 2) {
+          return null;
+        }
+        const items = await requestCompletions(textDoc.toString(), pos);
+        if (signal.aborted || items.length === 0) {
+          return null;
+        }
+        const best = items.find((it) => it.startsWith(m[0]) && it.length > m[0].length);
+        return best ? best.slice(m[0].length) : null;
+      },
+    };
+
+    const pyLinter = linter(
+      async (v) => {
+        const code = v.state.doc.toString();
+        if (!code.trim()) {
+          return [];
+        }
+        const diags = await requestDiagnostics(code);
+        const out: Diagnostic[] = [];
+        for (const d of diags) {
+          const lineNum = Math.min(Math.max(1, d.line), v.state.doc.lines);
+          const lineObj = v.state.doc.line(lineNum);
+          const from = Math.min(lineObj.from + Math.max(0, d.col - 1), lineObj.to);
+          const endLineNum = Math.min(Math.max(lineNum, d.end_line), v.state.doc.lines);
+          const endLineObj = v.state.doc.line(endLineNum);
+          const to = Math.max(from + 1, Math.min(endLineObj.from + Math.max(0, d.end_col - 1), v.state.doc.length));
+          out.push({ from, to: Math.min(to, v.state.doc.length), severity: d.severity, message: d.message });
+        }
+        return out;
+      },
+      { delay: 450 },
+    );
+
+    const pyHover = hoverTooltip(async (v, pos) => {
+      const info = await requestHover(v.state.doc.toString(), pos);
+      if (!info) {
+        return null;
+      }
+      return {
+        pos,
+        above: true,
+        create() {
+          const dom = el("div", "nb-hover");
+          const head = el("div", "nb-hover-head", info.signature || `${info.symbol}: ${info.type}`);
+          dom.append(head);
+          if (info.summary) {
+            dom.append(el("div", "nb-hover-summary", info.summary));
+          }
+          if (info.doc) {
+            dom.append(el("pre", "nb-hover-doc", info.doc));
+          }
+          return { dom };
+        },
+      };
+    });
+
     const view = new EditorView({
       state: EditorState.create({
         doc: cell.source,
@@ -888,8 +1109,32 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
           indentOnInput(),
           EditorView.lineWrapping,
           ...(lang ? [lang] : []),
-          ...(isPy ? [autocompletion({ override: [kernelComplete] })] : []),
+          ...(isPy
+            ? [autocompletion({ override: [kernelComplete] }), ghostSource.of(() => ghostProvider), ghost(), pyLinter, pyHover]
+            : []),
           keymap.of([
+            ...(isPy
+              ? [
+                  {
+                    key: "Shift-Alt-f",
+                    run: () => {
+                      void formatCell(cell);
+                      return true;
+                    },
+                  },
+                  {
+                    key: "F12",
+                    run: (v: EditorView) => {
+                      const pos = v.state.selection.main.head;
+                      const line = v.state.doc.lineAt(pos);
+                      const col = pos - line.from;
+                      const left = line.text.slice(0, col).match(/[A-Za-z_][A-Za-z0-9_]*$/)?.[0] ?? "";
+                      const right = line.text.slice(col).match(/^[A-Za-z0-9_]*/)?.[0] ?? "";
+                      return gotoDefinition(left + right);
+                    },
+                  },
+                ]
+              : []),
             {
               key: "Shift-Enter",
               run: () => {
@@ -1118,6 +1363,7 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       const actions = el("div", "nb-cell-actions");
       if (cell.cell_type === "code") {
         actions.append(makeButton("nb-cell-btn", "", "Run cell (Shift+Enter)", () => runCellAt(idx, "stay"), "play"));
+        actions.append(makeButton("nb-cell-btn", "", "Format cell (Shift+Alt+F)", () => void formatCell(cell), "format"));
       }
       actions.append(
         makeButton("nb-cell-btn", "", "Move cell up", () => moveCell(idx, -1), "up"),

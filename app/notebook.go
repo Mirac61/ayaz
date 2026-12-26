@@ -52,7 +52,28 @@ type notebookFrame struct {
 	Traceback      []string         `json:"traceback,omitempty"`
 	Vars           []notebookVar    `json:"vars,omitempty"`
 	Items          []string         `json:"items,omitempty"`
+	Diagnostics    []notebookDiag   `json:"diagnostics,omitempty"`
+	Hover          *notebookHover   `json:"hover,omitempty"`
+	Formatted      string           `json:"formatted,omitempty"`
+	Formatter      string           `json:"formatter,omitempty"`
 	Message        string           `json:"message,omitempty"`
+}
+
+type notebookDiag struct {
+	Line     int    `json:"line"`
+	Col      int    `json:"col"`
+	EndLine  int    `json:"end_line"`
+	EndCol   int    `json:"end_col"`
+	Severity string `json:"severity"`
+	Message  string `json:"message"`
+}
+
+type notebookHover struct {
+	Symbol    string `json:"symbol"`
+	Type      string `json:"type"`
+	Signature string `json:"signature,omitempty"`
+	Doc       string `json:"doc,omitempty"`
+	Summary   string `json:"summary,omitempty"`
 }
 
 type notebookVar struct {
@@ -66,11 +87,15 @@ type notebookVar struct {
 const notebookPythonDriver = `
 import ast
 import base64
+import builtins
+import inspect
 import io
 import json
 import os
 import rlcompleter
+import shutil
 import signal
+import subprocess
 import sys
 import time
 import traceback
@@ -234,6 +259,129 @@ def _complete(req_id, code, cursor):
                 items.append(cand)
     _emit({"type": "completions", "id": req_id, "items": items})
 
+def _check(req_id, code):
+    diags = []
+    try:
+        ast.parse(code, filename="<cell>", mode="exec")
+    except SyntaxError as exc:
+        line = max(1, int(exc.lineno or 1))
+        col = max(1, int(exc.offset or 1))
+        end_line = max(line, int(getattr(exc, "end_lineno", None) or line))
+        end_col = max(col + 1, int(getattr(exc, "end_offset", None) or (col + 1)))
+        diags.append({
+            "line": line,
+            "col": col,
+            "end_line": end_line,
+            "end_col": end_col,
+            "severity": "error",
+            "message": exc.msg or "Syntax error",
+        })
+    _emit({"type": "diagnostics", "id": req_id, "diagnostics": diags})
+
+def _resolve_symbol(expr):
+    parts = [p for p in expr.split(".") if p]
+    if not parts:
+        return None, False
+    head = parts[0]
+    if head in _ns:
+        obj = _ns[head]
+    elif hasattr(builtins, head):
+        obj = getattr(builtins, head)
+    else:
+        return None, False
+    for part in parts[1:]:
+        if hasattr(obj, part):
+            obj = getattr(obj, part)
+        else:
+            return None, False
+    return obj, True
+
+def _hover(req_id, code, cursor):
+    prefix = code[:cursor]
+    suffix = code[cursor:]
+    start = len(prefix)
+    while start > 0 and (prefix[start - 1].isalnum() or prefix[start - 1] in "._"):
+        start -= 1
+    end = 0
+    while end < len(suffix) and (suffix[end].isalnum() or suffix[end] == "_"):
+        end += 1
+    sym = (prefix[start:] + suffix[:end]).strip(".")
+    if not sym:
+        _emit({"type": "hover", "id": req_id, "hover": None})
+        return
+    obj, ok = _resolve_symbol(sym)
+    if not ok:
+        _emit({"type": "hover", "id": req_id, "hover": None})
+        return
+    tname = type(obj).__name__
+    sig = ""
+    if callable(obj):
+        try:
+            sig = f"{sym}{inspect.signature(obj)}"
+        except Exception:
+            sig = f"{sym}(...)"
+    summary = ""
+    if hasattr(obj, "shape") and hasattr(obj, "dtype"):
+        summary = f"shape={getattr(obj, 'shape')} dtype={getattr(obj, 'dtype')}"
+    elif not callable(obj) and not isinstance(obj, types.ModuleType):
+        try:
+            r = repr(obj)
+            summary = r if len(r) <= 120 else r[:117] + "..."
+        except Exception:
+            pass
+    doc = ""
+    try:
+        raw_doc = inspect.getdoc(obj) or ""
+        if raw_doc:
+            lines = [ln for ln in raw_doc.splitlines()[:8]]
+            doc = "\n".join(lines)
+    except Exception:
+        pass
+    _emit({
+        "type": "hover",
+        "id": req_id,
+        "hover": {
+            "symbol": sym,
+            "type": tname,
+            "signature": sig,
+            "summary": summary,
+            "doc": doc,
+        },
+    })
+
+def _format_code(req_id, code):
+    # Try ruff or black in the current Python environment / PATH first.
+    for tool, args in [
+        ("ruff", ["format", "--stdin-filename", "cell.py", "-"]),
+        ("black", ["-q", "-"]),
+    ]:
+        exe = shutil.which(tool)
+        if exe:
+            try:
+                proc = subprocess.run(
+                    [exe] + args,
+                    input=code,
+                    text=True,
+                    capture_output=True,
+                    timeout=3,
+                )
+                if proc.returncode == 0:
+                    _emit({"type": "formatted", "id": req_id, "formatted": proc.stdout, "formatter": tool})
+                    return
+            except Exception:
+                pass
+    # Stdlib fallback: trim trailing whitespace and normalize trailing newline without breaking syntax.
+    try:
+        ast.parse(code, filename="<cell>", mode="exec")
+    except SyntaxError as exc:
+        _emit({"type": "formatted", "id": req_id, "formatted": "", "formatter": "", "message": f"Syntax error on line {exc.lineno}: {exc.msg}"})
+        return
+    cleaned_lines = [line.rstrip() for line in code.replace("\r\n", "\n").split("\n")]
+    while cleaned_lines and cleaned_lines[-1] == "":
+        cleaned_lines.pop()
+    formatted = "\n".join(cleaned_lines)
+    _emit({"type": "formatted", "id": req_id, "formatted": formatted, "formatter": "builtin"})
+
 def _ignore_sigint(signum, frame):
     raise KeyboardInterrupt()
 
@@ -262,6 +410,12 @@ while True:
         _list_vars(req_id)
     elif cmd == "complete":
         _complete(req_id, req.get("code", ""), int(req.get("cursor", 0)))
+    elif cmd == "check":
+        _check(req_id, req.get("code", ""))
+    elif cmd == "hover":
+        _hover(req_id, req.get("code", ""), int(req.get("cursor", 0)))
+    elif cmd == "format":
+        _format_code(req_id, req.get("code", ""))
 `
 
 // DiscoverNotebookKernels finds Python interpreters in the workspace and on PATH.
@@ -507,7 +661,7 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 				worker = nil
 			}
 			emit(notebookFrame{Type: "ready", Kernels: kernels, Selected: selected})
-		case "exec", "vars", "complete":
+		case "exec", "vars", "complete", "check", "hover", "format":
 			w, err := ensureWorker()
 			if err != nil {
 				emit(notebookFrame{Type: "kernel_error", Message: err.Error()})

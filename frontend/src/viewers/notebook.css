@@ -771,3 +771,36 @@
   color: var(--fg-4);
   font-style: italic;
 }
+
+.nb-hover {
+  max-width: 440px;
+  padding: 6px 10px;
+  background: var(--overlay, var(--bg-2));
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  color: var(--fg-1);
+  font-size: var(--text-xs);
+}
+
+.nb-hover-head {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.nb-hover-summary {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  color: var(--fg-2);
+}
+
+.nb-hover-doc {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--edge);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

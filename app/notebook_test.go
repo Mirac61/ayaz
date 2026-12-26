@@ -129,3 +129,80 @@ func TestNotebookWorkerExecStateAndVars(t *testing.T) {
 		t.Fatalf("did not see execute_result '42' in frames: %+v", frames)
 	}
 }
+
+func TestNotebookWorkerCheckHoverAndFormat(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not installed")
+	}
+	done := make(chan string, 4)
+	diagCh := make(chan []notebookDiag, 1)
+	hoverCh := make(chan *notebookHover, 1)
+	fmtCh := make(chan notebookFrame, 1)
+
+	w, err := startNotebookWorker(py, t.TempDir(), func(f notebookFrame) {
+		switch f.Type {
+		case "done":
+			done <- f.ID
+		case "diagnostics":
+			diagCh <- f.Diagnostics
+		case "hover":
+			hoverCh <- f.Hover
+		case "formatted":
+			fmtCh <- f
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.stop()
+
+	// Seed a variable for hover inspection.
+	if err := w.send(notebookRequest{Cmd: "exec", ID: "e1", Code: "answer = 42"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for exec")
+	}
+
+	// Syntax diagnostic check.
+	if err := w.send(notebookRequest{Cmd: "check", ID: "d1", Code: "def broken(:\n  pass"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case diags := <-diagCh:
+		if len(diags) != 1 || diags[0].Line != 1 {
+			t.Fatalf("expected 1 syntax diag on line 1, got %+v", diags)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for diagnostics")
+	}
+
+	// Hover inspection.
+	if err := w.send(notebookRequest{Cmd: "hover", ID: "h1", Code: "answer + 1", Cursor: 2}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case h := <-hoverCh:
+		if h == nil || h.Symbol != "answer" || h.Type != "int" || h.Summary != "42" {
+			t.Fatalf("unexpected hover result: %+v", h)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for hover")
+	}
+
+	// Format check (ruff/black if installed, else builtin whitespace cleanup).
+	if err := w.send(notebookRequest{Cmd: "format", ID: "f1", Code: "x = 1   \n\n\n"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case fm := <-fmtCh:
+		if fm.Formatter == "" || fm.Formatted != "x = 1" {
+			t.Fatalf("unexpected format result: %+v", fm)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for format")
+	}
+}
