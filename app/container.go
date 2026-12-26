@@ -158,25 +158,33 @@ func openContainer(ctx context.Context, dir, config, hash string, rebuild bool, 
 	if err != nil {
 		return nil, err
 	}
-	trust[dir+"|"+config] = hash
-	b, err := json.MarshalIndent(trust, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	conf, err := configDir()
-	if err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(conf, 0o700); err != nil {
-		return nil, err
-	}
-	if err := writeAtomic(filepath.Join(conf, containerTrustFile), b); err != nil {
-		return nil, err
-	}
-	return devcontainer.Start(ctx, devcontainer.Options{
+	sess, err := devcontainer.Start(ctx, devcontainer.Options{
 		Dir: dir, Config: config, Rebuild: rebuild, Log: log,
 		Server: remote.Config{Version: AppVersion},
 		// shortcut: a build without a release has no server to download; point this at one built with -tags server
 		Binary: os.Getenv("AYAZ_SERVER_BINARY"),
 	})
+	if err != nil {
+		return nil, err
+	}
+	trust[dir+"|"+config] = hash
+	b, err := json.MarshalIndent(trust, "", "  ")
+	if err != nil {
+		_ = sess.Close()
+		return nil, err
+	}
+	conf, err := configDir()
+	if err != nil {
+		_ = sess.Close()
+		return nil, err
+	}
+	if err := os.MkdirAll(conf, 0o700); err != nil {
+		_ = sess.Close()
+		return nil, err
+	}
+	if err := writeAtomic(filepath.Join(conf, containerTrustFile), b); err != nil {
+		_ = sess.Close()
+		return nil, err
+	}
+	return sess, nil
 }

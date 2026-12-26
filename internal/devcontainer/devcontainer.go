@@ -126,7 +126,11 @@ func Inspect(ctx context.Context, dir, config string) (Plan, error) {
 		return Plan{}, fmt.Errorf("devcontainer read-configuration: unexpected output %.200s", raw)
 	}
 	lines := []string{"This project's configuration can run commands on this computer."}
-	for _, key := range []string{"initializeCommand", "mounts", "runArgs", "privileged", "capAdd", "securityOpt", "workspaceMount", "dockerComposeFile", "build", "dockerFile", "image", "features"} {
+	for _, key := range []string{
+		"initializeCommand", "onCreateCommand", "updateContentCommand", "postCreateCommand",
+		"postStartCommand", "postAttachCommand", "mounts", "runArgs", "privileged",
+		"capAdd", "securityOpt", "workspaceMount", "dockerComposeFile", "build", "dockerFile", "image", "features",
+	} {
 		if v, ok := res.Configuration[key]; ok {
 			lines = append(lines, wrap(key+": "+string(v))...)
 		}
@@ -199,14 +203,34 @@ func hashFiles(dir, config string, parsed map[string]json.RawMessage) (string, e
 			files = append(files, filepath.Join(dir, filepath.Dir(filepath.FromSlash(config)), ref))
 		}
 	}
+	const maxHashFileBytes = 10 << 20
 	slices.Sort(files)
 	h := sha256.New()
 	for _, f := range slices.Compact(files) {
-		data, err := os.ReadFile(f)
+		info, err := os.Stat(f)
 		if errors.Is(err, fs.ErrNotExist) {
-			data = nil
+			_, _ = fmt.Fprintf(h, "%q missing\n", f)
+			continue
 		} else if err != nil {
 			return "", err
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("cannot hash non-regular file %q", f)
+		}
+		if info.Size() > maxHashFileBytes {
+			return "", fmt.Errorf("file %q exceeds %d bytes limit", f, maxHashFileBytes)
+		}
+		fh, err := os.Open(f)
+		if err != nil {
+			return "", err
+		}
+		data, err := io.ReadAll(io.LimitReader(fh, maxHashFileBytes+1))
+		_ = fh.Close()
+		if err != nil {
+			return "", err
+		}
+		if len(data) > maxHashFileBytes {
+			return "", fmt.Errorf("file %q exceeds %d bytes limit", f, maxHashFileBytes)
 		}
 		_, _ = fmt.Fprintf(h, "%q %d\n", f, len(data))
 		h.Write(data)
@@ -265,9 +289,13 @@ func parseForwardPorts(entries []any) []string {
 	for _, p := range entries {
 		switch v := p.(type) {
 		case float64:
-			out = append(out, "localhost:"+strconv.Itoa(int(v)))
+			if v == float64(int(v)) && v >= 1 && v <= 65535 {
+				out = append(out, "localhost:"+strconv.Itoa(int(v)))
+			} else {
+				out = append(out, fmt.Sprintf("%v", v))
+			}
 		case string:
-			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 65535 {
 				out = append(out, "localhost:"+strconv.Itoa(n))
 			} else {
 				out = append(out, v)
@@ -396,6 +424,8 @@ func Start(ctx context.Context, o Options) (*Session, error) {
 	defer stop()
 	// `devcontainer exec` gives the server the configuration's remoteEnv, so it finds the tools Features installed
 	cmd := proc.ToolContext(life, "devcontainer", append(append([]string{"exec"}, base(o.Dir, o.Config)...), "sh", "-c", serve, bin, up.Folder)...)
+	proc.SetGroup(cmd)
+	cmd.Cancel = func() error { return proc.Kill(cmd) }
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()

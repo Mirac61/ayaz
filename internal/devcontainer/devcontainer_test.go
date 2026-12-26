@@ -201,11 +201,20 @@ func TestReferencedAndHashEdgeCases(t *testing.T) {
 	if h1 == h2 {
 		t.Fatal("changing an absolute referenced file did not change the hash")
 	}
+
+	// non-regular file (FIFO / symlink to /dev/null) must be rejected
+	symlink := filepath.Join(dir, ".devcontainer", "bad-link")
+	if err := os.Symlink("/dev/null", symlink); err == nil {
+		if _, err := hashFiles(dir, cfg, parsedNull); err == nil {
+			t.Fatal("expected hashFiles to reject non-regular symlink target")
+		}
+		_ = os.Remove(symlink)
+	}
 }
 
 func TestParseForwardPorts(t *testing.T) {
-	got := parseForwardPorts([]any{float64(3000), "8080", "db:5432"})
-	want := []string{"localhost:3000", "localhost:8080", "db:5432"}
+	got := parseForwardPorts([]any{float64(3000), float64(0), float64(-1), float64(70000), float64(3000.5), "8080", "db:5432"})
+	want := []string{"localhost:3000", "0", "-1", "70000", "3000.5", "localhost:8080", "db:5432"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
