@@ -1,10 +1,12 @@
 // The marketplace: themes, icon packs, language packs and plugins of the catalogue and of the config folder in one list.
 // It installs, updates and removes; which theme or icon pack is in use stays with Settings. A language pack's commands
 // run in a shell, so installing and updating one shows every command first; Go installs exactly the shown file.
-import { Braces, Check, Moon, Sun } from "lucide-react";
+import { Check, Moon, Sun } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { backend, type CatalogPack, type LanguagePreview } from "../core/backend";
 import { setIconPacks, setThemePacks, themeSpecs } from "../core/settings";
+import { useIconPack } from "../theme/iconPacks";
+import { fileIcon } from "../theme/icons";
 import { isLight, resolveTheme } from "../theme/themes";
 import { errText } from "./commands/context";
 import { LookDialog, LookThumb, type Look } from "./MarketPreview";
@@ -28,6 +30,28 @@ const TONES = [
   ["dark", "Dark"],
 ] as const;
 const KIND_NAME: Record<Kind, string> = { themes: "Theme", icons: "Icons", languages: "Language", plugins: "Plugin" };
+
+// The file ending whose icon stands for a language pack, where it is not the pack's id.
+const LANGUAGE_EXT = new Map([
+  ["python", "py"],
+  ["rust", "rs"],
+  ["csharp", "cs"],
+  ["elixir", "ex"],
+  ["terraform", "tf"],
+  ["typst", "typ"],
+  ["latex", "tex"],
+]);
+
+function LanguageIcon({ id }: { id: string }) {
+  const [glyph, color] = fileIcon(`x.${LANGUAGE_EXT.get(id) ?? id}`);
+  return (
+    <span className="mk-thumb mk-tile" aria-hidden>
+      <span className="glyph" style={{ color }}>
+        {glyph}
+      </span>
+    </span>
+  );
+}
 
 interface Have {
   name?: string;
@@ -125,6 +149,7 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
   const [onlyInstalled, setOnlyInstalled] = useState(false);
   const [tone, setTone] = useState<"" | "light" | "dark">(""); // of the Themes list
   const cat = usePackCatalog();
+  useIconPack(); // the language icons follow the pack in use
   const [installed, setInstalled] = useState<Installed>(NONE);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
@@ -238,6 +263,7 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
           installed: !!r.have && !r.have.problem,
           picture: r.offer?.preview?.url,
           description: r.offer?.description,
+          readme: !!r.offer?.readme,
         }
       : null;
   // the preview walks the cards as they are listed, around the ends
@@ -401,12 +427,20 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
             : "";
           const look = lookOf(r);
           return (
-            <li key={key} data-pack={key}>
-              {!look && (
-                <span className="mk-thumb mk-tile" aria-hidden>
-                  <Braces />
-                </span>
-              )}
+            <li
+              key={key}
+              data-pack={key}
+              className={r.kind === "languages" || r.kind === "plugins" ? "mk-compact" : undefined}
+              // a plugin's icon is small: the whole card opens it, the icon button stays for the keyboard
+              onClick={(e) => {
+                const on = e.target as Element;
+                if (r.kind === "plugins" && !on.closest("button, progress")) {
+                  opener.current = e.currentTarget.querySelector<HTMLButtonElement>(".mk-look-btn");
+                  setLooking(look);
+                }
+              }}
+            >
+              {!look && <LanguageIcon id={r.id} />}
               {look && (
                 <button
                   type="button"
@@ -452,34 +486,36 @@ export function Marketplace({ onClose, autoFocus }: { onClose?: () => void; auto
                   <progress aria-label={`Downloading ${r.name}`} max={100} value={progress?.total ? percent : undefined} />
                 )}
               </div>
-              {r.offer && installed[r.kind] && (!r.have || r.outdated) && (
-                <button
-                  type="button"
-                  className="mk-btn"
-                  disabled={busy || downloading}
-                  aria-label={`${r.have ? "Update" : "Install"} ${r.name}`}
-                  onClick={(e) => {
-                    opener.current = e.currentTarget;
-                    get(r);
-                  }}
-                >
-                  {r.have ? "Update" : "Install"}
-                </button>
-              )}
-              {r.have && (
-                <button
-                  type="button"
-                  className="mk-btn"
-                  disabled={busy || downloading}
-                  aria-label={`Remove ${r.name}`}
-                  onClick={(e) => {
-                    opener.current = e.currentTarget;
-                    setRemoving(r);
-                  }}
-                >
-                  Remove
-                </button>
-              )}
+              <div className="mk-buttons">
+                {r.offer && installed[r.kind] && (!r.have || r.outdated) && (
+                  <button
+                    type="button"
+                    className="mk-btn"
+                    disabled={busy || downloading}
+                    aria-label={`${r.have ? "Update" : "Install"} ${r.name}`}
+                    onClick={(e) => {
+                      opener.current = e.currentTarget;
+                      get(r);
+                    }}
+                  >
+                    {r.have ? "Update" : "Install"}
+                  </button>
+                )}
+                {r.have && (
+                  <button
+                    type="button"
+                    className="mk-btn"
+                    disabled={busy || downloading}
+                    aria-label={`Remove ${r.name}`}
+                    onClick={(e) => {
+                      opener.current = e.currentTarget;
+                      setRemoving(r);
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
             </li>
           );
         })}

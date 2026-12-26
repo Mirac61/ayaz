@@ -170,6 +170,7 @@ export interface Backend {
   installPack(kind: "themes" | "icons", id: string): Promise<void>;
   // Plugins install only the confirmed file: the sha256 from the confirmation must still name the catalogue's file.
   installPlugin(id: string, sha256: string): Promise<void>;
+  pluginReadme(id: string): Promise<string>;
   // Language packs carry shell commands: preview returns them all, install writes exactly the previewed file.
   installedLanguages(): Promise<InstalledLanguage[]>;
   previewLanguagePack(id: string): Promise<LanguagePreview>;
@@ -426,6 +427,7 @@ export const backend: Backend = {
   },
   installPack: (kind, id) => ConfigService.InstallPack(kind, id),
   installPlugin: (id, sha256) => ConfigService.InstallPlugin(id, sha256),
+  pluginReadme: (id) => ConfigService.PluginReadme(id),
   installedLanguages: async () => (await ConfigService.InstalledLanguages()) ?? [],
   previewLanguagePack: async (id) => {
     const p = await ConfigService.PreviewLanguagePack(id);

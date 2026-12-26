@@ -167,6 +167,13 @@ export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
 }
 
 /**
+ * PluginReadme is the readme the catalogue names for one plugin, checked like every other download.
+ */
+export function PluginReadme(id: string): $CancellablePromise<string> {
+    return $Call.ByID(1319756917, id);
+}
+
+/**
  * PluginSums maps every installed plugin to the sha256 of its file.
  */
 export function PluginSums(): $CancellablePromise<{ [_ in string]?: string }> {
