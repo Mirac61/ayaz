@@ -3,6 +3,7 @@ import { mdLinks } from "../editor/mdrender";
 import { REVEAL_EVENT, type RevealDetail } from "../editor/breadcrumb";
 import { setDropHandler } from "./dnd";
 import { WelcomePage } from "./WelcomePage";
+import { onTitlebarDoubleClick, WindowControls } from "./WindowControls";
 import { finishSetup } from "./onboarding";
 import { OnboardingPage } from "./OnboardingPage";
 import { needsOnboarding, postponeOnboarding } from "./startPage";
@@ -2357,7 +2358,7 @@ export function Workbench({
       data-ws={ws.id}
     >
       {/* The top line: which project, which files. No bar of its own, it stands on the code's ground. */}
-      <header className={peekShown ? "titlebar peeking" : "titlebar"}>
+      <header className={peekShown ? "titlebar peeking" : "titlebar"} onDoubleClick={onTitlebarDoubleClick}>
         <button
           type="button"
           className="titlebar-project"
@@ -2382,6 +2383,7 @@ export function Workbench({
           <IconButton icon={<Bot />} label="Agent" tip={tip("Agent", "agent.thread")} onPress={go("agent.thread")} />
           {tool("settings.open", "Settings", "\uf013")}
         </span>
+        <WindowControls />
       </header>
       <aside className={peek ? "sidebar drawer" : "sidebar"} hidden={!sidebar}>
         <div className="sidebar-edge" onDoubleClick={() => setSidebarW(SIDEBAR_W)}>

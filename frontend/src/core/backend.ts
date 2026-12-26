@@ -262,6 +262,11 @@ export interface Backend {
   copy(text: string): Promise<void>; // to the system clipboard
   zoom(level: number): Promise<void>; // this window's page zoom, 1 = 100 %; fails in the server build
   platform(): Promise<string>; // OS and Linux distro, e.g. "darwin", "windows", "linux-arch", "linux-debian"
+  minimiseWindow(): Promise<void>;
+  toggleMaximiseWindow(): Promise<void>;
+  isMaximisedWindow(): Promise<boolean>;
+  requestCloseWindow(): Promise<void>;
+  onWindowMaximised(fn: (maximised: boolean) => void): () => void;
   checkUpdate(): Promise<UpdateInfo | null>;
   downloadAndInstallUpdate(): Promise<void>;
   restartApp(): Promise<void>;
@@ -543,6 +548,29 @@ export const backend: Backend = {
   copy: (text) => Clipboard.SetText(text),
   zoom: (level) => Window.SetZoom(level),
   platform: () => WorkspaceService.Platform(),
+  minimiseWindow: () => (isRemoteMode() ? Promise.resolve() : Window.Minimise()),
+  toggleMaximiseWindow: () => (isRemoteMode() ? Promise.resolve() : Window.ToggleMaximise()),
+  isMaximisedWindow: () => (isRemoteMode() ? Promise.resolve(false) : Window.IsMaximised()),
+  requestCloseWindow: async () => {
+    if (isRemoteMode()) {
+      System.invoke("ayaz:close-window");
+      return;
+    }
+    await Window.Close();
+  },
+  onWindowMaximised: (fn) => {
+    if (isRemoteMode()) {
+      return () => {};
+    }
+    const offMax = Events.On("common:WindowMaximise", () => fn(true));
+    const offUnmax = Events.On("common:WindowUnMaximise", () => fn(false));
+    const offRestore = Events.On("common:WindowRestore", () => fn(false));
+    return () => {
+      offMax();
+      offUnmax();
+      offRestore();
+    };
+  },
   checkUpdate: async () => (await UpdateService.Check()) ?? null,
   downloadAndInstallUpdate: () => UpdateService.DownloadAndInstall(),
   restartApp: () => UpdateService.Restart(),
