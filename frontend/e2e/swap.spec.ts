@@ -144,6 +144,19 @@ test.describe("hot exit", () => {
     const closes = () =>
       page.evaluate(() => (window as unknown as { sent: string[] }).sent.filter((m) => m === "ayaz:close-window").length);
     const askClose = () => page.evaluate(() => window.dispatchEvent(new Event("ayaz:close-request")));
+    // [No Name] has no swap: it has to ask as well
+    await page.goto("/?remote=1&host=vm&folder=/proj");
+    await expect(page.getByRole("tree", { name: "Files" })).toBeFocused();
+    await page.keyboard.press("Control+l");
+    await page.keyboard.type("iscratch");
+    await expect(page.locator(".cm-content")).toContainText("scratch");
+    await askClose();
+    const unnamed = page.locator(".notification-toast", { hasText: 'Unsaved changes in "[No Name]"' });
+    await expect(unnamed).toBeVisible();
+    expect(await closes()).toBe(0);
+    await unnamed.getByRole("button", { name: "Discard & Close" }).click();
+    await expect.poll(closes).toBe(1);
+
     await page.goto("/?remote=1&host=vm&folder=/proj");
     await page.getByRole("tree", { name: "Files" }).getByRole("treeitem", { name: "remote-close.txt" }).click();
     await expect(page.locator(".cm-content")).toContainText("one");

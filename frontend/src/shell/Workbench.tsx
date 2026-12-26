@@ -2080,7 +2080,9 @@ export function Workbench({
             saveNow();
             return void backend.closeWindow();
           }
-          return notify.fail(`Unsaved changes in "${d[0].path}": click close again to close and keep them`, 4000, {
+          // text typed since the last timer run gets its swap too; [No Name] has none
+          void ed.buffers.backUp().catch(() => {});
+          return notify.fail(`Unsaved changes in "${d[0].path}": click close again to close anyway`, 4000, {
             label: "Discard & Close",
             run: () => discard(d),
           });
