@@ -8,7 +8,7 @@ import {
   WorkspaceService,
 } from "../../bindings/github.com/Mirac61/ayaz/app";
 import type { PackIconFile } from "../theme/iconPacks";
-import { hasNativeBridge, isRemoteMode } from "./nativeBridge";
+import { hasNativeBridge, isRemoteMode, remoteControlURL } from "./nativeBridge";
 import { ReconnectManager } from "./reconnect";
 import { mediaPicture } from "./media";
 import { fsUploadUrl, upload, type Bytes } from "./upload";
@@ -138,7 +138,12 @@ export interface Backend {
   openFolderDialog(): Promise<Info | null>;
   openFolder(root: string): Promise<Info | null>;
   openScratch(): Promise<Info | null>; // the notes folder next to settings.json
-  folderSummary(root: string): Promise<Summary>; // branch and changes of a folder that is not open
+  folderSummary(root: string): Promise<Summary>;
+  recentRemoteFolders?(): Promise<{ host: string; root: string; name: string; at: number }[]>;
+  forgetRemoteFolder?(host: string, root: string): Promise<void>;
+  openRemoteFolder?(host: string, root: string): Promise<void>;
+  homeDir?(): Promise<string>;
+  subDirs?(dir: string): Promise<string[]>; // branch and changes of a folder that is not open
   clone(repoURL: string): Promise<Info | null>;
   closeWorkspace(ws: string): Promise<void>; // watcher, index, shells, servers (ADR-0014)
   // SVG from the installed plantuml; rejects when it isn't there
@@ -338,6 +343,13 @@ export interface Files {
 // its agent (one Claude CLI with its MCP servers), terminals and language servers ran on until then.
 export const reconnectManager = new ReconnectManager({
   ping: () => PingService.Ping(),
+  onRetry: () => {
+    const ctrl = remoteControlURL();
+    if (ctrl) {
+      return fetch(ctrl, { method: "POST" }).catch(() => {});
+    }
+    return undefined;
+  },
 });
 
 function assertWritable(): void {
@@ -381,6 +393,14 @@ export const backend: Backend = {
   openFolder: (root) => WorkspaceService.Open(root),
   openScratch: () => WorkspaceService.Scratch(),
   folderSummary: (root) => WorkspaceService.FolderSummary(root),
+  recentRemoteFolders: async () =>
+    ((await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.RecentRemoteFolders")) as
+      { host: string; root: string; name: string; at: number }[] | null) ?? [],
+  forgetRemoteFolder: (host, root) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.ForgetRemoteFolder", host, root),
+  openRemoteFolder: (host, root) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.OpenRemoteFolder", host, root),
+  homeDir: () => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.HomeDir") as Promise<string>,
+  subDirs: async (dir) =>
+    ((await Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.SubDirs", dir)) as string[] | null) ?? [],
   clone: (repoURL) => Call.ByName("github.com/Mirac61/ayaz/app.WorkspaceService.Clone", repoURL),
   closeWorkspace: (ws) => WorkspaceService.Close(ws),
   renderPlantUML: (source) => WorkspaceService.RenderPlantUML(source),

@@ -31,6 +31,15 @@ export function remoteInfo(w: unknown = typeof window !== "undefined" ? window :
   };
 }
 
+// Extracts the local tunnel-control URL (used to trigger SSH reconnect after timeout) when present.
+export function remoteControlURL(w: unknown = typeof window !== "undefined" ? window : undefined): string {
+  if (!isRemoteMode(w)) {
+    return "";
+  }
+  const params = new URLSearchParams(locationSearch(w));
+  return params.get("ctrl") ?? "";
+}
+
 // Whether the page runs inside Ayaz's own window (WebView2, WKWebView, WebKitGTK), the same check the Wails runtime
 // makes before it talks to Go. Without one (or in remote mode) the page uses the server build's HTTP/WebSocket streams.
 export function hasNativeBridge(w: unknown): boolean {

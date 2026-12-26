@@ -27,17 +27,14 @@ function setup() {
   };
 }
 
-test("folder.switch hides Open folder dialog item and shortcut in remote mode", async () => {
+test("folder.switch includes Open folder item and shortcut in remote mode", async () => {
   vi.stubGlobal("window", { location: { search: "?remote=1&host=vm&folder=/proj" } });
   const s = setup();
   s.cmds.find((c) => c.id === "folder.switch")!.run();
 
-  expect(s.picker().key).toBeUndefined();
+  expect(s.picker().key).toBeDefined();
   const emptyItems = await s.picker().query("", () => {});
-  expect(emptyItems.some((it) => it.label === "Open folder…")).toBe(false);
-
-  const filteredItems = await s.picker().query("foo", () => {});
-  expect(filteredItems.some((it) => it.label === "Open folder…")).toBe(false);
+  expect(emptyItems.some((it) => it.label === "Open folder…")).toBe(true);
 });
 
 test("folder.switch includes Open folder dialog item and shortcut in local mode", async () => {
@@ -50,12 +47,13 @@ test("folder.switch includes Open folder dialog item and shortcut in local mode"
   expect(emptyItems.some((it) => it.label === "Open folder…")).toBe(true);
 });
 
-test("folder.open shows a toast in remote mode and opens the dialog in local mode", () => {
+test("folder.open opens the remote folder picker in remote mode and the dialog in local mode", () => {
   vi.stubGlobal("window", { location: { search: "?remote=1&host=vm&folder=/proj" } });
   const remote = setup();
   remote.cmds.find((c) => c.id === "folder.open")!.run();
   expect(remote.switched).toEqual([]);
-  expect(remote.failed).toEqual(["Not available in remote mode"]);
+  expect(remote.failed).toEqual([]);
+  expect(remote.picker().title).toBe("Open remote folder (vm)");
 
   vi.stubGlobal("window", { location: { search: "" } });
   const local = setup();

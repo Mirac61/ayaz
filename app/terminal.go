@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/Mirac61/ayaz/internal/proc"
@@ -19,7 +20,43 @@ import (
 const (
 	frameInput  = 0 // rest: bytes for the shell
 	frameResize = 1 // rest: JSON {cols, rows}
+	frameClose  = 2 // explicit close from frontend (ends persistent PTY)
 )
+
+const ptyReplayMaxBytes = 64 << 10
+
+var ptyDetachTimeout = 10 * time.Minute
+
+type ptyEntry struct {
+	id         string
+	ws         string
+	sess       *pty.Session
+	exitReport bool
+
+	mu         sync.Mutex
+	sendMu     sync.Mutex
+	connID     uint64
+	send       func([]byte) error
+	closeConn  func()
+	detachTmr  *time.Timer
+	replay     []byte
+	closed     bool
+	explicitly bool // frontend sent frameClose
+}
+
+func (e *ptyEntry) appendReplay(b []byte) {
+	if len(b) == 0 {
+		return
+	}
+	if len(b) >= ptyReplayMaxBytes {
+		e.replay = append(e.replay[:0], b[len(b)-ptyReplayMaxBytes:]...)
+		return
+	}
+	if over := len(e.replay) + len(b) - ptyReplayMaxBytes; over > 0 {
+		e.replay = append(e.replay[:0], e.replay[over:]...)
+	}
+	e.replay = append(e.replay, b...)
+}
 
 // termConfig is the first frame of a "pty" connection.
 // WindowMs and MaxBytes are batching knobs for Spike S6; 0 means default.
@@ -28,9 +65,10 @@ type termConfig struct {
 	Rows     uint16 `json:"rows"`
 	WindowMs int    `json:"windowMs"`
 	MaxBytes int    `json:"maxBytes"`
-	WS       string `json:"ws"`  // workspace ID: the shell starts in its root; "" = home (spike views)
-	Cmd      string `json:"cmd"` // run this through the login shell instead of an interactive shell, e.g. "lazygit"
-	Dir      string `json:"dir"` // start here (an existing absolute folder) instead of the workspace root, see OSC 7
+	WS       string `json:"ws"`    // workspace ID: the shell starts in its root; "" = home (spike views)
+	PtyID    string `json:"ptyId"` // optional persistent ID: lets a reconnected stream reattach to the same shell
+	Cmd      string `json:"cmd"`   // run this through the login shell instead of an interactive shell, e.g. "lazygit"
+	Dir      string `json:"dir"`   // start here (an existing absolute folder) instead of the workspace root, see OSC 7
 	// Changes to the environment (a debug adapter's runInTerminal): a value sets, null removes. Never logged.
 	Env map[string]*string `json:"env"`
 	// After the shell's last output, send its exit code as the OSC 777 sequence "ayaz-exit;<code>" (the agent's commands).
@@ -38,6 +76,7 @@ type termConfig struct {
 }
 
 // HandleTerminal serves one shell per "pty" stream connection.
+// When cfg.PtyID is set, a dropped connection detaches without killing the shell so a reconnected stream can reattach.
 func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 	serverIdleTracker.Inc()
 	defer serverIdleTracker.Dec()
@@ -51,6 +90,15 @@ func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 	}
 	if cfg.MaxBytes == 0 {
 		cfg.MaxBytes = 16 << 10
+	}
+	if cfg.WS != "" {
+		if _, err := s.reg.Get(cfg.WS); err != nil {
+			return
+		}
+	}
+	if cfg.PtyID != "" {
+		s.servePersistentTerminal(c, cfg)
+		return
 	}
 	shell := proc.Shell()
 	dir, _ := os.UserHomeDir()
@@ -92,6 +140,202 @@ func (s *WorkspaceService) HandleTerminal(c *application.StreamConn) {
 			if json.Unmarshal(f[1:], &sz) == nil && sz.Cols > 0 && sz.Rows > 0 {
 				_ = sess.Resize(sz.Cols, sz.Rows)
 			}
+		case frameClose:
+			return
+		}
+	}
+}
+
+func (s *WorkspaceService) getOrStartPty(cfg termConfig) (*ptyEntry, bool, error) {
+	s.mu.Lock()
+	if s.ptySessions == nil {
+		s.ptySessions = map[string]*ptyEntry{}
+	}
+	if existing, ok := s.ptySessions[cfg.PtyID]; ok {
+		existing.mu.Lock()
+		alive := !existing.closed && existing.ws == cfg.WS
+		existing.mu.Unlock()
+		if alive {
+			s.mu.Unlock()
+			return existing, true, nil
+		}
+	}
+	s.mu.Unlock()
+
+	shell := proc.Shell()
+	dir, _ := os.UserHomeDir()
+	if cfg.WS != "" {
+		w, err := s.reg.Get(cfg.WS)
+		if err != nil {
+			return nil, false, err
+		}
+		dir = w.Root
+	}
+	dir = startDir(dir, cfg.Dir)
+	sess, err := startTerm(dir, shell, cfg)
+	if err != nil {
+		return nil, false, err
+	}
+	entry := &ptyEntry{
+		id:         cfg.PtyID,
+		ws:         cfg.WS,
+		sess:       sess,
+		exitReport: cfg.ExitReport,
+	}
+	s.mu.Lock()
+	if s.ptySessions == nil {
+		s.ptySessions = map[string]*ptyEntry{}
+	}
+	s.ptySessions[cfg.PtyID] = entry
+	s.terms[sess] = cfg.WS
+	s.mu.Unlock()
+
+	go s.pumpPty(entry, time.Duration(cfg.WindowMs)*time.Millisecond, cfg.MaxBytes)
+	return entry, false, nil
+}
+
+func (s *WorkspaceService) pumpPty(entry *ptyEntry, window time.Duration, maxBytes int) {
+	_ = pty.Batch(entry.sess.Output(), func(b []byte) error {
+		entry.sendMu.Lock()
+		defer entry.sendMu.Unlock()
+		entry.mu.Lock()
+		send := entry.send
+		if send == nil {
+			entry.appendReplay(b)
+			entry.mu.Unlock()
+			return nil
+		}
+		entry.mu.Unlock()
+		if err := send(b); err != nil {
+			entry.mu.Lock()
+			entry.appendReplay(b)
+			entry.mu.Unlock()
+		}
+		return nil
+	}, window, maxBytes)
+
+	exitCode := entry.sess.ExitCode()
+	entry.mu.Lock()
+	entry.closed = true
+	if entry.detachTmr != nil {
+		entry.detachTmr.Stop()
+		entry.detachTmr = nil
+	}
+	send := entry.send
+	closeConn := entry.closeConn
+	entry.send = nil
+	entry.closeConn = nil
+	entry.mu.Unlock()
+
+	if send != nil && entry.exitReport {
+		_ = send([]byte(exitReport(exitCode)))
+	}
+	if closeConn != nil {
+		closeConn()
+	}
+	s.removePty(entry)
+	entry.sess.Close()
+}
+
+func (s *WorkspaceService) removePty(entry *ptyEntry) {
+	s.mu.Lock()
+	if cur, ok := s.ptySessions[entry.id]; ok && cur == entry {
+		delete(s.ptySessions, entry.id)
+	}
+	delete(s.terms, entry.sess)
+	s.mu.Unlock()
+}
+
+func (s *WorkspaceService) servePersistentTerminal(c *application.StreamConn, cfg termConfig) {
+	entry, reattached, err := s.getOrStartPty(cfg)
+	if err != nil {
+		log.Println("pty:", err)
+		return
+	}
+	entry.sendMu.Lock()
+	entry.mu.Lock()
+	if entry.closed {
+		entry.mu.Unlock()
+		entry.sendMu.Unlock()
+		return
+	}
+	if entry.detachTmr != nil {
+		entry.detachTmr.Stop()
+		entry.detachTmr = nil
+	}
+	entry.connID++
+	myID := entry.connID
+	prevClose := entry.closeConn
+	entry.send = c.Send
+	entry.closeConn = func() { _ = c.Close() }
+	var replay []byte
+	if reattached && len(entry.replay) > 0 {
+		replay = append([]byte(nil), entry.replay...)
+		entry.replay = nil
+	}
+	entry.mu.Unlock()
+
+	if len(replay) > 0 {
+		_ = c.Send(replay)
+	}
+	entry.sendMu.Unlock()
+
+	if prevClose != nil {
+		prevClose()
+	}
+	if reattached {
+		_ = entry.sess.Resize(cfg.Cols, cfg.Rows)
+	}
+
+	defer func() {
+		entry.mu.Lock()
+		if entry.connID != myID {
+			entry.mu.Unlock()
+			return
+		}
+		entry.send = nil
+		entry.closeConn = nil
+		closeNow := entry.explicitly || entry.closed
+		if !closeNow && ptyDetachTimeout > 0 {
+			entry.detachTmr = time.AfterFunc(ptyDetachTimeout, func() {
+				entry.mu.Lock()
+				stillDetached := entry.connID == myID && !entry.closed
+				if stillDetached {
+					entry.closed = true
+					entry.detachTmr = nil
+				}
+				entry.mu.Unlock()
+				if stillDetached {
+					s.removePty(entry)
+					entry.sess.Close()
+				}
+			})
+		}
+		entry.mu.Unlock()
+		if closeNow {
+			s.removePty(entry)
+			entry.sess.Close()
+		}
+	}()
+
+	for {
+		f, err := c.Receive()
+		if err != nil || len(f) == 0 {
+			return
+		}
+		switch f[0] {
+		case frameInput:
+			_, _ = entry.sess.Write(f[1:])
+		case frameResize:
+			var sz termConfig
+			if json.Unmarshal(f[1:], &sz) == nil && sz.Cols > 0 && sz.Rows > 0 {
+				_ = entry.sess.Resize(sz.Cols, sz.Rows)
+			}
+		case frameClose:
+			entry.mu.Lock()
+			entry.explicitly = true
+			entry.mu.Unlock()
+			return
 		}
 	}
 }
@@ -154,10 +398,17 @@ func (s *WorkspaceService) ServiceShutdown() error {
 func (s *WorkspaceService) stop(match func(ws string) bool) {
 	s.mu.Lock()
 	var terms []*pty.Session
+	var entries []*ptyEntry
 	var servers []closer
 	for t, ws := range s.terms {
 		if match(ws) {
 			terms = append(terms, t)
+		}
+	}
+	for id, e := range s.ptySessions {
+		if match(e.ws) {
+			entries = append(entries, e)
+			delete(s.ptySessions, id)
 		}
 	}
 	for srv, ws := range s.servers {
@@ -166,6 +417,21 @@ func (s *WorkspaceService) stop(match func(ws string) bool) {
 		}
 	}
 	s.mu.Unlock()
+	for _, e := range entries {
+		e.mu.Lock()
+		e.closed = true
+		if e.detachTmr != nil {
+			e.detachTmr.Stop()
+			e.detachTmr = nil
+		}
+		closeConn := e.closeConn
+		e.send = nil
+		e.closeConn = nil
+		e.mu.Unlock()
+		if closeConn != nil {
+			closeConn()
+		}
+	}
 	for _, t := range terms {
 		t.Close()
 	}

@@ -213,3 +213,45 @@ func TestExitReport(t *testing.T) {
 		t.Errorf("exitReport(3) = %q, want %q", got, want)
 	}
 }
+
+func TestPersistentPtyReattachAndReplay(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh")
+	}
+	s := NewWorkspaceService(nil)
+	ws, err := s.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := termConfig{Cols: 80, Rows: 24, WS: ws.ID, PtyID: "pty-persist-1", WindowMs: 4, MaxBytes: 16 << 10}
+	first, reattached, err := s.getOrStartPty(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reattached {
+		t.Fatal("first attach should start a new shell")
+	}
+	second, reattached, err := s.getOrStartPty(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reattached || second != first {
+		t.Fatal("second attach should reuse the existing shell entry")
+	}
+	first.mu.Lock()
+	first.appendReplay([]byte("hello "))
+	first.appendReplay([]byte("world"))
+	got := string(first.replay)
+	first.mu.Unlock()
+	if got != "hello world" {
+		t.Fatalf("replay = %q, want %q", got, "hello world")
+	}
+	// Closing the workspace stops the persistent shell and clears the registry entry.
+	s.Close(ws.ID)
+	s.mu.Lock()
+	remaining := len(s.ptySessions)
+	s.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("expected 0 ptySessions after workspace close, got %d", remaining)
+	}
+}

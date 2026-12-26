@@ -41,6 +41,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		_ = app.RememberRemoteFolder(host, folder)
 		defer app.CloseRemoteSession(sess)
 		a := application.New(application.Options{
 			Name:        "Ayaz",
