@@ -161,16 +161,34 @@ func (s *WorkspaceService) Clone(ctx context.Context, repoURL string) (*Info, er
 // the calling window's close to it), so all windows share it and it lasts as long as the app.
 func (s *WorkspaceService) Config() (*Info, error) {
 	s.configMu.Lock()
-	defer s.configMu.Unlock()
-	if s.config != nil {
-		return s.config, nil
-	}
 	dir, err := ConfigService{}.Folder()
 	if err != nil {
+		s.configMu.Unlock()
 		return nil, err
 	}
-	s.config, err = s.Open(context.Background(), dir)
-	return s.config, err
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	if s.config != nil && s.config.Root == dir {
+		cur := s.config
+		s.configMu.Unlock()
+		return cur, nil
+	}
+	next, err := s.Open(context.Background(), dir)
+	if err != nil {
+		s.configMu.Unlock()
+		return nil, err
+	}
+	old := s.config
+	s.config = next
+	s.configMu.Unlock()
+	if old != nil {
+		s.Close(old.ID)
+	}
+	return next, nil
 }
 
 // Open registers the folder as a workspace of the calling window and starts watching it.

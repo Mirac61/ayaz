@@ -22,5 +22,14 @@ func TestConfigWorkspace(t *testing.T) {
 	if err != nil || c.ID == a.ID {
 		t.Fatalf("Config() after Close = %v, %v, want a new workspace", c, err)
 	}
-	defer s.Close(c.ID)
+	// Switching config dir replaces and closes the previous config workspace.
+	t.Setenv("AYAZ_CONFIG_DIR", t.TempDir())
+	d, err := s.Config()
+	if err != nil || d.ID == c.ID || d.Root == c.Root {
+		t.Fatalf("Config() after dir switch = %v, %v, want a new workspace on the new dir", d, err)
+	}
+	defer s.Close(d.ID)
+	if _, err := s.List(c.ID, ""); err == nil {
+		t.Fatal("expected previous config workspace to be closed after dir switch")
+	}
 }

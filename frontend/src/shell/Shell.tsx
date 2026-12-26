@@ -183,6 +183,22 @@ export function Shell() {
     }
   };
 
+  // Native application menu bar items (app/menu.go) dispatch "ayaz:command"; handle the ones valid on the start page.
+  const menuHandler = useRef<(id: string) => void>(() => {});
+  useEffect(() => {
+    if (ws !== null) {
+      return;
+    }
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<unknown>).detail;
+      if (typeof id === "string" && id) {
+        menuHandler.current(id);
+      }
+    };
+    window.addEventListener("ayaz:command", on);
+    return () => window.removeEventListener("ayaz:command", on);
+  }, [ws]);
+
   if (ws === undefined) {
     return null;
   }
@@ -241,6 +257,18 @@ export function Shell() {
           .find(([label]) => label === it.label)?.[1]()
           .then(loadPicture, (e) => setErr(errText(e))),
     });
+  };
+
+  menuHandler.current = (id: string) => {
+    if (id === "folder.open" || id === "folder.switch") {
+      void pick(null);
+    } else if (id === "file.new") {
+      void backend.openScratch().then(show, (e) => setErr(errText(e)));
+    } else if (id === "theme.switch") {
+      openThemePicker();
+    } else if (id === "app.docs" || id === "app.docsTopics") {
+      setShowDocs(true);
+    }
   };
 
   // Single keys like a Neovim dashboard.

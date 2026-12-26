@@ -433,11 +433,34 @@ test("autoSave writes settled files only, and skips new, held and conflicting on
   const held = (p: string) => p === "held.txt";
   expect(await bufs.autoSave(held, true)).toBe(0); // first look: may still be typing
   await expect(bufs.autoSave(held, true)).rejects.toThrow("changed on disk");
+  // The unchanged conflicting buffer is skipped on subsequent autoSave calls instead of failing repeatedly.
+  expect(await bufs.autoSave(held, true)).toBe(0);
   expect(disk.get("a.txt")?.content).toBe("xa");
   expect(disk.get("held.txt")?.content).toBe("h");
   expect(disk.get("conflict.txt")?.content).toBe("theirs");
   expect(isDirty(a)).toBe(false);
   expect(isDirty(c)).toBe(true);
+});
+
+test("autoSave retries after a transient save error", async () => {
+  const { files, disk } = fakeFiles({ "a.txt": "a" });
+  const origWrite = files.writeText;
+  let failOnce = true;
+  files.writeText = async (path, content, expected) => {
+    if (failOnce) {
+      failOnce = false;
+      throw new Error("connection lost");
+    }
+    return origWrite(path, content, expected);
+  };
+  const bufs = new Buffers(files, async (_p, doc) => EditorState.create({ doc }));
+  const b = await bufs.open("a.txt");
+  b.state = edit(b.state, "x");
+  expect(await bufs.autoSave(() => false, true)).toBe(0);
+  await expect(bufs.autoSave(() => false, true)).rejects.toThrow("connection lost");
+  expect(await bufs.autoSave(() => false, true)).toBe(1);
+  expect(disk.get("a.txt")?.content).toBe("xa");
+  expect(isDirty(b)).toBe(false);
 });
 
 test("a save started while another is writing does not read as changed on disk", async () => {

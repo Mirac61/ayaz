@@ -263,3 +263,62 @@ func TestPersistentPtyReattachAndReplay(t *testing.T) {
 		t.Fatalf("expected 0 ptySessions after workspace close, got %d", remaining)
 	}
 }
+
+func TestClosePersistentTerminalCloseOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh")
+	}
+	t.Setenv("SHELL", "/bin/sh")
+	s := NewWorkspaceService(nil)
+	ws, err := s.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(ws.ID)
+	otherWS, err := s.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close(otherWS.ID)
+
+	// Closing a non-existent session must not spawn one.
+	s.closePersistentTerminal("pty-missing", ws.ID)
+	s.mu.Lock()
+	count := len(s.ptySessions)
+	s.mu.Unlock()
+	if count != 0 {
+		t.Fatalf("expected 0 ptySessions after closing missing id, got %d", count)
+	}
+
+	cfg := termConfig{Cols: 80, Rows: 24, WS: ws.ID, PtyID: "pty-close-only-1", WindowMs: 4, MaxBytes: 16 << 10}
+	entry, _, err := s.getOrStartPty(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connClosed := false
+	entry.mu.Lock()
+	entry.closeConn = func() { connClosed = true }
+	entry.mu.Unlock()
+	// Wrong workspace must not close the session.
+	s.closePersistentTerminal("pty-close-only-1", otherWS.ID)
+	s.mu.Lock()
+	count = len(s.ptySessions)
+	s.mu.Unlock()
+	if count != 1 {
+		t.Fatalf("expected 1 ptySession after wrong-workspace close, got %d", count)
+	}
+	if connClosed {
+		t.Fatal("wrong-workspace close must not close attached connection")
+	}
+	// Matching workspace closes, disconnects attached client, and removes it.
+	s.closePersistentTerminal("pty-close-only-1", ws.ID)
+	s.mu.Lock()
+	count = len(s.ptySessions)
+	s.mu.Unlock()
+	if count != 0 {
+		t.Fatalf("expected 0 ptySessions after matching closeOnly, got %d", count)
+	}
+	if !connClosed {
+		t.Fatal("expected attached connection to be closed")
+	}
+}

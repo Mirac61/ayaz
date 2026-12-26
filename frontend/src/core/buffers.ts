@@ -143,6 +143,7 @@ export class Buffers {
   // previous call saw, so nothing is written mid-typing. New files wait for :w (they may never be meant to exist), and
   // held paths too (an agent's unreviewed edit). A file changed on disk is left for :w! or :e!.
   private seen = new WeakMap<Buffer, Text>();
+  private autoFailed = new WeakMap<Buffer, { doc: Text; mtime: number }>();
   async autoSave(held: (path: string) => boolean, settled: boolean): Promise<number> {
     let saved = 0;
     let failed: unknown;
@@ -150,13 +151,22 @@ export class Buffers {
       const doc = b.state.doc;
       const typing = settled && this.seen.get(b) !== doc;
       this.seen.set(b, doc);
+      const prevFail = this.autoFailed.get(b);
+      if (prevFail && prevFail.doc === doc && prevFail.mtime === b.mtime) {
+        continue;
+      }
       if (typing || b.pendingCreate || b.path.startsWith("/") || isVirtual(b.path) || held(b.path)) {
         continue;
       }
       try {
         await this.save(b);
+        this.autoFailed.delete(b);
         saved++;
       } catch (e) {
+        // Only suppress unchanged disk-conflict errors; transient failures (e.g. remote disconnect) retry next cycle.
+        if (/changed on disk/i.test(e instanceof Error ? e.message : String(e))) {
+          this.autoFailed.set(b, { doc, mtime: b.mtime });
+        }
         failed = e;
       }
     }

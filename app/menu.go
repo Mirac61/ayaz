@@ -28,7 +28,7 @@ func defaultMenuActions() menuActions {
 	}
 }
 
-// dispatchCommand sends a command ID to the active editor window (never the Settings window).
+// dispatchCommand sends a command ID to the active window (or the newest open window).
 func dispatchCommand(cmdID string) {
 	a := application.Get()
 	if a == nil {
@@ -36,8 +36,10 @@ func dispatchCommand(cmdID string) {
 	}
 	w := a.Window.Current()
 	if w == nil {
-		if wins := a.Window.GetAll(); len(wins) > 0 {
-			w = wins[0]
+		for _, other := range a.Window.GetAll() {
+			if w == nil || other.ID() > w.ID() {
+				w = other
+			}
 		}
 	}
 	if w == nil {

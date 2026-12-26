@@ -102,10 +102,20 @@ func TestNotebookWorkerExecStateAndVars(t *testing.T) {
 	if err := w.send(notebookRequest{Cmd: "complete", ID: "c1", Code: "my_var = 1\nmy_", Cursor: 14}); err != nil {
 		t.Fatal(err)
 	}
+	var comps []string
 	select {
-	case <-compCh:
+	case comps = <-compCh:
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for completions")
+	}
+	foundComp := false
+	for _, item := range comps {
+		if item == "my_var" {
+			foundComp = true
+		}
+	}
+	if !foundComp {
+		t.Fatalf("expected completion %q in %+v", "my_var", comps)
 	}
 
 	mu.Lock()
