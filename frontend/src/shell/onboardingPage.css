@@ -36,6 +36,9 @@
 :root[data-mac] .setup-band {
   padding-left: 80px;
 }
+.setup-band:has(.win-controls) {
+  padding-right: 0;
+}
 .setup-band button {
   --wails-draggable: no-drag;
 }
@@ -48,6 +51,10 @@
 .setup-band-actions {
   display: inline-flex;
   gap: 6px;
+  margin-left: auto;
+}
+.setup-band-actions + .win-controls {
+  margin-left: 6px;
 }
 .setup-btn {
   height: var(--row-sm);

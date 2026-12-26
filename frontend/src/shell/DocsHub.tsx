@@ -6,6 +6,7 @@ import { BookOpen, Search, ArrowLeft, ArrowRight, Menu, PanelRightClose, PanelRi
 import { DOC_ITEMS, matchDoc, type DocItem } from "../docs/docsData";
 import { backend } from "../core/backend";
 import { browsable } from "../editor/mdlive";
+import { onTitlebarDoubleClick, WindowControls } from "./WindowControls";
 import "./docsHub.css";
 
 export interface DocsHubProps {
@@ -507,7 +508,7 @@ export const DocsHub: React.FC<DocsHubProps> = ({ initialDocId, onClose, onClose
             aria-describedby={undefined}
           >
             {/* Top Command Bar */}
-            <header className="docs-header">
+            <header className="docs-header" onDoubleClick={onTitlebarDoubleClick}>
               <div className="docs-brand-group">
                 <button
                   type="button"
@@ -577,6 +578,7 @@ export const DocsHub: React.FC<DocsHubProps> = ({ initialDocId, onClose, onClose
                 >
                   {tocOpen ? <PanelRightClose size={13} /> : <PanelRightOpen size={13} />}
                 </button>
+                <WindowControls />
               </div>
             </header>
 

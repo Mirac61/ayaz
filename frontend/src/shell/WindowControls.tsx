@@ -65,7 +65,6 @@ export function WindowControls() {
         className="win-btn"
         aria-label="Minimize"
         title="Minimize"
-        tabIndex={-1}
         onClick={() => void backend.minimiseWindow().catch(() => {})}
       >
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
@@ -77,7 +76,6 @@ export function WindowControls() {
         className="win-btn"
         aria-label={maximised ? "Restore" : "Maximize"}
         title={maximised ? "Restore" : "Maximize"}
-        tabIndex={-1}
         onClick={() => void backend.toggleMaximiseWindow().catch(() => {})}
       >
         {maximised ? (
@@ -96,7 +94,6 @@ export function WindowControls() {
         className="win-btn close"
         aria-label="Close"
         title="Close"
-        tabIndex={-1}
         onClick={() => void backend.requestCloseWindow().catch(() => {})}
       >
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">

@@ -197,7 +197,7 @@ func OpenRemoteWindow(a *application.App, sess io.Closer, baseURL, host, folder 
 			}
 		}
 	}
-	win := NewWindow(a, "", winURL)
+	win := newWindow(a, "", winURL, true)
 	win.SetTitle(RemoteWindowTitle(host, folder))
 	gate := &closeGate{}
 	remoteGates.Store(win.ID(), gate)
