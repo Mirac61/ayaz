@@ -75,7 +75,7 @@ export function fileTabMenuItems(ops: { closeOthers: () => void; copyPath?: () =
       run: ops.closeOthers,
     },
   ];
-  // a tab that is not a file (the Marketplace) has no path to copy or reveal
+  // a tab that is not a file (Marketplace, Settings) has no path to copy or reveal
   if (ops.copyPath) {
     items.push({
       label: "Copy relative path",

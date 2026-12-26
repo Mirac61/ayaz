@@ -1,3 +1,4 @@
+import { isRemoteMode } from "../core/nativeBridge";
 import { mdLinks } from "../editor/mdrender";
 import { REVEAL_EVENT, type RevealDetail } from "../editor/breadcrumb";
 import { setDropHandler } from "./dnd";
@@ -26,7 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { flushSync } from "react-dom";
-import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
+import { backend, reconnectManager, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import {
   baseKeymap,
@@ -51,7 +52,8 @@ import { hasLsp, installCommand, installHint, retryServer, setLspMessages } from
 import { firstMissing, warnMissing } from "./lspMissing";
 import { onPacksChanged } from "../lang/packs";
 import { offerPack } from "./packHint";
-import { MARKET, MARKET_EVENT, wishMarket } from "./marketWish";
+import { MARKET_EVENT, wishMarket } from "./marketWish";
+import { SETTINGS_EVENT, isPage, settingsDraft } from "./pages";
 import { diagnosticsFor } from "../editor/diagnostics";
 import { projectTasks, type ProjectTask } from "../core/projectTasks";
 import { installMarkJump, installPaletteKey, installVim } from "../editor/vim/setup";
@@ -119,9 +121,12 @@ import { mainKey, prettyKeys } from "./commandText";
 import { publishCommands } from "./recentCommands";
 import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
+import { containerCommands } from "./commands/container";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
-import { isPluginCommand, pluginCommands } from "./commands/plugins";
+import { isPluginCommand, pluginCommands, type PluginManifests } from "./commands/plugins";
+import { uiPluginCommands, uiPluginHost } from "./commands/uiPlugins";
+import { uiPlugins } from "../core/uiPlugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -150,7 +155,7 @@ const GIT_GAP = 300; // ms between two `git status` runs while files keep changi
 
 // One workspace: tree on the left, editor panes in splits, status line. Every action is a command (ADR-0010).
 // onSwitch opens another folder in this window: a root from the recent list, or null for the folder dialog.
-// initial: a file to open in pane 1 after the session is back (settings.json in the settings window).
+// initial: a file to open in pane 1 after the session is back.
 // The editor, document and selection a clipboard command started from: async clipboard work must not land in
 // another tab, pane or changed document.
 export interface ClipboardOrigin {
@@ -303,11 +308,16 @@ export function Workbench({
     }
   }, [path]);
   const showMarket = () => void ed.showMarket().catch((e) => notify.fail(errText(e)));
-  // the Settings window's "Get more"
+  // Settings' "Get more" and the app menu
   useEffect(() => {
     const show = () => showMarket();
+    const settingsPage = () => void ed.showSettings().catch((e) => notify.fail(errText(e)));
     window.addEventListener(MARKET_EVENT, show);
-    return () => window.removeEventListener(MARKET_EVENT, show);
+    window.addEventListener(SETTINGS_EVENT, settingsPage);
+    return () => {
+      window.removeEventListener(MARKET_EVENT, show);
+      window.removeEventListener(SETTINGS_EVENT, settingsPage);
+    };
   }, [ed]);
   useEffect(() => installMarkJump((path, line, col) => void ed.openAt(path, line + 1, col)), [ed]);
   // null: no panel terminal; "hidden": it runs but isn't shown (Cmd+J toggles, like VS Code).
@@ -692,8 +702,8 @@ export function Workbench({
     restoring.current++;
     try {
       if (path) {
-        // a marketplace tab restored beside the code must not take the focus when its page arrives
-        await ed.open(path, id, false, path !== MARKET).catch(() => {});
+        // a marketplace or settings tab restored beside the code must not take the focus when its page arrives
+        await ed.open(path, id, false, !isPage(path)).catch(() => {});
         const b = ed.buffers.get(path);
         if (b && !b.mtime && !b.state.doc.length) {
           await ed.moved(path, null);
@@ -733,11 +743,14 @@ export function Workbench({
     return ed.anyUnnamedText() ? [...d, { path: "[No Name]" }] : d;
   };
 
+  // What stops a close of the window. Not a folder switch: the Settings draft stays through it.
+  const unsaved = async () => [...(await unbacked()), ...(settingsDraft.dirty ? [{ path: "Settings" }] : [])];
+
   // "Discard & Close" for text no swap holds. [No Name] alone must not take the other files' swaps with it.
   const discard = (d: { path: string }[]) =>
     void quitRef.current(
       true,
-      d.every((b) => b.path === "[No Name]"),
+      d.every((b) => b.path === "[No Name]" || b.path === "Settings"),
     );
 
   // Another folder in this window (null: the folder dialog).
@@ -939,15 +952,19 @@ export function Workbench({
   useEffect(() => {
     // Closes the window (ADR-0014: one workspace per window); the app quits after the last one.
     const quit = async (force: boolean, keepSwaps = false) => {
-      const d = force ? [] : await unbacked();
+      const d = force ? [] : await unsaved();
       if (!aliveRef.current) {
         return;
       }
       if (d.length) {
-        return notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
-          label: "Discard & Close",
-          run: () => discard(d),
-        });
+        return notify.fail(
+          `Unsaved changes in "${d.map((b) => b.path).join('", "')}": click close again or :qa! to discard`,
+          5500,
+          {
+            label: "Discard & Close",
+            run: () => discard(d),
+          },
+        );
       }
       if (force && !keepSwaps) {
         await ed.buffers.discardSwaps().catch(() => {});
@@ -1145,10 +1162,10 @@ export function Workbench({
             }
           }
         };
-        // the Marketplace tab is not a file: copying its market:// path or revealing it goes nowhere
+        // a page tab is not a file: copying its path or revealing it goes nowhere
         items.push(
           ...fileTabMenuItems(
-            path === MARKET
+            isPage(path)
               ? { closeOthers }
               : {
                   closeOthers,
@@ -1637,6 +1654,7 @@ export function Workbench({
       ...appCommands(c, { quit, saveNow, openDocs, setShowUpdateDialog, setShowWhatsNew, setZen }),
       ...previewCommands(c, { buildDoc, splitPane, previews, previewNext, openLive }),
       ...folderCommands(c, { switchProject }),
+      ...containerCommands(c),
       ...paneCommands(c, { lay, lastSplit, setLayout, splitPane, move, grow, openNext, newDir, goSpace, moveToSpace }),
       ...termCommands(c, {
         setDock,
@@ -1663,6 +1681,7 @@ export function Workbench({
       }),
       ...taskCommands(c, { loadTasks, runTask, lastTask }),
       ...paletteCommands(c, { commands, bindingsRef, loadTasks, runTask }),
+      ...uiPluginCommands(c),
     );
     publishCommands(commands.list());
 
@@ -1670,20 +1689,53 @@ export function Workbench({
     let offPlugins = () => {};
     let gone = false;
     let asked = 0;
+    const registerPlugins = (manifests: PluginManifests) => {
+      offPlugins();
+      offPlugins = commands.register(...pluginCommands(c, manifests));
+      publishCommands(commands.list());
+    };
+    // The names first: they are quick. The manifests run every plugin once, so keymap.json does not wait for them; it is
+    // read again when they bring commands of their own.
     const loadPlugins = () => {
       const mine = ++asked;
+      const current = () => !gone && mine === asked;
       return backend.plugins().then(
         (names) => {
-          if (!gone && mine === asked) {
-            offPlugins();
-            offPlugins = commands.register(...pluginCommands(c, names));
-            publishCommands(commands.list());
+          if (!current()) {
+            return;
           }
+          registerPlugins(Object.fromEntries(names.map((n) => [n, { commands: null }])));
+          void backend.pluginManifests().then(
+            (manifests) => {
+              if (current() && Object.values(manifests).some((m) => m?.commands?.length)) {
+                registerPlugins(manifests);
+                void loadKeymap();
+              }
+            },
+            (e) => fail(errText(e)),
+          );
         },
         (e) => fail(errText(e)),
       );
     };
     const pluginsReady = loadPlugins();
+
+    const ui = uiPlugins(uiPluginHost(c, commands, () => publishCommands(commands.list())));
+    let uiSeq = 0;
+    const loadUIPlugins = () => {
+      const n = ++uiSeq;
+      return backend.uiPlugins().then(
+        (list) => void (gone || n !== uiSeq || ui.set(list)),
+        (e) => {
+          if (!gone && n === uiSeq) {
+            // Fail closed: stop running plugins if the grant list cannot be re-read.
+            ui.set([]);
+          }
+          fail(errText(e));
+        },
+      );
+    };
+    void loadUIPlugins();
 
     if (settingsError()) {
       fail(settingsError(), true, "settings.json");
@@ -1739,6 +1791,9 @@ export function Workbench({
       if (file === "languages" || file === "themes" || file === "icons") {
         return; // App keeps the pack lists, onPacksChanged above follows the languages
       }
+      if (file === "ui") {
+        return void loadUIPlugins();
+      }
       if (file === "plugins") {
         return void loadPlugins();
       }
@@ -1775,6 +1830,7 @@ export function Workbench({
       off();
       gone = true;
       offPlugins();
+      ui.stop();
       offConfig();
       window.removeEventListener("focus", syncCopilot);
     };
@@ -1938,6 +1994,41 @@ export function Workbench({
     return () => clearInterval(t);
   }, [ed]);
 
+  // "autoSave": the delay mode looks once a second, the blur mode when the window loses the focus. A failure says so once.
+  useEffect(() => {
+    let failed = "";
+    const run = (mode: "delay" | "blur") => {
+      if (settings().autoSave !== mode || reconnectManager.isWriteLocked()) {
+        return;
+      }
+      const agent = new Set(ed.agentPending);
+      void ed.buffers
+        .autoSave((p) => agent.has(p), mode === "delay")
+        .then(
+          (saved) => {
+            failed = "";
+            if (saved) {
+              ed.emit();
+            }
+          },
+          (e) => {
+            // other files may have been written before this one failed
+            ed.emit();
+            if (errText(e) !== failed) {
+              fail(`Auto save: ${(failed = errText(e))}`);
+            }
+          },
+        );
+    };
+    const t = setInterval(() => run("delay"), 1000);
+    const blur = () => run("blur");
+    window.addEventListener("blur", blur);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("blur", blur);
+    };
+  }, [ed]);
+
   // Swaps a previous run left: one question per file whose text differs from disk. Esc keeps it for next time.
   // Not while the first-start page covers the window: the picker would fight it for the focus.
   useEffect(() => {
@@ -2014,8 +2105,24 @@ export function Workbench({
   useEffect(
     () =>
       backend.onCloseRequest(ws.id, () => {
+        // A remote or container window asks for any unsaved text, without a server call (the tunnel may be dead). Its
+        // second close within 4 seconds goes through in the local app and keeps the swaps.
+        if (isRemoteMode()) {
+          const dirty: { path: string }[] = ed.buffers.dirty();
+          const d = ed.anyUnnamedText() ? [...dirty, { path: "[No Name]" }] : dirty;
+          if (!d.length) {
+            saveNow();
+            return void backend.closeWindow();
+          }
+          // text typed since the last timer run gets its swap too; [No Name] has none
+          void ed.buffers.backUp().catch(() => {});
+          return notify.fail(`Unsaved changes in "${d[0].path}": click close again to close anyway`, 4000, {
+            label: "Discard & Close",
+            run: () => discard(d),
+          });
+        }
         const now = Date.now();
-        void unbacked().then((d) => {
+        void unsaved().then((d) => {
           if (!aliveRef.current) {
             return;
           }
@@ -2029,7 +2136,7 @@ export function Workbench({
           }
           lastCloseAttempt.current = now;
 
-          notify.fail(`Unsaved changes in "${d[0].path}": click close again or :qa! to discard`, 5500, {
+          notify.fail(`Unsaved changes in "${d.map((b) => b.path).join('", "')}": click close again or :qa! to discard`, 5500, {
             label: "Discard & Close",
             run: () => discard(d),
           });
@@ -2133,7 +2240,9 @@ export function Workbench({
         shadow.reset();
         return;
       }
-      if (isEditable) {
+      // a field of a page tab (Settings, Marketplace) still lets the chord that closes the tab through
+      const closesPage = !!t?.closest?.(".settings-page, .mk") && normal.some((b) => b.command === "tab.close" && b.keys === k);
+      if (isEditable && !closesPage) {
         s.reset();
         shadow.reset();
         return;

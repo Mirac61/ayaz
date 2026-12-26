@@ -55,3 +55,8 @@ test("followAddress ignores an unlisted tab and a missing list", () => {
   followAddress(undefined, "x", "y");
   expect(list).toEqual(["a"]);
 });
+
+test("a notebook toggles between its view and its JSON source", () => {
+  expect(toggleTarget("a.ipynb", true)).toEqual({ to: "source", path: "a.ipynb" });
+  expect(toggleTarget("a.ipynb", false)).toEqual({ to: "viewer", path: "a.ipynb" });
+});

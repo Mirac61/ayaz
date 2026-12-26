@@ -1,38 +1,55 @@
-/* The settings window: a category sidebar on the left, one page of settings on the right, the raw file for everything
-   the form leaves alone. The header is the workbench's band (shell.css .titlebar), the foot its thin status row.
-   Sizes and colours come from theme/tokens.css only. */
+/* Settings, a tab like the marketplace: the categories on the left, one page of settings next to them, the raw file for
+   everything the form leaves alone. Sizes and colours come from theme/tokens.css only. */
 
 .settings-page {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-0);
+  min-height: 0;
+  background: var(--bg-1);
   color: var(--fg-1);
+  text-align: left;
+  outline: none;
 }
 
-/* The left cell of the band: the logo and the window's name, where the workbench shows the project. */
-.settings-title {
-  display: inline-flex;
+/* One row where an editor tab has its breadcrumb: the file, its state, the two actions. */
+.settings-bar {
+  flex: none;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
+  min-height: var(--row);
+  padding: 0 10px 0 16px;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--edge);
+  font: var(--text-sm) var(--font-ui);
+  user-select: none;
+}
+.settings-path {
+  flex: 1;
   min-width: 0;
-  height: 28px;
-  font: 600 12.5px var(--font-ui);
-  color: var(--fg-1);
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
 }
-
-/* The path cell: the folder gives way first, settings.json stays whole; the dot means unsaved edits. */
-.settings-bar .titlebar-file {
-  justify-content: flex-end;
+.settings-path .dir {
+  color: var(--fg-4);
 }
-
-/* The tools cell holds the two actions, as the workbench holds its icons. */
+.settings-path .dirty {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+  vertical-align: middle;
+}
 .settings-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
   gap: 6px;
-  padding-right: 10px;
 }
 .settings-btn {
   height: var(--row-sm);
@@ -53,49 +70,73 @@
   border-color: var(--edge-overlay);
   color: var(--fg-1);
 }
-.settings-btn.save {
+.settings-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.settings-btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+/* Primary actions follow the active theme's foreground/background contrast without adding extra accent colour. */
+.settings-btn.save:not(:disabled),
+.tg-preview-head .settings-btn.save:not(:disabled) {
   background: var(--fg-1);
   border-color: var(--fg-1);
   color: var(--bg-0);
   font-weight: 600;
 }
-.settings-btn.save:hover:not(:disabled) {
+.settings-btn.save:hover:not(:disabled),
+.tg-preview-head .settings-btn.save:hover:not(:disabled) {
   background: var(--fg-2);
   border-color: var(--fg-2);
   color: var(--bg-0);
 }
-.settings-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+/* The bar's secondary button stays quiet like the icons of the top line; Save pops when dirty. */
+.settings-bar .settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-color: transparent;
+}
+.settings-bar .settings-btn.save:not(:disabled) {
+  padding: 0 10px;
+}
+.settings-bar kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-4);
+}
+.settings-bar .settings-btn.save:not(:disabled) kbd {
+  color: color-mix(in srgb, var(--bg-0) 72%, transparent);
 }
 
-/* The sidebar and the page share the band's vertical hairline: the nav is exactly as wide as the band's left cell. */
 .settings-main {
-  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
 }
-/* Only carries the double click that resets the width; the drag handle is parts.tsx's Handle. */
-.settings-edge {
-  display: contents;
-}
+/* Rows as in the file tree: sidebar surface, icon, name, hover fill only (no left stripe or extra accent colour). */
 .settings-nav {
   flex: none;
-  width: var(--sidebar-w, 248px);
+  width: 200px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 14px 8px;
+  gap: 2px;
+  padding: 10px 6px;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--edge);
   overflow-y: auto;
   user-select: none;
 }
 .settings-nav button {
-  position: relative;
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   height: var(--row);
   padding: 0 10px;
   text-align: left;
@@ -103,45 +144,55 @@
   border: 0;
   border-radius: var(--radius-sm);
   color: var(--fg-3);
-  font: var(--text-md) var(--font-ui);
+  font: var(--text-sm) var(--font-ui);
   cursor: pointer;
   transition:
     background-color var(--t-fast) var(--ease),
     color var(--t-fast) var(--ease);
 }
+.settings-nav svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--fg-4);
+  transition: color var(--t-fast) var(--ease);
+}
 .settings-nav button:hover {
   background: var(--hover);
   color: var(--fg-1);
 }
-/* The active category takes a full-box highlight and the ice line on the left, as the sidebar tabs take their colour. */
+.settings-nav button:hover svg {
+  color: var(--fg-2);
+}
 .settings-nav button[aria-selected="true"] {
   background: var(--hover);
   color: var(--fg-1);
   font-weight: 500;
 }
-.settings-nav button[aria-selected="true"]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 5px;
-  bottom: 5px;
-  width: 2px;
-  background: var(--accent);
+.settings-nav button[aria-selected="true"] svg {
+  color: var(--fg-1);
 }
 .settings-nav button:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
+}
+.settings-nav-sep {
+  flex: none;
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--edge);
 }
 
 .settings-pane {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: 26px 26px 40px;
+  padding: 24px 28px 48px;
   box-sizing: border-box;
+  background: var(--bg-1);
 }
 .settings-sheet {
-  width: min(680px, 100%);
+  width: min(700px, 100%);
   margin: 0 auto;
 }
 /* The Themes page needs the width for the list and the preview next to it, and the height so the preview grows with
@@ -159,25 +210,35 @@
   flex-direction: column;
 }
 
+.settings-pane .settings-sheet[hidden] {
+  display: none;
+}
+
+.settings-head {
+  padding-bottom: 14px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--edge);
+}
 .settings-head h1 {
   margin: 0;
-  font: 500 15px var(--font-ui);
+  font: 600 15px / 1.3 var(--font-ui);
   color: var(--fg-1);
 }
 .settings-head p {
-  margin: 3px 0 22px;
-  font: var(--text-sm) / 1.6 var(--font-ui);
+  margin: 4px 0 0;
+  font: var(--text-sm) / 1.5 var(--font-ui);
   color: var(--fg-4);
 }
 
 .settings-banner {
-  margin: 0 0 20px;
+  margin: 0 0 18px;
   padding: 10px 12px;
+  background: color-mix(in srgb, var(--error) 8%, var(--bg-2));
   border: 1px solid var(--edge);
   border-left: 2px solid var(--error);
   border-radius: var(--radius-sm);
   color: var(--fg-2);
-  font: var(--text-sm) / 1.6 var(--font-ui);
+  font: var(--text-sm) / 1.5 var(--font-ui);
   user-select: text;
   overflow-wrap: anywhere;
 }
@@ -190,7 +251,7 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 9px 0;
+  padding: 11px 0;
 }
 .settings-group .set-row + .set-row {
   border-top: 1px solid var(--edge);
@@ -334,7 +395,9 @@
 }
 .settings-pane.raw .settings-head {
   flex: none;
-  padding: 22px 26px 16px;
+  padding: 16px 24px 12px;
+  margin-bottom: 0;
+  border-bottom: 0;
 }
 .settings-pane.raw .settings-head p {
   margin-bottom: 0;
@@ -356,7 +419,6 @@
   font-family: var(--font-mono);
 }
 
-/* The foot is the workbench's status row: one quiet line, the key on the right. */
 .settings-commands .set-control {
   margin-bottom: 8px;
 }
@@ -387,34 +449,17 @@ ul.settings-group {
 .set-command + .set-command {
   border-top: 1px solid var(--edge);
 }
-.settings-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: var(--row);
-  padding: 0 14px;
-  border-top: 1px solid var(--edge);
-  font: var(--text-sm) var(--font-ui);
-  color: var(--fg-4);
-  user-select: none;
-}
 .set-state {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
   white-space: nowrap;
+  color: var(--fg-4);
+  font-family: var(--font-mono);
+}
+.set-state.unsaved {
+  color: var(--warning);
 }
 .set-state.bad {
   color: var(--error);
-}
-.settings-foot kbd {
-  height: 18px;
-  box-sizing: border-box;
-  color: var(--fg-4);
-  background: none;
-  border-color: var(--edge);
 }
 
 .set-control input[type="password"] {
@@ -428,6 +473,10 @@ ul.settings-group {
   border-radius: var(--radius-sm);
   font: var(--text-sm) var(--font-mono);
   outline: none;
+  transition: border-color var(--t-fast) var(--ease);
+}
+.set-control input[type="password"]:hover {
+  border-color: var(--edge-overlay);
 }
 .set-control input[type="password"]:focus-visible {
   border-color: var(--accent);
@@ -441,13 +490,23 @@ ul.settings-group {
   border-radius: var(--radius-sm);
   font: var(--text-sm) var(--font-ui);
   cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
 .set-button:hover:not(:disabled) {
+  background: var(--hover);
   color: var(--fg-1);
   border-color: var(--edge-overlay);
 }
+.set-button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
 .set-button:disabled {
   color: var(--fg-4);
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -511,13 +570,20 @@ ul.settings-group {
   font: var(--text-sm) var(--font-ui);
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
 .set-select-list li.cursor {
   background: var(--bg-3);
   color: var(--fg-1);
 }
+.set-select-list li[aria-selected="true"] {
+  color: var(--fg-1);
+  font-weight: 500;
+}
 .set-select-list li svg {
   width: 14px;
   height: 14px;
-  color: var(--fg-3);
+  color: var(--fg-2);
 }

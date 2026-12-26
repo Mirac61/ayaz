@@ -77,6 +77,7 @@ Start Ayaz from a terminal:
 ayaz ~/code/project               # open a folder
 ayaz main.go:12                   # jump to a line in the running window of that folder
 ayaz remote user@host:/path       # open a remote folder over SSH
+ayaz container ~/code/project     # open a folder in its dev container
 EDITOR="ayaz --wait" git commit   # git waits until you close the buffer
 ```
 
@@ -121,7 +122,7 @@ Everything is a command with an ID. The leader key is `Space`; `⌘K` (`Alt+K` o
 
 ## Configure
 
-Three JSON files, created on first start with comments that explain the format. `Cmd+,` (Linux and Windows: `Ctrl+,`) opens them in a settings window; a saved file applies without a restart.
+Three JSON files, created on first start with comments that explain the format. `Cmd+,` (Linux and Windows: `Ctrl+,`) opens them in a Settings tab; a saved file applies without a restart.
 
 | File | Controls | Defaults |
 |---|---|---|

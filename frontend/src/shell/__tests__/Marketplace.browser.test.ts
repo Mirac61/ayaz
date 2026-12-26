@@ -22,6 +22,7 @@ const offer = (kind: Kind, id: string, name: string, version = "1.1.0"): Catalog
   kind,
   file: { url: "u", sha256: "new", size: 1 },
   preview: null,
+  readme: null,
 });
 
 const commands = [
@@ -610,4 +611,29 @@ test("a pack that is ahead of the catalogue offers no update, 1.10 is newer than
   offered.themes = [offer("themes", "dusk", "Dusk", "1.10.0")];
   mount();
   await button("Update Dusk");
+});
+
+test("a plugin with a readme shows it on a click on the card, installed or not, without raw HTML", async () => {
+  offered.plugins[0].readme = { url: "u", sha256: "r", size: 1 };
+  const read = vi.spyOn(backend, "pluginReadme").mockResolvedValue("# Counting\n\n<img src=x> ![pic](https://x/y.png)");
+  mount();
+  await listed();
+  await userEvent.click(document.querySelector('[data-pack="plugins/wordcount"] .mk-desc')!);
+  const d = await dialog();
+  await vi.waitFor(() => expect(d.querySelector(".mk-readme h1")?.textContent).toBe("Counting"));
+  expect(d.querySelector(".mk-readme img")).toBeNull();
+  expect(read).toHaveBeenCalledWith("wordcount");
+});
+
+test("a readme that cannot be read says why, and an installed plugin can still be tried", async () => {
+  offered.plugins[0].readme = { url: "u", sha256: "r", size: 1 };
+  have.plugins = { wordcount: "new" };
+  vi.spyOn(backend, "pluginReadme").mockRejectedValue(new Error("offline"));
+  vi.spyOn(backend, "runPlugin").mockResolvedValue({ text: "3 words", replace: false });
+  mount();
+  await press("Preview Word count");
+  const d = await dialog();
+  await vi.waitFor(() => expect(alert()).toContain("offline"));
+  await press("Try", d);
+  await vi.waitFor(() => expect(d.querySelectorAll("textarea")).toHaveLength(2));
 });

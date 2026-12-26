@@ -8,7 +8,11 @@ A plugin is an ordinary WASI program, one `.wasm` file in `<config folder>/plugi
 - With nothing on stdout, what it writes to **stderr** is shown as a message.
 - A non-zero exit is an error and changes nothing.
 
-No files, no network, no environment; 5 s of running, 64 MiB of linear memory, 4 MB of text each way. Loading and
+Run with the argument `commands`, a plugin may print a manifest instead: `{"commands":[{"id":"list","title":"…"}],"read":true}`.
+Each command becomes `Plugin: <name>: <title>` and runs with its id as the argument. With `"read": true` it sees the
+project folder read-only at `/`, after you allow it once per project and plugin version (see [todos](todos/main.go)).
+
+No files without that, no network, no environment; 5 s of running, 64 MiB of linear memory, 4 MB of text each way. Loading and
 compiling a plugin has no time or memory limit, and neither have WebAssembly tables or the call stack, so only run
 plugins you trust.
 

@@ -29,6 +29,10 @@ vi.mock("../../core/backend", () => ({
     },
     openURL: () => {},
   },
+  reconnectManager: {
+    getState: () => "connected",
+    onReconnect: () => () => {},
+  },
 }));
 const { openTerminal } = await import("../terminal");
 
@@ -44,6 +48,8 @@ test("nothing goes to the shell before the config frame", async () => {
   const term = await vi.waitFor(() => h.term);
   term.resize(50, 10);
   h.input("x");
+  // typed at the keyboard, the focus is there before the stream is
+  term.input("key");
   expect(sock.sent).toHaveLength(0);
   sock.onopen?.();
   await h.ready;
@@ -52,10 +58,10 @@ test("nothing goes to the shell before the config frame", async () => {
   // frame byte 0 is input
   const typed = await vi.waitFor(() => {
     const frames = (sock.sent.slice(1) as Uint8Array[]).filter((f) => f[0] === 0);
-    expect(frames).toHaveLength(2);
+    expect(frames).toHaveLength(3);
     return frames.map((f) => new TextDecoder().decode(f.subarray(1)));
   });
-  expect(typed).toEqual(["early", "x"]);
+  expect(typed).toEqual(["key", "early", "x"]);
   h.dispose();
   el.remove();
 });

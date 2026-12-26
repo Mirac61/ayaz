@@ -18,7 +18,7 @@ export interface SidebarOps {
   setGraphLines(on: boolean): void;
 }
 
-export function sidebarCommands({ ed, tree, say, fail }: Ctx, ops: SidebarOps): Command[] {
+export function sidebarCommands({ ed, tree, say, fail, prompt }: Ctx, ops: SidebarOps): Command[] {
   const { graphLinesRef, peekRef, pinSidebar, setGitHistory, setGraphLines, setSideTab, showDrawer, sidebarOn } = ops;
   return [
     {
@@ -80,6 +80,29 @@ export function sidebarCommands({ ed, tree, say, fail }: Ctx, ops: SidebarOps): 
         } catch (e) {
           fail(errText(e));
         }
+      },
+    },
+    {
+      id: "settings.syncFolder",
+      title: "Settings: sync through a folder… (MCP tokens in settings.json go along)",
+      async run() {
+        const now = await backend.syncFolder();
+        prompt("Folder for settings, keymap and snippets (iCloud, Dropbox, dotfiles)", now, async (path) => {
+          await backend.setSyncFolder(path).then(
+            () => say(`Settings are read from ${path}`),
+            (e) => fail(errText(e)),
+          );
+        });
+      },
+    },
+    {
+      id: "settings.syncOff",
+      title: "Settings: stop syncing and use this computer's own files",
+      async run() {
+        await backend.setSyncFolder("").then(
+          () => say("Settings are this computer's own again"),
+          (e) => fail(errText(e)),
+        );
       },
     },
     {

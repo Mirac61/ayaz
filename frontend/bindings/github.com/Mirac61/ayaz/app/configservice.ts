@@ -151,19 +151,19 @@ export function Keymap(): $CancellablePromise<string> {
 }
 
 /**
- * OpenSettings opens a window on the config folder with settings.json (Cmd+,), or brings the open one to the front.
- */
-export function OpenSettings(): $CancellablePromise<void> {
-    return $Call.ByID(4252645001);
-}
-
-/**
  * PackCatalog reads index.json from the ayaz-packs repository.
  */
 export function PackCatalog(): $CancellablePromise<$models.PackCatalog> {
     return $Call.ByID(2783870232).then(($result: any) => {
         return $$createType4($result);
     });
+}
+
+/**
+ * PluginReadme is the readme the catalogue names for one plugin, checked like every other download.
+ */
+export function PluginReadme(id: string): $CancellablePromise<string> {
+    return $Call.ByID(1319756917, id);
 }
 
 /**
@@ -269,10 +269,25 @@ export function SaveSettings(was: string, text: string): $CancellablePromise<voi
 }
 
 /**
+ * SetSyncFolder moves the three settings files' home to path, "" back to this computer.
+ */
+export function SetSyncFolder(path: string): $CancellablePromise<void> {
+    return $Call.ByID(3533843067, path);
+}
+
+/**
  * Settings returns settings.json as text, "" if there is none. The frontend parses and checks it.
  */
 export function Settings(): $CancellablePromise<string> {
     return $Call.ByID(1218625897);
+}
+
+/**
+ * ShowSettings brings an editor window to the front with the settings tab open, for the menu item.
+ * Without one, a new window starts on it.
+ */
+export function ShowSettings(): $CancellablePromise<void> {
+    return $Call.ByID(4020358912);
 }
 
 /**
@@ -288,6 +303,13 @@ export function ShowMarketplace(): $CancellablePromise<void> {
  */
 export function Snippets(): $CancellablePromise<string> {
     return $Call.ByID(2530698798);
+}
+
+/**
+ * SyncFolder returns the chosen folder, "" when settings stay on this computer.
+ */
+export function SyncFolder(): $CancellablePromise<string> {
+    return $Call.ByID(3348971699);
 }
 
 /**
@@ -320,3 +342,30 @@ const $$createType7 = $models.LanguagePreview.createFrom;
 const $$createType8 = plugins$0.Result.createFrom;
 const $$createType9 = $models.ThemePack.createFrom;
 const $$createType10 = $Create.Array($$createType9);
+
+/**
+ * PluginManifests maps every installed plugin to the commands it offers.
+ */
+export function PluginManifests(): $CancellablePromise<{ [_ in string]?: plugins$0.Manifest } | null> {
+    return $Call.ByID(448706819);
+}
+
+export function AllowUIPlugin(id: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(2643299760, id, hash);
+}
+
+export function InstallUIPlugin(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1683950346, id);
+}
+
+export function RemoveUIPlugin(id: string): $CancellablePromise<void> {
+    return $Call.ByID(71741017, id);
+}
+
+export function UICatalog(): $CancellablePromise<any> {
+    return $Call.ByID(2610254965);
+}
+
+export function UIPlugins(): $CancellablePromise<any> {
+    return $Call.ByID(1677891566);
+}

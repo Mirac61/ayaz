@@ -588,3 +588,160 @@ echo "AYAZ_URL=http://127.0.0.1:41234/?token=tok"
 		t.Fatalf("server stdio was %q, want detached", strings.TrimSpace(string(got)))
 	}
 }
+
+func TestSessionRetryReconnectResumesAfterPause(t *testing.T) {
+	binDir := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "calls.log")
+	allowFile := filepath.Join(t.TempDir(), "allow")
+	sshScript := fmt.Sprintf(`#!/bin/sh
+echo "ssh $*" >> %q
+if [ -f %q ]; then
+  echo "started" >> %q
+  exec sleep 10
+fi
+exit 255
+`, logFile, allowFile, logFile)
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	initCmd := exec.Command("true")
+	if err := initCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	sess := &Session{
+		ctx:            context.Background(),
+		host:           "user@vm",
+		forward:        "18892:127.0.0.1:18892",
+		reconnectWin:   80 * time.Millisecond,
+		initialBackoff: 15 * time.Millisecond,
+		maxBackoff:     30 * time.Millisecond,
+		healthyMin:     time.Second,
+		cmd:            initCmd,
+		closeCh:        make(chan struct{}),
+		retryCh:        make(chan struct{}, 1),
+		doneCh:         make(chan struct{}),
+	}
+	go sess.supervise()
+	defer func() { _ = sess.Close() }()
+
+	// Wait past the initial reconnect window so supervise enters the pause loop (for !ok).
+	time.Sleep(160 * time.Millisecond)
+	select {
+	case <-sess.doneCh:
+		t.Fatal("supervise exited instead of waiting in pause loop when retryCh is non-nil")
+	default:
+	}
+
+	if err := os.WriteFile(allowFile, []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sess.RetryReconnect()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		logged, _ := os.ReadFile(logFile)
+		if strings.Contains(string(logged), "started") {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	logged, _ := os.ReadFile(logFile)
+	t.Fatalf("expected RetryReconnect to resume and start ssh tunnel, log:\n%s", logged)
+}
+
+func TestSessionCloseDuringPause(t *testing.T) {
+	binDir := t.TempDir()
+	sshScript := "#!/bin/sh\nexit 255\n"
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	initCmd := exec.Command("true")
+	if err := initCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	sess := &Session{
+		ctx:            context.Background(),
+		host:           "user@vm",
+		forward:        "18893:127.0.0.1:18893",
+		reconnectWin:   50 * time.Millisecond,
+		initialBackoff: 15 * time.Millisecond,
+		maxBackoff:     20 * time.Millisecond,
+		healthyMin:     time.Second,
+		cmd:            initCmd,
+		closeCh:        make(chan struct{}),
+		retryCh:        make(chan struct{}, 1),
+		doneCh:         make(chan struct{}),
+	}
+	go sess.supervise()
+
+	time.Sleep(120 * time.Millisecond)
+	select {
+	case <-sess.doneCh:
+		t.Fatal("supervise exited before Close while paused on retryCh")
+	default:
+	}
+
+	start := time.Now()
+	if err := sess.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Close blocked for %v while paused", elapsed)
+	}
+}
+
+func TestSessionDrainRetryAndImmediateReconnect(t *testing.T) {
+	// Nil receiver / nil retryCh safety.
+	var nilSess *Session
+	nilSess.RetryReconnect()
+	sessNoRetry := &Session{}
+	sessNoRetry.RetryReconnect()
+	sessNoRetry.drainRetry()
+
+	binDir := t.TempDir()
+	sshScript := "#!/bin/sh\nexec sleep 10\n"
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(sshScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	sess := &Session{
+		ctx:            context.Background(),
+		host:           "user@vm",
+		forward:        "18894:127.0.0.1:18894",
+		initialBackoff: 10 * time.Second,
+		maxBackoff:     10 * time.Second,
+		closeCh:        make(chan struct{}),
+		retryCh:        make(chan struct{}, 1),
+		doneCh:         make(chan struct{}),
+	}
+	// Non-blocking send when buffer is full.
+	sess.RetryReconnect()
+	sess.RetryReconnect()
+	if len(sess.retryCh) != 1 {
+		t.Fatalf("expected retryCh len 1, got %d", len(sess.retryCh))
+	}
+
+	// drainRetry empties retryCh.
+	sess.drainRetry()
+	if len(sess.retryCh) != 0 {
+		t.Fatalf("expected retryCh empty after drainRetry, got %d", len(sess.retryCh))
+	}
+
+	// immediate=true skips the 10s initial backoff on the first attempt.
+	start := time.Now()
+	ok, _ := sess.reconnect(time.Now().Add(2*time.Second), 10*time.Second, true)
+	elapsed := time.Since(start)
+	if !ok {
+		t.Fatal("expected immediate reconnect to succeed")
+	}
+	if elapsed > time.Second {
+		t.Fatalf("immediate reconnect waited %v (expected no backoff sleep)", elapsed)
+	}
+	close(sess.doneCh)
+	_ = sess.Close()
+}

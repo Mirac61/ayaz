@@ -22,7 +22,7 @@ type menuActions struct {
 func defaultMenuActions() menuActions {
 	return menuActions{
 		run:             dispatchCommand,
-		openSettings:    func() { ConfigService{}.OpenSettings() },
+		openSettings:    func() { ConfigService{}.ShowSettings() },
 		showMarketplace: func() { ConfigService{}.ShowMarketplace() },
 		newWindow:       func() { NewWindow(application.Get(), "", "/?new") },
 	}
@@ -35,8 +35,10 @@ func dispatchCommand(cmdID string) {
 		return
 	}
 	w := a.Window.Current()
-	if w == nil || w.Name() == "settings" {
-		w = editorWindow(a.Window.GetAll())
+	if w == nil {
+		if wins := a.Window.GetAll(); len(wins) > 0 {
+			w = wins[0]
+		}
 	}
 	if w == nil {
 		return

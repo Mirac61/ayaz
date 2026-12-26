@@ -22,6 +22,9 @@
   // Functions and classes whose first line has scrolled out of view stay on top of the editor; a click jumps there.
   "stickyScroll": true,
 
+  // The whole file as small strokes at the right edge of the editor; a click jumps there.
+  "minimap": false,
+
   // Where the keys that follow <Space> show: "line" over the status line, "bar" above it, "column" at the side.
   "whichKey": "line",
 
@@ -171,6 +174,10 @@
 
   // Format through the language server or configured external formatter when saving.
   "formatOnSave": false,
+
+  // Write changed files without :w: "off", "delay" (about a second after the last change) or "blur" (when the window
+  // loses the focus). Auto save never formats, and leaves new files and unreviewed agent edits to :w.
+  "autoSave": "off",
 
   // Tasks and tests (<Space>rr, <Space>rn) write unsaved files first, so they never run the old state.
   "saveBeforeRun": true,

@@ -352,3 +352,24 @@ func TestInstallPackKeepsTheOldPackWhenTheSwapFails(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginReadme(t *testing.T) {
+	s, srv := newCatalogServer(t)
+	plugin := s.add(srv, "/plugins/a/a.wasm", []byte("wasm"))
+	readme := s.add(srv, "/plugins/a/README.md", []byte("# A"))
+	s.index = map[string]any{"version": 1, "plugins": []any{
+		map[string]any{"id": "a", "name": "A", "version": "1.0.0", "plugin": plugin, "readme": readme},
+		map[string]any{"id": "b", "name": "B", "version": "1.0.0", "plugin": plugin},
+	}}
+
+	if got, err := (ConfigService{}).PluginReadme("a"); err != nil || got != "# A" {
+		t.Fatalf("readme = %q, %v", got, err)
+	}
+	if _, err := (ConfigService{}).PluginReadme("b"); err == nil {
+		t.Fatal("a plugin without a readme must be an error")
+	}
+	s.files["/plugins/a/README.md"] = []byte("# B") // swapped after the catalogue was written
+	if _, err := (ConfigService{}).PluginReadme("a"); err == nil {
+		t.Fatal("a readme that does not match its sha256 must be rejected")
+	}
+}

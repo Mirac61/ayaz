@@ -1,6 +1,7 @@
 export interface RemoteInfo {
   host: string;
   folder: string;
+  container: boolean;
 }
 
 function locationSearch(w: unknown): string {
@@ -28,7 +29,29 @@ export function remoteInfo(w: unknown = typeof window !== "undefined" ? window :
   return {
     host: params.get("host") ?? "",
     folder: params.get("folder") ?? "",
+    container: params.get("kind") === "container",
   };
+}
+
+// Extracts the local tunnel-control URL (used to trigger SSH reconnect after timeout) when present.
+// Only accepts loopback http://127.0.0.1:<port>/retry?token=... URLs to prevent SSRF via crafted links.
+export function remoteControlURL(w: unknown = typeof window !== "undefined" ? window : undefined): string {
+  if (!isRemoteMode(w)) {
+    return "";
+  }
+  const raw = new URLSearchParams(locationSearch(w)).get("ctrl") ?? "";
+  if (!raw) {
+    return "";
+  }
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "http:" || u.hostname !== "127.0.0.1" || u.pathname !== "/retry" || !u.searchParams.get("token")) {
+      return "";
+    }
+    return u.toString();
+  } catch {
+    return "";
+  }
 }
 
 // Whether the page runs inside Ayaz's own window (WebView2, WKWebView, WebKitGTK), the same check the Wails runtime
