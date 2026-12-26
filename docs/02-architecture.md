@@ -36,6 +36,7 @@ ayaz/
     devcontainer/         # Dev container CLI wrapper, consent hash, and `docker exec` tunnel (`ayaz container`, `ayaz proxy`)
     preview/              # component preview: preview.mjs runs the project's own Vite for one component; app/preview.go asks for trust first
     plugins/              # WebAssembly plugins (test version): text in, text out, no network; a manifest names commands and may ask to read the project (read-only, allowed per project and file hash); also installed from the pack catalogue
+    uiplugins/            # UI plugins: manifest parsing, permission list, SHA256 checks and sandboxed asset loading (app/uiplugins.go, core/uiPlugins.ts)
   app/                    # Wails services, streams, event bridge, windows, settings/keymap/snippets (config.go + *.default.json)
   frontend/               # Bun + Vite + React + TS
     src/

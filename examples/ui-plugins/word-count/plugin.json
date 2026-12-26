@@ -1,0 +1,10 @@
+{
+  "id": "word-count",
+  "name": "Word count",
+  "version": "1.0.0",
+  "description": "Counts the words of the selection or the open file.",
+  "permissions": ["editor:read"],
+  "files": {
+    "main.js": "05095dd652d04c68df25c86faaf69d2ed7a66d3990d3a89dbe0e2aac30b50d8d"
+  }
+}
