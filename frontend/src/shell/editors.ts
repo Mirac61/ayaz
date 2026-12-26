@@ -1455,6 +1455,11 @@ export class Editors {
       onNavigate: (address) => this.browserNavigated(id, address),
       startPreview: (file) => this.files.previewStart(file),
       saveNew: (dir, name, data) => this.saveNew(dir, name, data),
+      readText: async (file) => {
+        const f = await this.files.readText(file);
+        return { content: f.content, mtime: f.mtime };
+      },
+      writeText: (file, content, expectedMtime) => this.files.writeText(file, content, expectedMtime),
     });
     if (!this.watched.has(el)) {
       this.watched.add(el);

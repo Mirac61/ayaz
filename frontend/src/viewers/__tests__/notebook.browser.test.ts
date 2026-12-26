@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { renderNotebook } from "../notebook";
+import { mountNotebook, renderNotebook } from "../notebook";
 
 const evil = '<img src=x onerror="window.pwned=1"><script>window.pwned=1</script><style>body{display:none}</style>';
 
@@ -35,4 +35,60 @@ test("shows cells and outputs, and runs nothing from the file", async () => {
 test("text that is not a notebook is left to show as text", () => {
   expect(renderNotebook("{ broken")).toBeNull();
   expect(renderNotebook('{"a": 1}')).toBeNull();
+});
+
+test("mounts interactive notebook with CodeMirror cells, outline, and save", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  let saved = "";
+  let savedMtime = 0;
+  const initial = JSON.stringify({
+    cells: [
+      { cell_type: "markdown", id: "m1", source: ["# Intro\n"] },
+      { cell_type: "code", id: "c1", execution_count: null, source: ["x = 1\n"], outputs: [] },
+    ],
+    metadata: { kernelspec: { language: "python", name: "python3" } },
+    nbformat: 4,
+    nbformat_minor: 5,
+  });
+
+  const handle = mountNotebook(host, {
+    url: "/fs/ws/demo.ipynb",
+    path: "demo.ipynb",
+    wsId: "ws",
+    onStatus: () => {},
+    readText: async () => ({ content: initial, mtime: 42 }),
+    writeText: async (content, mtime) => {
+      saved = content;
+      savedMtime = mtime;
+      return 43;
+    },
+  });
+
+  await new Promise((r) => setTimeout(r, 80));
+  expect(host.querySelectorAll(".nb-cell").length).toBe(2);
+  expect(host.querySelector(".cm-editor")).not.toBeNull();
+  expect(handle.status()).toContain("2 cells");
+
+  // Toggle outline drawer
+  const outlineBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Outline")!;
+  outlineBtn.click();
+  expect(host.querySelector(".nb-outline-item")?.textContent).toBe("Intro");
+
+  // Add a code cell
+  const addCodeBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "+ Code")!;
+  addCodeBtn.click();
+  expect(host.querySelectorAll(".nb-cell").length).toBe(3);
+  expect(handle.status()).toContain("modified");
+
+  // Save notebook
+  const saveBtn = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Save"))!;
+  saveBtn.click();
+  await new Promise((r) => setTimeout(r, 80));
+  expect(savedMtime).toBe(42);
+  expect(JSON.parse(saved).cells).toHaveLength(3);
+  expect(handle.status()).not.toContain("modified");
+
+  handle.dispose();
+  host.remove();
 });

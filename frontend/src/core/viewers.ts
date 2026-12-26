@@ -14,6 +14,8 @@ export interface ViewHandle {
 
 export interface ViewContext {
   url: string; // the file under /fs/
+  path?: string; // workspace-relative file path
+  wsId?: string; // workspace ID
   onStatus(): void; // status() changed
   onHeight?(px: number): void; // what the content would like to have
   onNavigate?(address: string): void; // the browser's page changed: the tab path follows it
@@ -21,6 +23,9 @@ export interface ViewContext {
   // starts the Live Preview server, resolves to the page showing this file
   startPreview?(): Promise<string>;
   getContent?(): string | null; // live text from open buffer (e.g. for live SVG / HTML)
+  readText?(): Promise<{ content: string; mtime: number }>; // read file text + mtime
+  writeText?(content: string, expectedMtime: number): Promise<number>; // save text back to disk
+  stream?(name: string): WebSocket; // open a backend stream (e.g. notebook kernel)
   // Writes bytes (a string is base64) as a new file next to this one, named name or name-2 and so on; resolves to its path.
   saveNew?(name: string, data: Bytes): Promise<string>;
   // What this viewer kept for the file last time (zoom, pan, PDF page); remember() hands the next mount its start.

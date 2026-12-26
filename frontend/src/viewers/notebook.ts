@@ -1,18 +1,62 @@
-// Jupyter notebooks, read-only: Markdown, code and the saved outputs. Nothing is run.
-// shortcut: code cells are not highlighted and cells can't be edited; add both together with a kernel.
+// Interactive Jupyter notebook editor/viewer: CodeMirror 6 cells, live Python kernel execution,
+// rich outputs with ANSI colors, markdown rendering, outline, variable inspector, and nbformat v4 saving.
 import DOMPurify from "dompurify";
 import MarkdownIt from "markdown-it";
+import { autocompletion, type CompletionContext } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { python } from "@codemirror/lang-python";
+import { markdown } from "@codemirror/lang-markdown";
+import { bracketMatching, indentOnInput, type LanguageSupport } from "@codemirror/language";
+import { EditorState } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
 import { registerViewer, type ViewContext, type ViewHandle } from "../core/viewers";
+import { cmTheme } from "../theme/cm-theme";
+import {
+  ansiToHtml,
+  appendStreamOutput,
+  extractOutline,
+  formatDuration,
+  fromLines,
+  newCell,
+  notebookLanguage,
+  parseNotebook,
+  serializeNotebook,
+  type CellType,
+  type NotebookCell,
+  type NotebookDoc,
+  type NotebookOutput,
+} from "./notebookModel";
 import "./notebook.css";
 
-const md = new MarkdownIt({ html: true, linkify: true });
-// The file is somebody else's: no scripts or handlers (DOMPurify), and nothing that restyles or posts from the app.
-const clean = (html: string) =>
-  DOMPurify.sanitize(html, { FORBID_TAGS: ["style", "form", "input", "button"], FORBID_ATTR: ["style"] });
+interface KernelInfo {
+  id: string;
+  label: string;
+  path: string;
+}
 
-const text = (v: unknown) => (Array.isArray(v) ? v.join("") : typeof v === "string" ? v : "");
-// eslint-disable-next-line no-control-regex
-const plain = (v: unknown) => text(v).replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+interface KernelVar {
+  name: string;
+  type: string;
+  repr: string;
+}
+
+interface CellRuntime {
+  running: boolean;
+  queued: boolean;
+  durationMs?: number;
+  error?: boolean;
+  collapsed?: boolean;
+}
+
+const md = new MarkdownIt({ html: true, linkify: true });
+// Untrusted notebook HTML: strip scripts, handlers, styles, and form elements.
+const cleanHtml = (html: string) =>
+  DOMPurify.sanitize(html, {
+    FORBID_TAGS: ["style", "form", "input", "button", "script"],
+    FORBID_ATTR: ["onerror", "onload", "onclick"],
+  });
+
+const cleanAnsi = (html: string) => DOMPurify.sanitize(html, { ALLOWED_TAGS: ["span"], ALLOWED_ATTR: ["style"] });
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, content = "") {
   const node = document.createElement(tag);
@@ -21,62 +65,84 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, content 
   return node;
 }
 
-function image(src: string) {
+function makeButton(cls: string, label: string, title: string, onClick: () => void): HTMLButtonElement {
+  const btn = el("button", cls, label);
+  btn.type = "button";
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return btn;
+}
+
+function renderImage(src: string) {
   const img = el("img", "nb-image");
   img.src = src;
   img.alt = "cell output";
   return img;
 }
 
-// The richest form of an output that can be shown.
-function output(o: Record<string, any>): HTMLElement | null {
+function renderOutput(o: NotebookOutput): HTMLElement | null {
   if (o.output_type === "stream") {
-    return el("pre", `nb-output${o.name === "stderr" ? " nb-error" : ""}`, plain(o.text));
+    const pre = el("pre", `nb-output${o.name === "stderr" ? " nb-error" : ""}`);
+    pre.innerHTML = cleanAnsi(ansiToHtml(fromLines(o.text)));
+    return pre;
   }
   if (o.output_type === "error") {
-    return el("pre", "nb-output nb-error", plain((o.traceback ?? []).join("\n")) || `${o.ename}: ${o.evalue}`);
+    const pre = el("pre", "nb-output nb-error");
+    const raw = (o.traceback ?? []).join("\n") || `${o.ename ?? "Error"}: ${o.evalue ?? ""}`;
+    pre.innerHTML = cleanAnsi(ansiToHtml(raw));
+    return pre;
   }
   const data: Record<string, unknown> = o.data ?? {};
   for (const type of ["image/png", "image/jpeg"]) {
     if (data[type]) {
-      return image(`data:${type};base64,${text(data[type]).replace(/\s/g, "")}`);
+      return renderImage(`data:${type};base64,${fromLines(data[type]).replace(/\s/g, "")}`);
     }
   }
   if (data["image/svg+xml"]) {
-    // as an image: an SVG in <img> runs no script
-    return image(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(text(data["image/svg+xml"]))}`);
+    return renderImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(fromLines(data["image/svg+xml"]))}`);
   }
   if (data["text/html"]) {
-    const box = el("div", "nb-output");
-    box.innerHTML = clean(text(data["text/html"]));
+    const box = el("div", "nb-output nb-html");
+    box.innerHTML = cleanHtml(fromLines(data["text/html"]));
     return box;
   }
-  return data["text/plain"] ? el("pre", "nb-output", plain(data["text/plain"])) : null;
+  if (data["application/json"]) {
+    try {
+      return el("pre", "nb-output nb-json", JSON.stringify(data["application/json"], null, 2));
+    } catch {
+      return el("pre", "nb-output nb-json", String(data["application/json"]));
+    }
+  }
+  if (data["text/plain"]) {
+    const pre = el("pre", "nb-output");
+    pre.innerHTML = cleanAnsi(ansiToHtml(fromLines(data["text/plain"])));
+    return pre;
+  }
+  return null;
 }
 
-// The notebook as DOM; null when the text is not one.
+// Static DOM rendering (used by existing callers/tests and as a quick preview).
 export function renderNotebook(source: string): HTMLElement | null {
-  let cells: unknown;
-  try {
-    cells = JSON.parse(source)?.cells;
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(cells)) {
+  const doc = parseNotebook(source);
+  if (!doc) {
     return null;
   }
   const page = el("div", "nb-page");
-  for (const c of cells as Record<string, any>[]) {
-    if (c?.cell_type === "markdown") {
+  for (const c of doc.cells) {
+    if (c.cell_type === "markdown") {
       const box = el("div", "nb-markdown");
-      box.innerHTML = clean(md.render(text(c.source)));
+      box.innerHTML = cleanHtml(md.render(c.source));
       page.append(box);
-    } else if (c) {
+    } else {
       const cell = el("div", "nb-cell");
       cell.append(el("div", "nb-count", c.cell_type === "code" ? `[${c.execution_count ?? " "}]` : ""));
-      cell.append(el("pre", "nb-source", text(c.source)));
-      for (const o of Array.isArray(c.outputs) ? c.outputs : []) {
-        const shown = o && output(o);
+      cell.append(el("pre", "nb-source", c.source));
+      for (const o of c.outputs) {
+        const shown = o && renderOutput(o);
         if (shown) {
           cell.append(shown);
         }
@@ -87,30 +153,1017 @@ export function renderNotebook(source: string): HTMLElement | null {
   return page;
 }
 
+function codeLanguage(lang: string): LanguageSupport | null {
+  if (lang === "python" || lang === "py" || lang === "python3" || !lang) {
+    return python();
+  }
+  if (lang === "markdown" || lang === "md") {
+    return markdown();
+  }
+  return null;
+}
+
 export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
-  const box = el("div", "notebook-viewer");
-  box.tabIndex = 0;
-  host.append(box);
-  let cells = "";
+  const root = el("div", "notebook-viewer");
+  root.tabIndex = 0;
+  host.append(root);
+
+  let doc: NotebookDoc | null = null;
+  let mtime = 0;
+  let dirty = false;
+  let saving = false;
+  let selectedIdx = 0;
+  let editingIdx: number | null = null;
+  let showOutline = false;
+  let showVars = false;
+  let statusText = "";
+  let pendingD = false;
+  let dTimer: ReturnType<typeof setTimeout> | null = null;
   let seq = 0;
-  const draw = async () => {
-    const n = ++seq;
-    const source =
-      ctx.getContent?.() ??
-      (await fetch(ctx.url).then(
-        (r) => (r.ok ? r.text() : null),
-        () => null,
-      ));
-    if (n !== seq) {
+  let disposed = false;
+
+  // Kernel stream state
+  let sock: WebSocket | null = null;
+  let kernels: KernelInfo[] = [];
+  let selectedKernel = "";
+  let kernelState: "off" | "idle" | "busy" | "error" = "off";
+  let kernelMessage = "";
+  let vars: KernelVar[] = [];
+  let runSeq = 0;
+  const runQueue: { cellId: string; reqId: string }[] = [];
+  const activeRuns = new Map<string, string>(); // reqId -> cellId
+  const runtime = new Map<string, CellRuntime>();
+  const completionWaiters = new Map<string, (items: string[]) => void>();
+  let varsWaiter: ((list: KernelVar[]) => void) | null = null;
+
+  // Mounted CodeMirror editors for code cells & active markdown editor
+  const editors = new Map<string, EditorView>();
+
+  // Layout containers
+  const toolbar = el("div", "nb-toolbar");
+  const body = el("div", "nb-body");
+  const main = el("div", "nb-main");
+  const side = el("aside", "nb-side");
+  side.hidden = true;
+  const toast = el("div", "nb-toast");
+  toast.hidden = true;
+  body.append(main, side);
+  root.append(toolbar, toast, body);
+
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  const notify = (msg: string, isError = false) => {
+    toast.textContent = msg;
+    toast.classList.toggle("nb-toast-error", isError);
+    toast.hidden = false;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+    }
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+    }, 3000);
+  };
+
+  const updateStatus = () => {
+    if (!doc) {
+      statusText = "not a notebook";
+      ctx.onStatus();
       return;
     }
-    const page = source === null ? null : renderNotebook(source);
-    box.replaceChildren(page ?? el("pre", "nb-source", source ?? "Can't read this file"));
-    cells = page ? `${page.childElementCount} cells` : "not a notebook";
+    const parts = [`${doc.cells.length} ${doc.cells.length === 1 ? "cell" : "cells"}`];
+    const k = kernels.find((x) => x.id === selectedKernel);
+    if (k) {
+      parts.push(k.label);
+    }
+    if (kernelState === "busy") {
+      parts.push("running…");
+    }
+    if (dirty) {
+      parts.push("modified");
+    }
+    statusText = parts.join(" · ");
     ctx.onStatus();
   };
-  // a link must not navigate the app away
-  box.addEventListener("click", (e) => {
+
+  const markDirty = () => {
+    if (!dirty) {
+      dirty = true;
+      renderToolbar();
+      updateStatus();
+    }
+  };
+
+  const saveNotebook = async () => {
+    if (!doc || saving) {
+      return;
+    }
+    if (!ctx.writeText) {
+      notify("Save unavailable in read-only mode", true);
+      return;
+    }
+    saving = true;
+    renderToolbar();
+    try {
+      const text = serializeNotebook(doc);
+      mtime = await ctx.writeText(text, mtime);
+      dirty = false;
+      notify("Saved notebook");
+    } catch (err) {
+      notify(`Save failed: ${err instanceof Error ? err.message : String(err)}`, true);
+    } finally {
+      saving = false;
+      renderToolbar();
+      updateStatus();
+    }
+  };
+
+  const sendKernel = (payload: Record<string, unknown>) => {
+    if (sock && sock.readyState === WebSocket.OPEN) {
+      sock.send(JSON.stringify(payload));
+      return true;
+    }
+    return false;
+  };
+
+  const requestCompletions = (code: string, cursor: number): Promise<string[]> => {
+    if (!sock || sock.readyState !== WebSocket.OPEN || kernelState === "busy") {
+      return Promise.resolve([]);
+    }
+    const id = `cmp-${++runSeq}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        completionWaiters.delete(id);
+        resolve([]);
+      }, 600);
+      completionWaiters.set(id, (items) => {
+        clearTimeout(timer);
+        resolve(items);
+      });
+      sendKernel({ cmd: "complete", id, code, cursor });
+    });
+  };
+
+  const requestVars = () => {
+    if (!sock || sock.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    const id = `vars-${++runSeq}`;
+    varsWaiter = (list) => {
+      vars = list;
+      if (showVars) {
+        renderSide();
+      }
+    };
+    sendKernel({ cmd: "vars", id });
+  };
+
+  const connectKernel = () => {
+    if (!ctx.stream || !ctx.wsId || sock) {
+      return;
+    }
+    try {
+      sock = ctx.stream("notebook");
+    } catch {
+      kernelState = "error";
+      kernelMessage = "Could not open kernel stream";
+      renderToolbar();
+      return;
+    }
+    sock.addEventListener("open", () => {
+      sendKernel({ ws: ctx.wsId, path: ctx.path ?? "", python: selectedKernel });
+    });
+    sock.addEventListener("message", (ev) => {
+      if (typeof ev.data !== "string") {
+        return;
+      }
+      let msg: Record<string, any>;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      handleKernelFrame(msg);
+    });
+    sock.addEventListener("close", () => {
+      sock = null;
+      kernelState = "off";
+      activeRuns.clear();
+      runQueue.length = 0;
+      for (const rt of runtime.values()) {
+        rt.running = false;
+        rt.queued = false;
+      }
+      if (!disposed) {
+        renderToolbar();
+        updateStatus();
+      }
+    });
+  };
+
+  const findCell = (id: string) => doc?.cells.find((c) => c.id === id) ?? null;
+
+  const pumpQueue = () => {
+    if (activeRuns.size > 0 || runQueue.length === 0) {
+      return;
+    }
+    const next = runQueue.shift()!;
+    const cell = findCell(next.cellId);
+    if (!cell || cell.cell_type !== "code") {
+      pumpQueue();
+      return;
+    }
+    if (!sock || sock.readyState !== WebSocket.OPEN) {
+      connectKernel();
+      runQueue.unshift(next);
+      setTimeout(() => {
+        if (!disposed && sock && sock.readyState === WebSocket.OPEN) {
+          pumpQueue();
+        }
+      }, 250);
+      return;
+    }
+    const rt = runtime.get(cell.id) ?? { running: false, queued: false };
+    rt.queued = false;
+    rt.running = true;
+    rt.error = false;
+    runtime.set(cell.id, rt);
+    activeRuns.set(next.reqId, cell.id);
+    kernelState = "busy";
+    cell.outputs = [];
+    updateCellOutputDOM(cell);
+    renderCellGutter(cell);
+    renderToolbar();
+    updateStatus();
+    sendKernel({ cmd: "exec", id: next.reqId, code: cell.source });
+  };
+
+  const handleKernelFrame = (msg: Record<string, any>) => {
+    const type = msg.type;
+    if (type === "ready") {
+      kernels = Array.isArray(msg.kernels) ? msg.kernels : [];
+      selectedKernel = typeof msg.selected === "string" ? msg.selected : "";
+      kernelState = kernels.length > 0 ? "idle" : "error";
+      kernelMessage = kernels.length > 0 ? "" : "No Python interpreter found";
+      renderToolbar();
+      updateStatus();
+      if (runQueue.length > 0 && activeRuns.size === 0) {
+        pumpQueue();
+      }
+      return;
+    }
+    if (type === "restarted") {
+      activeRuns.clear();
+      runQueue.length = 0;
+      for (const rt of runtime.values()) {
+        rt.running = false;
+        rt.queued = false;
+      }
+      vars = [];
+      kernelState = "idle";
+      notify("Kernel restarted");
+      renderToolbar();
+      renderSide();
+      renderAllCells();
+      updateStatus();
+      return;
+    }
+    if (type === "vars") {
+      const list = Array.isArray(msg.vars) ? (msg.vars as KernelVar[]) : [];
+      varsWaiter?.(list);
+      return;
+    }
+    if (type === "completions") {
+      const fn = completionWaiters.get(msg.id);
+      if (fn) {
+        completionWaiters.delete(msg.id);
+        fn(Array.isArray(msg.items) ? msg.items : []);
+      }
+      return;
+    }
+    if (type === "kernel_error") {
+      kernelMessage = String(msg.message ?? "Kernel error");
+      notify(kernelMessage, true);
+      if (activeRuns.size === 0) {
+        kernelState = "error";
+        renderToolbar();
+        updateStatus();
+      }
+      return;
+    }
+
+    const reqId = typeof msg.id === "string" ? msg.id : "";
+    const cellId = activeRuns.get(reqId);
+    const cell = cellId ? findCell(cellId) : null;
+    if (!cell) {
+      if (type === "done") {
+        activeRuns.delete(reqId);
+        kernelState = activeRuns.size > 0 ? "busy" : "idle";
+        renderToolbar();
+        pumpQueue();
+      }
+      return;
+    }
+
+    if (type === "started") {
+      cell.execution_count = typeof msg.execution_count === "number" ? msg.execution_count : cell.execution_count;
+      renderCellGutter(cell);
+    } else if (type === "stream") {
+      const name = msg.name === "stderr" ? "stderr" : "stdout";
+      cell.outputs = appendStreamOutput(cell.outputs, name, String(msg.text ?? ""));
+      updateCellOutputDOM(cell);
+      markDirty();
+    } else if (type === "output" && msg.output) {
+      cell.outputs = [...cell.outputs, msg.output as NotebookOutput];
+      updateCellOutputDOM(cell);
+      markDirty();
+    } else if (type === "error") {
+      const rt = runtime.get(cell.id) ?? { running: false, queued: false };
+      rt.error = true;
+      runtime.set(cell.id, rt);
+      cell.outputs = [
+        ...cell.outputs,
+        {
+          output_type: "error",
+          ename: String(msg.ename ?? "Error"),
+          evalue: String(msg.evalue ?? ""),
+          traceback: Array.isArray(msg.traceback) ? msg.traceback : [],
+        },
+      ];
+      updateCellOutputDOM(cell);
+      markDirty();
+    } else if (type === "done") {
+      activeRuns.delete(reqId);
+      if (typeof msg.execution_count === "number") {
+        cell.execution_count = msg.execution_count;
+      }
+      const rt = runtime.get(cell.id) ?? { running: false, queued: false };
+      rt.running = false;
+      rt.queued = false;
+      rt.durationMs = typeof msg.duration_ms === "number" ? msg.duration_ms : undefined;
+      rt.error = msg.status === "error";
+      runtime.set(cell.id, rt);
+      renderCellGutter(cell);
+      kernelState = activeRuns.size > 0 ? "busy" : "idle";
+      renderToolbar();
+      updateStatus();
+      if (showVars && activeRuns.size === 0) {
+        requestVars();
+      }
+      pumpQueue();
+    }
+  };
+
+  const runCellAt = (index: number, mode: "stay" | "advance" | "insertBelow" = "stay") => {
+    if (!doc || index < 0 || index >= doc.cells.length) {
+      return;
+    }
+    const cell = doc.cells[index];
+    if (cell.cell_type === "markdown") {
+      if (editingIdx === index) {
+        editingIdx = null;
+      }
+    } else if (cell.cell_type === "code") {
+      if (!ctx.stream || !ctx.wsId) {
+        notify("Kernel unavailable in this context", true);
+        return;
+      }
+      if (!sock) {
+        connectKernel();
+      }
+      const reqId = `run-${++runSeq}`;
+      const rt = runtime.get(cell.id) ?? { running: false, queued: false };
+      rt.queued = true;
+      runtime.set(cell.id, rt);
+      runQueue.push({ cellId: cell.id, reqId });
+      pumpQueue();
+    }
+
+    if (mode === "advance") {
+      if (index === doc.cells.length - 1) {
+        insertCell(index + 1, "code", true);
+      } else {
+        selectCell(index + 1, false);
+        renderAllCells();
+      }
+    } else if (mode === "insertBelow") {
+      insertCell(index + 1, "code", true);
+    } else {
+      renderAllCells();
+    }
+  };
+
+  const runAll = () => {
+    if (!doc) {
+      return;
+    }
+    if (!ctx.stream || !ctx.wsId) {
+      notify("Kernel unavailable in this context", true);
+      return;
+    }
+    if (!sock) {
+      connectKernel();
+    }
+    for (const cell of doc.cells) {
+      if (cell.cell_type === "code") {
+        const reqId = `run-${++runSeq}`;
+        const rt = runtime.get(cell.id) ?? { running: false, queued: false };
+        rt.queued = true;
+        runtime.set(cell.id, rt);
+        runQueue.push({ cellId: cell.id, reqId });
+      }
+    }
+    renderAllCells();
+    pumpQueue();
+  };
+
+  const clearAllOutputs = () => {
+    if (!doc) {
+      return;
+    }
+    let changed = false;
+    for (const c of doc.cells) {
+      if (c.outputs.length > 0 || c.execution_count !== null) {
+        c.outputs = [];
+        c.execution_count = null;
+        runtime.delete(c.id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      markDirty();
+      renderAllCells();
+    }
+  };
+
+  const insertCell = (at: number, type: CellType, edit = true) => {
+    if (!doc) {
+      return;
+    }
+    const c = newCell(type);
+    doc.cells.splice(at, 0, c);
+    selectedIdx = at;
+    editingIdx = edit ? at : null;
+    markDirty();
+    renderAllCells();
+    if (edit) {
+      editors.get(c.id)?.focus();
+    }
+    if (showOutline) {
+      renderSide();
+    }
+    updateStatus();
+  };
+
+  const deleteCell = (at: number) => {
+    if (!doc || doc.cells.length === 0) {
+      return;
+    }
+    const [removed] = doc.cells.splice(at, 1);
+    const ed = editors.get(removed.id);
+    if (ed) {
+      ed.destroy();
+      editors.delete(removed.id);
+    }
+    runtime.delete(removed.id);
+    selectedIdx = Math.max(0, Math.min(selectedIdx, doc.cells.length - 1));
+    editingIdx = null;
+    markDirty();
+    renderAllCells();
+    if (showOutline) {
+      renderSide();
+    }
+    updateStatus();
+  };
+
+  const moveCell = (at: number, delta: -1 | 1) => {
+    if (!doc) {
+      return;
+    }
+    const to = at + delta;
+    if (to < 0 || to >= doc.cells.length) {
+      return;
+    }
+    const [item] = doc.cells.splice(at, 1);
+    doc.cells.splice(to, 0, item);
+    selectedIdx = to;
+    if (editingIdx === at) {
+      editingIdx = to;
+    }
+    markDirty();
+    renderAllCells();
+    if (showOutline) {
+      renderSide();
+    }
+  };
+
+  const duplicateCell = (at: number) => {
+    if (!doc) {
+      return;
+    }
+    const orig = doc.cells[at];
+    const copy = newCell(orig.cell_type, orig.source);
+    copy.metadata = { ...orig.metadata };
+    doc.cells.splice(at + 1, 0, copy);
+    selectedIdx = at + 1;
+    editingIdx = null;
+    markDirty();
+    renderAllCells();
+    if (showOutline) {
+      renderSide();
+    }
+    updateStatus();
+  };
+
+  const convertCell = (at: number, type: CellType) => {
+    if (!doc) {
+      return;
+    }
+    const cell = doc.cells[at];
+    if (cell.cell_type === type) {
+      return;
+    }
+    const ed = editors.get(cell.id);
+    if (ed) {
+      ed.destroy();
+      editors.delete(cell.id);
+    }
+    cell.cell_type = type;
+    if (type !== "code") {
+      cell.outputs = [];
+      cell.execution_count = null;
+    }
+    markDirty();
+    renderAllCells();
+    if (showOutline) {
+      renderSide();
+    }
+  };
+
+  const selectCell = (at: number, edit = false) => {
+    if (!doc || doc.cells.length === 0) {
+      return;
+    }
+    selectedIdx = Math.max(0, Math.min(at, doc.cells.length - 1));
+    if (edit) {
+      editingIdx = selectedIdx;
+    }
+    const node = main.querySelector<HTMLElement>(`[data-cell-idx="${selectedIdx}"]`);
+    node?.scrollIntoView({ block: "nearest" });
+  };
+
+  const createCellEditor = (cell: NotebookCell, index: number): EditorView => {
+    const lang =
+      cell.cell_type === "markdown" ? markdown() : cell.cell_type === "code" ? codeLanguage(notebookLanguage(doc!)) : null;
+    const isPy = cell.cell_type === "code" && notebookLanguage(doc!) === "python";
+    const kernelComplete = async (context: CompletionContext) => {
+      const word = context.matchBefore(/[A-Za-z0-9_.]+/);
+      if (!word || (word.from === word.to && !context.explicit)) {
+        return null;
+      }
+      const items = await requestCompletions(context.state.doc.toString(), context.pos);
+      if (items.length === 0) {
+        return null;
+      }
+      return {
+        from: word.from,
+        options: items.map((label) => ({ label, type: label.endsWith("(") ? "function" : "variable" })),
+      };
+    };
+
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: cell.source,
+        extensions: [
+          cmTheme,
+          history(),
+          bracketMatching(),
+          indentOnInput(),
+          EditorView.lineWrapping,
+          ...(lang ? [lang] : []),
+          ...(isPy ? [autocompletion({ override: [kernelComplete] })] : []),
+          keymap.of([
+            {
+              key: "Shift-Enter",
+              run: () => {
+                const idx = doc?.cells.findIndex((c) => c.id === cell.id) ?? index;
+                runCellAt(idx, "advance");
+                return true;
+              },
+            },
+            {
+              key: "Mod-Enter",
+              run: () => {
+                const idx = doc?.cells.findIndex((c) => c.id === cell.id) ?? index;
+                runCellAt(idx, "stay");
+                return true;
+              },
+            },
+            {
+              key: "Alt-Enter",
+              run: () => {
+                const idx = doc?.cells.findIndex((c) => c.id === cell.id) ?? index;
+                runCellAt(idx, "insertBelow");
+                return true;
+              },
+            },
+            {
+              key: "Mod-s",
+              run: () => {
+                void saveNotebook();
+                return true;
+              },
+            },
+            {
+              key: "Escape",
+              run: () => {
+                editingIdx = null;
+                renderAllCells();
+                root.focus();
+                return true;
+              },
+            },
+            indentWithTab,
+            ...defaultKeymap,
+            ...historyKeymap,
+          ]),
+          EditorView.updateListener.of((u) => {
+            if (u.docChanged) {
+              cell.source = u.state.doc.toString();
+              markDirty();
+              if (cell.cell_type === "markdown" && showOutline) {
+                renderSide();
+              }
+            }
+          }),
+          EditorView.domEventHandlers({
+            focus: () => {
+              const idx = doc?.cells.findIndex((c) => c.id === cell.id) ?? index;
+              selectedIdx = idx;
+              editingIdx = idx;
+              main.querySelectorAll(".nb-cell-selected").forEach((n) => n.classList.remove("nb-cell-selected"));
+              main.querySelector(`[data-cell-id="${cell.id}"]`)?.classList.add("nb-cell-selected");
+            },
+          }),
+        ],
+      }),
+    });
+    return view;
+  };
+
+  const renderCellGutter = (cell: NotebookCell) => {
+    const gutter = main.querySelector<HTMLElement>(`[data-gutter-id="${cell.id}"]`);
+    if (!gutter) {
+      return;
+    }
+    const rt = runtime.get(cell.id);
+    const label = rt?.running ? "*" : rt?.queued ? "…" : `${cell.execution_count ?? " "}`;
+    const countEl = gutter.querySelector<HTMLElement>(".nb-count");
+    if (countEl) {
+      countEl.textContent = `[${label}]`;
+      countEl.classList.toggle("nb-count-running", !!rt?.running);
+    }
+    const metaEl = main.querySelector<HTMLElement>(`[data-meta-id="${cell.id}"]`);
+    if (metaEl) {
+      if (rt?.running) {
+        metaEl.textContent = "running…";
+        metaEl.className = "nb-meta";
+      } else if (rt?.durationMs !== undefined) {
+        metaEl.textContent = `${rt.error ? "×" : "✓"} ${formatDuration(rt.durationMs)}`;
+        metaEl.className = `nb-meta ${rt.error ? "nb-meta-err" : "nb-meta-ok"}`;
+      } else {
+        metaEl.textContent = "";
+        metaEl.className = "nb-meta";
+      }
+    }
+  };
+
+  const updateCellOutputDOM = (cell: NotebookCell) => {
+    const outBox = main.querySelector<HTMLElement>(`[data-outputs-id="${cell.id}"]`);
+    if (!outBox) {
+      return;
+    }
+    const rt = runtime.get(cell.id);
+    if (cell.outputs.length === 0) {
+      outBox.replaceChildren();
+      outBox.hidden = true;
+      return;
+    }
+    outBox.hidden = false;
+    const toggle = makeButton("nb-out-toggle", rt?.collapsed ? "Show output" : "Hide", "Toggle output visibility", () => {
+      const cur = runtime.get(cell.id) ?? { running: false, queued: false };
+      cur.collapsed = !cur.collapsed;
+      runtime.set(cell.id, cur);
+      updateCellOutputDOM(cell);
+    });
+    const list = el("div", "nb-outputs-list");
+    if (!rt?.collapsed) {
+      for (const o of cell.outputs) {
+        const shown = o && renderOutput(o);
+        if (shown) {
+          list.append(shown);
+        }
+      }
+    }
+    outBox.replaceChildren(toggle, list);
+  };
+
+  const makeInserter = (at: number) => {
+    const row = el("div", "nb-inserter");
+    row.append(
+      makeButton("nb-ins-btn", "+ Code", "Insert code cell", () => insertCell(at, "code", true)),
+      makeButton("nb-ins-btn", "+ Markdown", "Insert markdown cell", () => insertCell(at, "markdown", true)),
+    );
+    return row;
+  };
+
+  const renderToolbar = () => {
+    const dot = el("span", `nb-dot nb-dot-${kernelState}`);
+    const select = el("select", "nb-kernel-select");
+    select.setAttribute("aria-label", "Select Python kernel");
+    if (kernels.length === 0) {
+      const opt = el("option", "", "No Python kernel");
+      opt.value = "";
+      select.append(opt);
+      select.disabled = true;
+    } else {
+      for (const k of kernels) {
+        const opt = el("option", "", k.label);
+        opt.value = k.id;
+        opt.title = k.path;
+        opt.selected = k.id === selectedKernel;
+        select.append(opt);
+      }
+    }
+    select.addEventListener("change", () => {
+      selectedKernel = select.value;
+      sendKernel({ cmd: "select", python: selectedKernel });
+      updateStatus();
+    });
+
+    const left = el("div", "nb-toolbar-group");
+    left.append(
+      makeButton("nb-tb-btn", "+ Code", "Add code cell (b)", () => insertCell(doc ? selectedIdx + 1 : 0, "code", true)),
+      makeButton("nb-tb-btn", "+ Markdown", "Add markdown cell", () => insertCell(doc ? selectedIdx + 1 : 0, "markdown", true)),
+      makeButton("nb-tb-btn nb-tb-primary", "▶ Run All", "Run all code cells", runAll),
+    );
+    const interruptBtn = makeButton("nb-tb-btn", "■ Interrupt", "Interrupt running cell", () => {
+      sendKernel({ cmd: "interrupt" });
+    });
+    interruptBtn.disabled = kernelState !== "busy";
+    left.append(
+      interruptBtn,
+      makeButton("nb-tb-btn", "↻ Restart", "Restart kernel", () => {
+        sendKernel({ cmd: "restart" });
+      }),
+      makeButton("nb-tb-btn", "Clear", "Clear all outputs", clearAllOutputs),
+    );
+
+    const right = el("div", "nb-toolbar-group");
+    const outlineBtn = makeButton(`nb-tb-btn${showOutline ? " nb-tb-active" : ""}`, "Outline", "Toggle markdown outline", () => {
+      showOutline = !showOutline;
+      if (showOutline) {
+        showVars = false;
+      }
+      renderToolbar();
+      renderSide();
+    });
+    const varsBtn = makeButton(
+      `nb-tb-btn${showVars ? " nb-tb-active" : ""}`,
+      "Variables",
+      "Toggle kernel variables inspector",
+      () => {
+        showVars = !showVars;
+        if (showVars) {
+          showOutline = false;
+          requestVars();
+        }
+        renderToolbar();
+        renderSide();
+      },
+    );
+    const saveBtn = makeButton(
+      `nb-tb-btn${dirty ? " nb-tb-dirty" : ""}`,
+      saving ? "Saving…" : dirty ? "Save ●" : "Saved",
+      "Save notebook (Cmd/Ctrl+S)",
+      () => void saveNotebook(),
+    );
+    saveBtn.disabled = saving || !dirty;
+    right.append(outlineBtn, varsBtn, saveBtn, dot, select);
+    toolbar.replaceChildren(left, right);
+  };
+
+  const renderSide = () => {
+    if (!showOutline && !showVars) {
+      side.hidden = true;
+      side.replaceChildren();
+      return;
+    }
+    side.hidden = false;
+    if (showOutline) {
+      const title = el("div", "nb-side-title", "Outline");
+      const list = el("div", "nb-side-list");
+      const items = doc ? extractOutline(doc) : [];
+      if (items.length === 0) {
+        list.append(el("div", "nb-side-empty", "No headings yet"));
+      } else {
+        for (const item of items) {
+          const btn = el("button", `nb-outline-item nb-outline-l${item.level}`, item.text);
+          btn.type = "button";
+          btn.addEventListener("click", () => {
+            selectCell(item.index, false);
+            renderAllCells();
+          });
+          list.append(btn);
+        }
+      }
+      side.replaceChildren(title, list);
+      return;
+    }
+    const titleRow = el("div", "nb-side-title-row");
+    titleRow.append(el("span", "nb-side-title", "Variables"));
+    titleRow.append(makeButton("nb-cell-btn", "↻", "Refresh variables", requestVars));
+    const list = el("div", "nb-side-list");
+    if (vars.length === 0) {
+      list.append(el("div", "nb-side-empty", kernelState === "off" ? "Run a cell to inspect variables" : "No variables"));
+    } else {
+      const table = el("table", "nb-vars-table");
+      for (const v of vars) {
+        const tr = el("tr", "");
+        tr.append(el("td", "nb-var-name", v.name), el("td", "nb-var-type", v.type), el("td", "nb-var-repr", v.repr));
+        table.append(tr);
+      }
+      list.append(table);
+    }
+    side.replaceChildren(titleRow, list);
+  };
+
+  const renderAllCells = () => {
+    if (!doc) {
+      return;
+    }
+    // Preserve live editors by detaching them before clearing `main`
+    const aliveIds = new Set(doc.cells.map((c) => c.id));
+    for (const [id, ed] of editors) {
+      if (!aliveIds.has(id)) {
+        ed.destroy();
+        editors.delete(id);
+      }
+    }
+
+    const page = el("div", "nb-page");
+    page.append(makeInserter(0));
+
+    doc.cells.forEach((cell, idx) => {
+      const isSelected = idx === selectedIdx;
+      const isEditing = idx === editingIdx;
+      const card = el("div", `nb-cell nb-cell-${cell.cell_type}${isSelected ? " nb-cell-selected" : ""}`);
+      card.dataset.cellId = cell.id;
+      card.dataset.cellIdx = String(idx);
+      card.addEventListener("click", () => {
+        if (selectedIdx !== idx) {
+          selectedIdx = idx;
+          main.querySelectorAll(".nb-cell-selected").forEach((n) => n.classList.remove("nb-cell-selected"));
+          card.classList.add("nb-cell-selected");
+        }
+      });
+
+      const actions = el("div", "nb-cell-actions");
+      if (cell.cell_type === "code") {
+        actions.append(makeButton("nb-cell-btn", "▶", "Run cell (Shift+Enter)", () => runCellAt(idx, "stay")));
+      }
+      actions.append(
+        makeButton("nb-cell-btn", "↑", "Move cell up", () => moveCell(idx, -1)),
+        makeButton("nb-cell-btn", "↓", "Move cell down", () => moveCell(idx, 1)),
+        makeButton(
+          "nb-cell-btn",
+          cell.cell_type === "markdown" ? "Code" : "MD",
+          cell.cell_type === "markdown" ? "Convert to code (y)" : "Convert to markdown (m)",
+          () => convertCell(idx, cell.cell_type === "markdown" ? "code" : "markdown"),
+        ),
+        makeButton("nb-cell-btn", "⧉", "Duplicate cell", () => duplicateCell(idx)),
+      );
+      if (cell.cell_type === "code" && cell.outputs.length > 0) {
+        actions.append(
+          makeButton("nb-cell-btn", "⊘", "Clear cell output", () => {
+            cell.outputs = [];
+            cell.execution_count = null;
+            runtime.delete(cell.id);
+            markDirty();
+            updateCellOutputDOM(cell);
+            renderCellGutter(cell);
+          }),
+        );
+      }
+      actions.append(makeButton("nb-cell-btn nb-cell-del", "×", "Delete cell (dd)", () => deleteCell(idx)));
+      card.append(actions);
+
+      if (cell.cell_type === "markdown" && !isEditing) {
+        const mdBox = el("div", "nb-markdown");
+        mdBox.innerHTML = cell.source.trim()
+          ? cleanHtml(md.render(cell.source))
+          : '<span class="nb-placeholder">Double-click to edit markdown…</span>';
+        mdBox.addEventListener("dblclick", () => {
+          selectedIdx = idx;
+          editingIdx = idx;
+          renderAllCells();
+          editors.get(cell.id)?.focus();
+        });
+        card.append(mdBox);
+      } else {
+        const row = el("div", "nb-cell-row");
+        const gutter = el("div", "nb-gutter");
+        gutter.dataset.gutterId = cell.id;
+        if (cell.cell_type === "code") {
+          const runBtn = makeButton("nb-run-btn", "▶", "Run cell (Shift+Enter)", () => runCellAt(idx, "stay"));
+          const rt = runtime.get(cell.id);
+          const count = el(
+            "div",
+            `nb-count${rt?.running ? " nb-count-running" : ""}`,
+            `[${rt?.running ? "*" : rt?.queued ? "…" : (cell.execution_count ?? " ")}]`,
+          );
+          const meta = el("div", "nb-meta");
+          meta.dataset.metaId = cell.id;
+          if (rt?.durationMs !== undefined) {
+            meta.textContent = `${rt.error ? "×" : "✓"} ${formatDuration(rt.durationMs)}`;
+            meta.className = `nb-meta ${rt.error ? "nb-meta-err" : "nb-meta-ok"}`;
+          }
+          gutter.append(runBtn, count, meta);
+        } else {
+          gutter.append(el("div", "nb-count", cell.cell_type === "markdown" ? "MD" : "RAW"));
+        }
+
+        const editorHost = el("div", "nb-editor");
+        let ed = editors.get(cell.id);
+        if (!ed) {
+          ed = createCellEditor(cell, idx);
+          editors.set(cell.id, ed);
+        }
+        editorHost.append(ed.dom);
+        row.append(gutter, editorHost);
+        card.append(row);
+
+        if (cell.cell_type === "code") {
+          const outBox = el("div", "nb-outputs");
+          outBox.dataset.outputsId = cell.id;
+          card.append(outBox);
+        }
+      }
+
+      page.append(card);
+      page.append(makeInserter(idx + 1));
+    });
+
+    main.replaceChildren(page);
+    for (const c of doc.cells) {
+      if (c.cell_type === "code") {
+        updateCellOutputDOM(c);
+      }
+    }
+  };
+
+  const draw = async () => {
+    const n = ++seq;
+    let source: string | null = null;
+    if (ctx.readText) {
+      try {
+        const res = await ctx.readText();
+        source = res.content;
+        mtime = res.mtime;
+      } catch {
+        source = null;
+      }
+    }
+    if (source === null) {
+      source =
+        ctx.getContent?.() ??
+        (await fetch(ctx.url).then(
+          (r) => (r.ok ? r.text() : null),
+          () => null,
+        ));
+    }
+    if (n !== seq || disposed) {
+      return;
+    }
+    const parsed = source === null ? null : parseNotebook(source);
+    if (!parsed) {
+      doc = null;
+      toolbar.replaceChildren();
+      main.replaceChildren(el("pre", "nb-source nb-raw-fallback", source ?? "Can't read this file"));
+      updateStatus();
+      return;
+    }
+    doc = parsed;
+    dirty = false;
+    selectedIdx = Math.min(selectedIdx, Math.max(0, doc.cells.length - 1));
+    editingIdx = null;
+    renderToolbar();
+    renderAllCells();
+    renderSide();
+    updateStatus();
+    connectKernel();
+  };
+
+  // Links inside rendered markdown/HTML open in the system browser instead of navigating the app.
+  root.addEventListener("click", (e) => {
     const a = (e.target as Element).closest("a[href]");
     if (a) {
       e.preventDefault();
@@ -120,20 +1173,100 @@ export function mountNotebook(host: HTMLElement, ctx: ViewContext): ViewHandle {
       }
     }
   });
-  box.addEventListener("keydown", (e) => {
-    if ((e.key === "j" || e.key === "k") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+
+  // Command-mode keyboard navigation (when focus is not inside a CodeMirror cell or input).
+  root.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      box.scrollBy({ top: e.key === "j" ? 60 : -60 });
+      void saveNotebook();
+      return;
+    }
+    const target = e.target as HTMLElement;
+    if (target.closest(".cm-editor") || target.tagName === "INPUT" || target.tagName === "SELECT") {
+      return;
+    }
+    if (!doc) {
+      return;
+    }
+    if (e.key === "Enter" && e.shiftKey) {
+      e.preventDefault();
+      runCellAt(selectedIdx, "advance");
+    } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      runCellAt(selectedIdx, "stay");
+    } else if (e.key === "Enter" && !e.altKey) {
+      e.preventDefault();
+      editingIdx = selectedIdx;
+      renderAllCells();
+      const c = doc.cells[selectedIdx];
+      if (c) {
+        editors.get(c.id)?.focus();
+      }
+    } else if ((e.key === "j" || e.key === "ArrowDown") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      selectCell(selectedIdx + 1, false);
+      renderAllCells();
+    } else if ((e.key === "k" || e.key === "ArrowUp") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      selectCell(selectedIdx - 1, false);
+      renderAllCells();
+    } else if (e.key === "a" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      insertCell(selectedIdx, "code", false);
+    } else if (e.key === "b" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      insertCell(selectedIdx + 1, "code", false);
+    } else if (e.key === "m" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      convertCell(selectedIdx, "markdown");
+    } else if (e.key === "y" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      convertCell(selectedIdx, "code");
+    } else if (e.key === "r" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      convertCell(selectedIdx, "raw");
+    } else if (e.key === "d" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (pendingD) {
+        pendingD = false;
+        if (dTimer) {
+          clearTimeout(dTimer);
+        }
+        deleteCell(selectedIdx);
+      } else {
+        pendingD = true;
+        dTimer = setTimeout(() => {
+          pendingD = false;
+        }, 600);
+      }
     }
   });
+
   void draw();
   return {
-    focus: () => box.focus(),
-    status: () => cells,
-    reload: () => void draw(),
+    focus: () => root.focus(),
+    status: () => statusText,
+    reload: () => {
+      if (!dirty) {
+        void draw();
+      }
+    },
     dispose: () => {
+      disposed = true;
       seq++;
-      box.remove();
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+      }
+      if (dTimer) {
+        clearTimeout(dTimer);
+      }
+      for (const ed of editors.values()) {
+        ed.destroy();
+      }
+      editors.clear();
+      sock?.close();
+      sock = null;
+      root.remove();
     },
   };
 }
