@@ -112,10 +112,12 @@ export function UpdateDialog({ onClose }: { onClose(): void }) {
               <AyazLogo size={24} variant="frost" className="update-dialog-logo" />
             </div>
             <div className="update-dialog-title-group">
-              <div className="update-dialog-title">Ayaz Update Available</div>
+              <div className="update-dialog-title">Update Available</div>
               <div className="update-dialog-version-badge">
                 <span className="ver current">v{current}</span>
-                <span className="arrow">→</span>
+                <span className="arrow" aria-hidden="true">
+                  →
+                </span>
                 <span className="ver latest">v{latest}</span>
                 {info?.assetSize ? <span className="size">· {formatBytes(info.assetSize)}</span> : null}
               </div>
