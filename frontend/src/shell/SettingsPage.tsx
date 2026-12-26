@@ -12,6 +12,7 @@ import {
 import { backend, type Info } from "../core/backend";
 import { isMac, parseUserKeymap } from "../core/keymap";
 import {
+  AUTO_SAVE,
   MAX_PANE_GAP,
   NEW_PANE,
   WORKSPACE_LAYOUTS,
@@ -662,8 +663,14 @@ export function SettingsPage({ ws }: { ws: Info }) {
                 <Row label="Format on save" hint="Through the language server.">
                   <Switch label="Format on save" on={form.formatOnSave} onChange={(v) => set("formatOnSave", v)} />
                 </Row>
+                <Row label="Auto save" hint="delay: a second after you stop typing. blur: when you leave the window.">
+                  <Select label="Auto save" value={form.autoSave} options={AUTO_SAVE} onChange={(v) => set("autoSave", v)} />
+                </Row>
                 <Row label="Sticky scroll" hint="The enclosing function stays on top of the editor.">
                   <Switch label="Sticky scroll" on={form.stickyScroll} onChange={(v) => set("stickyScroll", v)} />
+                </Row>
+                <Row label="Minimap" hint="The whole file at the right edge; a click jumps there.">
+                  <Switch label="Minimap" on={form.minimap} onChange={(v) => set("minimap", v)} />
                 </Row>
                 <Row label="Breadcrumb" hint="The path and the enclosing functions above the editor. Every part is a link.">
                   <Switch label="Breadcrumb" on={form.breadcrumb} onChange={(v) => set("breadcrumb", v)} />

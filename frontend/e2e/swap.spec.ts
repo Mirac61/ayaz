@@ -31,6 +31,9 @@ test.describe("hot exit", () => {
     const picker = page.locator(".picker");
     await expect(picker).toContainText('"swap-q.txt" has unsaved changes from last time');
     await page.keyboard.press("Enter");
+    // restoring is async: keys typed before the editor has the text and the focus get lost
+    await expect(editor).toContainText("fast quit");
+    await expect(editor).toBeFocused();
     await page.keyboard.type(":e swap-q.txt");
     await page.keyboard.press("Enter");
     await expect(editor).toContainText("fast quit");
@@ -84,6 +87,9 @@ test.describe("hot exit", () => {
       }
     }
     await expect(picker).toHaveCount(0);
+    // restoring is async: keys typed before the editor has the text and the focus get lost
+    await expect(editor).toContainText("kept alpha");
+    await expect(editor).toBeFocused();
     await page.keyboard.type(":e swap-a.txt");
     await page.keyboard.press("Enter");
     await expect(editor).toContainText("kept alpha");

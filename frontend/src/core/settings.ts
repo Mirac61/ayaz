@@ -29,6 +29,8 @@ export const WHICH_KEY = ["line", "bar", "column"] as const;
 export const NEW_PANE = ["right", "down", "auto"] as const;
 export const WORKSPACE_LAYOUTS = ["editor", "terminal-below", "terminal-right"] as const;
 export const MAX_PANE_GAP = 24;
+// "delay": about a second after the last change. "blur": when the window loses the focus.
+export const AUTO_SAVE = ["off", "delay", "blur"] as const;
 
 // Where ghost completion gets its text: Copilot through its own LSP client, or any OpenAI-compatible endpoint
 // (Ollama, Codestral) with a key in the keychain.
@@ -82,6 +84,8 @@ export interface Settings extends FileSettings {
   inlayHints: boolean; // parameter names and types from the language server, inline
   semanticTokens: boolean; // the language server's token types colour the code over the syntax highlighting
   stickyScroll: boolean; // the functions and classes that scrolled out of view stay on top
+  minimap: boolean; // the file at a glance on the right edge of the editor
+  autoSave: (typeof AUTO_SAVE)[number]; // writes changed files without :w, never formatting them
   saveBeforeRun: boolean; // tasks and tests write unsaved files first (Vim's 'autowrite')
   prose: boolean; // spelling and grammar check in Markdown, Typst and text files through harper-ls
   // the file path and the functions around the cursor, on top of the editor
@@ -148,6 +152,8 @@ export const DEFAULTS: Settings = {
   inlayHints: false,
   semanticTokens: true,
   stickyScroll: true,
+  minimap: false,
+  autoSave: "off",
   saveBeforeRun: true,
   prose: false,
   breadcrumb: true,
@@ -283,6 +289,8 @@ export function parseSettings(json: string): Settings {
     inlayHints,
     semanticTokens,
     stickyScroll,
+    minimap,
+    autoSave,
     saveBeforeRun,
     prose,
     breadcrumb,
@@ -331,6 +339,7 @@ export function parseSettings(json: string): Settings {
     ligatures,
     semanticTokens,
     stickyScroll,
+    minimap,
     saveBeforeRun,
     prose,
     breadcrumb,
@@ -356,6 +365,9 @@ export function parseSettings(json: string): Settings {
   }
   if (sidebar !== undefined && sidebar !== "left" && sidebar !== "right") {
     throw new Error('settings.json: "sidebar" must be "left" or "right"');
+  }
+  if (autoSave !== undefined && !(AUTO_SAVE as readonly unknown[]).includes(autoSave)) {
+    throw new Error(`settings.json: "autoSave" must be one of ${AUTO_SAVE.join(", ")}`);
   }
   if (newPane !== undefined && !(NEW_PANE as readonly unknown[]).includes(newPane)) {
     throw new Error(`settings.json: "newPane" must be one of ${NEW_PANE.join(", ")}`);
@@ -578,6 +590,8 @@ export function parseSettings(json: string): Settings {
     ...(inlayHints !== undefined && { inlayHints }),
     ...(semanticTokens !== undefined && { semanticTokens: semanticTokens as boolean }), // checked above
     ...(stickyScroll !== undefined && { stickyScroll: stickyScroll as boolean }),
+    ...(minimap !== undefined && { minimap: minimap as boolean }),
+    ...(autoSave !== undefined && { autoSave: autoSave as Settings["autoSave"] }), // checked above
     ...(saveBeforeRun !== undefined && { saveBeforeRun: saveBeforeRun as boolean }),
     ...(prose !== undefined && { prose: prose as boolean }),
     ...(breadcrumb !== undefined && { breadcrumb: breadcrumb as boolean }),

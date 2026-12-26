@@ -175,6 +175,7 @@ export interface Backend {
   installPack(kind: "themes" | "icons", id: string): Promise<void>;
   // Plugins install only the confirmed file: the sha256 from the confirmation must still name the catalogue's file.
   installPlugin(id: string, sha256: string): Promise<void>;
+  pluginReadme(id: string): Promise<string>;
   // Language packs carry shell commands: preview returns them all, install writes exactly the previewed file.
   installedLanguages(): Promise<InstalledLanguage[]>;
   previewLanguagePack(id: string): Promise<LanguagePreview>;
@@ -190,11 +191,22 @@ export interface Backend {
   // Hands text to one plugin; replace says whether its answer takes the text's place or is a message.
   runPlugin(name: string, text: string): Promise<{ text: string; replace: boolean }>;
   pluginSums(): Promise<Record<string, string | undefined>>; // sha256 of every installed plugin
+  // The commands each plugin offers; runPluginIn also lets it read the folder, once allowPluginRead said so.
+  pluginManifests(): Promise<Record<string, { commands: { id: string; title: string }[] | null } | undefined>>;
+  runPluginIn(
+    ws: string,
+    name: string,
+    command: string,
+    text: string,
+  ): Promise<{ text: string; replace: boolean; needsRead: boolean; sum: string }>;
+  allowPluginRead(ws: string, sum: string): Promise<void>;
   removePlugin(name: string): Promise<void>;
   reloadPlugins(): Promise<void>; // every window reads the plugin folder again
   hasTool(name: string): Promise<boolean>; // a program (go, npm) is on the developer PATH
   configFolder(): Promise<string>; // where settings.json and keymap.json live; creates an empty settings.json
   docsFolder(files: Record<string, string>): Promise<string>;
+  syncFolder(): Promise<string>; // where the settings files are synced through, "" for this computer only
+  setSyncFolder(path: string): Promise<void>;
   // A file the user dropped into the agent's question: written under <config>/attachments, its absolute path returned.
   attachment(name: string, data: Bytes): Promise<string>; // a string is base64 text, a Blob or bytes go as a binary upload
   // A dropped image by absolute path, base64: the panel shows it and sends it as an image block.
@@ -430,6 +442,9 @@ export const backend: Backend = {
   plugins: async () => (await ConfigService.Plugins()) ?? [],
   pluginSums: async () => (await ConfigService.PluginSums()) ?? {},
   runPlugin: (name, text) => ConfigService.RunPlugin(name, text),
+  pluginManifests: async () => (await ConfigService.PluginManifests()) ?? {},
+  runPluginIn: (ws, name, command, text) => WorkspaceService.RunPlugin(ws, name, command, text),
+  allowPluginRead: (ws, sum) => WorkspaceService.AllowPluginRead(ws, sum),
   removePlugin: (name) => ConfigService.RemovePlugin(name),
   reloadPlugins: () => ConfigService.ReloadPlugins(),
   iconPacks: async () => (await ConfigService.IconPacks()) ?? [],
@@ -446,6 +461,7 @@ export const backend: Backend = {
   },
   installPack: (kind, id) => ConfigService.InstallPack(kind, id),
   installPlugin: (id, sha256) => ConfigService.InstallPlugin(id, sha256),
+  pluginReadme: (id) => ConfigService.PluginReadme(id),
   installedLanguages: async () => (await ConfigService.InstalledLanguages()) ?? [],
   previewLanguagePack: async (id) => {
     const p = await ConfigService.PreviewLanguagePack(id);
@@ -467,6 +483,8 @@ export const backend: Backend = {
   hasTool: (name) => ConfigService.HasTool(name),
   configFolder: () => ConfigService.Folder(),
   docsFolder: (files) => ConfigService.DocsFolder(files),
+  syncFolder: () => ConfigService.SyncFolder(),
+  setSyncFolder: (path) => ConfigService.SetSyncFolder(path),
   // a file dropped into the agent's question: kept under <config>/attachments, its absolute path returned
   attachment: async (name, data) => {
     if (typeof data === "string") {

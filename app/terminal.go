@@ -187,6 +187,13 @@ func (s *WorkspaceService) getOrStartPty(cfg termConfig) (*ptyEntry, bool, error
 		exitReport: cfg.ExitReport,
 	}
 	s.mu.Lock()
+	if cfg.WS != "" {
+		if _, err := s.reg.Get(cfg.WS); err != nil {
+			s.mu.Unlock()
+			sess.Close()
+			return nil, false, err
+		}
+	}
 	if s.ptySessions == nil {
 		s.ptySessions = map[string]*ptyEntry{}
 	}
@@ -277,34 +284,38 @@ func (s *WorkspaceService) servePersistentTerminal(c *application.StreamConn, cf
 		entry.sendMu.Unlock()
 		return
 	}
+	var replay []byte
+	if reattached && len(entry.replay) > 0 {
+		replay = append([]byte(nil), entry.replay...)
+	}
+	entry.mu.Unlock()
+
+	if len(replay) > 0 {
+		if err := c.Send(replay); err != nil {
+			entry.sendMu.Unlock()
+			return
+		}
+	}
+
+	entry.mu.Lock()
+	if entry.closed {
+		entry.mu.Unlock()
+		entry.sendMu.Unlock()
+		return
+	}
 	if entry.detachTmr != nil {
 		entry.detachTmr.Stop()
 		entry.detachTmr = nil
+	}
+	if reattached && len(replay) > 0 {
+		entry.replay = nil
 	}
 	entry.connID++
 	myID := entry.connID
 	prevClose := entry.closeConn
 	entry.send = c.Send
 	entry.closeConn = func() { _ = c.Close() }
-	var replay []byte
-	if reattached && len(entry.replay) > 0 {
-		replay = append([]byte(nil), entry.replay...)
-		entry.replay = nil
-	}
 	entry.mu.Unlock()
-
-	if len(replay) > 0 {
-		if err := c.Send(replay); err != nil {
-			entry.mu.Lock()
-			entry.replay = append(replay, entry.replay...)
-			if len(entry.replay) > ptyReplayMaxBytes {
-				entry.replay = entry.replay[len(entry.replay)-ptyReplayMaxBytes:]
-			}
-			entry.mu.Unlock()
-			entry.sendMu.Unlock()
-			return
-		}
-	}
 	entry.sendMu.Unlock()
 
 	if prevClose != nil {

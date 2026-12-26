@@ -17,7 +17,7 @@ export function toggleTarget(path: string, hasViewer: boolean): RenderToggle {
     // same check as :browse, so INDEX.HTML toggles too
     return hasViewer ? { to: "source", path } : { to: "viewer", path: PREVIEW + path };
   }
-  if (!path.endsWith(".svg") && !diagramKind(path)) {
+  if (!/\.(svg|ipynb)$/.test(path) && !diagramKind(path)) {
     return { to: "reading" };
   }
   return hasViewer ? { to: "source", path } : { to: "viewer", path };

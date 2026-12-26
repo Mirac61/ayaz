@@ -60,6 +60,7 @@ export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[
     let cachedDir: string | null = null;
     let cachedEntries: string[] = [];
     let cachedError = "";
+    let reqSeq = 0;
     const host = remoteInfo()?.host || "remote";
     setPicker({
       title: `Open remote folder (${host})`,
@@ -89,11 +90,17 @@ export function folderCommands({ ws, setPicker }: Ctx, ops: FolderOps): Command[
         if (cachedDir !== resolvedDir) {
           cachedDir = resolvedDir;
           cachedError = "";
+          const seq = ++reqSeq;
           try {
-            cachedEntries = (await backend.subDirs?.(resolvedDir)) ?? [];
+            const entries = (await backend.subDirs?.(resolvedDir)) ?? [];
+            if (seq === reqSeq) {
+              cachedEntries = entries;
+            }
           } catch (e) {
-            cachedEntries = [];
-            cachedError = e instanceof Error ? e.message : String(e);
+            if (seq === reqSeq) {
+              cachedEntries = [];
+              cachedError = e instanceof Error ? e.message : String(e);
+            }
           }
         }
         const items: { label: string; hint?: string; root?: string; browse?: string; icon?: ReturnType<typeof folderIcon> }[] = [

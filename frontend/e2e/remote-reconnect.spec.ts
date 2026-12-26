@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { join } from "node:path";
 import { e2eWorkspace } from "../playwright.config";
@@ -69,6 +69,9 @@ test("reconnects after brief connection drop and continues typing and saving", a
     },
   ]);
 
+  const notesPath = join(e2eWorkspace, "notes.md");
+  const originalNotes = readFileSync(notesPath, "utf8");
+
   try {
     await page.goto(`http://127.0.0.1:${proxy.port}/?renderer=dom`);
     await page.locator(".tree-row").first().waitFor({ timeout: 15_000 });
@@ -83,12 +86,12 @@ test("reconnects after brief connection drop and continues typing and saving", a
     await page.keyboard.press("i");
     await page.keyboard.type("before-drop-");
 
-    // Simulate a brief tunnel drop
+    // Simulate a brief tunnel drop and verify the reconnect banner appears
     proxy.drop();
-    await page.waitForTimeout(800);
+    await expect(page.locator(".reconnect-banner")).toBeVisible({ timeout: 10_000 });
     proxy.restore();
 
-    // Wait until the banner (if shown) clears and connection is back
+    // Wait until the banner clears and connection is back
     await expect(page.locator(".reconnect-banner")).toHaveCount(0, { timeout: 15_000 });
 
     // Typing and saving continue to work after reconnect
@@ -98,10 +101,9 @@ test("reconnects after brief connection drop and continues typing and saving", a
     await page.keyboard.type(":w");
     await page.keyboard.press("Enter");
 
-    await expect
-      .poll(() => readFileSync(join(e2eWorkspace, "notes.md"), "utf8"), { timeout: 10_000 })
-      .toContain("before-drop-after-drop");
+    await expect.poll(() => readFileSync(notesPath, "utf8"), { timeout: 10_000 }).toContain("before-drop-after-drop");
   } finally {
+    writeFileSync(notesPath, originalNotes, "utf8");
     await proxy.close();
   }
 });

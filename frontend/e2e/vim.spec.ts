@@ -9,6 +9,8 @@ test("buffer, option and window commands", async ({ page }) => {
   const ex = async (line: string) => {
     await page.keyboard.type(`:${line}`);
     await page.keyboard.press("Enter");
+    // Enter can beat the list's answer; keys typed before the line closes would still land in it
+    await expect(page.getByRole("dialog", { name: "Commands" })).toHaveCount(0);
   };
   await tree.getByRole("treeitem", { name: "hello.go" }).click();
   await expect(page.locator(".cm-content")).toContainText("package main");

@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { flushSync } from "react-dom";
-import { backend, type FileStatus, type Info, type OpenEvent } from "../core/backend";
+import { backend, reconnectManager, type FileStatus, type Info, type OpenEvent } from "../core/backend";
 import { Commands } from "../core/commands";
 import {
   baseKeymap,
@@ -120,7 +120,7 @@ import { appCommands } from "./commands/app";
 import { folderCommands } from "./commands/folder";
 import { paneCommands } from "./commands/pane";
 import { paletteCommands } from "./commands/palette";
-import { isPluginCommand, pluginCommands } from "./commands/plugins";
+import { isPluginCommand, pluginCommands, type PluginManifests } from "./commands/plugins";
 import { previewCommands } from "./commands/preview";
 import { sidebarCommands } from "./commands/sidebar";
 import { taskCommands } from "./commands/task";
@@ -1669,15 +1669,31 @@ export function Workbench({
     let offPlugins = () => {};
     let gone = false;
     let asked = 0;
+    const registerPlugins = (manifests: PluginManifests) => {
+      offPlugins();
+      offPlugins = commands.register(...pluginCommands(c, manifests));
+      publishCommands(commands.list());
+    };
+    // The names first: they are quick. The manifests run every plugin once, so keymap.json does not wait for them; it is
+    // read again when they bring commands of their own.
     const loadPlugins = () => {
       const mine = ++asked;
+      const current = () => !gone && mine === asked;
       return backend.plugins().then(
         (names) => {
-          if (!gone && mine === asked) {
-            offPlugins();
-            offPlugins = commands.register(...pluginCommands(c, names));
-            publishCommands(commands.list());
+          if (!current()) {
+            return;
           }
+          registerPlugins(Object.fromEntries(names.map((n) => [n, { commands: null }])));
+          void backend.pluginManifests().then(
+            (manifests) => {
+              if (current() && Object.values(manifests).some((m) => m?.commands?.length)) {
+                registerPlugins(manifests);
+                void loadKeymap();
+              }
+            },
+            (e) => fail(errText(e)),
+          );
         },
         (e) => fail(errText(e)),
       );
@@ -1924,6 +1940,41 @@ export function Workbench({
       2000,
     );
     return () => clearInterval(t);
+  }, [ed]);
+
+  // "autoSave": the delay mode looks once a second, the blur mode when the window loses the focus. A failure says so once.
+  useEffect(() => {
+    let failed = "";
+    const run = (mode: "delay" | "blur") => {
+      if (settings().autoSave !== mode || reconnectManager.isWriteLocked()) {
+        return;
+      }
+      const agent = new Set(ed.agentPending);
+      void ed.buffers
+        .autoSave((p) => agent.has(p), mode === "delay")
+        .then(
+          (saved) => {
+            failed = "";
+            if (saved) {
+              ed.emit();
+            }
+          },
+          (e) => {
+            // other files may have been written before this one failed
+            ed.emit();
+            if (errText(e) !== failed) {
+              fail(`Auto save: ${(failed = errText(e))}`);
+            }
+          },
+        );
+    };
+    const t = setInterval(() => run("delay"), 1000);
+    const blur = () => run("blur");
+    window.addEventListener("blur", blur);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("blur", blur);
+    };
   }, [ed]);
 
   // Swaps a previous run left: one question per file whose text differs from disk. Esc keeps it for next time.

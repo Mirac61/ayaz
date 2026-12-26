@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { backend } from "../../../core/backend";
 import type { PickerSource } from "../../Picker";
 import type { Ctx } from "../context";
 import { folderCommands } from "../folder";
@@ -60,4 +61,44 @@ test("folder.open opens the remote folder picker in remote mode and the dialog i
   local.cmds.find((c) => c.id === "folder.open")!.run();
   expect(local.switched).toEqual([null]);
   expect(local.failed).toEqual([]);
+});
+
+test("openRemotePicker ignores stale subDirs responses", async () => {
+  vi.stubGlobal("window", { location: { search: "?remote=1&host=vm&folder=/proj" } });
+  const resolvers = new Map<string, (v: string[]) => void>();
+  const origSubDirs = backend.subDirs;
+  const origHomeDir = backend.homeDir;
+  backend.homeDir = async () => "/home/user";
+  backend.subDirs = (dir: string) =>
+    new Promise<string[]>((resolve) => {
+      resolvers.set(dir, resolve);
+    });
+  try {
+    const s = setup();
+    s.cmds.find((c) => c.id === "folder.open")!.run();
+    const p1 = s.picker().query("/slow/", () => {});
+    // Let p1 finish ensureHome() and call subDirs("/slow") first.
+    while (!resolvers.has("/slow")) {
+      await Promise.resolve();
+    }
+    const p2 = s.picker().query("/fast/", () => {});
+    while (!resolvers.has("/fast")) {
+      await Promise.resolve();
+    }
+
+    resolvers.get("/fast")!(["/fast/new-dir"]);
+    const res2 = await p2;
+    expect(res2.some((it) => it.label === "new-dir")).toBe(true);
+
+    // Now the older slow response resolves; it must not overwrite the newer cache.
+    resolvers.get("/slow")!(["/slow/old-dir"]);
+    await p1;
+
+    const after = await s.picker().query("/fast/", () => {});
+    expect(after.some((it) => it.label === "new-dir")).toBe(true);
+    expect(after.some((it) => it.label === "old-dir")).toBe(false);
+  } finally {
+    backend.subDirs = origSubDirs;
+    backend.homeDir = origHomeDir;
+  }
 });

@@ -245,7 +245,8 @@ function PickerBox({ source, onClose: closeNow, onQuery }: { source: PickerSourc
             aria-activedescendant={items.length ? `picker-${cur}` : undefined}
             spellCheck={false}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            // after an early Enter the text is confirmed: typing on must not change what gets picked
+            onChange={(e) => !early.current && setQ(e.target.value)}
             onKeyDown={onKeyDown}
             // Modal: focus stays here until Enter, Esc or a click outside (focus trap).
             onBlur={(e) => {

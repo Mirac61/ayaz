@@ -168,6 +168,9 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
   });
 
   let disposed = false;
+  let started = false;
+  // the focus is there before the stream: keys typed until then wait, they are not dropped
+  let typed = "";
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
   let currentWs: WebSocket | undefined;
   let resolveReady: (() => void) | undefined;
@@ -209,6 +212,12 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
           maxBytes: opts.maxBytes ?? 0,
         }),
       );
+      started = true;
+      if (typed) {
+        const pending = typed;
+        typed = "";
+        sock.send(frame(0, enc.encode(pending)));
+      }
       resolveReady?.();
       resolveReady = undefined;
       rejectReady = undefined;
@@ -246,7 +255,13 @@ export function openXterm(el: HTMLElement, opts: TermOptions = {}): TermHandle {
       });
     },
   });
-  const input = (data: string) => ptyStream.send(frame(0, enc.encode(data)));
+  const input = (data: string) => {
+    if (!started) {
+      typed += data;
+    } else {
+      ptyStream.send(frame(0, enc.encode(data)));
+    }
+  };
   term.onData(input);
   term.onResize(({ cols, rows }) => ptyStream.send(frame(1, enc.encode(JSON.stringify({ cols, rows })))));
 

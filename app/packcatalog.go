@@ -46,6 +46,7 @@ type CatalogPack struct {
 	Kind        string    `json:"kind"` // "themes", "icons", "languages" or "plugins", the folder it installs into
 	File        PackFile  `json:"file"` // theme.json, icons.json, language.json or the .wasm
 	Preview     *PackFile `json:"preview"`
+	Readme      *PackFile `json:"readme"` // plugins only
 }
 
 // PackCatalog is index.json, normalised so every kind lists the same way.
@@ -77,6 +78,7 @@ type packCatalogFile struct {
 	Language    *PackFile `json:"language"`
 	Plugin      *PackFile `json:"plugin"`
 	Preview     *PackFile `json:"preview"`
+	Readme      *PackFile `json:"readme"`
 }
 
 type packCatalogIndex struct {
@@ -165,7 +167,7 @@ func (ConfigService) PackCatalog() (PackCatalog, error) {
 		}
 		out.Plugins = append(out.Plugins, CatalogPack{
 			ID: e.ID, Name: e.Name, Version: e.Version, Author: e.Author, Description: e.Description,
-			Kind: "plugins", File: *e.Plugin,
+			Kind: "plugins", File: *e.Plugin, Readme: e.Readme,
 		})
 	}
 	return out, nil
@@ -234,6 +236,20 @@ func (c ConfigService) InstallPlugin(id, sha256 string) error {
 	}
 	c.ReloadPlugins()
 	return nil
+}
+
+// PluginReadme is the readme the catalogue names for one plugin, checked like every other download.
+func (ConfigService) PluginReadme(id string) (string, error) {
+	pack, err := catalogEntry("plugins", id)
+	if err != nil {
+		return "", err
+	}
+	if pack.Readme == nil {
+		return "", errors.New("this plugin has no readme")
+	}
+	// no kind: reading is not an install, so no card shows its progress
+	data, err := downloadPackFile(*pack.Readme, "", id)
+	return string(data), err
 }
 
 // replacePack puts the files into <config>/<kind>/<id>, replacing the pack that is there.
@@ -405,7 +421,7 @@ func downloadPackFile(file PackFile, kind, id string) ([]byte, error) {
 // emitPackProgress reports one download step to the settings window; without a running app (tests) there is nobody
 // to tell.
 func emitPackProgress(p PackProgress) {
-	if a := application.Get(); a != nil {
+	if a := application.Get(); a != nil && p.Kind != "" {
 		a.Event.Emit("ayaz:packs:progress", p)
 	}
 }
