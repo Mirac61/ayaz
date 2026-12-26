@@ -24,6 +24,8 @@ test("reading view hides the source under glass", async ({ page }) => {
   await page.keyboard.type(" fk");
   await page.keyboard.type("Toggle transparency");
   await page.keyboard.press("Enter");
+  // Enter can beat the list's answer; keys typed before the palette closes would still land in it
+  await expect(page.locator("html")).toHaveAttribute("data-glass", /.*/);
   await page.keyboard.type(" mr"); // <Space>mr: reading view
   await expect(page.locator(".md-render")).toBeVisible();
   await expect(page.locator(".cm-scroller")).toHaveCSS("opacity", "0");

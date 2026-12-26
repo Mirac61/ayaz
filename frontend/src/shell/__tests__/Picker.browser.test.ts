@@ -300,3 +300,28 @@ test("moving the mouse over a picker item switches selection and updates preview
   await vi.waitFor(() => expect(second.getAttribute("aria-selected")).toBe("true"));
   await vi.waitFor(() => expect(host.querySelector(".picker-preview-title-text")?.textContent).toBe("Preview: Second action"));
 });
+
+// Enter before the answer confirms the text as it was then: typing on must not change what runs.
+test("keys typed after an early Enter don't change what is picked", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const pick = vi.fn();
+  let answer = () => {};
+  const source: PickerSource = {
+    title: "Early",
+    query: (q) =>
+      new Promise((r) => {
+        answer = () => r([{ label: q }]);
+      }),
+    pick,
+  };
+  const root = createRoot(host);
+  root.render(createElement(Picker, { source, onClose() {} }));
+  cleanup = () => {
+    root.unmount();
+    host.remove();
+  };
+  await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector(".picker-input")));
+  await userEvent.keyboard("nu{Enter}:rnu");
+  answer();
+  await vi.waitFor(() => expect(pick).toHaveBeenCalledWith(expect.objectContaining({ label: "nu" }), 0, false));
+});
