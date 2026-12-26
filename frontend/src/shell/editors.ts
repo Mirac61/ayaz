@@ -48,6 +48,7 @@ import "../viewers/component";
 import "../viewers/html";
 import "../viewers/image";
 import "../viewers/diagram";
+import "../viewers/notebook";
 import { diagramKind } from "../core/diagram";
 import "../viewers/pdf";
 import "../viewers/market";
@@ -661,7 +662,7 @@ export class Editors {
     }
     if (
       (!isPrev && (path.includes("://") || path.startsWith("/"))) ||
-      (!/\.(md|svg|html|htm)$/i.test(clean) && !diagramKind(clean))
+      (!/\.(md|svg|html|htm|ipynb)$/i.test(clean) && !diagramKind(clean))
     ) {
       return void btn?.remove();
     }
