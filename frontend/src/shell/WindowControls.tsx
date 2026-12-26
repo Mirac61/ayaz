@@ -3,7 +3,7 @@ import { backend } from "../core/backend";
 import { isMac } from "../core/keymap";
 import { isRemoteMode } from "../core/nativeBridge";
 
-const NO_DRAG_SELECTOR = "button, [role='tab'], input, .titlebar-tools, .win-controls, .titlebar-peek";
+const NO_DRAG_SELECTOR = "button, a, [role='button'], [role='tab'], input, .titlebar-tools, .win-controls, .titlebar-peek";
 
 export function showWindowControls(mac = isMac, remote = isRemoteMode()): boolean {
   return !mac && !remote;
@@ -30,20 +30,22 @@ export function WindowControls() {
       return;
     }
     let alive = true;
+    let seq = 0;
     const sync = () => {
+      const id = ++seq;
       void backend
         .isMaximisedWindow()
         .then((m) => {
-          if (alive) {
+          if (alive && id === seq) {
             setMaximised(m);
           }
         })
         .catch(() => {});
     };
     sync();
-    const off = backend.onWindowMaximised((m) => {
+    const off = backend.onWindowMaximised(() => {
       if (alive) {
-        setMaximised(m);
+        sync();
       }
     });
     window.addEventListener("resize", sync);

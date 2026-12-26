@@ -39,8 +39,18 @@ describe("WindowControls helpers", () => {
     onTitlebarDoubleClick({ target: empty } as unknown as React.MouseEvent<HTMLElement>);
     expect(toggleMaximiseWindow).toHaveBeenCalledTimes(1);
 
-    const insideButton = { closest: (sel: string) => (sel.includes("button") ? {} : null) } as unknown as Element;
-    onTitlebarDoubleClick({ target: insideButton } as unknown as React.MouseEvent<HTMLElement>);
-    expect(toggleMaximiseWindow).toHaveBeenCalledTimes(1);
+    const hasToken = (token: string) => ({
+      closest: (sel: string) =>
+        sel
+          .split(",")
+          .map((s) => s.trim())
+          .includes(token)
+          ? {}
+          : null,
+    });
+    for (const token of ["button", "a", "[role='button']"]) {
+      onTitlebarDoubleClick({ target: hasToken(token) } as unknown as React.MouseEvent<HTMLElement>);
+      expect(toggleMaximiseWindow).toHaveBeenCalledTimes(1);
+    }
   });
 });
