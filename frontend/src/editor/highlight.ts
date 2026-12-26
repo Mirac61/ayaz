@@ -81,7 +81,9 @@ const fetcher = ViewPlugin.fromClass(
   },
 );
 
-// A tick per occurrence on the right edge, so the ones off screen show too.
+const MAX_TICKS = 200;
+
+// A tick per line with an occurrence on the right edge, so the ones off screen show too.
 const ruler = ViewPlugin.fromClass(
   class {
     dom = document.createElement("div");
@@ -100,16 +102,24 @@ const ruler = ViewPlugin.fromClass(
 
     draw(view: EditorView) {
       const { doc } = view.state;
-      const ticks: HTMLElement[] = [];
+      const byLine = new Map<number, boolean>(); // line number -> write wins over read
       view.state.field(field).between(0, doc.length, (from, _to, mark) => {
-        const cls = String(mark.spec.class ?? "");
-        const tick = document.createElement("div");
-        tick.className = cls.includes("cm-docHighlight-write")
-          ? "cm-docHighlight-tick cm-docHighlight-tick-write"
-          : "cm-docHighlight-tick";
-        tick.style.top = `${((doc.lineAt(from).number - 1) / doc.lines) * 100}%`;
-        ticks.push(tick);
+        const line = doc.lineAt(from).number;
+        const isWrite = String(mark.spec.class ?? "").includes("cm-docHighlight-write");
+        if (isWrite || !byLine.has(line)) {
+          byLine.set(line, isWrite);
+        }
       });
+      const ticks: HTMLElement[] = [];
+      for (const [line, isWrite] of byLine) {
+        if (ticks.length >= MAX_TICKS) {
+          break;
+        }
+        const tick = document.createElement("div");
+        tick.className = isWrite ? "cm-docHighlight-tick cm-docHighlight-tick-write" : "cm-docHighlight-tick";
+        tick.style.top = `${((line - 1) / doc.lines) * 100}%`;
+        ticks.push(tick);
+      }
       this.dom.replaceChildren(...ticks);
     }
 

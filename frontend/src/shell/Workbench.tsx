@@ -187,7 +187,7 @@ export function editorMenuItems(
   ops: {
     selected: boolean;
     editable: boolean;
-    canUseLsp: boolean;
+    hasLsp: boolean;
     cut: () => void;
     copy: () => void;
     paste: () => void;
@@ -203,27 +203,28 @@ export function editorMenuItems(
   mac = isMac,
 ): MenuItem[] {
   const mod = mac ? "⌘" : "Ctrl+";
+  const canEditLsp = ops.editable && ops.hasLsp;
   return [
     { label: "Cut", icon: <Scissors />, hint: `${mod}X`, disabled: !ops.editable || !ops.selected, run: ops.cut },
     { label: "Copy", icon: <Copy />, hint: `${mod}C`, disabled: !ops.selected, run: ops.copy },
     { label: "Paste", icon: <ClipboardPaste />, hint: `${mod}V`, disabled: !ops.editable, run: ops.paste },
     { label: "Select all", icon: <SquareDashedText />, hint: `${mod}A`, sep: true, run: ops.selectAll },
-    { label: "Refactor…", icon: <WandSparkles />, hint: `${mod}.`, sep: true, disabled: !ops.canUseLsp, run: ops.refactor },
-    { label: "Rename symbol", icon: <Pencil />, hint: "F2", disabled: !ops.canUseLsp, run: ops.rename },
-    { label: "Go to definition", icon: <Crosshair />, hint: "F12", disabled: !ops.canUseLsp, run: ops.definition },
+    { label: "Refactor…", icon: <WandSparkles />, hint: `${mod}.`, sep: true, disabled: !canEditLsp, run: ops.refactor },
+    { label: "Rename symbol", icon: <Pencil />, hint: "F2", disabled: !canEditLsp, run: ops.rename },
+    { label: "Go to definition", icon: <Crosshair />, hint: "F12", disabled: !ops.hasLsp, run: ops.definition },
     {
       label: "Find references",
       icon: <SearchCode />,
       hint: mac ? "⇧F12" : "Shift+F12",
-      disabled: !ops.canUseLsp,
+      disabled: !ops.hasLsp,
       run: ops.references,
     },
-    { label: "Show callers", icon: <ArrowLeftToLine />, hint: "Space ci", disabled: !ops.canUseLsp, run: ops.callers },
+    { label: "Show callers", icon: <ArrowLeftToLine />, hint: "Space ci", disabled: !ops.hasLsp, run: ops.callers },
     {
       label: "Show called functions",
       icon: <ArrowRightFromLine />,
       hint: "Space co",
-      disabled: !ops.canUseLsp,
+      disabled: !ops.hasLsp,
       run: ops.callees,
     },
     {
@@ -1178,13 +1179,12 @@ export function Workbench({
       const { from, to } = view.state.selection.main;
       const selected = from !== to;
       const editable = !view.state.facet(EditorState.readOnly);
-      const canUseLsp = editable && hasLsp(view);
       setEditorMenu({
         ...at,
         items: editorMenuItems({
           selected,
           editable,
-          canUseLsp,
+          hasLsp: hasLsp(view),
           cut: () => {
             const origin = clipboardOrigin(ed, view);
             if (!origin) {

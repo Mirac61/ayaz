@@ -382,7 +382,9 @@ export function lspCommands(c: Ctx, q: QuickfixTools): Command[] {
         if (!v || !hasLsp(v)) {
           return fail(noServer(ws.id, ed.current()?.path));
         }
-        jumpToDefinition(v);
+        if (!jumpToDefinition(v)) {
+          return fail("Definition lookup is not available here");
+        }
       },
     },
     {

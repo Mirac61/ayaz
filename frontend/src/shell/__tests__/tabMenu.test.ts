@@ -39,7 +39,7 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
   const ops = {
     selected: false,
     editable: true,
-    canUseLsp: true,
+    hasLsp: true,
     cut: noop,
     copy: noop,
     paste: noop,
@@ -71,7 +71,7 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
   expect(macItems[1].disabled).toBe(true);
   expect(macItems[2].disabled).toBe(false);
 
-  const linuxItems = editorMenuItems({ ...ops, selected: true, canUseLsp: false }, false);
+  const linuxItems = editorMenuItems({ ...ops, selected: true, hasLsp: false }, false);
   expect(linuxItems.map((it) => it.hint)).toEqual([
     "Ctrl+X",
     "Ctrl+C",
@@ -86,4 +86,14 @@ test("editorMenuItems provides icons and platform shortcuts for every item", () 
     "Shift+Alt+F",
   ]);
   expect(linuxItems.find((it) => it.label === "Refactor…")?.disabled).toBe(true);
+  expect(linuxItems.find((it) => it.label === "Go to definition")?.disabled).toBe(true);
+
+  const readOnlyLsp = editorMenuItems({ ...ops, editable: false, hasLsp: true }, true);
+  expect(readOnlyLsp.find((it) => it.label === "Refactor…")?.disabled).toBe(true);
+  expect(readOnlyLsp.find((it) => it.label === "Rename symbol")?.disabled).toBe(true);
+  expect(readOnlyLsp.find((it) => it.label === "Format document")?.disabled).toBe(true);
+  expect(readOnlyLsp.find((it) => it.label === "Go to definition")?.disabled).toBe(false);
+  expect(readOnlyLsp.find((it) => it.label === "Find references")?.disabled).toBe(false);
+  expect(readOnlyLsp.find((it) => it.label === "Show callers")?.disabled).toBe(false);
+  expect(readOnlyLsp.find((it) => it.label === "Show called functions")?.disabled).toBe(false);
 });
