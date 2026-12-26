@@ -906,9 +906,18 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 	}
 
 	var sendMu sync.Mutex
+	var workerGen atomic.Uint64
 	emit := func(f notebookFrame) {
 		sendMu.Lock()
 		defer sendMu.Unlock()
+		_ = c.SendJSON(f)
+	}
+	emitForGen := func(gen uint64, f notebookFrame) {
+		sendMu.Lock()
+		defer sendMu.Unlock()
+		if workerGen.Load() != gen {
+			return
+		}
 		_ = c.SendJSON(f)
 	}
 
@@ -918,7 +927,6 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 
 	var workerMu sync.Mutex
 	var worker *notebookWorker
-	var workerGen atomic.Uint64
 	var busy atomic.Bool
 	defer func() {
 		workerGen.Add(1)
@@ -961,20 +969,18 @@ func (s *WorkspaceService) HandleNotebook(c *application.StreamConn) {
 		gen := workerGen.Add(1)
 		workerEmit := func(f notebookFrame) {
 			workerMu.Lock()
-			stale := workerGen.Load() != gen
-			if !stale {
-				if f.Type == "done" || f.Type == "worker_exited" {
-					busy.Store(false)
-				}
-				if f.Type == "worker_exited" {
-					worker = nil
-				}
-			}
-			workerMu.Unlock()
-			if stale {
+			if workerGen.Load() != gen {
+				workerMu.Unlock()
 				return
 			}
-			emit(f)
+			if f.Type == "done" || f.Type == "worker_exited" {
+				busy.Store(false)
+			}
+			if f.Type == "worker_exited" {
+				worker = nil
+			}
+			workerMu.Unlock()
+			emitForGen(gen, f)
 		}
 		w, err := startNotebookWorker(selected, workDir, workerEmit)
 		if err != nil {
