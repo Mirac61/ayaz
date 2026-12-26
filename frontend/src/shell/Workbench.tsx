@@ -1854,6 +1854,18 @@ export function Workbench({
     return () => document.removeEventListener(REVEAL_EVENT, on);
   }, [ws.id]);
 
+  // Native application menu bar items (app/menu.go) send command IDs to the focused editor window.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<unknown>).detail;
+      if (typeof id === "string" && id) {
+        void new Promise((done) => done(commands.run(id))).catch((err) => notify.fail(errText(err)));
+      }
+    };
+    window.addEventListener("ayaz:command", on);
+    return () => window.removeEventListener("ayaz:command", on);
+  }, [commands]);
+
   // Finder or Dock files dropped on the tree were copied (Go): the cursor goes to the first, failures are said. A big
   // copy shows its percentage in the status line until then.
   useEffect(() => {
