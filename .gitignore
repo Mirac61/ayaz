@@ -23,3 +23,6 @@ frontend/.vitest-attachments/
 
 # Generated preview screenshots
 .ayaz-preview/
+
+# Local task tracker
+.waypoint.json

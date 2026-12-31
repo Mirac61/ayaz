@@ -152,7 +152,18 @@ bun run --cwd frontend e2e            # Playwright against the server build; CI 
 
 Running `bin/ayaz-server` directly binds `127.0.0.1` and prints `AYAZ_URL=http://127.0.0.1:<port>/?token=...` to stdout (requests without the token or session cookie return `401`). Set `AYAZ_SERVER_TOKEN` for a fixed token, or `AYAZ_ALLOW_NONLOCAL=1` to keep a non-loopback `WAILS_SERVER_HOST`.
 
-The code is split into Wails services in `app/`, Go packages in `internal/` and the React and CodeMirror frontend in `frontend/src/`. Where to read on:
+The code is split into Wails services in `app/`, Go packages in `internal/` and the React and CodeMirror frontend in `frontend/src/`.
+
+```mermaid
+flowchart LR
+  UI["React + CodeMirror 6 + xterm.js (frontend/)"] <-->|Wails v3 Bindings| App["Wails Services (app/)"]
+  App --> Core["Go Packages (internal/)"]
+  Core --> LSP["LSP / DAP Clients"]
+  Core --> PTY["Native PTY & Git"]
+  Core --> WASI["WASI Plugin Runtime"]
+```
+
+Where to read on:
 
 | Read | For |
 |---|---|
